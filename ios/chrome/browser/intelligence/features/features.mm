@@ -562,6 +562,22 @@ bool ActorDisablesInputDuringActuation() {
   return IsActorEnabled() && kActorDisableInputDuringActuation.Get();
 }
 
+const char kActorToolsEnabledByDefaultForEnterpriseParam[] =
+    "EnabledByDefaultForEnterprise";
+
+// Mirrors the desktop `kGlicActorEnterprisePrefDefault` parameter in
+// chrome/common/chrome_features.cc. Its forced-disabled state is not needed
+// here while `kActorTools` is disabled by default.
+BASE_FEATURE_PARAM(bool,
+                   kActorEnabledByDefaultForEnterprise,
+                   &kActorTools,
+                   kActorToolsEnabledByDefaultForEnterpriseParam,
+                   false);
+
+bool IsActorEnabledByDefaultForEnterprise() {
+  return IsActorEnabled() && kActorEnabledByDefaultForEnterprise.Get();
+}
+
 BASE_FEATURE(kActorSuppressDialogs, base::FEATURE_ENABLED_BY_DEFAULT);
 
 bool IsActorSuppressDialogsEnabled() {
@@ -618,12 +634,11 @@ bool ShouldPromptUserForActorNavigationToNewOrigins() {
          kActorOriginGatingPromptUserForNavigationToNewOrigins.Get();
 }
 
-BASE_FEATURE(kActorBackgroundedSceneRenderingMode,
-             base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kActorSustainedPageMode, base::FEATURE_DISABLED_BY_DEFAULT);
 
-bool IsActorBackgroundedSceneRenderingModeEnabled() {
+bool IsActorSustainedPageModeEnabled() {
   return IsActorEnabled() &&
-         base::FeatureList::IsEnabled(kActorBackgroundedSceneRenderingMode);
+         base::FeatureList::IsEnabled(kActorSustainedPageMode);
 }
 
 BASE_FEATURE(kModelBasedPageClassification, base::FEATURE_DISABLED_BY_DEFAULT);
@@ -733,12 +748,14 @@ BASE_FEATURE_PARAM(base::TimeDelta,
                    &kGeminiActor,
                    base::Seconds(4));
 
-bool IsGeminiActorEnabled() {
+bool IsGeminiActorFormFactorSupported() {
   // TODO(crbug.com/590877582): Support tablet and iPhone Duo form factors.
-  const bool is_unsupported_form_factor =
-      ui::GetDeviceFormFactor() == ui::DEVICE_FORM_FACTOR_TABLET ||
-      IsDuoDevice();
-  if (is_unsupported_form_factor) {
+  return ui::GetDeviceFormFactor() != ui::DEVICE_FORM_FACTOR_TABLET &&
+         !IsDuoDevice();
+}
+
+bool IsGeminiActorEnabled() {
+  if (!IsGeminiActorFormFactorSupported()) {
     return false;
   }
 
@@ -934,30 +951,6 @@ BASE_FEATURE(kGeminiCoordinatorTeardownFix, base::FEATURE_ENABLED_BY_DEFAULT);
 
 bool IsGeminiCoordinatorTeardownFixEnabled() {
   return base::FeatureList::IsEnabled(kGeminiCoordinatorTeardownFix);
-}
-
-const char kGeminiFREExperimentParam[] = "variant";
-const char kGeminiFREExperimentParamVisualRich[] = "visual-rich";
-const char kGeminiFREExperimentParamLightweightConvenience[] =
-    "lightweight-convenience";
-
-BASE_FEATURE(kGeminiFREExperiment, base::FEATURE_ENABLED_BY_DEFAULT);
-
-bool IsGeminiFREExperimentEnabled() {
-  return base::FeatureList::IsEnabled(kGeminiFREExperiment);
-}
-
-bool IsGeminiVisualRichFREEnabled() {
-  if (!base::FeatureList::IsEnabled(kGeminiFREExperiment)) {
-    return false;
-  }
-  std::string variant = base::GetFieldTrialParamValueByFeature(
-      kGeminiFREExperiment, kGeminiFREExperimentParam);
-  return variant == kGeminiFREExperimentParamVisualRich;
-}
-
-bool IsGeminiLightweightFREEnabled() {
-  return IsGeminiFREExperimentEnabled() && !IsGeminiVisualRichFREEnabled();
 }
 
 // Meant for experiments only.

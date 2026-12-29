@@ -6,10 +6,12 @@
 
 #import <CoreGraphics/CoreGraphics.h>
 #import <UIKit/UIKit.h>
+#import <stddef.h>
 
 #import <array>
 #import <cmath>
 #import <limits>
+#import <string>
 #import <string_view>
 #import <vector>
 
@@ -80,7 +82,10 @@
 #import "ios/web/public/js_messaging/content_world.h"
 #import "ios/web/public/js_messaging/java_script_feature.h"
 #import "ios/web/public/js_messaging/web_frames_manager.h"
+#import "ios/web/public/navigation/navigation_item.h"
 #import "ios/web/public/navigation/navigation_manager.h"
+#import "ios/web/public/test/fakes/fake_navigation_context.h"
+#import "ios/web/public/test/fakes/fake_navigation_manager.h"
 #import "ios/web/public/test/fakes/fake_web_client.h"
 #import "ios/web/public/test/fakes/fake_web_frame.h"
 #import "ios/web/public/test/fakes/fake_web_frames_manager.h"
@@ -126,6 +131,7 @@
                                (std::optional<autofill::LocalFrameToken>)
                                    localFrameToken;
 - (CGRect)visibleWebViewportRectForTesting;
+- (void)updateSnapshotWithCallback:(void (^)(UIImage*))callback;
 @end
 
 // Lightweight test doubles for CRWWebViewScrollViewProxy and CRWWebViewProxy to
@@ -172,6 +178,41 @@ std::string EncodeScreenshot(UIImage* image) {
   return base::SysNSStringToUTF8(
       [UIImagePNGRepresentation(image) base64EncodedStringWithOptions:0]);
 }
+
+// Secret text shown on the victim page in cross-navigation tests.
+constexpr char kVictimSecret[] = "VICTIM-SECRET-4242";
+
+// Text shown on the attacker page in cross-navigation tests.
+constexpr char kAttackerText[] = "Attacker page text";
+
+// `PageContext` test IDs of the victim and attacker pages in cross-navigation
+// tests.
+constexpr char kVictimPageId[] = "victim";
+constexpr char kAttackerPageId[] = "attacker";
+
+// Extraction timeout far longer than any test wait, so that a request with a
+// held snapshot only completes when the test releases it.
+constexpr base::TimeDelta kNeverTimeOut = base::Minutes(10);
+
+// Attacker page script from the bug report: uses the extraction nonce attribute
+// written into the shared DOM as a "content captured, completion pending"
+// signal and reacts by navigating back to the previous (victim) page. It
+// matches the nonce attributes of both the refactored extractor
+// (`data-__gCrWeb-annotatedPageContent-processed`) and the legacy one
+// (`data-__gCrWeb-innerText-processed`). Names are matched in lowercase because
+// HTML documents lowercase attribute names set through `setAttribute`.
+constexpr char kNonceTriggeredBackNavigationScript[] = R"(
+<script>
+  new MutationObserver((mutations, observer) => {
+    if (mutations.some(
+            m => m.attributeName &&
+                 m.attributeName.startsWith('data-__gcrweb-') &&
+                 m.attributeName.endsWith('-processed'))) {
+      observer.disconnect();
+      history.back();
+    }
+  }).observe(document.documentElement, {attributes: true, subtree: true});
+</script>)";
 
 // Corresponds to MASKED_TEXT_LENGTH in
 // resources/annotated_page_content_extraction.ts.
@@ -293,6 +334,36 @@ const optimization_guide::proto::ContentNode* FindFirstFormControlNode(
 }
 
 }  // namespace
+
+// A `PageContextWrapper` that holds its snapshot capture without invoking the
+// callback, letting tests keep an async extraction task pending
+// deterministically.
+@interface SnapshotHoldingPageContextWrapper : PageContextWrapper
+// Whether a snapshot capture is currently being held.
+@property(nonatomic, readonly, getter=isSnapshotHeld) BOOL snapshotHeld;
+// Completes the held snapshot capture with a 1x1 image.
+- (void)releaseHeldSnapshot;
+@end
+
+@implementation SnapshotHoldingPageContextWrapper {
+  void (^_heldSnapshotCallback)(UIImage*);
+}
+
+- (BOOL)isSnapshotHeld {
+  return _heldSnapshotCallback != nil;
+}
+
+- (void)updateSnapshotWithCallback:(void (^)(UIImage*))callback {
+  _heldSnapshotCallback = callback;
+}
+
+- (void)releaseHeldSnapshot {
+  CHECK(_heldSnapshotCallback);
+  void (^callback)(UIImage*) = _heldSnapshotCallback;
+  _heldSnapshotCallback = nil;
+  callback(UIImageWithSizeAndSolidColor({1, 1}, UIColor.blackColor));
+}
+@end
 
 // Version of AutofillManager that caches the FormData it receives so we can
 // examine them. The public API deals with FormStructure, the post-parsing
@@ -465,6 +536,76 @@ class PageContextWrapperTest : public PlatformTest,
     }
   }
 
+  // Waits until `url` is committed and has finished loading.
+  // Uses `TestTimeouts::action_max_timeout()` because real `WKWebView`
+  // navigations on freshly booted iOS simulators can stall in WebKit's
+  // out-of-process `WebContent`/`Networking` XPC daemons for >10s.
+  [[nodiscard]] bool WaitForCommittedUrl(const GURL& url) {
+    GURL expected_url = url;
+    web::WebState* state = web_state();
+    return base::test::ios::WaitUntilConditionOrTimeout(
+        TestTimeouts::action_max_timeout(), /*run_message_loop=*/true, ^{
+          return state->GetLastCommittedURL() == expected_url &&
+                 !state->IsLoading();
+        });
+  }
+
+  // URL of the victim page registered by `LoadVictimThenAttackerPage()`.
+  GURL VictimUrl() { return page_helper_->GetUrlForId(kVictimPageId); }
+
+  // URL of the attacker page registered by `LoadVictimThenAttackerPage()`.
+  GURL AttackerUrl() { return page_helper_->GetUrlForId(kAttackerPageId); }
+
+  // Configures `fake_web_state()` as a visible HTML page with a
+  // `FakeNavigationManager` committed to `committed_item`. Returns the raw
+  // `FakeNavigationManager*` owned by `fake_web_state()`.
+  web::FakeNavigationManager* ConfigureFakeWebStateForNavigation(
+      web::NavigationItem* committed_item) {
+    auto navigation_manager = std::make_unique<web::FakeNavigationManager>();
+    navigation_manager->SetLastCommittedItem(committed_item);
+    web::FakeNavigationManager* navigation_manager_ptr =
+        navigation_manager.get();
+    fake_web_state()->SetNavigationManager(std::move(navigation_manager));
+    fake_web_state()->SetCurrentURL(committed_item->GetURL());
+    fake_web_state()->SetVisibleURL(committed_item->GetURL());
+    fake_web_state()->SetContentsMimeType("text/html");
+    fake_web_state()->WasShown();
+    return navigation_manager_ptr;
+  }
+
+  // Simulates a main-frame navigation committing `committed_item` on
+  // `fake_web_state()`.
+  void CommitFakeNavigation(web::FakeNavigationManager* navigation_manager,
+                            web::NavigationItem* committed_item) {
+    web::FakeNavigationContext context;
+    context.SetWebState(fake_web_state());
+    context.SetUrl(committed_item->GetURL());
+    fake_web_state()->OnNavigationStarted(&context);
+    navigation_manager->SetLastCommittedItem(committed_item);
+    fake_web_state()->SetCurrentURL(committed_item->GetURL());
+    fake_web_state()->SetVisibleURL(committed_item->GetURL());
+    context.SetHasCommitted(true);
+    fake_web_state()->OnNavigationFinished(&context);
+  }
+
+  // Loads a victim page containing `kVictimSecret`, then the cross-origin
+  // `attacker_page`, so that the victim page is the previous history entry
+  // the attacker can return to (e.g. with `history.back()`).
+  void LoadVictimThenAttackerPage(
+      std::unique_ptr<HtmlComponent> attacker_page) {
+    cross_navigation_pages_ = HtmlPage(
+        "Setup",
+        Iframe(TestOrigin::kMain,
+               HtmlPage("Victim", Paragraph(std::string(kVictimSecret))),
+               kVictimPageId),
+        Iframe(TestOrigin::kCrossA, std::move(attacker_page), kAttackerPageId));
+    page_helper_->Build(cross_navigation_pages_);
+    web::test::LoadUrl(web_state(), VictimUrl());
+    ASSERT_TRUE(WaitForCommittedUrl(VictimUrl()));
+    web::test::LoadUrl(web_state(), AttackerUrl());
+    ASSERT_TRUE(WaitForCommittedUrl(AttackerUrl()));
+  }
+
   // Runs the PageContextWrapper with a default configuration. Use this when the
   // test does not require specific configuration options.
   PageContextWrapperCallbackResponse RunPageContextWrapper(
@@ -634,12 +775,16 @@ class PageContextWrapperTest : public PlatformTest,
   base::ScopedTempDir temp_dir_;
   std::unique_ptr<TestProfileIOS> profile_;
   std::unique_ptr<web::WebState> web_state_;
+  // Pages registered by `LoadVictimThenAttackerPage()`. The test servers'
+  // request handlers are keyed by these components, so they must outlive the
+  // servers (hence declared before them).
+  std::unique_ptr<HtmlComponent> cross_navigation_pages_;
+  std::unique_ptr<PageContext> page_helper_;
   net::EmbeddedTestServer test_server_;
   net::EmbeddedTestServer xorigin_test_server_;
   net::EmbeddedTestServer xorigin_test_server_b_;
   net::EmbeddedTestServer xorigin_test_server_c_;
   std::unique_ptr<FakeWebStateForFailureTest> fake_web_state_;
-  std::unique_ptr<PageContext> page_helper_;
   std::unique_ptr<PrefService> prefs_;
   std::unique_ptr<autofill::TestAutofillClientIOS> autofill_client_;
   AutofillAgent* autofill_agent_;
@@ -1317,6 +1462,158 @@ TEST_P(PageContextWrapperTest, PopulatePageContextWithAriaCustomFormControls) {
   }
 }
 
+// Tests that explicit datalist association and aria-autocomplete tokens are
+// extracted into FormControlData, including negative/filtering cases and
+// same-origin iframes.
+TEST_P(PageContextWrapperTest,
+       PopulatePageContext_ExplicitAutocompleteSignals) {
+  if (!IsRefactored()) {
+    GTEST_SKIP()
+        << "Rich Extraction not supported for the non-refactored APC wrapper";
+  }
+
+  auto page_structure = HtmlPage(
+      "",
+      RawHtml(
+          "<datalist id=\"fruits\"><option value=\"Apple\"></option>"
+          "</datalist>"
+          "<div id=\"not-a-datalist\"></div>"
+          "<input name=\"datalist\" type=\"text\" list=\"fruits\" "
+          "style=\"display:block;width:10px;height:10px;\">"
+          "<input name=\"missing_datalist\" type=\"text\" "
+          "list=\"does-not-exist\" "
+          "style=\"display:block;width:10px;height:10px;\">"
+          "<input name=\"non_datalist\" type=\"text\" list=\"not-a-datalist\" "
+          "style=\"display:block;width:10px;height:10px;\">"
+          "<input name=\"password_datalist\" type=\"password\" list=\"fruits\" "
+          "style=\"display:block;width:10px;height:10px;\">"
+          "<input name=\"inline\" type=\"text\" aria-autocomplete=\"inline\" "
+          "style=\"display:block;width:10px;height:10px;\">"
+          "<input name=\"none\" type=\"text\" aria-autocomplete=\"none\" "
+          "style=\"display:block;width:10px;height:10px;\">"
+          "<input name=\"invalid\" type=\"text\" "
+          "aria-autocomplete=\"invalid\" "
+          "style=\"display:block;width:10px;height:10px;\">"
+          "<input name=\"whitespace\" type=\"text\" "
+          "aria-autocomplete=\"   \" "
+          "style=\"display:block;width:10px;height:10px;\">"
+          "<input name=\"button\" type=\"button\" value=\"Click\" "
+          "aria-autocomplete=\"list\" "
+          "style=\"display:block;width:10px;height:10px;\">"
+          "<textarea name=\"textarea\" aria-autocomplete=\" BOTH \" "
+          "style=\"display:block;width:10px;height:10px;\"></textarea>"
+          "<span id=\"aria_textbox\" role=\"textbox\" "
+          "aria-autocomplete=\"list\" "
+          "style=\"display:block;width:10px;height:10px;\">Textbox</span>"
+          "<div id=\"aria_searchbox\" role=\"searchbox\" "
+          "aria-autocomplete=\"inline\" "
+          "style=\"display:block;width:10px;height:10px;\">Search</div>"
+          "<div id=\"aria_combobox\" role=\"combobox\" "
+          "aria-autocomplete=\"both\" "
+          "style=\"display:block;width:10px;height:10px;\">Combo</div>"
+          "<div id=\"aria_checkbox\" role=\"checkbox\" "
+          "aria-autocomplete=\"list\" "
+          "style=\"display:block;width:10px;height:10px;\">Check</div>"),
+      Iframe(
+          TestOrigin::kMain,
+          HtmlPage(
+              "Child",
+              RawHtml("<datalist id=\"iframe_fruits\"><option value=\"Apple\">"
+                      "</option></datalist>"
+                      "<input name=\"iframe_datalist\" type=\"text\" "
+                      "list=\"iframe_fruits\" "
+                      "style=\"display:block;width:10px;height:10px;\">")),
+          "datalist_iframe"));
+  std::string main_html = page_helper_->Build(page_structure);
+
+  web::test::LoadHtml(base::SysUTF8ToNSString(main_html),
+                      test_server_.GetURL(kMainPagePath), web_state());
+
+  PageContextWrapperConfig config =
+      PageContextWrapperConfigBuilder().SetUseRichExtraction(true).Build();
+
+  PageContextWrapperCallbackResponse response = RunPageContextWrapperWithConfig(
+      web_state(), config, ^(PageContextWrapper* wrapper) {
+        wrapper.shouldGetAnnotatedPageContent = YES;
+      });
+
+  ASSERT_TRUE(response.has_value());
+  ASSERT_TRUE(response.value()->has_annotated_page_content());
+
+  std::vector<optimization_guide::proto::ContentNode> form_controls;
+  auto collect =
+      [&](auto&& self,
+          const optimization_guide::proto::ContentNode& node) -> void {
+    if (node.content_attributes().attribute_type() ==
+        optimization_guide::proto::CONTENT_ATTRIBUTE_FORM_CONTROL) {
+      form_controls.push_back(node);
+    }
+    for (const auto& child : node.children_nodes()) {
+      self(self, child);
+    }
+  };
+  collect(collect, response.value()->annotated_page_content().root_node());
+
+  struct ExpectedControl {
+    std::string_view name;
+    optimization_guide::proto::FormControlType type;
+    bool has_datalist;
+    bool has_aria_autocomplete;
+    optimization_guide::proto::AriaAutocomplete aria_autocomplete;
+  };
+  static constexpr auto kExpected = std::to_array<ExpectedControl>({
+      {"datalist", optimization_guide::proto::FORM_CONTROL_TYPE_INPUT_TEXT,
+       true, false, optimization_guide::proto::ARIA_AUTOCOMPLETE_UNSPECIFIED},
+      {"missing_datalist",
+       optimization_guide::proto::FORM_CONTROL_TYPE_INPUT_TEXT, false, false,
+       optimization_guide::proto::ARIA_AUTOCOMPLETE_UNSPECIFIED},
+      {"non_datalist", optimization_guide::proto::FORM_CONTROL_TYPE_INPUT_TEXT,
+       false, false, optimization_guide::proto::ARIA_AUTOCOMPLETE_UNSPECIFIED},
+      {"password_datalist",
+       optimization_guide::proto::FORM_CONTROL_TYPE_INPUT_PASSWORD, false,
+       false, optimization_guide::proto::ARIA_AUTOCOMPLETE_UNSPECIFIED},
+      {"inline", optimization_guide::proto::FORM_CONTROL_TYPE_INPUT_TEXT, false,
+       true, optimization_guide::proto::ARIA_AUTOCOMPLETE_INLINE},
+      {"none", optimization_guide::proto::FORM_CONTROL_TYPE_INPUT_TEXT, false,
+       true, optimization_guide::proto::ARIA_AUTOCOMPLETE_NONE},
+      {"invalid", optimization_guide::proto::FORM_CONTROL_TYPE_INPUT_TEXT,
+       false, false, optimization_guide::proto::ARIA_AUTOCOMPLETE_UNSPECIFIED},
+      {"whitespace", optimization_guide::proto::FORM_CONTROL_TYPE_INPUT_TEXT,
+       false, false, optimization_guide::proto::ARIA_AUTOCOMPLETE_UNSPECIFIED},
+      {"button", optimization_guide::proto::FORM_CONTROL_TYPE_INPUT_BUTTON,
+       false, false, optimization_guide::proto::ARIA_AUTOCOMPLETE_UNSPECIFIED},
+      {"textarea", optimization_guide::proto::FORM_CONTROL_TYPE_TEXT_AREA,
+       false, true, optimization_guide::proto::ARIA_AUTOCOMPLETE_BOTH},
+      {"", optimization_guide::proto::FORM_CONTROL_TYPE_INPUT_TEXT, false, true,
+       optimization_guide::proto::ARIA_AUTOCOMPLETE_LIST},
+      {"", optimization_guide::proto::FORM_CONTROL_TYPE_INPUT_SEARCH, false,
+       true, optimization_guide::proto::ARIA_AUTOCOMPLETE_INLINE},
+      {"", optimization_guide::proto::FORM_CONTROL_TYPE_INPUT_TEXT, false, true,
+       optimization_guide::proto::ARIA_AUTOCOMPLETE_BOTH},
+      {"", optimization_guide::proto::FORM_CONTROL_TYPE_INPUT_CHECKBOX, false,
+       false, optimization_guide::proto::ARIA_AUTOCOMPLETE_UNSPECIFIED},
+      {"iframe_datalist",
+       optimization_guide::proto::FORM_CONTROL_TYPE_INPUT_TEXT, true, false,
+       optimization_guide::proto::ARIA_AUTOCOMPLETE_UNSPECIFIED},
+  });
+
+  ASSERT_EQ(form_controls.size(), kExpected.size());
+  for (size_t i = 0; i < kExpected.size(); ++i) {
+    const auto& expected = kExpected[i];
+    SCOPED_TRACE(testing::Message()
+                 << "index=" << i << " name=" << expected.name);
+    ASSERT_TRUE(form_controls[i].content_attributes().has_form_control_data());
+    const auto& data =
+        form_controls[i].content_attributes().form_control_data();
+    EXPECT_EQ(data.form_control_type(), expected.type);
+    EXPECT_EQ(data.field_name(), expected.name);
+    EXPECT_TRUE(data.has_has_datalist());
+    EXPECT_EQ(data.has_datalist(), expected.has_datalist);
+    EXPECT_EQ(data.has_aria_autocomplete(), expected.has_aria_autocomplete);
+    EXPECT_EQ(data.aria_autocomplete(), expected.aria_autocomplete);
+  }
+}
+
 // Tests that the wrapper records a screenshot failure as blocking.
 TEST_P(PageContextWrapperTest, PopulatePageContext_SnapshotFailure) {
   base::HistogramTester histogram_tester;
@@ -1536,6 +1833,41 @@ TEST_P(PageContextWrapperTest, PopulatePageContext_UnsafePageBlocked) {
   PageContextWrapperCallbackResponse captured_response = future.Take();
 
   // Verify that the callback was called with a kPageUnsafeError error.
+  ASSERT_FALSE(captured_response.has_value());
+  EXPECT_EQ(captured_response.error(),
+            PageContextWrapperError::kPageUnsafeError);
+}
+
+// Tests that the wrapper blocks a page that becomes unsafe after extraction has
+// started.
+TEST_P(PageContextWrapperTest, PopulatePageContext_PageBecomesUnsafe) {
+  page_helper_->StartAllServers();
+  GURL dangerous_url = test_server_.GetURL("/dangerous.html");
+  web::test::LoadHtml(@"<html><body>Safe content</body></html>", dangerous_url,
+                      web_state());
+  SafeBrowsingUrlAllowList::CreateForWebState(web_state());
+
+  PageContextWrapperConfig config =
+      PageContextWrapperConfigBuilder()
+          .SetUseRefactoredExtractor(IsRefactored())
+          .Build();
+
+  base::test::TestFuture<PageContextWrapperCallbackResponse> future;
+  PageContextWrapper* wrapper =
+      [[PageContextWrapper alloc] initWithWebState:web_state()
+                                            config:config
+                                completionCallback:future.GetCallback()];
+  [wrapper setShouldGetAnnotatedPageContent:YES];
+  [wrapper populatePageContextFieldsAsync];
+
+  // The pre-extraction check has passed; mark the page unsafe mid-extraction.
+  SafeBrowsingUrlAllowList::FromWebState(web_state())
+      ->AddPendingUnsafeNavigationDecision(
+          dangerous_url,
+          safe_browsing::SBThreatType::SB_THREAT_TYPE_URL_MALWARE);
+
+  PageContextWrapperCallbackResponse captured_response = future.Take();
+
   ASSERT_FALSE(captured_response.has_value());
   EXPECT_EQ(captured_response.error(),
             PageContextWrapperError::kPageUnsafeError);
@@ -11674,6 +12006,556 @@ TEST_P(PageContextWrapperTest,
   EXPECT_EQ(redaction_box.origin.y, 40);
   EXPECT_EQ(redaction_box.size.width, 40);
   EXPECT_EQ(redaction_box.size.height, 20);
+}
+
+// Tests that the main frame `DocumentIdentifier` stays the same across
+// extractions of the same document, like on desktop, and changes when a new
+// document loads. Consumers key element IDs on this token across turns.
+TEST_P(PageContextWrapperTest,
+       PopulatePageContext_ApcV2_MainFrameDocumentIdentifierIsStable) {
+  if (!IsRefactored()) {
+    GTEST_SKIP()
+        << "Rich Extraction not supported for the non-refactored APC wrapper";
+  }
+
+  test_server_.RegisterRequestHandler(base::BindRepeating(
+      &net::test_server::HandlePrefixedRequest, "/first.html",
+      base::BindRepeating(&testing::HandlePageWithHtml,
+                          "<html><body><button>First</button></body></html>")));
+  test_server_.RegisterRequestHandler(base::BindRepeating(
+      &net::test_server::HandlePrefixedRequest, "/second.html",
+      base::BindRepeating(
+          &testing::HandlePageWithHtml,
+          "<html><body><button>Second</button></body></html>")));
+  ASSERT_TRUE(test_server_.Start());
+
+  web::WebFramesManager* frames_manager = web_state()->GetWebFramesManager(
+      extractor_feature()->GetSupportedContentWorld());
+  autofill::ChildFrameRegistrar* registrar =
+      autofill::ChildFrameRegistrar::GetOrCreateForWebState(web_state());
+
+  // Waits until a page loads in a main frame other than `old_frame_id`.
+  auto wait_for_new_main_frame = [&](const std::string& old_frame_id) {
+    return base::test::ios::WaitUntilConditionOrTimeout(
+        TestTimeouts::action_max_timeout(), /*run_message_loop=*/true, ^bool {
+          web::WebFrame* main_frame = frames_manager->GetMainWebFrame();
+          return !web_state()->IsLoading() && main_frame &&
+                 main_frame->GetFrameId() != old_frame_id;
+        });
+  };
+
+  // Extracts the APC and returns its main frame `DocumentIdentifier` token
+  // and the DOM node ID of the first node under the root.
+  PageContextWrapperConfig config =
+      PageContextWrapperConfigBuilder().SetUseRichExtraction(true).Build();
+  auto extract = [&]() -> std::pair<std::string, int32_t> {
+    PageContextWrapperCallbackResponse response =
+        RunPageContextWrapperWithConfig(
+            web_state(), config, ^(PageContextWrapper* wrapper) {
+              wrapper.shouldGetAnnotatedPageContent = YES;
+            });
+    if (!response.has_value()) {
+      ADD_FAILURE() << "Extraction failed with error "
+                    << static_cast<int>(response.error());
+      return {};
+    }
+    const auto& apc = response.value()->annotated_page_content();
+    if (apc.root_node().children_nodes_size() == 0) {
+      ADD_FAILURE() << "Root node has no children";
+      return {};
+    }
+    return {apc.main_frame_data().document_identifier().serialized_token(),
+            apc.root_node()
+                .children_nodes(0)
+                .content_attributes()
+                .common_ancestor_dom_node_id()};
+  };
+
+  // Returns the main frame that `token` resolves to through the registrar.
+  auto lookup_local_token = [&](const std::string& token) {
+    std::optional<autofill::RemoteFrameToken> remote_token =
+        DeserializeFrameIdAsRemoteFrameToken(token);
+    return remote_token ? registrar->LookupChildFrame(*remote_token)
+                        : std::nullopt;
+  };
+
+  web_state()->GetNavigationManager()->LoadURLWithParams(
+      web::NavigationManager::WebLoadParams(
+          test_server_.GetURL("/first.html")));
+  ASSERT_TRUE(wait_for_new_main_frame(""));
+  const std::string first_frame_id =
+      frames_manager->GetMainWebFrame()->GetFrameId();
+
+  // Two extractions of the same document report the same token and DOM node
+  // IDs, and the token resolves to the main frame.
+  auto [token1, node_id1] = extract();
+  auto [token2, node_id2] = extract();
+  ASSERT_FALSE(token1.empty());
+  EXPECT_EQ(token1, token2);
+  EXPECT_NE(node_id1, 0);
+  EXPECT_EQ(node_id1, node_id2);
+  EXPECT_EQ(lookup_local_token(token1),
+            DeserializeFrameIdAsLocalFrameToken(first_frame_id));
+
+  // A same-document navigation keeps the document and its token. Only the
+  // fragment changes, so the reload below still requests "/first.html".
+  ASSERT_TRUE([web::test::ExecuteJavaScript(
+      @"history.pushState({}, '', '#same-doc'); location.hash === '#same-doc';",
+      web_state()) isEqual:@YES]);
+  auto [same_doc_token, same_doc_node_id] = extract();
+  EXPECT_EQ(same_doc_token, token1);
+  EXPECT_EQ(same_doc_node_id, node_id1);
+
+  // A reload loads a new document with a new token, and the old token no
+  // longer resolves.
+  web_state()->GetNavigationManager()->Reload(web::ReloadType::NORMAL,
+                                              /*check_for_reposts=*/false);
+  ASSERT_TRUE(wait_for_new_main_frame(first_frame_id));
+  const std::string reloaded_frame_id =
+      frames_manager->GetMainWebFrame()->GetFrameId();
+  const std::string reload_token = extract().first;
+  ASSERT_FALSE(reload_token.empty());
+  EXPECT_NE(reload_token, token1);
+  EXPECT_FALSE(lookup_local_token(token1).has_value());
+  EXPECT_EQ(lookup_local_token(reload_token),
+            DeserializeFrameIdAsLocalFrameToken(reloaded_frame_id));
+
+  // A cross-document navigation also loads a new document with a new token.
+  web_state()->GetNavigationManager()->LoadURLWithParams(
+      web::NavigationManager::WebLoadParams(
+          test_server_.GetURL("/second.html")));
+  ASSERT_TRUE(wait_for_new_main_frame(reloaded_frame_id));
+  const std::string second_frame_id =
+      frames_manager->GetMainWebFrame()->GetFrameId();
+  const std::string second_token = extract().first;
+  ASSERT_FALSE(second_token.empty());
+  EXPECT_NE(second_token, reload_token);
+  EXPECT_FALSE(lookup_local_token(reload_token).has_value());
+  EXPECT_EQ(lookup_local_token(second_token),
+            DeserializeFrameIdAsLocalFrameToken(second_frame_id));
+
+  // A stale result arriving after navigation gets a one-off token distinct
+  // from the current and previous documents' tokens, and is not registered.
+  PageContextWrapper* stale_wrapper =
+      [[PageContextWrapper alloc] initWithWebState:web_state()
+                                            config:config
+                                completionCallback:base::DoNothing()];
+  base::DictValue stale_dict;
+  stale_dict.Set("rootNode", base::DictValue());
+  [stale_wrapper
+      populateForRichExtractionWithValue:stale_dict
+                          securityOrigin:url::Origin::Create(
+                                             test_server_.GetURL("/first.html"))
+                             isMainFrame:YES
+                         localFrameToken:DeserializeFrameIdAsLocalFrameToken(
+                                             reloaded_frame_id)];
+  const std::string stale_token = [stale_wrapper rootAPCNodeForTesting]
+                                      ->main_frame_data()
+                                      .document_identifier()
+                                      .serialized_token();
+  ASSERT_FALSE(stale_token.empty());
+  EXPECT_NE(stale_token, second_token);
+  EXPECT_NE(stale_token, reload_token);
+  EXPECT_FALSE(lookup_local_token(stale_token).has_value());
+}
+
+// Tests that `PageContextWrapper` rejects extraction with `kGenericError` when
+// the page navigates to another entry after the wrapper is constructed on the
+// attacker page (latching its url and title), rather than pairing the
+// attacker's identity with the new page's content and screenshot.
+TEST_P(PageContextWrapperTest, RejectsCrossNavigationBeforeExtraction) {
+  auto attacker_item = web::NavigationItem::Create();
+  attacker_item->SetURL(GURL("https://attacker.test/"));
+  auto victim_item = web::NavigationItem::Create();
+  victim_item->SetURL(GURL("https://victim.test/"));
+  web::FakeNavigationManager* navigation_manager =
+      ConfigureFakeWebStateForNavigation(attacker_item.get());
+
+  base::test::TestFuture<PageContextWrapperCallbackResponse> future;
+  PageContextWrapper* wrapper =
+      [[PageContextWrapper alloc] initWithWebState:fake_web_state()
+                                completionCallback:future.GetCallback()];
+  wrapper.shouldGetAnnotatedPageContent = YES;
+  wrapper.shouldGetInnerText = YES;
+  wrapper.shouldGetSnapshot = YES;
+
+  CommitFakeNavigation(navigation_manager, victim_item.get());
+
+  [wrapper populatePageContextFieldsAsync];
+  // The request fails synchronously at the start of extraction.
+  EXPECT_TRUE(future.IsReady());
+
+  PageContextWrapperCallbackResponse response = future.Take();
+  ASSERT_FALSE(response.has_value());
+  EXPECT_EQ(response.error(), PageContextWrapperError::kGenericError);
+}
+
+// Tests that `PageContextWrapper` rejects extraction with `kGenericError` when
+// another history entry commits while an async extraction task (here a held
+// snapshot) is still pending.
+TEST_P(PageContextWrapperTest, RejectsNavigationCommittedDuringExtraction) {
+  auto attacker_item = web::NavigationItem::Create();
+  attacker_item->SetURL(GURL("https://attacker.test/"));
+  auto victim_item = web::NavigationItem::Create();
+  victim_item->SetURL(GURL("https://victim.test/"));
+  web::FakeNavigationManager* navigation_manager =
+      ConfigureFakeWebStateForNavigation(attacker_item.get());
+
+  base::test::TestFuture<PageContextWrapperCallbackResponse> future;
+  SnapshotHoldingPageContextWrapper* wrapper =
+      [[SnapshotHoldingPageContextWrapper alloc]
+            initWithWebState:fake_web_state()
+          completionCallback:future.GetCallback()];
+  wrapper.shouldGetSnapshot = YES;
+
+  [wrapper populatePageContextFieldsAsyncWithTimeout:kNeverTimeOut];
+  ASSERT_TRUE(wrapper.snapshotHeld);
+
+  CommitFakeNavigation(navigation_manager, victim_item.get());
+  [wrapper releaseHeldSnapshot];
+
+  PageContextWrapperCallbackResponse response = future.Take();
+  ASSERT_FALSE(response.has_value());
+  EXPECT_EQ(response.error(), PageContextWrapperError::kGenericError);
+}
+
+// Tests that a navigation that never commits (e.g. one that becomes a
+// download) during extraction does not reject the request, since the
+// committed history entry is unchanged.
+TEST_P(PageContextWrapperTest, IgnoresUncommittedNavigationDuringExtraction) {
+  auto attacker_item = web::NavigationItem::Create();
+  attacker_item->SetURL(GURL("https://attacker.test/"));
+  ConfigureFakeWebStateForNavigation(attacker_item.get());
+
+  base::test::TestFuture<PageContextWrapperCallbackResponse> future;
+  SnapshotHoldingPageContextWrapper* wrapper =
+      [[SnapshotHoldingPageContextWrapper alloc]
+            initWithWebState:fake_web_state()
+          completionCallback:future.GetCallback()];
+  wrapper.shouldGetSnapshot = YES;
+
+  [wrapper populatePageContextFieldsAsyncWithTimeout:kNeverTimeOut];
+  ASSERT_TRUE(wrapper.snapshotHeld);
+
+  web::FakeNavigationContext download_context;
+  download_context.SetWebState(fake_web_state());
+  download_context.SetUrl(GURL("https://attacker.test/file.zip"));
+  download_context.SetIsDownload(true);
+  fake_web_state()->OnNavigationStarted(&download_context);
+  fake_web_state()->OnNavigationFinished(&download_context);
+  [wrapper releaseHeldSnapshot];
+
+  PageContextWrapperCallbackResponse response = future.Take();
+  EXPECT_TRUE(response.has_value());
+}
+
+// Tests that `PageContextWrapper` rejects extraction with `kGenericError` when
+// the page itself navigates mid-flight using only attacker-controlled levers:
+// it observes the extraction nonce attribute in the shared DOM and calls
+// `history.back()` to the victim page. The snapshot is held until the victim
+// page has committed, so the request can only complete after the navigation,
+// which keeps the test free of timing races.
+TEST_P(PageContextWrapperTest, RejectsAttackerTriggeredBackNavigation) {
+  ASSERT_NO_FATAL_FAILURE(LoadVictimThenAttackerPage(
+      HtmlPage("Attacker", Paragraph(std::string(kAttackerText)),
+               RawHtml(std::string(kNonceTriggeredBackNavigationScript)))));
+
+  base::test::TestFuture<PageContextWrapperCallbackResponse> future;
+  SnapshotHoldingPageContextWrapper* wrapper =
+      [[SnapshotHoldingPageContextWrapper alloc]
+            initWithWebState:web_state()
+          completionCallback:future.GetCallback()];
+  wrapper.shouldGetAnnotatedPageContent = YES;
+  wrapper.shouldGetSnapshot = YES;
+
+  [wrapper populatePageContextFieldsAsyncWithTimeout:kNeverTimeOut];
+  ASSERT_TRUE(WaitForCommittedUrl(VictimUrl()));
+  ASSERT_TRUE(wrapper.snapshotHeld);
+  [wrapper releaseHeldSnapshot];
+
+  PageContextWrapperCallbackResponse response = future.Take();
+  ASSERT_FALSE(response.has_value());
+  EXPECT_EQ(response.error(), PageContextWrapperError::kGenericError);
+}
+
+// Tests that native range/number inputs and ARIA range widgets populate
+// `ContentAttributes.range_data`.
+TEST_P(PageContextWrapperTest, PopulatePageContext_RangeData) {
+  if (!IsRefactored()) {
+    GTEST_SKIP()
+        << "Rich Extraction not supported for the non-refactored APC wrapper";
+  }
+
+  auto page_structure = HtmlPage("", RawHtml(R"HTML(
+        <input id="range-default" type="range"
+               style="display:block;width:40px;height:10px;">
+        <input id="range" type="range" min="0" max="10" step="2" value="6"
+               aria-valuetext="6 of 10"
+               style="display:block;width:40px;height:10px;">
+        <input id="range-padded-min" type="range" min=" 80 " max="100"
+               style="display:block;width:40px;height:10px;">
+        <input id="range-step-any" type="range" min="0" max="1" step="any"
+               value="0.25" style="display:block;width:40px;height:10px;">
+        <input id="number" type="number" min="1" max="5" step="0.5" value="2.5"
+               style="display:block;width:40px;height:10px;">
+        <input id="number-unbounded" type="number"
+               style="display:block;width:40px;height:10px;">
+        <input id="number-masked" type="number" min="0" max="9999" step="1"
+               value="1234" aria-valuetext="secret"
+               style="display:block;width:40px;height:10px;
+                      -webkit-text-security:disc;">
+        <input id="number-masked-step-any" type="number" step="any" value="1234"
+               style="display:block;width:40px;height:10px;
+                      -webkit-text-security:disc;">
+        <div id="slider" role="slider" aria-valuemin="0" aria-valuemax="100"
+             aria-valuenow="75" aria-valuetext="75%"
+             style="display:block;width:40px;height:10px;"></div>
+        <div id="spinbutton" role="spinbutton" aria-valuemin="-5"
+             aria-valuemax="5" aria-valuenow="-2"
+             style="display:block;width:40px;height:10px;"></div>
+        <input id="text-spinbutton" type="text" role="spinbutton"
+               aria-valuemin="1" aria-valuemax="12" aria-valuenow="6"
+               value="6" style="display:block;width:40px;height:10px;">
+        <input id="password-slider" type="password" role="slider"
+               aria-valuemin="0" aria-valuemax="10" aria-valuenow="5"
+               value="secret" style="display:block;width:40px;height:10px;">
+        <input id="empty-password-slider" type="password" role="slider"
+               aria-valuemin="0" aria-valuemax="10" aria-valuenow="5"
+               style="display:block;width:40px;height:10px;">
+        <div id="progress" role="progressbar" aria-valuemin="0"
+             aria-valuemax="50" aria-valuenow="25"
+             style="display:block;width:40px;height:10px;"></div>
+        <div id="meter" role="meter" aria-valuemin="0" aria-valuemax="1"
+             aria-valuenow="0.8"
+             style="display:block;width:40px;height:10px;"></div>
+        <div id="scrollbar" role="scrollbar" aria-valuemin="0"
+             aria-valuemax="200" aria-valuenow="40"
+             style="display:block;width:40px;height:10px;"></div>
+        <div id="masked-slider" role="slider" aria-valuemin="0"
+             aria-valuemax="10" aria-valuenow="7"
+             style="display:block;width:40px;height:10px;
+                    -webkit-text-security:disc;"></div>
+        <div id="invalid-aria" role="slider" aria-valuenow="abc"
+             style="display:block;width:40px;height:10px;"></div>
+        <input id="number-inverted" type="number" min="10" max="5" value="7"
+               style="display:block;width:40px;height:10px;">
+        <div id="inverted-slider" role="slider" aria-valuemin="10"
+             aria-valuemax="5" aria-valuenow="7"
+             style="display:block;width:40px;height:10px;"></div>
+      )HTML"));
+  std::string main_html = page_helper_->Build(page_structure);
+
+  web::test::LoadHtml(base::SysUTF8ToNSString(main_html),
+                      test_server_.GetURL(kMainPagePath), web_state());
+
+  PageContextWrapperConfig config =
+      PageContextWrapperConfigBuilder()
+          .SetUseRichExtraction(true)
+          .SetUseRichExtractionWithActionable(true)
+          .Build();
+
+  PageContextWrapperCallbackResponse response = RunPageContextWrapperWithConfig(
+      web_state(), config, ^(PageContextWrapper* wrapper) {
+        wrapper.shouldGetAnnotatedPageContent = YES;
+      });
+
+  ASSERT_TRUE(response.has_value());
+  ASSERT_TRUE(response.value()->has_annotated_page_content());
+
+  std::vector<optimization_guide::proto::ContentNode> range_nodes;
+  auto collect =
+      [&](auto&& self,
+          const optimization_guide::proto::ContentNode& node) -> void {
+    if (node.content_attributes().has_range_data()) {
+      range_nodes.push_back(node);
+    }
+    for (const auto& child : node.children_nodes()) {
+      self(self, child);
+    }
+  };
+  collect(collect, response.value()->annotated_page_content().root_node());
+
+  // `#number-masked-step-any` (all fields redacted), `#password-slider`,
+  // `#empty-password-slider`, `#masked-slider` (masked ARIA range widget), and
+  // `#invalid-aria` (non-numeric `aria-valuenow`) omit `range_data`, leaving 15
+  // nodes.
+  ASSERT_EQ(range_nodes.size(), 15u);
+
+  // Default <input type="range"> bounds (0..100, step 1, value 50).
+  const auto& range_default = range_nodes[0].content_attributes().range_data();
+  EXPECT_TRUE(range_default.has_min_value());
+  EXPECT_EQ(range_default.min_value(), 0.0);
+  EXPECT_EQ(range_default.max_value(), 100.0);
+  EXPECT_EQ(range_default.step(), 1.0);
+  EXPECT_EQ(range_default.current_value(), 50.0);
+
+  const auto& range = range_nodes[1].content_attributes().range_data();
+  EXPECT_TRUE(range.has_min_value());
+  EXPECT_EQ(range.min_value(), 0.0);
+  EXPECT_EQ(range.max_value(), 10.0);
+  EXPECT_EQ(range.step(), 2.0);
+  EXPECT_EQ(range.current_value(), 6.0);
+  EXPECT_EQ(
+      range_nodes[1].content_attributes().form_control_data().field_value(),
+      "6 of 10");
+
+  // Whitespace-padded HTML `min=" 80 "` is rejected by strict HTML float
+  // parsing (matching WebKit), so bounds default to 0..100 and value to 50.
+  const auto& range_padded = range_nodes[2].content_attributes().range_data();
+  EXPECT_TRUE(range_padded.has_min_value());
+  EXPECT_EQ(range_padded.min_value(), 0.0);
+  EXPECT_EQ(range_padded.max_value(), 100.0);
+  EXPECT_EQ(range_padded.current_value(), 50.0);
+
+  // `step="any"` omits `step`.
+  const auto& range_step_any = range_nodes[3].content_attributes().range_data();
+  EXPECT_TRUE(range_step_any.has_min_value());
+  EXPECT_EQ(range_step_any.min_value(), 0.0);
+  EXPECT_EQ(range_step_any.max_value(), 1.0);
+  EXPECT_FALSE(range_step_any.has_step());
+  EXPECT_EQ(range_step_any.current_value(), 0.25);
+
+  const auto& number = range_nodes[4].content_attributes().range_data();
+  EXPECT_EQ(number.min_value(), 1.0);
+  EXPECT_EQ(number.max_value(), 5.0);
+  EXPECT_EQ(number.step(), 0.5);
+  EXPECT_EQ(number.current_value(), 2.5);
+
+  // Unbounded empty <input type="number"> emits only default step 1.
+  const auto& number_unbounded =
+      range_nodes[5].content_attributes().range_data();
+  EXPECT_FALSE(number_unbounded.has_min_value());
+  EXPECT_FALSE(number_unbounded.has_max_value());
+  EXPECT_FALSE(number_unbounded.has_current_value());
+  EXPECT_EQ(number_unbounded.step(), 1.0);
+
+  // CSS-masked <input type="number"> keeps bounds/step but redacts
+  // `current_value` and `field_value` (suppressing `aria-valuetext`).
+  const auto& number_masked = range_nodes[6].content_attributes().range_data();
+  EXPECT_TRUE(number_masked.has_min_value());
+  EXPECT_EQ(number_masked.min_value(), 0.0);
+  EXPECT_EQ(number_masked.max_value(), 9999.0);
+  EXPECT_EQ(number_masked.step(), 1.0);
+  EXPECT_FALSE(number_masked.has_current_value());
+  EXPECT_FALSE(range_nodes[6]
+                   .content_attributes()
+                   .form_control_data()
+                   .has_field_value());
+
+  EXPECT_EQ(range_nodes[7].content_attributes().aria_role(),
+            optimization_guide::proto::AX_ROLE_SLIDER);
+  const auto& slider = range_nodes[7].content_attributes().range_data();
+  EXPECT_TRUE(slider.has_min_value());
+  EXPECT_EQ(slider.min_value(), 0.0);
+  EXPECT_EQ(slider.max_value(), 100.0);
+  EXPECT_EQ(slider.current_value(), 75.0);
+
+  EXPECT_EQ(range_nodes[8].content_attributes().aria_role(),
+            optimization_guide::proto::AX_ROLE_SPINBUTTON);
+  const auto& spinbutton = range_nodes[8].content_attributes().range_data();
+  EXPECT_EQ(spinbutton.min_value(), -5.0);
+  EXPECT_EQ(spinbutton.max_value(), 5.0);
+  EXPECT_EQ(spinbutton.current_value(), -2.0);
+
+  // `<input type="text" role="spinbutton">` gets ARIA `range_data`, while
+  // `<input type="password" role="slider">` (both non-empty and empty) omits
+  // `range_data`.
+  EXPECT_EQ(range_nodes[9].content_attributes().aria_role(),
+            optimization_guide::proto::AX_ROLE_SPINBUTTON);
+  const auto& text_spinbutton =
+      range_nodes[9].content_attributes().range_data();
+  EXPECT_EQ(text_spinbutton.min_value(), 1.0);
+  EXPECT_EQ(text_spinbutton.max_value(), 12.0);
+  EXPECT_EQ(text_spinbutton.current_value(), 6.0);
+
+  EXPECT_EQ(range_nodes[10].content_attributes().aria_role(),
+            optimization_guide::proto::AX_ROLE_PROGRESSINDICATOR);
+  const auto& progress = range_nodes[10].content_attributes().range_data();
+  EXPECT_TRUE(progress.has_min_value());
+  EXPECT_EQ(progress.min_value(), 0.0);
+  EXPECT_EQ(progress.max_value(), 50.0);
+  EXPECT_EQ(progress.current_value(), 25.0);
+
+  EXPECT_EQ(range_nodes[11].content_attributes().aria_role(),
+            optimization_guide::proto::AX_ROLE_METER);
+  const auto& meter = range_nodes[11].content_attributes().range_data();
+  EXPECT_TRUE(meter.has_min_value());
+  EXPECT_EQ(meter.min_value(), 0.0);
+  EXPECT_EQ(meter.max_value(), 1.0);
+  EXPECT_EQ(meter.current_value(), 0.8);
+
+  EXPECT_EQ(range_nodes[12].content_attributes().aria_role(),
+            optimization_guide::proto::AX_ROLE_SCROLLBAR);
+  const auto& scrollbar = range_nodes[12].content_attributes().range_data();
+  EXPECT_TRUE(scrollbar.has_min_value());
+  EXPECT_EQ(scrollbar.min_value(), 0.0);
+  EXPECT_EQ(scrollbar.max_value(), 200.0);
+  EXPECT_EQ(scrollbar.current_value(), 40.0);
+
+  // Inverted bounds (`max < min`) clamp `max_value` to `min_value` for both
+  // native `<input type="number">` and ARIA range widgets.
+  const auto& number_inverted =
+      range_nodes[13].content_attributes().range_data();
+  EXPECT_EQ(number_inverted.min_value(), 10.0);
+  EXPECT_EQ(number_inverted.max_value(), 10.0);
+  EXPECT_EQ(number_inverted.current_value(), 7.0);
+
+  const auto& inverted_slider =
+      range_nodes[14].content_attributes().range_data();
+  EXPECT_EQ(inverted_slider.min_value(), 10.0);
+  EXPECT_EQ(inverted_slider.max_value(), 10.0);
+  EXPECT_EQ(inverted_slider.current_value(), 7.0);
+}
+
+// Tests that default (non-actionable) mode still resolves explicit ARIA roles
+// on emitted nodes such as `<input type="text" role="spinbutton">` to populate
+// `range_data`.
+TEST_P(PageContextWrapperTest, PopulatePageContext_RangeDataDefaultMode) {
+  if (!IsRefactored()) {
+    GTEST_SKIP()
+        << "Rich Extraction not supported for the non-refactored APC wrapper";
+  }
+
+  auto page_structure = HtmlPage("", RawHtml(R"HTML(
+        <input id="text-spinbutton" type="text" role="spinbutton"
+               aria-valuemin="1" aria-valuemax="12" aria-valuenow="6"
+               value="6" style="display:block;width:40px;height:10px;">
+      )HTML"));
+  std::string main_html = page_helper_->Build(page_structure);
+
+  web::test::LoadHtml(base::SysUTF8ToNSString(main_html),
+                      test_server_.GetURL(kMainPagePath), web_state());
+
+  PageContextWrapperConfig config =
+      PageContextWrapperConfigBuilder().SetUseRichExtraction(true).Build();
+
+  PageContextWrapperCallbackResponse response = RunPageContextWrapperWithConfig(
+      web_state(), config, ^(PageContextWrapper* wrapper) {
+        wrapper.shouldGetAnnotatedPageContent = YES;
+      });
+
+  ASSERT_TRUE(response.has_value());
+  ASSERT_TRUE(response.value()->has_annotated_page_content());
+
+  std::vector<optimization_guide::proto::ContentNode> range_nodes;
+  auto collect =
+      [&](auto&& self,
+          const optimization_guide::proto::ContentNode& node) -> void {
+    if (node.content_attributes().has_range_data()) {
+      range_nodes.push_back(node);
+    }
+    for (const auto& child : node.children_nodes()) {
+      self(self, child);
+    }
+  };
+  collect(collect, response.value()->annotated_page_content().root_node());
+
+  ASSERT_EQ(range_nodes.size(), 1u);
+  const auto& text_spinbutton =
+      range_nodes[0].content_attributes().range_data();
+  EXPECT_EQ(text_spinbutton.min_value(), 1.0);
+  EXPECT_EQ(text_spinbutton.max_value(), 12.0);
+  EXPECT_EQ(text_spinbutton.current_value(), 6.0);
 }
 
 INSTANTIATE_TEST_SUITE_P(,

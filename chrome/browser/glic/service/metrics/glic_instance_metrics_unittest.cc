@@ -25,7 +25,9 @@
 #include "chrome/browser/glic/public/glic_enabling.h"
 #include "chrome/browser/glic/public/glic_keyed_service_factory.h"
 #include "chrome/browser/glic/public/provider_features.h"
+#include "chrome/browser/glic/service/glic_instance_helper.h"
 #include "chrome/browser/glic/service/glic_state_tracker.h"
+#include "chrome/browser/glic/service/metrics/glic_instance_helper_metrics.h"
 #include "chrome/browser/glic/service/metrics/metrics_types.h"
 #include "chrome/browser/glic/test_support/mock_glic_keyed_service.h"
 #include "chrome/browser/glic/test_support/structured_metrics_test_util.h"
@@ -4225,6 +4227,146 @@ TEST_F(GlicInstanceMetricsTest, ZeroStateSuggestionsPendingInteraction) {
       "ContextualCueing.GlicSuggestions.Interaction.BySource.RecentPages", 0);
 }
 
+TEST_F(GlicInstanceMetricsTest, ZeroStateSuggestionsClosedBeforeLoaded) {
+  using Source = GlicInstanceMetrics::ZeroStateSuggestionsSource;
+  using Interaction = ZeroStateSuggestionsInteraction;
+  const GURL ntp_url("chrome://newtab/");
+  EXPECT_CALL(mock_tab_, GetTabHandle()).WillRepeatedly(testing::Return(1));
+
+  metrics_.OnVisibilityChanged(true);
+  metrics_.OnShowInSidePanel(&mock_tab_);
+  metrics_.OnZeroStateSuggestionsPending(ntp_url, /*is_new_tab_page=*/true);
+
+  // Closing an inactive embedder while pending must not end the impression.
+  metrics_.OnClose(/*is_active_embedder=*/false);
+  histogram_tester_.ExpectBucketCount(
+      "ContextualCueing.GlicSuggestions.Interaction.PageType.NewTabPage",
+      Interaction::kClosedBeforeSuggestionsLoaded, 0);
+
+  // Closing the active embedder before suggestions arrive records
+  // kClosedBeforeSuggestionsLoaded on PageType.* only.
+  metrics_.OnClose(/*is_active_embedder=*/true);
+  metrics_.OnVisibilityChanged(false);
+  // Late suggestions arriving after close must not record anything.
+  metrics_.OnZeroStateSuggestionsShown(ntp_url, /*is_new_tab_page=*/true,
+                                       Source::kRecentPages);
+
+  histogram_tester_.ExpectTotalCount(
+      "ContextualCueing.GlicSuggestions.Interaction.PageType.NewTabPage", 2);
+  histogram_tester_.ExpectBucketCount(
+      "ContextualCueing.GlicSuggestions.Interaction.PageType.NewTabPage",
+      Interaction::kShown, 1);
+  histogram_tester_.ExpectBucketCount(
+      "ContextualCueing.GlicSuggestions.Interaction.PageType.NewTabPage",
+      Interaction::kClosedBeforeSuggestionsLoaded, 1);
+  histogram_tester_.ExpectBucketCount(
+      "ContextualCueing.GlicSuggestions.Interaction.PageType.NewTabPage",
+      Interaction::kClosedWithoutInteraction, 0);
+  histogram_tester_.ExpectTotalCount(
+      "ContextualCueing.GlicSuggestions.Interaction.BySource.RecentPages", 0);
+  histogram_tester_.ExpectTotalCount(
+      "ContextualCueing.GlicSuggestions.Interaction.BySource.PageContext", 0);
+  histogram_tester_.ExpectTotalCount(
+      "ContextualCueing.GlicSuggestions.Interaction.BySource.Static", 0);
+}
+
+TEST_F(GlicInstanceMetricsTest,
+       ZeroStateSuggestionsDestroyedWhilePendingVsDeliveredWhileHidden) {
+  using Source = GlicInstanceMetrics::ZeroStateSuggestionsSource;
+  using Interaction = ZeroStateSuggestionsInteraction;
+  const GURL web_url("https://a.example.com/");
+  const GURL ntp_url("chrome://newtab/");
+  EXPECT_CALL(mock_tab_, GetTabHandle()).WillRepeatedly(testing::Return(1));
+
+  // Backgrounded by a tab switch and destroyed before suggestions ever arrive:
+  // records kClosedBeforeSuggestionsLoaded.
+  {
+    GlicInstanceMetrics metrics(&profile_metrics_service_, &profile_);
+    metrics.OnVisibilityChanged(true);
+    metrics.OnShowInSidePanel(&mock_tab_);
+    metrics.OnZeroStateSuggestionsPending(web_url, /*is_new_tab_page=*/false);
+    metrics.OnSidePanelClosed(&mock_tab_,
+                              GlicInstanceMetrics::CloseReason::kTabSwitched);
+    metrics.OnVisibilityChanged(false);
+    // GlicInstanceImpl::OnBoundTabDestroyed() order for an inactive embedder.
+    metrics.OnBoundTabDestroyed(&mock_tab_, /*is_active_embedder=*/false);
+    metrics.OnClose(/*is_active_embedder=*/false);
+  }  // Destructor calls OnInstanceDestroyed().
+
+  histogram_tester_.ExpectTotalCount(
+      "ContextualCueing.GlicSuggestions.Interaction.PageType.WebPage", 2);
+  histogram_tester_.ExpectBucketCount(
+      "ContextualCueing.GlicSuggestions.Interaction.PageType.WebPage",
+      Interaction::kShown, 1);
+  histogram_tester_.ExpectBucketCount(
+      "ContextualCueing.GlicSuggestions.Interaction.PageType.WebPage",
+      Interaction::kClosedBeforeSuggestionsLoaded, 1);
+  histogram_tester_.ExpectBucketCount(
+      "ContextualCueing.GlicSuggestions.Interaction.PageType.WebPage",
+      Interaction::kClosedWithoutInteraction, 0);
+  histogram_tester_.ExpectTotalCount(
+      "ContextualCueing.GlicSuggestions.Interaction.BySource.PageContext", 0);
+  histogram_tester_.ExpectTotalCount(
+      "ContextualCueing.GlicSuggestions.Interaction.BySource.Static", 0);
+
+  // Suggestions finish loading while hidden, then the instance is destroyed
+  // without returning: records kClosedWithoutInteraction (not before-loaded) on
+  // PageType.*, and nothing on BySource.* since Shown was never visible.
+  {
+    GlicInstanceMetrics metrics(&profile_metrics_service_, &profile_);
+    metrics.OnVisibilityChanged(true);
+    metrics.OnZeroStateSuggestionsPending(ntp_url, /*is_new_tab_page=*/true);
+    metrics.OnVisibilityChanged(false);
+    metrics.OnZeroStateSuggestionsShown(ntp_url, /*is_new_tab_page=*/true,
+                                        Source::kRecentPages);
+  }  // Destructor calls OnInstanceDestroyed().
+
+  histogram_tester_.ExpectTotalCount(
+      "ContextualCueing.GlicSuggestions.Interaction.PageType.NewTabPage", 2);
+  histogram_tester_.ExpectBucketCount(
+      "ContextualCueing.GlicSuggestions.Interaction.PageType.NewTabPage",
+      Interaction::kShown, 1);
+  histogram_tester_.ExpectBucketCount(
+      "ContextualCueing.GlicSuggestions.Interaction.PageType.NewTabPage",
+      Interaction::kClosedWithoutInteraction, 1);
+  histogram_tester_.ExpectBucketCount(
+      "ContextualCueing.GlicSuggestions.Interaction.PageType.NewTabPage",
+      Interaction::kClosedBeforeSuggestionsLoaded, 0);
+  histogram_tester_.ExpectTotalCount(
+      "ContextualCueing.GlicSuggestions.Interaction.BySource.RecentPages", 0);
+}
+
+TEST_F(GlicInstanceMetricsTest,
+       ZeroStateSuggestionsClosedDuringSamePageRefetch) {
+  using Source = GlicInstanceMetrics::ZeroStateSuggestionsSource;
+  using Interaction = ZeroStateSuggestionsInteraction;
+  const GURL ntp_url("chrome://newtab/");
+  EXPECT_CALL(mock_tab_, GetTabHandle()).WillRepeatedly(testing::Return(1));
+
+  metrics_.OnVisibilityChanged(true);
+  metrics_.OnShowInSidePanel(&mock_tab_);
+  metrics_.OnZeroStateSuggestionsPending(ntp_url, /*is_new_tab_page=*/true);
+  metrics_.OnZeroStateSuggestionsShown(ntp_url, /*is_new_tab_page=*/true,
+                                       Source::kRecentPages);
+  // A refetch on the same page keeps the loaded source, so closing while it is
+  // pending counts as a close after suggestions loaded.
+  metrics_.OnZeroStateSuggestionsPending(ntp_url, /*is_new_tab_page=*/true);
+  metrics_.OnClose(/*is_active_embedder=*/true);
+
+  histogram_tester_.ExpectBucketCount(
+      "ContextualCueing.GlicSuggestions.Interaction.PageType.NewTabPage",
+      Interaction::kShown, 1);
+  histogram_tester_.ExpectBucketCount(
+      "ContextualCueing.GlicSuggestions.Interaction.PageType.NewTabPage",
+      Interaction::kClosedWithoutInteraction, 1);
+  histogram_tester_.ExpectBucketCount(
+      "ContextualCueing.GlicSuggestions.Interaction.PageType.NewTabPage",
+      Interaction::kClosedBeforeSuggestionsLoaded, 0);
+  histogram_tester_.ExpectBucketCount(
+      "ContextualCueing.GlicSuggestions.Interaction.BySource.RecentPages",
+      Interaction::kClosedWithoutInteraction, 1);
+}
+
 TEST_F(GlicInstanceMetricsTest,
        ZeroStateSuggestionsSourceDeliveredWhileHidden) {
   using Source = GlicInstanceMetrics::ZeroStateSuggestionsSource;
@@ -4758,6 +4900,12 @@ TEST_F(GlicInstanceMetricsTest,
        StructuredReason::CLIENT_LOAD_TIMEOUT_BEFORE_ONLOAD},
       {ClientLoadErrorReason::kClientLoadTimeoutAfterOnload,
        StructuredReason::CLIENT_LOAD_TIMEOUT_AFTER_ONLOAD},
+      {ClientLoadErrorReason::kGuestOriginBlockedGuestOrigin,
+       StructuredReason::GUEST_ORIGIN_BLOCKED_GUEST_ORIGIN},
+      {ClientLoadErrorReason::kGuestOriginBlockedNonHttp,
+       StructuredReason::GUEST_ORIGIN_BLOCKED_NON_HTTP},
+      {ClientLoadErrorReason::kGuestOriginBlockedGoogleDomain,
+       StructuredReason::GUEST_ORIGIN_BLOCKED_GOOGLE_DOMAIN},
   };
 
   constexpr uint64_t kInvocationId = 42;
@@ -5878,6 +6026,23 @@ TEST_F(GlicInstanceMetricsGeicFreTest, EnterpriseGeicOnboardingDismissed) {
       "Glic.Enterprise.Fre.TotalTime.Dismissed.Onboarding", 1);
   histogram_tester_.ExpectTotalCount(
       "Glic.Consumer.Fre.TotalTime.Dismissed.Onboarding", 0);
+}
+
+TEST_F(GlicInstanceMetricsTest,
+       OnShowInSidePanel_WebContinuityMarksTabAsWebHandoffDaisyChained) {
+  EXPECT_CALL(mock_tab_, GetTabHandle()).WillRepeatedly(testing::Return(1));
+  EXPECT_CALL(mock_tab_, GetContents())
+      .WillRepeatedly(testing::Return(nullptr));
+  GlicInstanceHelper helper(&mock_tab_);
+
+  metrics_.OnOpen(mojom::InvocationSource::kWebContinuity,
+                  ShowOptions::ForSidePanel(mock_tab_));
+  metrics_.OnShowInSidePanel(&mock_tab_);
+  helper.OnDaisyChainAction(DaisyChainFirstAction::kInputSubmitted);
+
+  histogram_tester_.ExpectUniqueSample(
+      "Glic.Instance.AutoOpenedPanel.FirstAction.WebHandoff",
+      DaisyChainFirstAction::kInputSubmitted, 1);
 }
 
 }  // namespace glic

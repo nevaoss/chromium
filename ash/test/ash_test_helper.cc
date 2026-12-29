@@ -14,6 +14,7 @@
 #include "ash/constants/ash_switches.h"
 #include "ash/display/display_configuration_controller_test_api.h"
 #include "ash/display/screen_ash.h"
+#include "ash/display/window_tree_host_manager.h"
 #include "ash/host/ash_window_tree_host.h"
 #include "ash/keyboard/keyboard_controller_impl.h"
 #include "ash/keyboard/test_keyboard_ui.h"
@@ -43,9 +44,9 @@
 #include "ash/wm/desks/templates/saved_desk_test_helper.h"
 #include "ash/wm/overview/overview_controller.h"
 #include "ash/wm/tablet_mode/tablet_mode_controller.h"
+#include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/memory/scoped_refptr.h"
-#include "base/notimplemented.h"
-#include "base/notreached.h"
 #include "base/run_loop.h"
 #include "base/system/sys_info.h"
 #include "base/system/system_monitor.h"
@@ -93,10 +94,8 @@
 #include "ui/events/gesture_detection/gesture_configuration.h"
 #include "ui/gfx/geometry/point.h"
 #include "ui/platform_window/common/platform_window_defaults.h"
-#include "ui/views/test/views_test_helper_aura.h"
-#include "ui/wm/core/capture_controller.h"
+#include "ui/views/test/widget_test.h"
 #include "ui/wm/core/cursor_manager.h"
-#include "ui/wm/core/focus_controller.h"
 
 namespace ash {
 
@@ -152,11 +151,7 @@ class AshTestHelper::ScopedInputMethodManagerHolder {
       manager_;
 };
 
-AshTestHelper::AshTestHelper(ui::ContextFactory* context_factory)
-    : AuraTestHelper(context_factory) {
-  views::ViewsTestHelperAura::SetFallbackTestViewsDelegateFactory(
-      &MakeTestViewsDelegate);
-}
+AshTestHelper::AshTestHelper() = default;
 
 AshTestHelper::~AshTestHelper() {
   CHECK(!is_set_up_);
@@ -167,20 +162,6 @@ AshTestHelper::~AshTestHelper() {
     // Screen after the shell shuts down (which they use TearDown() to trigger).
     ScreenAsh::DeleteScreenForShutdown();
   }
-
-  // This should never have a meaningful effect, since either there is no
-  // ViewsTestHelperAura instance or the instance is currently in its
-  // destructor.
-  views::ViewsTestHelperAura::SetFallbackTestViewsDelegateFactory(nullptr);
-}
-
-void AshTestHelper::SetUp() {
-  // This overrides aura::test::AuraTestHelper::SetUp(), but cannot set up
-  // AshTestHelper, because InitParams::local_state is required and there is
-  // no LocalState available here. Callers should call SetUp(InitParams)
-  // instead, or subclasses (e.g. ones created via views::ViewsTestHelperAura)
-  // should override this to give LocalState.
-  NOTREACHED() << "Use SetUp(InitParams) with InitParams::local_state";
 }
 
 void AshTestHelper::TearDown() {
@@ -232,6 +213,8 @@ void AshTestHelper::TearDown() {
 
   // Stop event dispatch like we do in ChromeBrowserMainExtraPartsAsh.
   Shell::Get()->ShutdownEventDispatch();
+
+  views::test::WidgetTest::SetRootWindowProvider(base::NullCallback());
 
   // --------------------------------------------------------------------------
   // Phase 2: Shell Destruction
@@ -320,7 +303,8 @@ void AshTestHelper::TearDown() {
   // ColorProviderInitializers. crbug.com/1349232.
   ui::ColorProviderManager::ResetForTesting();
 
-  AuraTestHelper::TearDown();
+  // Destroying it also tears it down.
+  aura_test_helper_.reset();
 
   // Cleanup the global state for InputMethodManager, but only if
   // it was setup by this test helper. This allows tests to implement
@@ -352,22 +336,6 @@ aura::WindowTreeHost* AshTestHelper::GetHost() {
   return manager->GetAshWindowTreeHostForDisplayId(id)->AsWindowTreeHost();
 }
 
-aura::TestScreen* AshTestHelper::GetTestScreen() {
-  // If a test needs this, we may need to refactor TestScreen such that its
-  // methods can operate atop some sort of real screen/host/display, and hook
-  // them to the ones provided by the shell.  For now, not bothering.
-  NOTIMPLEMENTED();
-  return nullptr;
-}
-
-aura::client::FocusClient* AshTestHelper::GetFocusClient() {
-  return Shell::Get()->focus_controller();
-}
-
-aura::client::CaptureClient* AshTestHelper::GetCaptureClient() {
-  return wm::CaptureController::Get();
-}
-
 void AshTestHelper::SetUp(InitParams init_params) {
   CHECK(!is_set_up_);
   is_set_up_ = true;
@@ -378,6 +346,8 @@ void AshTestHelper::SetUp(InitParams init_params) {
   // Corresponds to ChromeBrowserMainPartsAsh::PreEarlyInitialization() and
   // general test environment setup.
   // --------------------------------------------------------------------------
+  aura_test_helper_.emplace(init_params.context_factory);
+
   command_line_ = std::make_unique<base::test::ScopedCommandLine>();
   statistics_provider_ =
       std::make_unique<system::ScopedFakeStatisticsProvider>();
@@ -537,7 +507,7 @@ void AshTestHelper::SetUp(InitParams init_params) {
   if (!shell_init_params.delegate) {
     shell_init_params.delegate = std::make_unique<TestShellDelegate>();
   }
-  shell_init_params.context_factory = GetContextFactory();
+  shell_init_params.context_factory = aura_test_helper_->GetContextFactory();
   shell_init_params.local_state = init_params.local_state;
   shell_init_params.keyboard_ui_factory =
       std::make_unique<TestKeyboardUIFactory>();
@@ -549,6 +519,9 @@ void AshTestHelper::SetUp(InitParams init_params) {
       std::make_unique<display::FakeDisplayDelegate>();
   Shell::CreateInstance(std::move(shell_init_params));
   Shell* shell = Shell::Get();
+
+  views::test::WidgetTest::SetRootWindowProvider(
+      base::BindRepeating(&Shell::GetAllRootWindows));
 
   chromeos::MultitaskMenuNudgeController::SetSuppressNudgeForTesting(true);
 

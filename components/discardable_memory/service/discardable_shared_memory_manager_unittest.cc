@@ -62,8 +62,8 @@ class DiscardableSharedMemoryManagerTest : public testing::Test {
 };
 
 TEST_F(DiscardableSharedMemoryManagerTest, AllocateForClient) {
-  constexpr int kDataSize = 1024;
-  std::array<uint8_t, kDataSize> data;
+  constexpr base::ByteSize kDataSize = base::KiB(1);
+  std::array<uint8_t, kDataSize.InBytes()> data;
   data.fill(0x80);
 
   base::UnsafeSharedMemoryRegion shared_region;
@@ -85,7 +85,7 @@ TEST_F(DiscardableSharedMemoryManagerTest, AllocateForClient) {
 }
 
 TEST_F(DiscardableSharedMemoryManagerTest, Purge) {
-  constexpr int kDataSize = 1024;
+  constexpr base::ByteSize kDataSize = base::KiB(1);
 
   base::UnsafeSharedMemoryRegion shared_region1;
   manager_->AllocateLockedDiscardableSharedMemoryForClient(
@@ -149,7 +149,7 @@ TEST_F(DiscardableSharedMemoryManagerTest, Purge) {
 }
 
 TEST_F(DiscardableSharedMemoryManagerTest, EnforceMemoryPolicy) {
-  constexpr int kDataSize = 1024;
+  constexpr base::ByteSize kDataSize = base::KiB(1);
 
   base::UnsafeSharedMemoryRegion shared_region;
   manager_->AllocateLockedDiscardableSharedMemoryForClient(
@@ -187,7 +187,7 @@ TEST_F(DiscardableSharedMemoryManagerTest, EnforceMemoryPolicy) {
 
 TEST_F(DiscardableSharedMemoryManagerTest,
        ReduceMemoryAfterSegmentHasBeenDeleted) {
-  constexpr int kDataSize = 1024;
+  constexpr base::ByteSize kDataSize = base::KiB(1);
 
   base::UnsafeSharedMemoryRegion shared_region1;
   manager_->AllocateLockedDiscardableSharedMemoryForClient(
@@ -226,7 +226,7 @@ TEST_F(DiscardableSharedMemoryManagerTest,
 
 #if !BUILDFLAG(IS_MAC) && !BUILDFLAG(IS_WIN)
 TEST_F(DiscardableSharedMemoryManagerTest, OnModerateMemoryPressure) {
-  constexpr int kDataSize = 1024;
+  constexpr base::ByteSize kDataSize = base::KiB(1);
 
   base::UnsafeSharedMemoryRegion shared_region1;
   manager_->AllocateLockedDiscardableSharedMemoryForClient(
@@ -266,7 +266,7 @@ TEST_F(DiscardableSharedMemoryManagerTest, OnModerateMemoryPressure) {
 }
 
 TEST_F(DiscardableSharedMemoryManagerTest, OnCriticalMemoryPressure) {
-  constexpr int kDataSize = 1024;
+  constexpr base::ByteSize kDataSize = base::KiB(1);
 
   base::UnsafeSharedMemoryRegion shared_region1;
   manager_->AllocateLockedDiscardableSharedMemoryForClient(
@@ -334,7 +334,7 @@ class SetMaxBytesRunner : public base::DelegateSimpleThread::Delegate {
 
 TEST_F(DiscardableSharedMemoryManagerScheduleEnforceMemoryPolicyTest,
        SetMaxBytesOnSimpleThread) {
-  constexpr int kDataSize = 1024;
+  constexpr base::ByteSize kDataSize = base::KiB(1);
 
   base::UnsafeSharedMemoryRegion shared_region;
   manager_->AllocateLockedDiscardableSharedMemoryForClient(
@@ -343,7 +343,7 @@ TEST_F(DiscardableSharedMemoryManagerScheduleEnforceMemoryPolicyTest,
 
   // Set the max bytes to a value that will require EnforceMemoryPolicy()
   // to be schedule on a thread without a message loop.
-  SetMaxBytesRunner runner(manager_.get(), base::ByteSize(kDataSize - 1));
+  SetMaxBytesRunner runner(manager_.get(), kDataSize - base::ByteSizeDelta(1));
   base::DelegateSimpleThread thread(&runner, "max_bytes_setter");
   thread.Start();
   thread.Join();
@@ -352,7 +352,7 @@ TEST_F(DiscardableSharedMemoryManagerScheduleEnforceMemoryPolicyTest,
 #if !BUILDFLAG(IS_MAC) && !BUILDFLAG(IS_WIN)
 TEST_F(DiscardableSharedMemoryManagerTest,
        MemoryConsumerLimitUpdateAndRelease) {
-  constexpr int kDataSize = 1024;
+  constexpr base::ByteSize kDataSize = base::KiB(1);
 
   base::UnsafeSharedMemoryRegion shared_region1;
   manager_->AllocateLockedDiscardableSharedMemoryForClient(

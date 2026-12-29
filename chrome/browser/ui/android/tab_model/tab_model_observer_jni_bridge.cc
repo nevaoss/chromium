@@ -7,7 +7,6 @@
 #include <vector>
 
 #include "base/android/jni_android.h"
-#include "base/android/token_android.h"
 #include "base/memory/raw_ptr.h"
 #include "chrome/browser/android/tab_android.h"
 #include "chrome/browser/tab_list/tab_removed_reason.h"
@@ -217,11 +216,11 @@ void TabModelObserverJniBridge::OnTabGroupCreated(
   }
 }
 
-void TabModelObserverJniBridge::OnTabGroupRemoving(base::Token group_id) {
-  auto tab_group_id = tab_groups::TabGroupId::FromRawToken(group_id);
-  CHECK(!tab_group_id.is_empty());
+void TabModelObserverJniBridge::OnTabGroupRemoving(
+    tab_groups::TabGroupId group_id) {
+  CHECK(!group_id.is_empty());
   for (auto& observer : model_observers_) {
-    observer.OnTabGroupRemoving(tab_group_id);
+    observer.OnTabGroupRemoving(group_id);
   }
 }
 
@@ -233,11 +232,11 @@ void TabModelObserverJniBridge::OnTabGroupMoved(
   }
 }
 
-void TabModelObserverJniBridge::OnTabGroupVisualsChanged(base::Token group_id) {
-  auto tab_group_id = tab_groups::TabGroupId::FromRawToken(group_id);
-  CHECK(!tab_group_id.is_empty());
+void TabModelObserverJniBridge::OnTabGroupVisualsChanged(
+    tab_groups::TabGroupId group_id) {
+  CHECK(!group_id.is_empty());
   for (auto& observer : model_observers_) {
-    observer.OnTabGroupVisualsChanged(tab_group_id);
+    observer.OnTabGroupVisualsChanged(group_id);
   }
 }
 
@@ -255,6 +254,16 @@ void TabModelObserverJniBridge::OnSplitTabRemoved(
     const std::vector<tabs::TabInterface*>& tabs) {
   for (auto& observer : interface_observers_) {
     observer.OnSplitTabRemoved(*tab_model_, split_id, tabs);
+  }
+}
+
+void TabModelObserverJniBridge::OnSplitTabVisualsChanged(
+    const split_tabs::SplitTabId& split_id,
+    const split_tabs::SplitTabVisualData& old_visual_data,
+    const split_tabs::SplitTabVisualData& new_visual_data) {
+  for (auto& observer : interface_observers_) {
+    observer.OnSplitTabVisualsChanged(*tab_model_, split_id, old_visual_data,
+                                      new_visual_data);
   }
 }
 

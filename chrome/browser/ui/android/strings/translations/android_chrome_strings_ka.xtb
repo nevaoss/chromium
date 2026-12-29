@@ -146,6 +146,7 @@
 <translation id="1515901671075971249">ჩანართში ნავიგაციის მალსახმობები</translation>
 <translation id="1516966594427080024">ახალი ფანჯრის გახსნა ინკოგნიტო რეჟიმში</translation>
 <translation id="152204906462707884">სწრაფად წაშალეთ დათვალიერების ისტორია და უკეთ მართეთ თქვენი კონფიდენციალურობა</translation>
+<translation id="1531038290222364269">ჩანართების ჩვენება</translation>
 <translation id="153446405401665083">ხელმისაწვდომია Chrome-ის ახალი ვერსია.</translation>
 <translation id="1537160738459068682">დეველოპერთა ხელსაწყოების ელემენტების გახსნა</translation>
 <translation id="1540012742443808215">მისამართთა ზოლი ამჟამად ზემოთაა</translation>
@@ -168,6 +169,7 @@
 <translation id="1600756129506222718"><ph name="TAB_TITLE" />, კონტენტის გასაზიარებელი ჩანართი</translation>
 <translation id="1601378265092360672">დათვალიერების მონაცემები მოიცავს თქვენს დათვალიერების ისტორიას, ქუქი-ჩანაწერებს და საიტის სხვა მონაცემებს, ქეშირებულ სურათებსა და ფაილებს და ღია ჩანართებს</translation>
 <translation id="160275202205869636">ჩართვის შემთხვევაში, მონაცემები გამოიყენება და თქვენს Google ანგარიშში ინახება. გამორთვის შემთხვევაში, მონაცემები მხოლოდ ამ მოწყობილობაზე ინახება.</translation>
+<translation id="1620510694547887537">კამერა</translation>
 <translation id="1628019612362412531">{NUM_SELECTED,plural, =1{1 არჩეული ერთეულის ამოშლა}other{# არჩეული ერთეულის ამოშლა}}</translation>
 <translation id="1639239467298939599">იტვირთება</translation>
 <translation id="1641113438599504367">Safe Browsing</translation>
@@ -496,6 +498,7 @@
 <translation id="2909615210195135082">Google შეტყობინებების პლატფორმა</translation>
 <translation id="2912247081180973411">ფანჯრების დახურვა</translation>
 <translation id="2912345083818861431">გახსნილი ინკოგნიტო ჩანართების სანახავად გამოიყენეთ ეკრანის დაბლოკვა</translation>
+<translation id="2916900049900975670"><ph name="FIRST_PART" />, <ph name="SECOND_PART" /></translation>
 <translation id="2918484639460781603">პარამეტრებზე გადასვლა</translation>
 <translation id="2920713489113095380"><ph name="TAB_TITLE" />, დადუმებული ჩანართი</translation>
 <translation id="2923908459366352541">სახელი არასწორია</translation>
@@ -579,6 +582,7 @@
 <translation id="3232754137068452469">ვებ-აპი</translation>
 <translation id="3236059992281584593">დარჩენილია 1 წთ</translation>
 <translation id="3237087289225714896">სტანდარტული წინაწარი ჩატვირთვა:</translation>
+<translation id="3242123554343253302">Chrome პროფილის დამატება</translation>
 <translation id="3243650379537999343">გათამაშება</translation>
 <translation id="3244271242291266297">თთ</translation>
 <translation id="3245429137663807393">თუ თქვენ აზიარებთ Chrome-ის მოხმარების ანგარიშებსაც, ეს ანგარიშები ასევე მოიცავს თქვენ მიერ მონახულებულ URL-ებს</translation>
@@ -769,6 +773,7 @@
 <translation id="4024768890073681126">თქვენს ბრაუზერს მართავს თქვენი მშობელი</translation>
 <translation id="4027569221211770437"><ph name="FOLDER_TITLE" /> საქაღალდე</translation>
 <translation id="4034817413553209278">{HOURS,plural, =1{# სთ}other{# სთ}}</translation>
+<translation id="4035877632587724847">არ დაიშვას</translation>
 <translation id="4042941173059740150">გადადით <ph name="SITE_ETLD_PLUS_ONE" />-ზე <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" />-ით</translation>
 <translation id="4044708993631234325">ქვედა ფურცელი</translation>
 <translation id="4045441967987592849">ხელახლა გახსნა</translation>
@@ -1404,6 +1409,7 @@
 <translation id="6411219469806822692">უფრო ზემოთ ასვლა ვერ მოხერხდება. ცადეთ გვერდის უფრო ზემოდან დაწყება.</translation>
 <translation id="6412215853589222273"><ph name="TAB_TITLE" />, არჩეულია რამდენიმე ჩანართი</translation>
 <translation id="641643625718530986">ბეჭდვა…</translation>
+<translation id="6421842534761702437">აირჩიეთ „მხოლოდ დაწკაპუნებისას“ <ph name="EXTENSION_NAME" />-ის ქვეშ ამ მენიუში, რათა შეცვალოთ, როგორ შეუძლია საიტს თქვენს მონაცემებზე წვდომა.</translation>
 <translation id="6433501201775827830">აირჩიეთ საძიებო სისტემა</translation>
 <translation id="6434309073475700221">გაუქმება</translation>
 <translation id="6435307030888827407">გამოსულ მდგომარეობაში დარჩენა</translation>
@@ -2134,6 +2140,7 @@
 <translation id="9027728231343310283">მოქმედების გაუქმება <ph name="SITE" />-ისთვის</translation>
 <translation id="9035378196785279980">გადატანა:\u2026</translation>
 <translation id="9038316201889095704">გვერდზე ძიება გათიშულია, სანამ შეუნახავი ცვლილებებია.</translation>
+<translation id="9038940927403120310">სრულეკრანიან რეჟიმში შესვლა ან ამ რეჟიმიდან გამოსვლა</translation>
 <translation id="904146253922032365">ხანგრძლივად შეეხეთ ჩანართების ვერტიკალურად საჩვენებლად</translation>
 <translation id="9042893549633094279">კონფიდენციალურობა და უსაფრთხოება</translation>
 <translation id="9047347135558855162">სწრაფად დაიწყეთ ძიება Chrome-ში</translation>

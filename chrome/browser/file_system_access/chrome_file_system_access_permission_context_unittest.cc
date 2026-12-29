@@ -2659,6 +2659,137 @@ TEST_F(ChromeFileSystemAccessPermissionContextTest,
   }
 }
 
+TEST_F(ChromeFileSystemAccessPermissionContextTest,
+       ConfirmSensitiveEntryAccess_GitWritePathMetrics) {
+  using GitWritePath = ChromeFileSystemAccessPermissionContext::GitWritePath;
+  constexpr char kHistogramName[] = "Storage.FileSystemAccess.GitWritePath";
+
+#if defined(FILE_PATH_USES_DRIVE_LETTERS)
+  base::FilePath root(FILE_PATH_LITERAL("c:\\"));
+#else
+  base::FilePath root(FILE_PATH_LITERAL("/"));
+#endif
+  const base::FilePath git_dir = root.AppendASCII("repo").AppendASCII(".git");
+
+  struct TestCase {
+    // Target path to check against the sensitive-entry blocklist.
+    base::FilePath path;
+    // Handle type passed to `ConfirmSensitiveEntryAccess`.
+    HandleType handle_type;
+    // Expected result for write triggers (`kSave` and `kProgrammaticWrite`).
+    SensitiveDirectoryResult expected_result;
+    // Expected histogram bucket recorded for write triggers.
+    GitWritePath expected_bucket;
+  };
+  const TestCase kCases[] = {
+      {git_dir.AppendASCII("objects"), HandleType::kDirectory,
+       SensitiveDirectoryResult::kAllowed, GitWritePath::kObjects},
+      {git_dir.AppendASCII("objects").AppendASCII("ab").AppendASCII("cd1234"),
+       HandleType::kFile, SensitiveDirectoryResult::kAllowed,
+       GitWritePath::kObjects},
+      {git_dir.AppendASCII("refs").AppendASCII("heads").AppendASCII("main"),
+       HandleType::kFile, SensitiveDirectoryResult::kAllowed,
+       GitWritePath::kRefs},
+      {git_dir.AppendASCII("reftable").AppendASCII("tables.list"),
+       HandleType::kFile, SensitiveDirectoryResult::kAllowed,
+       GitWritePath::kReftable},
+      {git_dir.AppendASCII("logs").AppendASCII("HEAD"), HandleType::kFile,
+       SensitiveDirectoryResult::kAllowed, GitWritePath::kLogs},
+      {git_dir.AppendASCII("index"), HandleType::kFile,
+       SensitiveDirectoryResult::kAllowed, GitWritePath::kIndex},
+      {git_dir.AppendASCII("index.lock"), HandleType::kFile,
+       SensitiveDirectoryResult::kAllowed, GitWritePath::kIndex},
+      {git_dir.AppendASCII("packed-refs"), HandleType::kFile,
+       SensitiveDirectoryResult::kAllowed, GitWritePath::kPackedRefs},
+      {git_dir.AppendASCII("packed-refs.lock"), HandleType::kFile,
+       SensitiveDirectoryResult::kAllowed, GitWritePath::kPackedRefs},
+      {git_dir.AppendASCII("packed-refs.new"), HandleType::kFile,
+       SensitiveDirectoryResult::kAllowed, GitWritePath::kPackedRefs},
+      {git_dir.AppendASCII("shallow"), HandleType::kFile,
+       SensitiveDirectoryResult::kAllowed, GitWritePath::kShallow},
+      {git_dir.AppendASCII("shallow.lock"), HandleType::kFile,
+       SensitiveDirectoryResult::kAllowed, GitWritePath::kShallow},
+      {git_dir.AppendASCII("HEAD"), HandleType::kFile,
+       SensitiveDirectoryResult::kAllowed, GitWritePath::kHead},
+      {git_dir.AppendASCII("HEAD.lock"), HandleType::kFile,
+       SensitiveDirectoryResult::kAllowed, GitWritePath::kHead},
+      {git_dir.AppendASCII("ORIG_HEAD"), HandleType::kFile,
+       SensitiveDirectoryResult::kAllowed, GitWritePath::kOrigHead},
+      {git_dir.AppendASCII("ORIG_HEAD.lock"), HandleType::kFile,
+       SensitiveDirectoryResult::kAllowed, GitWritePath::kOrigHead},
+      {git_dir.AppendASCII("FETCH_HEAD"), HandleType::kFile,
+       SensitiveDirectoryResult::kAllowed, GitWritePath::kFetchHead},
+      {git_dir.AppendASCII("MERGE_HEAD"), HandleType::kFile,
+       SensitiveDirectoryResult::kAllowed, GitWritePath::kMergeHead},
+      {git_dir.AppendASCII("CHERRY_PICK_HEAD"), HandleType::kFile,
+       SensitiveDirectoryResult::kAllowed, GitWritePath::kCherryPickHead},
+      {git_dir.AppendASCII("REVERT_HEAD"), HandleType::kFile,
+       SensitiveDirectoryResult::kAllowed, GitWritePath::kRevertHead},
+      {git_dir.AppendASCII("MERGE_MSG"), HandleType::kFile,
+       SensitiveDirectoryResult::kAllowed, GitWritePath::kMergeMsg},
+      {git_dir.AppendASCII("MERGE_MODE"), HandleType::kFile,
+       SensitiveDirectoryResult::kAllowed, GitWritePath::kMergeMode},
+      {git_dir.AppendASCII("COMMIT_EDITMSG"), HandleType::kFile,
+       SensitiveDirectoryResult::kAllowed, GitWritePath::kCommitEditmsg},
+      {git_dir, HandleType::kDirectory, SensitiveDirectoryResult::kAbort,
+       GitWritePath::kOtherBlocked},
+      {git_dir.AppendASCII("config"), HandleType::kFile,
+       SensitiveDirectoryResult::kAbort, GitWritePath::kOtherBlocked},
+      {git_dir.AppendASCII("hooks").AppendASCII("pre-commit"),
+       HandleType::kFile, SensitiveDirectoryResult::kAbort,
+       GitWritePath::kOtherBlocked},
+      {git_dir.AppendASCII("objects").AppendASCII("info").AppendASCII(
+           "alternates"),
+       HandleType::kFile, SensitiveDirectoryResult::kAbort,
+       GitWritePath::kOtherBlocked},
+      // Nested `.git` under an allowlisted subtree is blocked by the outer
+      // `.git` rule and short-circuits before evaluating the inner `.git`,
+      // emitting a single `kOtherBlocked` sample.
+      {git_dir.AppendASCII("refs")
+           .AppendASCII("evil")
+           .AppendASCII(".git")
+           .AppendASCII("HEAD"),
+       HandleType::kFile, SensitiveDirectoryResult::kAbort,
+       GitWritePath::kOtherBlocked},
+  };
+
+  for (const auto& test_case : kCases) {
+    SCOPED_TRACE(test_case.path.value());
+    for (AccessTrigger write_trigger :
+         {AccessTrigger::kSave, AccessTrigger::kProgrammaticWrite}) {
+      base::HistogramTester histograms;
+      EXPECT_EQ(ConfirmSensitiveEntryAccessSync(
+                    permission_context(), PathInfo(test_case.path),
+                    test_case.handle_type, write_trigger),
+                test_case.expected_result);
+      histograms.ExpectUniqueSample(kHistogramName, test_case.expected_bucket,
+                                    1);
+    }
+    for (AccessTrigger read_trigger :
+         {AccessTrigger::kOpen, AccessTrigger::kProgrammaticRead}) {
+      base::HistogramTester histograms;
+      EXPECT_EQ(ConfirmSensitiveEntryAccessSync(
+                    permission_context(), PathInfo(test_case.path),
+                    test_case.handle_type, read_trigger),
+                SensitiveDirectoryResult::kAllowed);
+      histograms.ExpectTotalCount(kHistogramName, 0);
+    }
+  }
+
+  // Non-`.git` writes do not emit any samples.
+  const base::FilePath non_git_file =
+      root.AppendASCII("repo").AppendASCII("file.txt");
+  for (AccessTrigger write_trigger :
+       {AccessTrigger::kSave, AccessTrigger::kProgrammaticWrite}) {
+    base::HistogramTester histograms;
+    EXPECT_EQ(ConfirmSensitiveEntryAccessSync(permission_context(),
+                                              PathInfo(non_git_file),
+                                              HandleType::kFile, write_trigger),
+              SensitiveDirectoryResult::kAllowed);
+    histograms.ExpectTotalCount(kHistogramName, 0);
+  }
+}
+
 #if BUILDFLAG(IS_ANDROID)
 TEST_F(ChromeFileSystemAccessPermissionContextTest,
        ConfirmSensitiveEntryAccess_ContentUri) {
@@ -2795,6 +2926,16 @@ TEST_F(ChromeFileSystemAccessPermissionContextSymbolicLinkCheckTest,
                 permission_context(), PathInfo(symlink), HandleType::kDirectory,
                 AccessTrigger::kOpen),
             SensitiveDirectoryResult::kAbort);
+  EXPECT_EQ(ConfirmSensitiveEntryAccessSync(
+                permission_context(),
+                PathInfo(symlink.AppendASCII("nonexistent.txt")),
+                HandleType::kFile, AccessTrigger::kSave),
+            SensitiveDirectoryResult::kAbort);
+  EXPECT_EQ(
+      ConfirmSensitiveEntryAccessSync(
+          permission_context(), PathInfo(target.AppendASCII("nonexistent.txt")),
+          HandleType::kFile, AccessTrigger::kSave),
+      SensitiveDirectoryResult::kAbort);
 }
 #endif  // BUILDFLAG(IS_WIN)
 
@@ -2831,6 +2972,238 @@ TEST_F(ChromeFileSystemAccessPermissionContextSymbolicLinkCheckTest,
             SensitiveDirectoryResult::kAbort);
 }
 #endif  // BUILDFLAG(IS_MAC)
+
+TEST_F(ChromeFileSystemAccessPermissionContextSymbolicLinkCheckTest,
+       ConfirmSensitiveEntryAccess_ResolveAncestorAndPreSymlinkPaths) {
+  const base::FilePath root = temp_dir_.GetPath();
+  const base::FilePath blocked_dir = root.AppendASCII("blocked_target");
+  const base::FilePath allowed_dir = root.AppendASCII("allowed_target");
+  const base::FilePath desktop_dir = root.AppendASCII("Desktop");
+  const base::FilePath link_dir = root.AppendASCII("link_dir");
+  const base::FilePath allowed_link = root.AppendASCII("allowed_link");
+  const base::FilePath dotfiles_claude = root.AppendASCII("dotfiles/claude");
+  const base::FilePath desktop_claude = desktop_dir.AppendASCII("claude");
+  const base::FilePath shared_hooks = root.AppendASCII("shared-hooks");
+  const base::FilePath repo_git = root.AppendASCII("repo/.git");
+  for (const auto& dir :
+       {blocked_dir, allowed_dir, desktop_dir, dotfiles_claude, desktop_claude,
+        shared_hooks, repo_git}) {
+    ASSERT_TRUE(base::CreateDirectory(dir));
+  }
+
+  base::ScopedPathOverride app_override(base::DIR_EXE, blocked_dir, true, true);
+  base::ScopedPathOverride desktop_override(base::DIR_USER_DESKTOP, desktop_dir,
+                                            true, true);
+  ScopedHomeDirOverride home_override = OverrideHomeDir(root);
+  ResetBlockPath();
+
+  CreateSymbolicLinkResult result =
+      CreateSymbolicLinkForTesting(blocked_dir, link_dir);
+  if (result == CreateSymbolicLinkResult::kUnsupported) {
+    GTEST_SKIP();
+  }
+  ASSERT_EQ(result, CreateSymbolicLinkResult::kSucceeded);
+  const base::FilePath home_claude = root.AppendASCII(".claude");
+  const base::FilePath home_claude_desktop =
+      root.AppendASCII(".claude_desktop");
+  const base::FilePath git_hooks = repo_git.AppendASCII("hooks");
+  ASSERT_EQ(CreateSymbolicLinkForTesting(allowed_dir, allowed_link),
+            CreateSymbolicLinkResult::kSucceeded);
+  ASSERT_EQ(CreateSymbolicLinkForTesting(dotfiles_claude, home_claude),
+            CreateSymbolicLinkResult::kSucceeded);
+  ASSERT_EQ(CreateSymbolicLinkForTesting(desktop_claude, home_claude_desktop),
+            CreateSymbolicLinkResult::kSucceeded);
+  ASSERT_EQ(CreateSymbolicLinkForTesting(shared_hooks, git_hooks),
+            CreateSymbolicLinkResult::kSucceeded);
+
+  const struct {
+    base::FilePath path;
+    HandleType handle_type;
+    AccessTrigger trigger;
+    SensitiveDirectoryResult expected;
+  } test_cases[] = {
+      {link_dir.AppendASCII("new_file.txt"), HandleType::kFile,
+       AccessTrigger::kProgrammaticWrite, SensitiveDirectoryResult::kAbort},
+      {link_dir.AppendASCII("new_subdir/nested.txt"), HandleType::kFile,
+       AccessTrigger::kSave, SensitiveDirectoryResult::kAbort},
+      {link_dir.AppendASCII("new_subdir").AsEndingWithSeparator(),
+       HandleType::kDirectory, AccessTrigger::kSave,
+       SensitiveDirectoryResult::kAbort},
+      {allowed_link.AppendASCII("new_subdir/nested.txt"), HandleType::kFile,
+       AccessTrigger::kSave, SensitiveDirectoryResult::kAllowed},
+      {allowed_link.AppendASCII("missing/../other.txt"), HandleType::kFile,
+       AccessTrigger::kSave, SensitiveDirectoryResult::kAbort},
+      {desktop_dir.AppendASCII("new_file.txt"), HandleType::kFile,
+       AccessTrigger::kSave, SensitiveDirectoryResult::kAllowed},
+      {root.AppendASCII(".ssh/new_key"), HandleType::kFile,
+       AccessTrigger::kSave, SensitiveDirectoryResult::kAbort},
+      {home_claude.AppendASCII("settings.json"), HandleType::kFile,
+       AccessTrigger::kOpen, SensitiveDirectoryResult::kAbort},
+      {home_claude_desktop.AppendASCII("settings.json"), HandleType::kFile,
+       AccessTrigger::kOpen, SensitiveDirectoryResult::kAbort},
+      {git_hooks.AppendASCII("pre-commit"), HandleType::kFile,
+       AccessTrigger::kSave, SensitiveDirectoryResult::kAbort},
+      {git_hooks.AppendASCII("pre-commit"), HandleType::kFile,
+       AccessTrigger::kOpen, SensitiveDirectoryResult::kAllowed},
+  };
+  for (const auto& tc : test_cases) {
+    SCOPED_TRACE(tc.path.value());
+    EXPECT_EQ(
+        ConfirmSensitiveEntryAccessSync(permission_context(), PathInfo(tc.path),
+                                        tc.handle_type, tc.trigger),
+        tc.expected);
+  }
+
+#if BUILDFLAG(IS_POSIX)
+  const base::FilePath dangling_blocked = root.AppendASCII("dangling_blocked");
+  const base::FilePath dangling_allowed = root.AppendASCII("dangling_allowed");
+  const base::FilePath loop_a = root.AppendASCII("loop_a");
+  const base::FilePath loop_b = root.AppendASCII("loop_b");
+  const base::FilePath home_sub = root.AppendASCII("sub");
+  const base::FilePath sub_link = allowed_dir.AppendASCII("sub_link");
+  ASSERT_TRUE(base::CreateDirectory(home_sub));
+  ASSERT_TRUE(base::CreateSymbolicLink(
+      blocked_dir.AppendASCII("nonexistent_subdir"), dangling_blocked));
+  ASSERT_TRUE(base::CreateSymbolicLink(allowed_dir.AppendASCII("missing"),
+                                       dangling_allowed));
+  ASSERT_TRUE(base::CreateSymbolicLink(loop_b, loop_a));
+  ASSERT_TRUE(base::CreateSymbolicLink(loop_a, loop_b));
+  ASSERT_TRUE(base::CreateSymbolicLink(home_sub, sub_link));
+  ASSERT_TRUE(base::CreateSymbolicLink(
+      base::FilePath(FILE_PATH_LITERAL("../.ssh/missing")),
+      home_sub.AppendASCII("rel_dangling")));
+  EXPECT_EQ(ConfirmSensitiveEntryAccessSync(
+                permission_context(),
+                PathInfo(dangling_blocked.AppendASCII("file.txt")),
+                HandleType::kFile, AccessTrigger::kSave),
+            SensitiveDirectoryResult::kAbort);
+  EXPECT_EQ(ConfirmSensitiveEntryAccessSync(
+                permission_context(),
+                PathInfo(dangling_allowed.AppendASCII("file.txt")),
+                HandleType::kFile, AccessTrigger::kSave),
+            SensitiveDirectoryResult::kAllowed);
+  EXPECT_EQ(ConfirmSensitiveEntryAccessSync(
+                permission_context(), PathInfo(loop_a.AppendASCII("new.txt")),
+                HandleType::kFile, AccessTrigger::kOpen),
+            SensitiveDirectoryResult::kAbort);
+  EXPECT_EQ(ConfirmSensitiveEntryAccessSync(
+                permission_context(),
+                PathInfo(sub_link.AppendASCII("rel_dangling/id_rsa")),
+                HandleType::kFile, AccessTrigger::kSave),
+            SensitiveDirectoryResult::kAbort);
+
+  const base::FilePath blocked_sub = blocked_dir.AppendASCII("sub");
+  const base::FilePath allowed_sub = allowed_dir.AppendASCII("sub");
+  ASSERT_TRUE(base::CreateDirectory(blocked_sub));
+  ASSERT_TRUE(base::CreateDirectory(allowed_sub));
+  ASSERT_TRUE(
+      base::CreateSymbolicLink(blocked_sub, allowed_dir.AppendASCII("x_blk")));
+  ASSERT_TRUE(
+      base::CreateSymbolicLink(allowed_sub, allowed_dir.AppendASCII("x_ok")));
+  const base::FilePath dangling_parent_blocked =
+      allowed_dir.AppendASCII("out_blk");
+  const base::FilePath dangling_parent_allowed =
+      allowed_dir.AppendASCII("out_ok");
+  ASSERT_TRUE(base::CreateSymbolicLink(
+      base::FilePath(FILE_PATH_LITERAL("x_blk/../new")),
+      dangling_parent_blocked));
+  ASSERT_TRUE(
+      base::CreateSymbolicLink(base::FilePath(FILE_PATH_LITERAL("x_ok/../new")),
+                               dangling_parent_allowed));
+  EXPECT_EQ(ConfirmSensitiveEntryAccessSync(
+                permission_context(), PathInfo(dangling_parent_blocked),
+                HandleType::kFile, AccessTrigger::kSave),
+            SensitiveDirectoryResult::kAbort);
+  EXPECT_EQ(ConfirmSensitiveEntryAccessSync(
+                permission_context(), PathInfo(dangling_parent_allowed),
+                HandleType::kFile, AccessTrigger::kSave),
+            SensitiveDirectoryResult::kAllowed);
+
+  const base::FilePath real_home = root.AppendASCII("real_home");
+  const base::FilePath home_link = root.AppendASCII("home_link");
+  ASSERT_TRUE(base::CreateDirectory(real_home));
+  ASSERT_TRUE(base::CreateSymbolicLink(real_home, home_link));
+  ASSERT_TRUE(
+      base::CreateSymbolicLink(allowed_dir, real_home.AppendASCII(".claude")));
+  ScopedHomeDirOverride symlink_home_override = OverrideHomeDir(home_link);
+  ResetBlockPath();
+  EXPECT_EQ(ConfirmSensitiveEntryAccessSync(
+                permission_context(),
+                PathInfo(home_link.AppendASCII(".claude/settings.json")),
+                HandleType::kFile, AccessTrigger::kOpen),
+            SensitiveDirectoryResult::kAbort);
+#endif  // BUILDFLAG(IS_POSIX)
+}
+
+TEST_F(ChromeFileSystemAccessPermissionContextSymbolicLinkCheckTest,
+       ConfirmSensitiveEntryAccess_GitWritePathMetricsSymlink) {
+  using GitWritePath = ChromeFileSystemAccessPermissionContext::GitWritePath;
+  constexpr char kHistogramName[] = "Storage.FileSystemAccess.GitWritePath";
+
+  const base::FilePath root = temp_dir_.GetPath();
+  const base::FilePath repo_dir = root.AppendASCII("repo");
+  const base::FilePath repo_git = repo_dir.AppendASCII(".git");
+  const base::FilePath repo_objects = repo_git.AppendASCII("objects");
+  const base::FilePath shared_hooks = root.AppendASCII("shared-hooks");
+  ASSERT_TRUE(base::CreateDirectory(repo_objects));
+  ASSERT_TRUE(base::CreateDirectory(shared_hooks));
+
+  ScopedHomeDirOverride home_override = OverrideHomeDir(root);
+  ResetBlockPath();
+
+  const base::FilePath repo_link = root.AppendASCII("repo_link");
+  CreateSymbolicLinkResult result =
+      CreateSymbolicLinkForTesting(repo_dir, repo_link);
+  if (result == CreateSymbolicLinkResult::kUnsupported) {
+    GTEST_SKIP();
+  }
+  ASSERT_EQ(result, CreateSymbolicLinkResult::kSucceeded);
+  const base::FilePath git_hooks = repo_git.AppendASCII("hooks");
+  const base::FilePath git_info = repo_git.AppendASCII("info");
+  ASSERT_EQ(CreateSymbolicLinkForTesting(shared_hooks, git_hooks),
+            CreateSymbolicLinkResult::kSucceeded);
+  ASSERT_EQ(CreateSymbolicLinkForTesting(repo_objects, git_info),
+            CreateSymbolicLinkResult::kSucceeded);
+
+  struct TestCase {
+    // Target path to check against the sensitive-entry blocklist.
+    base::FilePath path;
+    // Expected result for write triggers (`kSave` and `kProgrammaticWrite`).
+    SensitiveDirectoryResult expected_result;
+    // Expected single histogram bucket recorded for write triggers.
+    GitWritePath expected_bucket;
+  };
+  const TestCase kCases[] = {
+      // Both normalized and pre-symlink paths match `*/.git` and are
+      // allowlisted; emit only one sample.
+      {repo_link.AppendASCII(".git").AppendASCII("HEAD"),
+       SensitiveDirectoryResult::kAllowed, GitWritePath::kHead},
+      // Blocked on the normalized path; emit one `kOtherBlocked` sample.
+      {repo_link.AppendASCII(".git").AppendASCII("config"),
+       SensitiveDirectoryResult::kAbort, GitWritePath::kOtherBlocked},
+      // Normalized path escapes `.git`, but pre-symlink path is blocked.
+      {git_hooks.AppendASCII("pre-commit"), SensitiveDirectoryResult::kAbort,
+       GitWritePath::kOtherBlocked},
+      // Normalized path resolves to allowlisted `objects/`, while pre-symlink
+      // path is blocked `info/`; prefer the blocking bucket once.
+      {git_info.AppendASCII("ab"), SensitiveDirectoryResult::kAbort,
+       GitWritePath::kOtherBlocked},
+  };
+
+  for (const auto& test_case : kCases) {
+    SCOPED_TRACE(test_case.path.value());
+    for (AccessTrigger write_trigger :
+         {AccessTrigger::kSave, AccessTrigger::kProgrammaticWrite}) {
+      base::HistogramTester histograms;
+      EXPECT_EQ(ConfirmSensitiveEntryAccessSync(
+                    permission_context(), PathInfo(test_case.path),
+                    HandleType::kFile, write_trigger),
+                test_case.expected_result);
+      histograms.ExpectUniqueSample(kHistogramName, test_case.expected_bucket,
+                                    1);
+    }
+  }
+}
 
 TEST_F(ChromeFileSystemAccessPermissionContextTest,
        ConfirmSensitiveEntryAccess_DangerousFile) {
@@ -4830,6 +5203,97 @@ TEST_F(ChromeFileSystemAccessPermissionContextTest, RequestPermission_Denied) {
       kTestOrigin, kTestPathInfo, HandleType::kFile, GrantType::kWrite));
 }
 
+// `RequestPermissionForPickerAcceptedByDevTools()` requests the permissions
+// that directly follow a directory picker answered by a DevTools client. It
+// grants the permission where `RequestPermission()` would show the prompt.
+TEST_F(ChromeFileSystemAccessPermissionContextTest,
+       RequestPermissionForPickerAcceptedByDevTools_Granted) {
+  auto read_grant = permission_context()->GetReadPermissionGrant(
+      kTestOrigin, kTestPathInfo, HandleType::kDirectory, AccessTrigger::kOpen);
+  auto write_grant = permission_context()->GetWritePermissionGrant(
+      kTestOrigin, kTestPathInfo, HandleType::kDirectory, AccessTrigger::kOpen);
+  ASSERT_EQ(read_grant->GetStatus(), PermissionStatus::ASK);
+  ASSERT_EQ(write_grant->GetStatus(), PermissionStatus::ASK);
+
+  // A prompt is dismissed, see `SetUp()`.
+  base::test::TestFuture<PermissionRequestOutcome> prompt_future;
+  read_grant->RequestPermission(frame_id(), UserActivationState::kNotRequired,
+                                prompt_future.GetCallback());
+  ASSERT_EQ(prompt_future.Get(), PermissionRequestOutcome::kUserDismissed);
+  ASSERT_EQ(read_grant->GetStatus(), PermissionStatus::ASK);
+
+  base::test::TestFuture<PermissionRequestOutcome> read_future;
+  read_grant->RequestPermissionForPickerAcceptedByDevTools(
+      frame_id(), read_future.GetCallback());
+  EXPECT_EQ(read_future.Get(), PermissionRequestOutcome::kUserGranted);
+  EXPECT_EQ(read_grant->GetStatus(), PermissionStatus::GRANTED);
+
+  base::test::TestFuture<PermissionRequestOutcome> write_future;
+  write_grant->RequestPermissionForPickerAcceptedByDevTools(
+      frame_id(), write_future.GetCallback());
+  EXPECT_EQ(write_future.Get(), PermissionRequestOutcome::kUserGranted);
+  EXPECT_EQ(write_grant->GetStatus(), PermissionStatus::GRANTED);
+}
+
+TEST_F(
+    ChromeFileSystemAccessPermissionContextTest,
+    RequestPermissionForPickerAcceptedByDevTools_WriteBlockedByContentSetting) {
+  auto write_grant = permission_context()->GetWritePermissionGrant(
+      kTestOrigin, kTestPathInfo, HandleType::kDirectory, AccessTrigger::kOpen);
+  ASSERT_EQ(write_grant->GetStatus(), PermissionStatus::ASK);
+  SetDefaultContentSettingValue(ContentSettingsType::FILE_SYSTEM_WRITE_GUARD,
+                                CONTENT_SETTING_BLOCK);
+
+  base::test::TestFuture<PermissionRequestOutcome> future;
+  write_grant->RequestPermissionForPickerAcceptedByDevTools(
+      frame_id(), future.GetCallback());
+  EXPECT_EQ(future.Get(), PermissionRequestOutcome::kBlockedByContentSetting);
+  EXPECT_EQ(write_grant->GetStatus(), PermissionStatus::DENIED);
+}
+
+TEST_F(ChromeFileSystemAccessPermissionContextTest,
+       RequestPermissionForPickerAcceptedByDevTools_ThirdPartyFrame) {
+  content::RenderFrameHost* child_frame =
+      content::RenderFrameHostTester::For(web_contents()->GetPrimaryMainFrame())
+          ->AppendChild("child");
+  child_frame = content::NavigationSimulator::NavigateAndCommitFromDocument(
+      kTestOrigin2.GetURL(), child_frame);
+
+  auto read_grant = permission_context()->GetReadPermissionGrant(
+      kTestOrigin2, kTestPathInfo, HandleType::kDirectory,
+      AccessTrigger::kOpen);
+  ASSERT_EQ(read_grant->GetStatus(), PermissionStatus::ASK);
+
+  base::test::TestFuture<PermissionRequestOutcome> future;
+  read_grant->RequestPermissionForPickerAcceptedByDevTools(
+      child_frame->GetGlobalId(), future.GetCallback());
+  EXPECT_EQ(future.Get(), PermissionRequestOutcome::kThirdPartyContext);
+  EXPECT_EQ(read_grant->GetStatus(), PermissionStatus::ASK);
+}
+
+TEST_F(ChromeFileSystemAccessPermissionContextTest,
+       RequestPermissionForPickerAcceptedByDevTools_NoRequestManager) {
+  // A `WebContents` that is not in a tab has no request manager, so
+  // `RequestPermission()` cannot show a prompt for it either.
+  std::unique_ptr<content::WebContents> tabless_contents =
+      content::WebContentsTester::CreateTestWebContents(profile(), nullptr);
+  content::WebContentsTester::For(tabless_contents.get())
+      ->NavigateAndCommit(kTestOrigin.GetURL());
+  ASSERT_FALSE(FileSystemAccessPermissionRequestManager::FromWebContents(
+      tabless_contents.get()));
+
+  auto read_grant = permission_context()->GetReadPermissionGrant(
+      kTestOrigin, kTestPathInfo, HandleType::kDirectory, AccessTrigger::kOpen);
+  ASSERT_EQ(read_grant->GetStatus(), PermissionStatus::ASK);
+
+  base::test::TestFuture<PermissionRequestOutcome> future;
+  read_grant->RequestPermissionForPickerAcceptedByDevTools(
+      tabless_contents->GetPrimaryMainFrame()->GetGlobalId(),
+      future.GetCallback());
+  EXPECT_EQ(future.Get(), PermissionRequestOutcome::kRequestAborted);
+  EXPECT_EQ(read_grant->GetStatus(), PermissionStatus::ASK);
+}
+
 // TODO(crbug.com/40101963): Enable when android persisted permissions are
 // implemented.
 #if !BUILDFLAG(IS_ANDROID)
@@ -4869,6 +5333,42 @@ TEST_F(ChromeFileSystemAccessPermissionContextTest,
   EXPECT_EQ(grant->GetStatus(), PermissionStatus::GRANTED);
   EXPECT_TRUE(permission_context()->HasExtendedPermissionForTesting(
       kTestOrigin, kTestPathInfo, HandleType::kFile, GrantType::kWrite));
+}
+
+// A request that `RequestPermission()` would upgrade to the restore permission
+// prompt is not upgraded. Accepting that prompt restores every earlier
+// permission of the origin and makes them persistent, which is more than the
+// DevTools client accepted. Only the picked entry is granted.
+TEST_F(ChromeFileSystemAccessPermissionContextTest,
+       RequestPermissionForPickerAcceptedByDevTools_NoRestorePrompt) {
+  // The restore prompt would be accepted.
+  FileSystemAccessPermissionRequestManager::FromWebContents(web_contents())
+      ->set_auto_response_for_test(PermissionAction::GRANTED);
+
+  // The same state as in
+  // `TriggerRestorePermissionPromptAfterBeingBackgrounded()`.
+  auto grant1 = permission_context()->GetReadPermissionGrant(
+      kTestOrigin, kTestPathInfo, HandleType::kFile, AccessTrigger::kOpen);
+  auto grant2 = permission_context()->GetReadPermissionGrant(
+      kTestOrigin, kTestPathInfo2, HandleType::kFile, AccessTrigger::kOpen);
+  ASSERT_EQ(grant1->GetStatus(), PermissionStatus::GRANTED);
+  ASSERT_EQ(grant2->GetStatus(), PermissionStatus::GRANTED);
+  permission_context()->OnAllTabsInBackgroundTimerExpired(
+      kTestOrigin,
+      OneTimePermissionsTrackerObserver::BackgroundExpiryType::kLongTimeout);
+  ASSERT_EQ(grant1->GetStatus(), PermissionStatus::ASK);
+  ASSERT_EQ(grant2->GetStatus(), PermissionStatus::ASK);
+
+  base::test::TestFuture<PermissionRequestOutcome> future;
+  grant1->RequestPermissionForPickerAcceptedByDevTools(frame_id(),
+                                                       future.GetCallback());
+  EXPECT_EQ(future.Get(), PermissionRequestOutcome::kUserGranted);
+  EXPECT_EQ(grant1->GetStatus(), PermissionStatus::GRANTED);
+  EXPECT_EQ(grant2->GetStatus(), PermissionStatus::ASK);
+  EXPECT_NE(permission_context()->content_settings()->GetContentSetting(
+                kTestOrigin.GetURL(), kTestOrigin.GetURL(),
+                ContentSettingsType::FILE_SYSTEM_ACCESS_EXTENDED_PERMISSION),
+            ContentSetting::CONTENT_SETTING_ALLOW);
 }
 
 TEST_F(ChromeFileSystemAccessPermissionContextTest,

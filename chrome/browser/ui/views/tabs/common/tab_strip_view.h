@@ -8,6 +8,7 @@
 #include "base/memory/raw_ptr.h"
 #include "base/memory/raw_ref.h"
 #include "base/scoped_observation.h"
+#include "base/timer/timer.h"
 #include "chrome/browser/ui/views/tabs/shared/tab_strip_types.h"
 #include "components/prefs/pref_change_registrar.h"
 #include "components/tabs/public/tab_collection.h"
@@ -85,15 +86,19 @@ class TabStripView final : public views::View,
   void RemovedFromWidget() override;
   void OnMouseEntered(const ui::MouseEvent& event) override;
   void OnMouseExited(const ui::MouseEvent& event) override;
+  void OnBoundsChanged(const gfx::Rect& previous_bounds) override;
 
   // views::WidgetObserver:
   void OnWidgetActivationChanged(views::Widget* widget, bool active) override;
   void OnWidgetVisibilityChanged(views::Widget* widget, bool visible) override;
+  void OnWidgetBoundsChanged(views::Widget* widget,
+                             const gfx::Rect& new_bounds) override;
 
   void OnChildrenAdded(const tabs::TabCollectionNodes& handles);
   void OnChildrenRemoved();
   void OnChildMoved(TabCollectionNode* moved_node);
   void OnActiveTabChanged(const tabs::TabInterface* active_tab);
+  void OnTabDragEnded();
 
   void RecordMousePressedInTab();
   bool IsFocusInTabStrip();
@@ -121,6 +126,9 @@ class TabStripView final : public views::View,
   tabs::UnpinnedTabScrollableStateRecorder*
   unpinned_tab_scrollable_state_recorder_for_testing() {
     return unpinned_tab_scrollable_state_recorder_.get();
+  }
+  base::OneShotTimer& scroll_hover_refresh_timer_for_testing() {
+    return scroll_hover_refresh_timer_;
   }
 
  private:
@@ -174,6 +182,8 @@ class TabStripView final : public views::View,
   // z-order for the pinned and unpinned scroll views.
   void UpdateScrollViewLayers();
   void OnContentsScrolled();
+  void ScheduleHoverStateRefreshAfterScroll();
+  void RefreshHoverStateAfterScroll();
   void HideHoverCardOnScroll();
   void OnScrollButtonsVisibilityChanged();
   bool ShouldHideSeparators() const;
@@ -227,6 +237,8 @@ class TabStripView final : public views::View,
   base::CallbackListSubscription
       unpinned_leading_edge_paint_scheduled_subscription_;
   std::vector<base::CallbackListSubscription> callback_subscriptions_;
+
+  base::OneShotTimer scroll_hover_refresh_timer_;
 
   base::ScopedObservation<views::Widget, views::WidgetObserver>
       widget_observation_{this};

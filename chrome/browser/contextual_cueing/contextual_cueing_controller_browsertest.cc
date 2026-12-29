@@ -25,8 +25,9 @@
 #include "chrome/browser/contextual_cueing/features.h"
 #include "chrome/browser/contextual_cueing/prefs.h"
 #include "chrome/browser/contextual_cueing/test_cue_target.h"
-#include "chrome/browser/contextual_search/contextual_search_cue_tab_state.h"
 #include "chrome/browser/glic/glic_pref_names.h"
+#include "chrome/browser/glic/public/features.h"
+#include "chrome/browser/glic/public/glic_enabling.h"
 #include "chrome/browser/glic/suggestions/glic_cue_tab_state.h"
 #include "chrome/browser/history/history_service_factory.h"
 #include "chrome/browser/infobars/confirm_infobar_creation_allowlist.h"
@@ -58,6 +59,7 @@
 #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
 #include "chrome/browser/ui/user_education/browser_user_education_interface.h"
 #include "chrome/browser/ui/views/infobars/confirm_infobar.h"
+#include "chrome/common/chrome_features.h"
 #include "chrome/test/base/in_process_browser_test.h"
 #include "chrome/test/base/ui_test_utils.h"
 #include "chrome/test/user_education/mock_browser_user_education_interface.h"
@@ -893,6 +895,32 @@ IN_PROC_BROWSER_TEST_F(ContextualCueingControllerBrowserTest,
       ukm_recorder, ContextualCueingDecision::kUnknownFulfillmentSurface);
 }
 
+IN_PROC_BROWSER_TEST_F(ContextualCueingControllerBrowserTest,
+                       ContextualSearchSurfaceRejectedAsUnknown) {
+  base::HistogramTester histogram_tester;
+  ukm::TestAutoSetUkmRecorder ukm_recorder;
+
+  auto response = MakeCompleteResponse();
+  response.mutable_contextual_cues(0)
+      ->mutable_contextual_search_surface()
+      ->set_query("Search query");
+  SeedExecutionResult(std::move(response));
+
+  ASSERT_TRUE(ui_test_utils::NavigateToURLWithDisposition(
+      browser(), GURL("https://www.activetab.com/abc"),
+      ui::mojom::WindowOpenDisposition::kNewForegroundTab,
+      ui_test_utils::BROWSER_TEST_WAIT_FOR_LOAD_STOP));
+
+  optimization_guide::RetryForHistogramUntilCountReached(
+      &histogram_tester, "ContextualCueing.V2.Decision", 1);
+
+  histogram_tester.ExpectUniqueSample(
+      "ContextualCueing.V2.Decision",
+      ContextualCueingDecision::kUnknownFulfillmentSurface, 1);
+  VerifyProactiveCueDecision(
+      ukm_recorder, ContextualCueingDecision::kUnknownFulfillmentSurface);
+}
+
 IN_PROC_BROWSER_TEST_F(ContextualCueingControllerBrowserTest, Ineligible) {
   base::HistogramTester histogram_tester;
   ukm::TestAutoSetUkmRecorder ukm_recorder;
@@ -1004,76 +1032,6 @@ IN_PROC_BROWSER_TEST_F(ContextualCueingControllerBrowserTest, ShowCueAndClick) {
       ukm::builders::ContextualCueing_CueInteraction::
           kProactiveCueInteractionName,
       static_cast<int64_t>(ContextualCueingInteraction::kCueClicked));
-}
-
-IN_PROC_BROWSER_TEST_F(ContextualCueingControllerBrowserTest,
-                       ShowCueAndClick_ContextualSearchSurface) {
-#if BUILDFLAG(IS_ANDROID)
-  GTEST_SKIP()
-      << "Contextual cueing anchored message not implemented for Android";
-#endif
-
-  // Make kGlic ineligible before navigating so initial load doesn't trigger
-  // model execution.
-  set_default_target_eligible(false);
-  ASSERT_TRUE(ui_test_utils::NavigateToURLWithDisposition(
-      browser(), GURL("https://www.activetab.com/abc"),
-      ui::mojom::WindowOpenDisposition::kNewForegroundTab,
-      ui_test_utils::BROWSER_TEST_WAIT_FOR_LOAD_STOP));
-  set_default_target_eligible(true);
-  base::RunLoop().RunUntilIdle();
-
-  // Register a kContextualSearch target that is eligible for the page.
-  class TestContextualSearchCueTarget : public TestCueTarget {
-   public:
-    CueActionData CueActionDataFromResponse(
-        const optimization_guide::proto::ContextualCue& cue,
-        std::vector<tabs::TabHandle> tabs_to_show) const override {
-      ContextualSearchCueActionData data;
-      if (cue.has_contextual_search_surface()) {
-        data.query = cue.contextual_search_surface().query();
-      }
-      data.tabs_to_share = std::move(tabs_to_show);
-      return data;
-    }
-    optimization_guide::proto::ContextualCueingSurface GetSurface()
-        const override {
-      return optimization_guide::proto::
-          CONTEXTUAL_CUEING_SURFACE_CONTEXTUAL_SEARCH;
-    }
-  };
-  auto contextual_search_target =
-      std::make_unique<TestContextualSearchCueTarget>();
-  TestCueTarget* contextual_search_target_ptr = contextual_search_target.get();
-  contextual_cueing_controller()->RegisterCueTarget(
-      CueTargetType::kContextualSearch, std::move(contextual_search_target));
-
-  optimization_guide::proto::ContextualCueingResponse response;
-  auto* cue = response.add_contextual_cues();
-  cue->mutable_anchored_message_cue()->set_action_text("Search action");
-  cue->mutable_anchored_message_cue()->set_anchored_message_text(
-      "Search message");
-  cue->mutable_contextual_search_surface()->set_query("Search query");
-
-  base::HistogramTester histogram_tester;
-  SeedExecutionResult(response);
-  contextual_cueing_controller()->EvaluateCues();
-  optimization_guide::RetryForHistogramUntilCountReached(
-      &histogram_tester, "ContextualCueing.V2.Decision", 1);
-
-  histogram_tester.ExpectUniqueSample("ContextualCueing.V2.Decision",
-                                      ContextualCueingDecision::kSuccess, 1);
-
-  auto* action = actions::ActionManager::Get().FindAction(
-      kActionAnchoredContextualCue,
-      BrowserActions::From(browser())->root_action_item());
-  ASSERT_TRUE(action);
-  action->InvokeAction();
-
-  ASSERT_TRUE(contextual_search_target_ptr->HasClickData());
-  EXPECT_EQ("Search query", std::get<ContextualSearchCueActionData>(
-                                contextual_search_target_ptr->click_data)
-                                .query);
 }
 
 IN_PROC_BROWSER_TEST_F(ContextualCueingControllerBrowserTest,
@@ -3198,8 +3156,8 @@ IN_PROC_BROWSER_TEST_F(ContextualCueingControllerBrowserTest,
   cue_target()->eligible = false;
   auto first_target = std::make_unique<TestCueTarget>();
   first_target->generate_result = MakeCompleteResponse().contextual_cues(0);
-  contextual_cueing_controller()->RegisterCueTarget(
-      CueTargetType::kContextualSearch, std::move(first_target));
+  contextual_cueing_controller()->RegisterCueTarget(CueTargetType::kIndigo,
+                                                    std::move(first_target));
 
   ASSERT_TRUE(ui_test_utils::NavigateToURL(
       browser(), GURL("https://www.activetab.com/abc")));
@@ -3237,9 +3195,8 @@ IN_PROC_BROWSER_TEST_F(ContextualCueingControllerBrowserTest,
   EXPECT_TRUE(cue_observer.GetCurrentPageActionState().showing);
 }
 
-IN_PROC_BROWSER_TEST_F(
-    ContextualCueingControllerBrowserTestWithAgeRestriction,
-    AgeRestriction_LocalGeneratorSucceeds) {
+IN_PROC_BROWSER_TEST_F(ContextualCueingControllerBrowserTestWithAgeRestriction,
+                       AgeRestriction_LocalGeneratorSucceeds) {
   base::HistogramTester histogram_tester;
   ukm::TestAutoSetUkmRecorder ukm_recorder;
 
@@ -3263,9 +3220,8 @@ IN_PROC_BROWSER_TEST_F(
   VerifyProactiveCueDecision(ukm_recorder, ContextualCueingDecision::kSuccess);
 }
 
-IN_PROC_BROWSER_TEST_F(
-    ContextualCueingControllerBrowserTestWithAgeRestriction,
-    AgeRestriction_ModelExecutionTargetBlocked) {
+IN_PROC_BROWSER_TEST_F(ContextualCueingControllerBrowserTestWithAgeRestriction,
+                       AgeRestriction_ModelExecutionTargetBlocked) {
   base::HistogramTester histogram_tester;
   ukm::TestAutoSetUkmRecorder ukm_recorder;
 
@@ -3828,24 +3784,50 @@ IN_PROC_BROWSER_TEST_F(ContextualCueingControllerBrowserTest,
       /*action=*/{}, /*cue_id=*/"fake_id_4");
 }
 
+// Satisfies Glic system requirements in tests without bypassing per-profile
+// checks (so ChromeOS sign-in profiles and Incognito profiles remain
+// ineligible).
+class ScopedGlicSystemRequirementForTesting {
+ public:
+  ScopedGlicSystemRequirementForTesting() {
+    glic::GlicEnabling::SetSystemRequirementMetForTesting(true);
+  }
+  ~ScopedGlicSystemRequirementForTesting() {
+    glic::GlicEnabling::SetSystemRequirementMetForTesting(std::nullopt);
+  }
+  ScopedGlicSystemRequirementForTesting(
+      const ScopedGlicSystemRequirementForTesting&) = delete;
+  ScopedGlicSystemRequirementForTesting& operator=(
+      const ScopedGlicSystemRequirementForTesting&) = delete;
+};
+
+class ContextualCueingControllerGlicTabStateBrowserTest
+    : public ContextualCueingControllerBrowserTestBase {
+ public:
+  void InitializeFeatureList() override {
+    scoped_feature_list_.InitWithFeatures(
+        {kContextualCueingV2, features::kGlic},
+        {kContextualCueingV2EnforceAgeRestriction,
+         features::kGlicLocaleFiltering, features::kGlicWarming});
+  }
+
+ private:
+  ScopedGlicSystemRequirementForTesting scoped_glic_system_requirement_;
+};
+
 IN_PROC_BROWSER_TEST_F(
-    ContextualCueingControllerBrowserTest,
+    ContextualCueingControllerGlicTabStateBrowserTest,
     CategoryClassifierObservation_DisabledInControllerAndGatedInTabState) {
   FakePageCategoryClassifierBridge* bridge =
       AttachFakeCategoryClassifierBridge();
   glic::GlicCueTabState* tab_state =
       glic::GlicCueTabState::From(browser()->GetActiveTabInterface());
   ASSERT_TRUE(tab_state);
-  contextual_search::ContextualSearchCueTabState* cs_tab_state =
-      contextual_search::ContextualSearchCueTabState::From(
-          browser()->GetActiveTabInterface());
-  ASSERT_TRUE(cs_tab_state);
 
-  // With History Sync enabled, GlicCueTabState and
-  // ContextualSearchCueTabState observe SyncService and kCategoryClassifier.
+  // With History Sync enabled, GlicCueTabState observes SyncService and
+  // kCategoryClassifier.
   EXPECT_TRUE(bridge->demand_active());
   EXPECT_TRUE(GetTestSyncService()->HasObserver(tab_state));
-  EXPECT_TRUE(GetTestSyncService()->HasObserver(cs_tab_state));
 
   // Open a second tab and verify closing it keeps demand active while the
   // first tab remains open with History Sync enabled.
@@ -3859,18 +3841,143 @@ IN_PROC_BROWSER_TEST_F(
   EXPECT_TRUE(bridge->demand_active());
 
   // When History Sync is disabled, neither ContextualCueingController nor
-  // the tab states observe kCategoryClassifier.
+  // GlicCueTabState observes kCategoryClassifier.
   EnableHistorySync(false);
   EXPECT_FALSE(bridge->demand_active());
 
-  // Detach GlicCueTabState and ContextualSearchCueTabState to isolate
-  // ContextualCueingController and verify that ContextualCueingController
-  // does not register for kCategoryClassifier, even with History Sync on.
+  // Detach GlicCueTabState to isolate ContextualCueingController and verify
+  // that ContextualCueingController does not register for kCategoryClassifier,
+  // even with History Sync on.
   tab_state->SetAnnotationServiceForTesting(nullptr);
-  cs_tab_state->SetAnnotationServiceForTesting(nullptr);
 
   EnableHistorySync(true);
   EXPECT_FALSE(bridge->demand_active());
+}
+
+class ContextualCueingControllerVerticalsDisabledBrowserTest
+    : public ContextualCueingControllerBrowserTestBase {
+ public:
+  void InitializeFeatureList() override {
+    scoped_feature_list_.InitWithFeatures(
+        {kContextualCueingV2, features::kGlic},
+        {kContextualCueingV2EnforceAgeRestriction,
+         features::kGlicLocaleFiltering, features::kGlicWarming,
+         features::kGlicContextualCuesHandleEdu,
+         features::kGlicContextualCuesHandleShopping});
+  }
+
+ private:
+  ScopedGlicSystemRequirementForTesting scoped_glic_system_requirement_;
+};
+
+IN_PROC_BROWSER_TEST_F(ContextualCueingControllerVerticalsDisabledBrowserTest,
+                       TabStatesNotCreatedWhenVerticalFlagsDisabled) {
+  FakePageCategoryClassifierBridge* bridge =
+      AttachFakeCategoryClassifierBridge();
+  EXPECT_FALSE(glic::GlicCueTabState::From(browser()->GetActiveTabInterface()));
+  EXPECT_FALSE(bridge->demand_active());
+}
+
+class ContextualCueingV2DisabledTabStateBrowserTest
+    : public InProcessBrowserTest {
+ public:
+  ContextualCueingV2DisabledTabStateBrowserTest() {
+    scoped_feature_list_.InitWithFeatures(
+        {features::kGlic, features::kGlicContextualCuesHandleShopping},
+        {kContextualCueingV2, features::kGlicLocaleFiltering,
+         features::kGlicWarming});
+  }
+
+ private:
+  base::test::ScopedFeatureList scoped_feature_list_;
+  ScopedGlicSystemRequirementForTesting scoped_glic_system_requirement_;
+};
+
+IN_PROC_BROWSER_TEST_F(ContextualCueingV2DisabledTabStateBrowserTest,
+                       TabStatesNotCreatedWhenContextualCueingV2Disabled) {
+  EXPECT_FALSE(glic::GlicCueTabState::From(browser()->GetActiveTabInterface()));
+}
+
+class ContextualCueingV2EduAndOtrTabStateBrowserTest
+    : public InProcessBrowserTest {
+ public:
+  ContextualCueingV2EduAndOtrTabStateBrowserTest() {
+    scoped_feature_list_.InitWithFeatures(
+        {kContextualCueingV2, features::kGlic,
+         features::kGlicContextualCuesHandleEdu},
+        {features::kGlicLocaleFiltering, features::kGlicWarming,
+         features::kGlicContextualCuesHandleShopping});
+  }
+
+ private:
+  base::test::ScopedFeatureList scoped_feature_list_;
+  ScopedGlicSystemRequirementForTesting scoped_glic_system_requirement_;
+};
+
+IN_PROC_BROWSER_TEST_F(
+    ContextualCueingV2EduAndOtrTabStateBrowserTest,
+    EduVerticalCreatesTabStatesOnRegularProfileAndSkipsIncognito) {
+  tabs::TabInterface* regular_tab = browser()->GetActiveTabInterface();
+  EXPECT_TRUE(glic::GlicCueTabState::From(regular_tab));
+  auto* regular_controller = ContextualCueingController::From(regular_tab);
+  ASSERT_TRUE(regular_controller);
+  EXPECT_TRUE(regular_controller->GetTarget(CueTargetType::kGlic));
+
+  BrowserWindowInterface* incognito_browser = CreateIncognitoBrowser();
+  tabs::TabInterface* incognito_tab =
+      incognito_browser->GetActiveTabInterface();
+  EXPECT_FALSE(glic::GlicCueTabState::From(incognito_tab));
+  auto* incognito_controller = ContextualCueingController::From(incognito_tab);
+  ASSERT_TRUE(incognito_controller);
+  EXPECT_FALSE(incognito_controller->GetTarget(CueTargetType::kGlic));
+}
+
+class ContextualCueingV2VerticalsDisabledTargetsBrowserTest
+    : public InProcessBrowserTest {
+ public:
+  ContextualCueingV2VerticalsDisabledTargetsBrowserTest() {
+    scoped_feature_list_.InitWithFeatures(
+        {kContextualCueingV2, features::kGlic},
+        {features::kGlicLocaleFiltering, features::kGlicWarming,
+         features::kGlicContextualCuesHandleEdu,
+         features::kGlicContextualCuesHandleShopping});
+  }
+
+ private:
+  base::test::ScopedFeatureList scoped_feature_list_;
+  ScopedGlicSystemRequirementForTesting scoped_glic_system_requirement_;
+};
+
+IN_PROC_BROWSER_TEST_F(ContextualCueingV2VerticalsDisabledTargetsBrowserTest,
+                       TargetsAndTabStatesNotCreatedWhenVerticalFlagsDisabled) {
+  tabs::TabInterface* tab = browser()->GetActiveTabInterface();
+  EXPECT_FALSE(glic::GlicCueTabState::From(tab));
+  auto* controller = ContextualCueingController::From(tab);
+  ASSERT_TRUE(controller);
+  EXPECT_FALSE(controller->GetTarget(CueTargetType::kGlic));
+}
+
+class ContextualCueingV2PrerequisiteUiDisabledTabStateBrowserTest
+    : public InProcessBrowserTest {
+ public:
+  ContextualCueingV2PrerequisiteUiDisabledTabStateBrowserTest() {
+    scoped_feature_list_.InitWithFeatures(
+        {kContextualCueingV2, features::kGlicContextualCuesHandleShopping},
+        {features::kGlic});
+  }
+
+ private:
+  base::test::ScopedFeatureList scoped_feature_list_;
+};
+
+IN_PROC_BROWSER_TEST_F(
+    ContextualCueingV2PrerequisiteUiDisabledTabStateBrowserTest,
+    TabStatesNotCreatedWhenGlicDisabled) {
+  tabs::TabInterface* tab = browser()->GetActiveTabInterface();
+  EXPECT_FALSE(glic::GlicCueTabState::From(tab));
+  auto* controller = ContextualCueingController::From(tab);
+  ASSERT_TRUE(controller);
+  EXPECT_FALSE(controller->GetTarget(CueTargetType::kGlic));
 }
 
 IN_PROC_BROWSER_TEST_F(ContextualCueingControllerMockOptGuideBrowserTest,

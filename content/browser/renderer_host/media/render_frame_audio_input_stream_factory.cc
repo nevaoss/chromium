@@ -15,6 +15,7 @@
 #include "base/location.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
+#include "base/no_destructor.h"
 #include "base/trace_event/trace_event.h"
 #include "base/unguessable_token.h"
 #include "content/browser/media/capture/desktop_capture_device_uma_types.h"
@@ -48,19 +49,29 @@ namespace content {
 
 namespace {
 
-AudioStreamBroker::LoopbackSource* GetLoopbackSourceOnUIThread(
+// Set by tests via `SetLoopbackSourceLookedUpCallbackForTesting()`.
+base::OnceClosure& GetLoopbackSourceLookedUpCallback() {
+  static base::NoDestructor<base::OnceClosure> callback;
+  return *callback;
+}
+
+base::WeakPtr<AudioStreamBroker::LoopbackSource> GetLoopbackSourceOnUIThread(
     int render_process_id,
     int render_frame_id) {
   CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M158);
-  auto* source = ForwardingAudioStreamFactory::CoreForFrame(
-      (RenderFrameHost::FromID(render_process_id, render_frame_id)));
-  if (!source) {
+  auto* factory = ForwardingAudioStreamFactory::ForFrame(
+      RenderFrameHost::FromID(render_process_id, render_frame_id));
+  if (!factory) {
     // The source of the capture has already been destroyed, so fail early.
     return nullptr;
   }
-  // Note: this pointer is sent over to the IO thread. This is safe since the
-  // destruction of |source| is posted to the IO thread and it hasn't been
-  // posted yet.
+  base::WeakPtr<AudioStreamBroker::LoopbackSource> source =
+      factory->loopback_source();
+  if (auto& callback = GetLoopbackSourceLookedUpCallback()) {
+    // Lets tests destroy the captured WebContents right after the lookup,
+    // queueing destruction of the loopback source ahead of the reply.
+    std::move(callback).Run();
+  }
   return source;
 }
 
@@ -148,7 +159,7 @@ class RenderFrameAudioInputStreamFactory::Core final
       const media::AudioParameters& audio_params,
       uint32_t shared_memory_count,
       bool disable_local_echo,
-      AudioStreamBroker::LoopbackSource* loopback_source);
+      base::WeakPtr<AudioStreamBroker::LoopbackSource> loopback_source);
 
   void AssociateInputAndOutputForAecAfterCheckingAccess(
       const base::UnguessableToken& input_stream_id,
@@ -194,6 +205,12 @@ RenderFrameAudioInputStreamFactory::~RenderFrameAudioInputStreamFactory() {
       FROM_HERE, base::DoNothingWithBoundArgs(std::move(core_)));
 }
 
+// static
+void RenderFrameAudioInputStreamFactory::
+    SetLoopbackSourceLookedUpCallbackForTesting(base::OnceClosure callback) {
+  GetLoopbackSourceLookedUpCallback() = std::move(callback);
+}
+
 RenderFrameAudioInputStreamFactory::Core::Core(
     mojo::PendingReceiver<blink::mojom::RendererAudioInputStreamFactory>
         receiver,
@@ -207,17 +224,17 @@ RenderFrameAudioInputStreamFactory::Core::Core(
           render_frame_host->GetMainFrame()->GetGlobalFrameToken()) {
   CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M158);
 
-  ForwardingAudioStreamFactory::Core* tmp_factory =
-      ForwardingAudioStreamFactory::CoreForFrame(render_frame_host);
+  ForwardingAudioStreamFactory* factory =
+      ForwardingAudioStreamFactory::ForFrame(render_frame_host);
 
-  if (!tmp_factory) {
+  if (!factory) {
     // The only case when we not have a forwarding factory at this point is when
     // the frame belongs to an interstitial. Interstitials don't need audio, so
     // it's fine to drop the receiver.
     return;
   }
 
-  forwarding_factory_ = tmp_factory->AsWeakPtr();
+  forwarding_factory_ = factory->core();
 
   // Unretained is safe since the destruction of |this| is posted to the IO
   // thread.
@@ -327,10 +344,11 @@ void RenderFrameAudioInputStreamFactory::Core::CreateLoopbackStream(
     const media::AudioParameters& audio_params,
     uint32_t shared_memory_count,
     bool disable_local_echo,
-    AudioStreamBroker::LoopbackSource* loopback_source) {
+    base::WeakPtr<AudioStreamBroker::LoopbackSource> loopback_source) {
   CHECK_CURRENTLY_ON(BrowserThread::IO);
-  if (!loopback_source || !forwarding_factory_)
+  if (!forwarding_factory_) {
     return;
+  }
 
   // The session may have been closed while GetLoopbackSourceOnUIThread() ran.
   if (!media_stream_manager_->audio_input_device_manager()->GetOpenedDeviceById(
@@ -339,8 +357,8 @@ void RenderFrameAudioInputStreamFactory::Core::CreateLoopbackStream(
   }
 
   forwarding_factory_->CreateLoopbackStream(
-      process_id_, frame_id_, session_id, loopback_source, audio_params,
-      shared_memory_count, disable_local_echo, std::move(client));
+      process_id_, frame_id_, session_id, std::move(loopback_source),
+      audio_params, shared_memory_count, disable_local_echo, std::move(client));
 }
 
 void RenderFrameAudioInputStreamFactory::Core::AssociateInputAndOutputForAec(

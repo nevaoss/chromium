@@ -141,6 +141,7 @@ GlicActivityRowViewModel CreateActorTaskActivityRow(
     base::RepeatingCallback<void(actor::TaskId)> on_task_clicked) {
   GlicActivityRowViewModel model;
   model.task_id = item.task_id;
+  model.conversation_id = item.conversation_id;
   model.has_tab = item.has_tab;
   model.needs_review = (item.state == GlicActivityState::kNeedsAttention);
   model.is_enabled = item.is_enabled;
@@ -364,7 +365,7 @@ GlicActivityListBubbleController::CreateRowViewModelsImpl() {
   std::vector<GlicActivityRowViewModel> rows;
   rows.reserve(sorted_items.size());
   for (const auto* item_ptr : sorted_items) {
-    if (item_ptr->type() == GlicActivityType::kActorTask) {
+    if (item_ptr->has_actor_task()) {
       rows.push_back(
           CreateActorTaskActivityRow(profile, *item_ptr, on_task_clicked));
     } else if (item_ptr->type() == GlicActivityType::kConversationResponse) {
@@ -473,14 +474,35 @@ void GlicActivityListBubbleController::ShowBubbleImpl(
 
   if (is_activity_hub) {
     if (CreateRowViewModels().empty()) {
+      if (delegate->IsActivityListBubbleShowing()) {
+        CloseBubble();
+      }
       return;
     }
   } else {
     const auto& task_id_to_state = manager->actor_task_list_bubble_rows();
     // Do not show bubble if there are no rows to show.
     if (task_id_to_state.empty()) {
+      if (delegate->IsActivityListBubbleShowing()) {
+        CloseBubble();
+      }
       return;
     }
+  }
+
+  if (delegate->IsActivityListBubbleShowing()) {
+    // Close any bubble on the inactive delegate, but refresh the open bubble
+    // in-place so repeated activity updates do not hide and reshow the widget.
+    split_button_controller_->CallOnBoth(base::BindRepeating(
+        [](GlicActivityListBubbleControllerDelegate* active_delegate,
+           glic::GlicSplitButtonDelegate& other_delegate) {
+          if (&other_delegate != active_delegate) {
+            other_delegate.CloseActivityListBubble();
+          }
+        },
+        delegate));
+    delegate->UpdateActivityListBubble();
+    return;
   }
 
   // Close any existing bubble widget to avoid stacking multiple bubble windows.
@@ -557,8 +579,13 @@ void GlicActivityListBubbleController::OnTaskRowClicked(actor::TaskId task_id) {
   // Mark the task seen before activating tabs so synchronous OnActiveTabChanged
   // handlers compute the post-click state in one pass, and process the row
   // regardless of tab navigation.
+  std::optional<std::string> fallback_conversation_id;
   if (base::FeatureList::IsEnabled(features::kGlicActivityHub)) {
     if (auto* activity_manager = glic::GlicActivityManager::Get(profile)) {
+      if (const GlicActivityItem* item =
+              activity_manager->GetActivityForTask(task_id)) {
+        fallback_conversation_id = item->conversation_id;
+      }
       activity_manager->MarkActivitySeen(task_id);
     }
   } else if (auto* activity_manager =
@@ -586,6 +613,18 @@ void GlicActivityListBubbleController::OnTaskRowClicked(actor::TaskId task_id) {
           instance->NotifyActorTaskListRowClicked(task_id.value());
         }
       }
+    }
+  } else if (fallback_conversation_id.has_value() &&
+             !fallback_conversation_id->empty()) {
+    if (auto* glic_service = GlicKeyedService::Get(profile)) {
+      glic_service->instance_coordinator().ActivateTabWithConversation(
+          *fallback_conversation_id);
+      Target target;
+      target.conversation = ConversationId(*fallback_conversation_id);
+      target.surface = LastActiveOrNew{browser_};
+      GlicInvokeOptions options(std::move(target),
+                                mojom::InvocationSource::kActorTaskIcon);
+      glic_service->Invoke(std::move(options));
     }
   }
 

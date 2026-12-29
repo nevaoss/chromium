@@ -187,8 +187,21 @@ public class ActorForegroundServiceControllerImpl implements ActorForegroundServ
     public void provisionBackgroundTabForTask(
             Profile profile, int taskId, Callback<@Nullable Tab> callback) {
         ThreadUtils.assertOnUiThread();
+        if (!ActorUtils.isBackgroundActuationEnabled()) {
+            callback.onResult(null);
+            return;
+        }
+        ensureBackgroundActuationManagerCreated();
         assert mBackgroundActuationManager != null;
         mBackgroundActuationManager.provisionBackgroundTabForTask(profile, taskId, callback);
+    }
+
+    @Override
+    public void discardBackgroundTabForTask(Profile profile, int taskId, Tab tab) {
+        ThreadUtils.assertOnUiThread();
+        if (mBackgroundActuationManager != null) {
+            mBackgroundActuationManager.discardBackgroundTabForTask(profile, taskId, tab);
+        }
     }
 
     @Override

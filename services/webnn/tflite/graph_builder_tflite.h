@@ -33,7 +33,7 @@
 #include "services/webnn/webnn_utils.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
 #include "third_party/flatbuffers/src/include/flatbuffers/flatbuffers.h"
-#include "third_party/tflite/src/tensorflow/lite/schema/schema_generated.h"
+#include "third_party/litert/src/tflite/schema/schema_generated.h"
 
 #if BUILDFLAG(WEBNN_USE_LITERT)
 #include "third_party/litert/src/litert/cc/litert_options.h"
@@ -187,7 +187,8 @@ class GraphBuilderTflite final {
                ::tflite::TensorType data_type,
                base::span<const int32_t> dimensions,
                std::optional<std::string> name = std::nullopt,
-               QuantizateParametersOffset = 0);
+               QuantizateParametersOffset = 0,
+               bool is_constant = false);
     ~TensorInfo();
 
     // Copyable and movable.
@@ -201,6 +202,7 @@ class GraphBuilderTflite final {
     std::vector<int32_t> dimensions;
     std::optional<std::string> name;
     QuantizateParametersOffset quantize_params;
+    bool is_constant = false;
   };
 
   // Serialize tensor for input, constant and output operand and return the
@@ -1059,6 +1061,10 @@ class GraphBuilderTflite final {
   bool IsSameScaleAndZeroPoint(const mojom::DequantizeLinear& dequantize,
                                const OpType& op);
 
+  // Returns true if `operand_id` is backed by a constant TFLite tensor,
+  // including operands aliased to a constant via `SerializeIdentityOperation`.
+  bool IsConstantTensor(OperandId operand_id) const;
+
   bool IsSerializedWithMismatchQuantizeParameters(
       OperandId operand_id,
       QuantizateParametersOffset quantize_params);
@@ -1066,12 +1072,15 @@ class GraphBuilderTflite final {
   bool AreConstantOperandsEqual(OperandId lhs_operand_id,
                                 OperandId rhs_operand_id);
 
-  flatbuffers::Offset<::tflite::Tensor> CreateTensor(
-      const BufferInfo& buffer_info,
-      ShapeOffset shape,
-      ::tflite::TensorType tensor_type,
-      StringOffset name = 0,
-      QuantizateParametersOffset quantize_params = 0);
+  // Appends a tensor to `tensors_` and returns its index. Float16 tensors
+  // backed by a buffer are also recorded in `float16_constant_tensors_`,
+  // which `SerializeCastOperation()` requires for constant float16 inputs.
+  TensorIndex CreateTensor(const BufferInfo& buffer_info,
+                           ShapeOffset shape,
+                           ::tflite::TensorType tensor_type,
+                           StringOffset name = 0,
+                           QuantizateParametersOffset quantize_params = 0,
+                           bool record_float16_constant = true);
 
   // No further methods may be called on this class after calling this method
   // because the buffer of `buffer_` is now owned by the detached buffer.
@@ -1137,6 +1146,16 @@ class GraphBuilderTflite final {
   std::vector<BufferOffset> buffers_;
   std::vector<TensorOffset> tensors_;
   std::vector<ExternalBufferOffset> external_buffers_;
+
+  // The buffer and shape of each float16 constant tensor in `tensors_`, keyed
+  // by tensor index. Used by `SerializeCastOperation()` to give a DEQUANTIZE
+  // its own float16 input tensor that aliases the same buffer.
+  struct Float16ConstantTensor {
+    BufferInfo buffer_info;
+    ShapeOffset shape;
+  };
+  absl::flat_hash_map<TensorIndex, Float16ConstantTensor>
+      float16_constant_tensors_;
 
   // Decomposition subgraphs referenced by StableHLO composite operators. They
   // are appended after the main subgraph, so the subgraph index of the entry at

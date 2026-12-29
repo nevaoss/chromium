@@ -247,7 +247,7 @@ WebFramesManagerImpl& WebStateImpl::GetWebFramesManagerImpl(
   DCHECK_NE(world, ContentWorld::kAllContentWorlds);
 
   if (!managers_[world]) {
-    managers_[world] = base::WrapUnique(new WebFramesManagerImpl());
+    managers_[world] = base::WrapUnique(new WebFramesManagerImpl(world));
   }
   return *managers_[world].get();
 }
@@ -886,7 +886,10 @@ void WebStateImpl::DidChangeVisibleSecurityState() {
 
 WebState::InterfaceBinder* WebStateImpl::GetInterfaceBinderForMainFrame() {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  return RealizedState()->GetInterfaceBinderForMainFrame();
+  if (pimpl_) [[likely]] {
+    return pimpl_->GetInterfaceBinderForMainFrame();
+  }
+  return nullptr;
 }
 
 bool WebStateImpl::HasOpener() const {

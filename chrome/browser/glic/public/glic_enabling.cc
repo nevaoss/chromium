@@ -36,7 +36,6 @@
 #include "chrome/browser/glic/glic_pref_names_internal.h"
 #include "chrome/browser/glic/glic_user_status_code.h"
 #include "chrome/browser/glic/glic_user_status_fetcher.h"
-#include "chrome/browser/glic/host/auth_controller.h"
 #include "chrome/browser/glic/host/glic.mojom.h"
 #include "chrome/browser/glic/host/glic_features.mojom-features.h"
 #include "chrome/browser/glic/host/glic_synthetic_trial_manager.h"
@@ -646,7 +645,6 @@ GlicEnabling::ProfileEnablement ComputeProfileEnablement(
   }
   result.allowed_by_locale_filter = global_enabling.IsLocaleEnabled();
   result.system_requirement_met = global_enabling.IsSystemRequirementMet();
-  result.fre_is_consented = GlicEnabling::HasConsentedForProfile(profile);
   result.os_version_supported = global_enabling.IsOsVersionSupported();
 
   // The global criteria are shared by all providers. There is no
@@ -655,6 +653,17 @@ GlicEnabling::ProfileEnablement ComputeProfileEnablement(
   // latched (see GlicProviderLatchFactory), and features don't change at
   // runtime.
   bool global_criteria_met = global_enabling.IsEnabledByGlobalCriteria();
+
+  if (!profile || !profile->IsRegularProfile()) {
+    result.is_regular_profile = false;
+    result.fre_is_consented = false;
+    if (!global_criteria_met) {
+      result.feature_enabled = false;
+    }
+    return result;
+  }
+
+  result.fre_is_consented = GlicEnabling::HasConsentedForProfile(profile);
   if (!global_criteria_met) {
     result.anchor_entrypoint_override_active =
         result.feature_flag_enabled &&
@@ -665,11 +674,6 @@ GlicEnabling::ProfileEnablement ComputeProfileEnablement(
       result.feature_enabled = false;
       return result;
     }
-  }
-
-  if (!profile || !profile->IsRegularProfile()) {
-    result.is_regular_profile = false;
-    return result;
   }
 
   // Gemini account eligibility (whether the consumer Google account may use
@@ -838,7 +842,7 @@ bool GlicEnabling::ProfileEnablement::ShouldShowSettingsPage() const {
 }
 
 bool GlicEnabling::ProfileEnablement::ShouldShowGlicButton() const {
-  if (!feature_flag_enabled) {
+  if (!feature_flag_enabled || !is_regular_profile) {
     return false;
   }
   if (IsEnabled()) {
@@ -1343,6 +1347,9 @@ bool GlicEnabling::ShouldShowWebActuationToggle() const {
     return false;
   }
   if (!glic_service->HasActorPolicyChecker()) {
+    return false;
+  }
+  if (!provider_spec_->IsActuationSupported()) {
     return false;
   }
   if (glic_service->actor_policy_checker().CannotActOnWebReason() ==
@@ -1899,14 +1906,20 @@ GlicEnabling::GetExperimentalTriggeringCapabilities() const {
   }
   base::flat_set<std::string> capabilities = {kGlicCapabilityStructuredYields,
                                               kGlicCapabilityPaymentMetadata};
-  if (base::FeatureList::IsEnabled(
-          features::kGlicExperimentalTriggeringScreenshot)) {
+  if (provider_spec_->SupportsFeature(
+          GlicFeature::kExperimentalTriggeringScreenshot)) {
     capabilities.insert(kGlicCapabilityScreenshot);
   }
 #if BUILDFLAG(IS_ANDROID)
   if (background_actuation_capability_ &&
       background_actuation_capability_->can_actuate_in_background()) {
     capabilities.insert(kGlicCapabilityBackgroundActuation);
+    // The opt-in notification can only be shown if Actor notifications are
+    // allowed, which `can_actuate_in_background()` also requires.
+    if (base::FeatureList::IsEnabled(
+            features::kGlicExperimentalTriggeringBackgroundOptInNotification)) {
+      capabilities.insert(kGlicCapabilityBackgroundOptIn);
+    }
   }
 #endif  // BUILDFLAG(IS_ANDROID)
   return capabilities;

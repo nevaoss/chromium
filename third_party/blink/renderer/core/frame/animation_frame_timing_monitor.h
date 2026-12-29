@@ -222,6 +222,7 @@ class CORE_EXPORT AnimationFrameTimingMonitor final
   State state_ = State::kIdle;
 
   base::TimeTicks first_ui_event_timestamp_;
+  scoped_refptr<const SecurityOrigin> first_ui_event_origin_;
   base::TimeTicks javascript_dialog_start_;
   base::TimeTicks current_task_start_;
   Vector<TimingInterval> task_intervals_;
@@ -243,9 +244,11 @@ class CORE_EXPORT AnimationFrameTimingMonitor final
 
   unsigned entry_point_depth_ = 0;
 
-  // Top-level script entry points in the current reporting interval, counted
-  // regardless of duration (so it can exceed current_scripts_.size()).
-  uint32_t script_count_ = 0;
+  // Top-level script entry points per origin in the current reporting interval,
+  // counted regardless of duration (so totals can exceed
+  // current_scripts_.size()). Populated only when LongAnimationFrameWorker is
+  // enabled.
+  AnimationFrameTimingInfo::OriginScriptCounts script_counts_;
 
   // Actual start and scheduled start of the previous task, used to decide
   // whether this task was already queued before the previous one began
@@ -261,8 +264,9 @@ class CORE_EXPORT AnimationFrameTimingMonitor final
   // End of the most recent task folded into the congested moment. Null when no
   // moment is open.
   base::TimeTicks congestion_run_end_;
-  // Top-level script entry points accumulated across the congested moment.
-  uint32_t congestion_script_count_ = 0;
+  // Top-level script entry points per origin accumulated across the congested
+  // moment.
+  AnimationFrameTimingInfo::OriginScriptCounts congestion_script_counts_;
   // Long scripts accumulated across the congested moment.
   HeapVector<Member<ScriptTimingInfo>> congestion_scripts_;
 

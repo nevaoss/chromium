@@ -19,8 +19,6 @@
 #include "chrome/browser/enterprise/connectors/device_trust/navigation_throttle.h"
 #include "chrome/browser/enterprise/data_protection/view_source_navigation_throttle.h"
 #include "chrome/browser/glic/host/glic_guest_navigation_throttle.h"
-#include "chrome/browser/glic/navigation_capture/glic_navigation_throttle.h"
-#include "chrome/browser/glic/navigation_capture/glic_share_link_navigation_throttle.h"
 #include "chrome/browser/history/history_service_factory.h"
 #include "chrome/browser/interstitials/enterprise_util.h"
 #include "chrome/browser/lookalikes/lookalike_url_navigation_throttle.h"
@@ -91,6 +89,7 @@
 
 #if BUILDFLAG(IS_ANDROID)
 #include "chrome/android/features/dev_ui/buildflags.h"
+#include "chrome/browser/glic/navigation_capture/glic_share_link_navigation_throttle.h"
 #include "chrome/browser/signin/android/cross_device_signin_flow_navigation_throttle.h"
 #include "components/navigation_interception/intercept_navigation_delegate.h"
 
@@ -308,6 +307,8 @@ void CreateAndAddChromeThrottlesForNavigation(
     // NavigationThrottleRegistry::AddThrottle().
     page_load_metrics::MetricsNavigationThrottle::CreateAndAdd(registry);
 
+    webapps::WebAppUrlLoader::MaybeCreateAndAddNavigationThrottle(registry);
+
     // Appends the X-Geo header to the navigation request if needed.
     if (auto throttle =
             GeolocationNavigationThrottle::MaybeCreateThrottleFor(registry)) {
@@ -340,11 +341,6 @@ void CreateAndAddChromeThrottlesForNavigation(
   // side effect of ensuring that the DevUI DFM is loaded.
   dev_ui::DevUiLoaderThrottle::MaybeCreateAndAdd(registry);
 #endif  // BUILDFLAG(DFMIFY_DEV_UI)
-
-#elif BUILDFLAG(ENABLE_PLATFORM_APPS)
-  // Redirect some navigations to apps that have registered matching URL
-  // handlers ('url_handlers' in the manifest).
-  PlatformAppNavigationRedirector::MaybeCreateAndAdd(registry);
 #endif  // BUILDFLAG(IS_ANDROID)
 
 #if BUILDFLAG(IS_CHROMEOS)
@@ -368,15 +364,6 @@ void CreateAndAddChromeThrottlesForNavigation(
       Profile::FromBrowserContext(handle.GetWebContents()->GetBrowserContext());
 
 #if !BUILDFLAG(IS_ANDROID)
-#if BUILDFLAG(IS_CHROMEOS)
-  // Handles the navigation capturing cases on ChromeOS that are not covered by
-  // `NavigationCapturingProcess`: ARC apps, the Projector System Web App, and
-  // ChromeOsWebAppExperiments apps.
-  apps::ChromeOsReimplNavigationCapturingThrottle::MaybeCreateAndAdd(registry);
-#endif  // BUILDFLAG(IS_CHROMEOS)
-
-  web_app::NavigationCapturingRedirectionThrottle::MaybeCreateAndAdd(registry);
-
   if (base::FeatureList::IsEnabled(
           extensions_features::kExtensionProtocolHandlers)) {
     // Could be null in some unit tests.
@@ -443,6 +430,34 @@ void CreateAndAddChromeThrottlesForNavigation(
       ChromePolicyBlocklistServiceFactory::GetForProfile(
           Profile::FromBrowserContext(context)),
       SafeSearchFactory::GetForBrowserContext(context)));
+
+#if BUILDFLAG(IS_CHROMEOS)
+  chromeos::KioskSettingsNavigationThrottle::MaybeCreateAndAdd(registry);
+
+  ash::OnTaskLockedSessionNavigationThrottle::MaybeCreateAndAdd(registry);
+#endif  // BUILDFLAG(IS_CHROMEOS)
+
+#if !BUILDFLAG(IS_ANDROID)
+  // Register the app link-capturing and redirection throttles after the policy
+  // blocklist, supervised user, Kiosk, and OnTask throttles, so that those
+  // throttles get the first chance to block or defer a navigation before an
+  // app can be launched. Keep them ahead of TabbedWebAppNavigationThrottle so
+  // that links from a pinned home tab can still be captured.
+#if BUILDFLAG(IS_CHROMEOS)
+  // Handles the navigation capturing cases on ChromeOS that are not covered by
+  // `NavigationCapturingProcess`: ARC apps, the Projector System Web App, and
+  // ChromeOsWebAppExperiments apps.
+  apps::ChromeOsReimplNavigationCapturingThrottle::MaybeCreateAndAdd(registry);
+#endif  // BUILDFLAG(IS_CHROMEOS)
+
+  web_app::NavigationCapturingRedirectionThrottle::MaybeCreateAndAdd(registry);
+
+#if BUILDFLAG(ENABLE_PLATFORM_APPS)
+  // Redirect some navigations to apps that have registered matching URL
+  // handlers ('url_handlers' in the manifest).
+  PlatformAppNavigationRedirector::MaybeCreateAndAdd(registry);
+#endif  // BUILDFLAG(ENABLE_PLATFORM_APPS)
+#endif  // !BUILDFLAG(IS_ANDROID)
 
   // Before setting up SSL error detection, configure SSLErrorHandler to invoke
   // the relevant extension API whenever an SSL interstitial is shown.
@@ -536,12 +551,6 @@ void CreateAndAddChromeThrottlesForNavigation(
       registry);
 #endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 
-#if BUILDFLAG(IS_CHROMEOS)
-  chromeos::KioskSettingsNavigationThrottle::MaybeCreateAndAdd(registry);
-
-  ash::OnTaskLockedSessionNavigationThrottle::MaybeCreateAndAdd(registry);
-#endif
-
 #if BUILDFLAG(IS_MAC)
   MaybeCreateAndAddAuthSessionNavigationThrottle(registry);
 #endif
@@ -633,10 +642,9 @@ void CreateAndAddChromeThrottlesForNavigation(
 
   web_distiller::DistillerReferrerThrottle::MaybeCreateAndAdd(registry);
 
-  webapps::WebAppUrlLoader::MaybeCreateAndAddNavigationThrottle(registry);
-
-  glic::GlicNavigationThrottle::MaybeCreateAndAdd(registry);
+#if BUILDFLAG(IS_ANDROID)
   glic::GlicShareLinkNavigationThrottle::MaybeCreateAndAdd(registry);
+#endif  // BUILDFLAG(IS_ANDROID)
   glic::GlicGuestNavigationThrottle::MaybeCreateAndAdd(registry);
 
   pwc::PwcNavigationThrottle::MaybeCreateAndAdd(registry);
@@ -656,6 +664,8 @@ void CreateAndAddChromeThrottlesForCommitWithoutUrlLoader(
   // navigations that commit without a URL loader (e.g. a subframe navigating
   // the main frame to about:blank), which never reach WillStartRequest().
   pwc::PwcNavigationThrottle::MaybeCreateAndAdd(registry);
+
+  webapps::WebAppUrlLoader::MaybeCreateAndAddNavigationThrottle(registry);
 
   glic::GlicGuestNavigationThrottle::MaybeCreateAndAdd(registry);
 

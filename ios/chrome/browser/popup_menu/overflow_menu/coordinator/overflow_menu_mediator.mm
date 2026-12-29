@@ -4,6 +4,8 @@
 
 #import "ios/chrome/browser/popup_menu/overflow_menu/coordinator/overflow_menu_mediator.h"
 
+#import <optional>
+
 #import "base/apple/foundation_util.h"
 #import "base/callback_list.h"
 #import "base/check_op.h"
@@ -95,6 +97,7 @@
 #import "ios/chrome/browser/shared/coordinator/scene/scene_state_observer.h"
 #import "ios/chrome/browser/shared/model/profile/profile_ios.h"
 #import "ios/chrome/browser/shared/model/url/chrome_url_constants.h"
+#import "ios/chrome/browser/shared/model/url/url_util.h"
 #import "ios/chrome/browser/shared/model/web_state_list/web_state_list.h"
 #import "ios/chrome/browser/shared/model/web_state_list/web_state_list_observer_bridge.h"
 #import "ios/chrome/browser/shared/public/commands/activity_service_commands.h"
@@ -365,8 +368,10 @@ void GetPresetNTPBackgroundPreview(
   // Whether an action (tap) was taken on the default browser promo shortcut.
   BOOL _defaultBrowserShortcutActionTaken;
 
-  // Whether the default browser promo is shown in this menu.
-  BOOL _defaultBrowserPromoShown;
+  // The default browser promo type shown in this menu, if any. At most one
+  // promo type is shown per menu.
+  std::optional<DefaultBrowserPromoOverflowMenuType>
+      _shownDefaultBrowserPromoType;
 
   // Whether an action (tap or hide) was taken on the default browser promo
   // destination.
@@ -523,9 +528,9 @@ void GetPresetNTPBackgroundPreview(
       }
     }
 
-    if (_defaultBrowserPromoShown) {
+    if (_shownDefaultBrowserPromoType) {
       DismissDefaultBrowserPromoOverflowMenu(self.engagementTracker);
-      _defaultBrowserPromoShown = NO;
+      _shownDefaultBrowserPromoType.reset();
     }
 
     self.engagementTracker = nullptr;
@@ -1833,6 +1838,24 @@ void GetPresetNTPBackgroundPreview(
 
 #pragma mark - Private
 
+// Returns whether the default browser promo of `type` should be shown in this
+// menu. The first promo type that passes
+// `ShouldShowDefaultBrowserPromoOverflowMenu()` is latched for the menu's
+// lifetime, so the promo stays stable across model updates, other promo types
+// are not shown alongside it, and the shared promo refcount is only incremented
+// once per menu.
+- (BOOL)shouldShowDefaultBrowserPromoOfType:
+    (DefaultBrowserPromoOverflowMenuType)type {
+  if (!_shownDefaultBrowserPromoType) {
+    if (!ShouldShowDefaultBrowserPromoOverflowMenu(type,
+                                                   self.engagementTracker)) {
+      return NO;
+    }
+    _shownDefaultBrowserPromoType = type;
+  }
+  return *_shownDefaultBrowserPromoType == type;
+}
+
 // Creates an OverflowMenuDestination for the Spotlight debugger.
 - (OverflowMenuDestination*)destinationForSpotlightDebugger:(Handler)handler {
   OverflowMenuDestination* result =
@@ -1867,11 +1890,8 @@ void GetPresetNTPBackgroundPreview(
     destinations.push_back(overflow_menu::Destination::LevelUp);
   }
 
-  if (_defaultBrowserPromoShown ||
-      ShouldShowDefaultBrowserPromoOverflowMenu(
-          DefaultBrowserPromoOverflowMenuType::kDestination,
-          self.engagementTracker)) {
-    _defaultBrowserPromoShown = YES;
+  if ([self shouldShowDefaultBrowserPromoOfType:
+                DefaultBrowserPromoOverflowMenuType::kDestination]) {
     destinations.push_back(overflow_menu::Destination::DefaultBrowser);
   }
 
@@ -2106,11 +2126,8 @@ void GetPresetNTPBackgroundPreview(
   [helpActions addObject:self.helpAction];
   [helpActions addObject:self.shareChromeAction];
 
-  if (_defaultBrowserPromoShown ||
-      ShouldShowDefaultBrowserPromoOverflowMenu(
-          DefaultBrowserPromoOverflowMenuType::kShortcuts,
-          self.engagementTracker)) {
-    _defaultBrowserPromoShown = YES;
+  if ([self shouldShowDefaultBrowserPromoOfType:
+                DefaultBrowserPromoOverflowMenuType::kShortcuts]) {
     [helpActions addObject:self.defaultBrowserAction];
   }
 
@@ -2405,18 +2422,20 @@ void GetPresetNTPBackgroundPreview(
          URL.spec() == kChromeUINewTabURL;
 }
 
-// Whether the current web page has available site info.
+// Whether the current web page has available site info. Page Info describes
+// the committed page, so it is not offered before the first commit.
 - (BOOL)currentWebPageSupportsSiteInfo {
   if (!self.webState) {
     return NO;
   }
   web::NavigationItem* navItem =
-      self.webState->GetNavigationManager()->GetVisibleItem();
+      self.webState->GetNavigationManager()->GetLastCommittedItem();
   if (!navItem) {
     return NO;
   }
-  // Do not show site info for NTP.
-  if ([self isCurrentWebPageNTP]) {
+  // Do not show site info for NTP. Check the committed item, as the visible
+  // item may be a pending navigation away from the NTP.
+  if (IsUrlNtp(navItem->GetURL())) {
     return NO;
   }
 
@@ -2759,11 +2778,8 @@ void GetPresetNTPBackgroundPreview(
     case overflow_menu::Destination::LevelUp:
       return self.levelUpDestination;
     case overflow_menu::Destination::DefaultBrowser:
-      if (_defaultBrowserPromoShown ||
-          ShouldShowDefaultBrowserPromoOverflowMenu(
-              DefaultBrowserPromoOverflowMenuType::kDestination,
-              self.engagementTracker)) {
-        _defaultBrowserPromoShown = YES;
+      if ([self shouldShowDefaultBrowserPromoOfType:
+                    DefaultBrowserPromoOverflowMenuType::kDestination]) {
         return self.defaultBrowserDestination;
       }
       return nil;

@@ -39,8 +39,8 @@ ui::Accelerator Released(ui::KeyboardCode key_code, int modifiers) {
 class MockDelegate : public TtcShortcutHandlerAndroid::Delegate {
  public:
   MOCK_METHOD(void, OnKeyboardShortcut, (), (override));
-  MOCK_METHOD(void, OnHoldToSpeakPressed, (), (override));
-  MOCK_METHOD(void, OnHoldToSpeakReleased, (), (override));
+  MOCK_METHOD(void, OnHoldToSpeakStarted, (), (override));
+  MOCK_METHOD(void, OnHoldToSpeakEnded, (), (override));
 };
 
 // Registers with a ui::AcceleratorManager, which ui::AcceleratorManagerAndroid
@@ -113,11 +113,26 @@ TEST_F(TtcShortcutHandlerAndroidTest, KeyboardShortcut) {
 TEST_F(TtcShortcutHandlerAndroidTest, HoldToSpeak) {
   {
     InSequence sequence;
-    EXPECT_CALL(*delegate_, OnHoldToSpeakPressed());
-    EXPECT_CALL(*delegate_, OnHoldToSpeakReleased());
+    EXPECT_CALL(*delegate_, OnHoldToSpeakStarted());
+    EXPECT_CALL(*delegate_, OnHoldToSpeakEnded());
   }
   EXPECT_TRUE(Send(kAltShiftSpace));
   EXPECT_TRUE(Send(Released(ui::VKEY_SPACE, kAltShift)));
+}
+
+TEST_F(TtcShortcutHandlerAndroidTest, HoldToSpeakStartsOnPress) {
+  // The hold starts as soon as the shortcut is pressed, with no hold threshold.
+  EXPECT_CALL(*delegate_, OnHoldToSpeakStarted());
+  EXPECT_TRUE(Send(kAltShiftSpace));
+  testing::Mock::VerifyAndClearExpectations(delegate_);
+
+  // And ends as soon as it is released.
+  EXPECT_CALL(*delegate_, OnHoldToSpeakEnded());
+  EXPECT_TRUE(Send(Released(ui::VKEY_SPACE, kAltShift)));
+  testing::Mock::VerifyAndClearExpectations(delegate_);
+
+  EXPECT_FALSE(manager_.IsRegistered(Released(ui::VKEY_SPACE, kAltShift)));
+  EXPECT_FALSE(Send(Released(ui::VKEY_SPACE, kAltShift)));
 }
 
 TEST_F(TtcShortcutHandlerAndroidTest, HoldToSpeakReleaseOnlyHandledWhileHeld) {
@@ -126,8 +141,8 @@ TEST_F(TtcShortcutHandlerAndroidTest, HoldToSpeakReleaseOnlyHandledWhileHeld) {
   EXPECT_FALSE(Send(Released(ui::VKEY_SPACE, 0)));
   EXPECT_FALSE(Send(Released(ui::VKEY_SPACE, kAltShift)));
 
-  EXPECT_CALL(*delegate_, OnHoldToSpeakPressed());
-  EXPECT_CALL(*delegate_, OnHoldToSpeakReleased());
+  EXPECT_CALL(*delegate_, OnHoldToSpeakStarted());
+  EXPECT_CALL(*delegate_, OnHoldToSpeakEnded());
   Send(kAltShiftSpace);
   Send(Released(ui::VKEY_SPACE, kAltShift));
 
@@ -139,24 +154,26 @@ TEST_F(TtcShortcutHandlerAndroidTest, HoldToSpeakReleaseOnlyHandledWhileHeld) {
 TEST_F(TtcShortcutHandlerAndroidTest, HoldToSpeakModifiersReleasedFirst) {
   for (int modifiers : {kAltShift, ui::EF_ALT_DOWN, ui::EF_SHIFT_DOWN, 0}) {
     SCOPED_TRACE(modifiers);
-    EXPECT_CALL(*delegate_, OnHoldToSpeakPressed());
+    EXPECT_CALL(*delegate_, OnHoldToSpeakStarted());
     EXPECT_TRUE(Send(kAltShiftSpace));
     testing::Mock::VerifyAndClearExpectations(delegate_);
 
-    EXPECT_CALL(*delegate_, OnHoldToSpeakReleased());
+    EXPECT_CALL(*delegate_, OnHoldToSpeakEnded());
     EXPECT_TRUE(Send(Released(ui::VKEY_SPACE, modifiers)));
     testing::Mock::VerifyAndClearExpectations(delegate_);
   }
 }
 
 TEST_F(TtcShortcutHandlerAndroidTest, HoldToSpeakPressedAgainWhileHeld) {
-  EXPECT_CALL(*delegate_, OnHoldToSpeakPressed());
+  EXPECT_CALL(*delegate_, OnHoldToSpeakStarted());
   EXPECT_TRUE(Send(kAltShiftSpace));
+  testing::Mock::VerifyAndClearExpectations(delegate_);
+
   // Already held, so this is still the same hold.
   EXPECT_TRUE(Send(kAltShiftSpace));
   testing::Mock::VerifyAndClearExpectations(delegate_);
 
-  EXPECT_CALL(*delegate_, OnHoldToSpeakReleased());
+  EXPECT_CALL(*delegate_, OnHoldToSpeakEnded());
   EXPECT_TRUE(Send(Released(ui::VKEY_SPACE, kAltShift)));
 }
 
@@ -171,19 +188,19 @@ TEST_F(TtcShortcutHandlerAndroidTest, FollowsPrefChanges) {
 
   {
     InSequence sequence;
-    EXPECT_CALL(*delegate_, OnHoldToSpeakPressed());
-    EXPECT_CALL(*delegate_, OnHoldToSpeakReleased());
+    EXPECT_CALL(*delegate_, OnHoldToSpeakStarted());
+    EXPECT_CALL(*delegate_, OnHoldToSpeakEnded());
   }
   EXPECT_TRUE(Send(kAltShiftK));
   EXPECT_TRUE(Send(Released(ui::VKEY_K, ui::EF_ALT_DOWN)));
 }
 
 TEST_F(TtcShortcutHandlerAndroidTest, PrefChangeEndsHold) {
-  EXPECT_CALL(*delegate_, OnHoldToSpeakPressed());
+  EXPECT_CALL(*delegate_, OnHoldToSpeakStarted());
   Send(kAltShiftSpace);
   testing::Mock::VerifyAndClearExpectations(delegate_);
 
-  EXPECT_CALL(*delegate_, OnHoldToSpeakReleased());
+  EXPECT_CALL(*delegate_, OnHoldToSpeakEnded());
   SetHoldToSpeakShortcut("Ctrl+Shift+Y");
   testing::Mock::VerifyAndClearExpectations(delegate_);
 
@@ -215,7 +232,7 @@ TEST_F(TtcShortcutHandlerAndroidTest, SameShortcutForBothIsKeyboardShortcut) {
 }
 
 TEST_F(TtcShortcutHandlerAndroidTest, DestroyUnregistersShortcuts) {
-  EXPECT_CALL(*delegate_, OnHoldToSpeakPressed());
+  EXPECT_CALL(*delegate_, OnHoldToSpeakStarted());
   Send(kAltShiftSpace);
   EXPECT_FALSE(manager_.IsEmpty());
 

@@ -72,6 +72,13 @@ void ProfileAttributesStorageAndroid::OnProfileAuthInfoChanged(
       jni_zero::AttachCurrentThread(), java_object_, profile_path.value());
 }
 
+void ProfileAttributesStorageAndroid::OnProfileNameChanged(
+    const base::FilePath& profile_path,
+    const std::u16string& old_profile_name) {
+  Java_ProfileAttributesStorage_onProfileNameChanged(
+      jni_zero::AttachCurrentThread(), java_object_, profile_path.value());
+}
+
 void ProfileAttributesStorageAndroid::OnProfileIsOmittedChanged(
     const base::FilePath& profile_path) {
   Java_ProfileAttributesStorage_onProfileIsOmittedChanged(
@@ -135,6 +142,16 @@ static std::optional<GaiaId> JNI_ProfileAttributesEntry_GetGaiaId(
     return std::nullopt;
   }
   return gaia_id;
+}
+
+static std::optional<std::u16string> JNI_ProfileAttributesEntry_GetName(
+    JNIEnv* env,
+    const std::string& profile_path) {
+  ProfileAttributesEntry* entry = GetEntry(profile_path);
+  if (!entry) {
+    return std::nullopt;
+  }
+  return entry->GetName();
 }
 
 static jboolean JNI_ProfileAttributesEntry_IsOmitted(

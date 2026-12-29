@@ -30,8 +30,6 @@
 #include "base/unguessable_token.h"
 #include "chrome/browser/actor/actor_keyed_service.h"
 #include "chrome/browser/actor/actor_metrics.h"
-#include "chrome/browser/actor/actor_surface.h"
-#include "chrome/browser/actor/actor_surface_handle.h"
 #include "chrome/browser/actor/actor_task.h"
 #include "chrome/browser/actor/tool_request_variant.h"
 #include "chrome/browser/actor/tools/autofill/attempt_form_filling/attempt_form_filling_tool_request.h"
@@ -46,6 +44,7 @@
 #include "chrome/browser/actor/tools/move_mouse_tool_request.h"
 #include "chrome/browser/actor/tools/navigate_tool_request.h"
 #include "chrome/browser/actor/tools/one_time_token/attempt_otp_filling_tool_request.h"
+#include "chrome/browser/actor/tools/open_url_tool_request.h"
 #include "chrome/browser/actor/tools/password_manager/attempt_login/attempt_login_tool_request.h"
 #include "chrome/browser/actor/tools/password_manager/change_password/change_password_tool_request.h"
 #include "chrome/browser/actor/tools/script_tool_request.h"
@@ -72,6 +71,8 @@
 #include "chrome/common/chrome_features.h"
 #include "components/actor/core/actor_features.h"
 #include "components/actor/core/actor_logging.h"
+#include "components/actor/core/actor_surface.h"
+#include "components/actor/core/actor_surface_handle.h"
 #include "components/actor/core/aggregated_journal.h"
 #include "components/actor/core/journal_details_builder.h"
 #include "components/actor/core/shared_types.h"
@@ -451,14 +452,17 @@ std::unique_ptr<ToolRequest> CreateNavigateRequest(
   }
 
   ActorSurfaceHandle actor_surface_handle = GetActorSurfaceHandle(action);
-  // A navigate either names the tab to navigate, or opens a new tab (in the
-  // most recently active window).
+  // A navigate either names the tab to navigate, or opens a new background tab
+  // (in the most recently active window).
   if (actor_surface_handle.is_null() != action.has_new_surface()) {
     return nullptr;
   }
 
-  return std::make_unique<NavigateToolRequest>(
-      actor_surface_handle, GURL(action.url()), action.has_new_surface());
+  return std::make_unique<OpenUrlToolRequest>(
+      actor_surface_handle, GURL(action.url()),
+      action.has_new_surface()
+          ? OpenUrlToolRequest::TargetTab::kNewBackgroundTab
+          : OpenUrlToolRequest::TargetTab::kExistingTab);
 }
 
 std::unique_ptr<ToolRequest> CreateCreateTabRequest(

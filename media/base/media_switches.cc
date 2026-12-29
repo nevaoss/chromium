@@ -417,10 +417,6 @@ BASE_FEATURE(kAutoPictureInPicturePageInfoDetails,
 // Enables Happiness Tracking Surveys for Auto Picture-in-Picture.
 BASE_FEATURE(kAutoPictureInPictureSurveys, base::FEATURE_DISABLED_BY_DEFAULT);
 
-// Allows media to autoplay without a user gesture if the site has been
-// granted microphone or camera permissions.
-BASE_FEATURE(kAutoplayBypassForMicCamera, base::FEATURE_ENABLED_BY_DEFAULT);
-
 // Whether we should show a setting to disable autoplay policy.
 BASE_FEATURE(kAutoplayDisableSettings, base::FEATURE_DISABLED_BY_DEFAULT);
 
@@ -1542,12 +1538,9 @@ BASE_FEATURE(kCastStreamingMacHardwareH264, base::FEATURE_ENABLED_BY_DEFAULT);
 // compatible AirPods (Off, Fixed, Head Tracking).
 BASE_FEATURE(kMacAVFoundationPlayback, base::FEATURE_DISABLED_BY_DEFAULT);
 
-// Will gate caching macOS native screen-capture picker sessions across
-// repeated captures in a follow-up (`RetainNativeScreenCaptureSession()`).
-// Currently only configures the `max_idle_timeout` parameter below and is not
-// yet checked as a gate by
-// `NativeScreenCapturePickerMac::RetainSessionForScreenshots()`. Tracked under
-// crbug.com/575410002; remove once caching has launched.
+// Gates caching macOS native screen-capture picker sessions across repeated
+// captures via `content::desktop_capture::RetainNativeScreenCaptureSession()`.
+// Tracked under crbug.com/575410002; remove once caching has launched.
 BASE_FEATURE(kMacNativeScreenCapturePickerSessionCache,
              base::FEATURE_DISABLED_BY_DEFAULT);
 

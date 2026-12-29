@@ -6,15 +6,16 @@
 #define COMPONENTS_SPELLCHECK_RENDERER_SPELLCHECK_PROVIDER_H_
 
 #include <memory>
-#include <set>
 #include <string>
 #include <vector>
 
 #include "base/containers/id_map.h"
+#include "base/functional/function_ref.h"
 #include "base/memory/raw_ptr.h"
 #include "build/build_config.h"
 #include "components/spellcheck/common/spellcheck.mojom.h"
 #include "components/spellcheck/common/spelling_marker.h"
+#include "components/spellcheck/renderer/document_custom_dictionary.h"
 #include "components/spellcheck/spellcheck_buildflags.h"
 #include "content/public/renderer/render_frame_observer.h"
 #include "mojo/public/cpp/bindings/pending_remote.h"
@@ -92,10 +93,10 @@ class SpellCheckProvider : public content::RenderFrameObserver,
   // Returns the SpellCheckHost.
   spellcheck::mojom::SpellCheckHost& GetSpellCheckHost();
 
-  // The per-document custom dictionary word set supplied by the
+  // The per-document custom dictionary supplied by the
   // SpellCheckCustomDictionary web API.
-  const std::set<std::u16string>& document_custom_words() const {
-    return document_custom_words_;
+  const DocumentCustomDictionary& document_custom_dictionary() const {
+    return document_custom_dictionary_;
   }
 
  private:
@@ -140,13 +141,32 @@ class SpellCheckProvider : public content::RenderFrameObserver,
   std::vector<blink::WebString> GetSpellCheckCustomDictionaryWords()
       const override;
 
+  // Clears the cached last request and its results, so the next check of the
+  // same text is not satisfied from the cache.
+  void ClearResultCache();
+
   // Clears the result cache and removes the spelling markers under
   // |words_added| in this frame.
   void OnDictionaryUpdated(const std::vector<blink::WebString>& words_added);
 
-  // If the misspelled span [offset, offset+length) of |word| matches an entry
-  // in |document_custom_words_|, clears |offset|/|length| so the word counts
-  // as correctly spelled.
+  // Like OnDictionaryUpdated(), after any change to
+  // `document_custom_dictionary_`, including removal-only changes: clears the
+  // result cache, and removes the markers under every spelling that normalizes
+  // to one of `words_added`, the normalized words just added (empty when
+  // nothing was added). Separate from OnDictionaryUpdated() because the
+  // profile dictionary's words match marker text exactly, while a document
+  // word must match every spelling that normalizes to it.
+  void OnDocumentCustomDictionaryChanged(
+      const DocumentCustomDictionary::Words& words_added);
+
+  // Removes this frame's spelling markers whose text `matches` returns true
+  // for. Virtual so that tests, which have no frame, can observe the matching.
+  virtual void RemoveSpellingMarkersIf(
+      base::FunctionRef<bool(const std::u16string& marker_text)> matches);
+
+  // If the misspelled span [offset, offset+length) of `word`, once normalized,
+  // is in `document_custom_dictionary_`, clears `offset`/`length` so the word
+  // counts as correctly spelled.
   void ApplyDocumentCustomWords(const std::u16string& word,
                                 size_t& offset,
                                 size_t& length) const;
@@ -208,11 +228,9 @@ class SpellCheckProvider : public content::RenderFrameObserver,
   // Dictionary updated observer.
   std::unique_ptr<DictionaryUpdateObserverImpl> dictionary_update_observer_;
 
-  // Live per-document word set supplied by the SpellCheckCustomDictionary web
-  // API. Maintained on every platform: its size enforces
-  // kMaxDocumentCustomDictionaryWords, and because additions and removals both
-  // move the size, the cap bounds the resident set rather than lifetime churn.
-  std::set<std::u16string> document_custom_words_;
+  // Live per-document custom dictionary supplied by the
+  // SpellCheckCustomDictionary web API. Maintained on every platform.
+  DocumentCustomDictionary document_custom_dictionary_;
 
 #if BUILDFLAG(IS_WIN) && BUILDFLAG(USE_BROWSER_SPELLCHECKER)
   std::unordered_map<int, HybridSpellCheckRequestInfo> hybrid_requests_info_;

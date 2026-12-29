@@ -154,29 +154,17 @@ const CGFloat kPromoMaxImpressionCount = 3;
 
 - (BOOL)shouldShowBrandingHeaderForFirstRunType:
     (GeminiFirstRunType)firstRunType {
-  return !IsGeminiVisualRichFREEnabled() &&
-         firstRunType != GeminiFirstRunType::kLive;
+  return firstRunType != GeminiFirstRunType::kLive;
 }
 
 - (std::vector<GeminiFirstRunStepIdentifier>)stepsForFirstRunType:
     (GeminiFirstRunType)firstRunType {
-  // Visual rich and Lightweight first run experiment variants are single-step
-  // onboarding flows that are not used for the live entry point.
-  if (firstRunType != GeminiFirstRunType::kLive) {
-    if (IsGeminiVisualRichFREEnabled()) {
-      return {GeminiFirstRunStepIdentifier::kVisualRich};
-    }
-    if (IsGeminiLightweightFREEnabled()) {
-      return {GeminiFirstRunStepIdentifier::kLightweight};
-    }
+  // Lightweight first run is a single-step onboarding flow that is not used for
+  // the live entry point.
+  if (firstRunType == GeminiFirstRunType::kLive) {
+    return {GeminiFirstRunStepIdentifier::kConsent};
   }
-  // Using std::vector to avoid boxing C++ enum class values into NSNumber.
-  std::vector<GeminiFirstRunStepIdentifier> steps;
-  if ([self shouldShowPromoForFirstRunType:firstRunType]) {
-    steps.push_back(GeminiFirstRunStepIdentifier::kPromo);
-  }
-  steps.push_back(GeminiFirstRunStepIdentifier::kConsent);
-  return steps;
+  return {GeminiFirstRunStepIdentifier::kLightweight};
 }
 
 #pragma mark - Private

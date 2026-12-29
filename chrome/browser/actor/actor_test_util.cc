@@ -24,7 +24,6 @@
 #include "base/types/expected_macros.h"
 #include "chrome/browser/actor/actor_keyed_service.h"
 #include "chrome/browser/actor/actor_proto_conversion.h"
-#include "chrome/browser/actor/actor_surface_handle.h"
 #include "chrome/browser/actor/enterprise_policy_checker.h"
 #include "chrome/browser/actor/execution_engine.h"
 #include "chrome/browser/actor/tool_result_data.h"
@@ -53,6 +52,7 @@
 #include "chrome/common/actor.mojom.h"
 #include "chrome/common/actor/action_result.h"
 #include "chrome/common/actor/actor_constants.h"
+#include "components/actor/core/actor_surface_handle.h"
 #include "components/actor/core/shared_types.h"
 #include "components/actor/core/task_id.h"
 #include "components/actor/core/task_source_info.h"
@@ -65,6 +65,7 @@
 #include "components/sessions/core/session_id.h"
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/global_routing_id.h"
+#include "content/public/browser/media_session.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/test/browser_test_utils.h"
@@ -828,14 +829,18 @@ std::unique_ptr<ToolRequest> MakeScriptToolRequest(
       name, input_arguments);
 }
 
-std::unique_ptr<ToolRequest> MakePlayMediaRequest(tabs::TabInterface& tab) {
+std::unique_ptr<ToolRequest> MakePlayMediaRequest(
+    tabs::TabInterface& tab,
+    content::MediaSession::SuspendType suspend_type) {
   return std::make_unique<PlayMediaToolRequest>(
-      ActorSurfaceHandle::From(tab.GetHandle()));
+      ActorSurfaceHandle::From(tab.GetHandle()), suspend_type);
 }
 
-std::unique_ptr<ToolRequest> MakePauseMediaRequest(tabs::TabInterface& tab) {
+std::unique_ptr<ToolRequest> MakePauseMediaRequest(
+    tabs::TabInterface& tab,
+    content::MediaSession::SuspendType suspend_type) {
   return std::make_unique<PauseMediaToolRequest>(
-      ActorSurfaceHandle::From(tab.GetHandle()));
+      ActorSurfaceHandle::From(tab.GetHandle()), suspend_type);
 }
 
 std::unique_ptr<ToolRequest> MakeSeekMediaRequest(tabs::TabInterface& tab,

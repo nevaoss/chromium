@@ -53,6 +53,7 @@ export const defaultConfig = [
       '@webui-eslint/no-re-exports': 'error',
       '@webui-eslint/polymer-property-declare': 'error',
       '@webui-eslint/polymer-property-class-member': 'error',
+      '@webui-eslint/use-assert-not-reached-case': 'error',
     },
   },
   {
@@ -111,6 +112,10 @@ export const noChromeSendConfig = {
             name: 'chrome://resources/js/cr.js',
             message: 'Use Mojo instead.',
           },
+          {
+            name: 'ui/webui/resources/js/cr.js',
+            message: 'Use Mojo instead.',
+          },
         ],
       },
     ],
@@ -126,16 +131,5 @@ export const noExplicitAnyConfig = {
   rules: {
     // https://google.github.io/styleguide/tsguide.html#any
     '@typescript-eslint/no-explicit-any': ['error', {'ignoreRestArgs': true}],
-  },
-};
-
-// A dedicated config that is only added when
-// enable_use_assert_not_reached_case=true is passed to eslint_ts().
-// TODO(crbug.com/590200898): Move this to the defaultConfig above once all
-// CrOS violations are fixed.
-export const useAssertNotReachedCaseConfig = {
-  files: ['**/*.ts'],
-  rules: {
-    '@webui-eslint/use-assert-not-reached-case': 'error',
   },
 };

@@ -132,7 +132,7 @@ bool WaylandToplevelWindow::CreateXdgToplevel() {
   // must be done now, before the first wl_surface commit. The remaining
   // handling steps are done when the first xdg_surface.configure comes in
   // (see HandleToplevelConfigure and UpdateSessionStateIfNeeded).
-  if (IsRestoredFromSession()) {
+  if (IsRestoredFromSession() && !session_state_updated_) {
     toplevel_session_ = session_->TrackToplevel(
         this, session_data_->restore_id.value(), XdgSession::Action::kRestore);
   }
@@ -212,7 +212,7 @@ void WaylandToplevelWindow::Show(bool inactive) {
 }
 
 void WaylandToplevelWindow::Hide() {
-  if (!xdg_toplevel_ || hide_deferred_) {
+  if (!IsVisible()) {
     return;
   }
 
@@ -235,21 +235,20 @@ void WaylandToplevelWindow::Hide() {
 }
 
 void WaylandToplevelWindow::HideNow() {
-  if (!xdg_toplevel_) {
+  if (!xdg_toplevel_ || hiding_) {
     return;
   }
 
   auto weak_this = AsWeakPtr();
-  // Reject bubble activation while hiding so that hiding children runs no
-  // delegate code. Cleared right before `xdg_toplevel_` is reset, which every
-  // early return below with `this` alive implies.
+  // Reject bubble activation and re-entrant hiding while hiding children so
+  // that hiding child bubbles runs no delegate code.
   hiding_ = true;
   SetActiveBubble(nullptr);
-  if (!weak_this || !xdg_toplevel_) {
+  if (!weak_this) {
     return;
   }
   HideChildPopups();
-  if (!weak_this || !xdg_toplevel_) {
+  if (!weak_this) {
     return;
   }
   set_child_popup(nullptr);
@@ -257,6 +256,7 @@ void WaylandToplevelWindow::HideNow() {
     bubble->Hide();
   }
   hiding_ = false;
+  CHECK(xdg_toplevel_);
 
   // Note that the xdg_toplevel object should be destroyed before we touch
   // anything else in order to provide the compositor a good reference point
@@ -309,7 +309,7 @@ void WaylandToplevelWindow::HideNow() {
 bool WaylandToplevelWindow::IsVisible() const {
   // X and Windows return true if the window is minimized. For consistency, do
   // the same.
-  return xdg_toplevel_ && !hide_deferred_;
+  return xdg_toplevel_ && !hide_deferred_ && !hiding_;
 }
 
 void WaylandToplevelWindow::OnDeferredHide() {
@@ -585,9 +585,11 @@ std::string WaylandToplevelWindow::GetWindowUniqueId() const {
 }
 
 void WaylandToplevelWindow::SetUseNativeFrame(bool use_native_frame) {
-  if (use_native_frame_ == use_native_frame) {
+  if (requested_native_frame_ == use_native_frame) {
     return;
   }
+  requested_native_frame_ = use_native_frame;
+  // Assume the compositor honors the request until it configures another mode.
   use_native_frame_ = use_native_frame;
   if (xdg_toplevel_) {
     frame_type_changed_ = true;
@@ -604,6 +606,7 @@ bool WaylandToplevelWindow::ShouldUseNativeFrame() const {
   return use_native_frame_ && connection()->xdg_decoration_manager_v1();
 }
 
+<<<<<<< HEAD
 ///@name IS_NEVA_APPRUNTIME
 ///@{
 void WaylandToplevelWindow::HandleActivationChanged(bool is_activated) {
@@ -613,6 +616,28 @@ void WaylandToplevelWindow::HandleActivationChanged(bool is_activated) {
   }
 }
 ///@}
+=======
+std::optional<bool> WaylandToplevelWindow::GetCompositorEnforcedNativeFrame()
+    const {
+  if (use_native_frame_ == requested_native_frame_) {
+    return std::nullopt;
+  }
+  return use_native_frame_;
+}
+
+void WaylandToplevelWindow::OnDecorationModeConfigured(bool server_side) {
+  // The xdg-decoration protocol requires the client to follow the configured
+  // mode, which may differ from the requested one. It is adopted without
+  // requesting it, so that the request keeps the client's preference.
+  if (use_native_frame_ == server_side) {
+    return;
+  }
+  use_native_frame_ = server_side;
+  frame_type_changed_ = true;
+  UpdateWindowMask();
+  delegate()->OnCompositorEnforcedNativeFrameChanged();
+}
+>>>>>>> 161.0.8209.0~1
 
 bool WaylandToplevelWindow::ShouldUpdateWindowShape() const {
   return true;
@@ -685,7 +710,7 @@ void WaylandToplevelWindow::SetActiveBubble(WaylandBubble* new_bubble) {
   // Like Aura activation, a bubble may become active within an unfocused
   // toplevel (e.g. one shown before the compositor activates the toplevel).
   const auto can_activate = [this]() {
-    return !shutting_down() && !hide_deferred_ && !hiding_;
+    return !shutting_down() && IsVisible();
   };
   if (new_bubble) {
     CHECK(new_bubble->activatable());
@@ -1098,7 +1123,13 @@ void WaylandToplevelWindow::OnSequencePoint(int64_t seq) {
     return;
   }
 
+  // `ProcessSequencePoint()` may call `OnStateUpdate()`, which may destroy
+  // `this`.
+  auto weak_this = AsWeakPtr();
   ProcessSequencePoint(seq);
+  if (!weak_this) {
+    return;
+  }
   MaybeApplyLatestStateRequest(/*force=*/false);
 }
 
@@ -1274,6 +1305,40 @@ void WaylandToplevelWindow::AckConfigure(uint32_t serial) {
 
 base::WeakPtr<WaylandWindow> WaylandToplevelWindow::AsWeakPtr() {
   return weak_ptr_factory_.GetWeakPtr();
+}
+
+void WaylandToplevelWindow::OnEnteredOutputsChanged() {
+  auto weak_this = weak_ptr_factory_.GetWeakPtr();
+  OnEnteredOutputScaleChanged();
+  if (!weak_this || shutting_down()) {
+    return;
+  }
+
+  // Wayland clients don't know the window position, so moving the window to
+  // another output doesn't change the origin of its bounds. Notify the
+  // delegate as if the window moved so that it updates state that depends on
+  // the window's display, e.g. window.screen.
+  const auto preferred_output_id = GetPreferredEnteredOutputId();
+  if (!preferred_output_id) {
+    return;
+  }
+  auto previous_output_id = last_preferred_entered_output_id_;
+  if (!previous_output_id) {
+    // Until the window enters an output, its display is the primary one (see
+    // WaylandScreen::GetDisplayForAcceleratedWidget()), so entering the
+    // primary output for the first time isn't a move. Reporting it as one
+    // would, e.g., close a <select> popup opened before the enter event.
+    const auto* primary_output =
+        connection()->wayland_output_manager()->GetPrimaryOutput();
+    if (primary_output) {
+      previous_output_id = primary_output->output_id();
+    }
+  }
+  last_preferred_entered_output_id_ = preferred_output_id;
+  if (preferred_output_id == previous_output_id) {
+    return;
+  }
+  delegate()->OnBoundsChanged({/*origin_changed=*/true});
 }
 
 bool WaylandToplevelWindow::IsClientControlledWindowMovementSupported() const {
@@ -1705,7 +1770,7 @@ void WaylandToplevelWindow::SetUpShellIntegration() {
 
 void WaylandToplevelWindow::OnDecorationModeChanged() {
   CHECK(xdg_toplevel_, base::NotFatalUntil::M163);
-  if (use_native_frame_) {
+  if (requested_native_frame_) {
     // Set server-side decoration for windows using a native frame,
     // e.g. taskmanager
     xdg_toplevel_->SetDecoration(XdgToplevel::DecorationMode::kServerSide);
@@ -1730,11 +1795,13 @@ void WaylandToplevelWindow::UpdateSessionStateIfNeeded() {
   if (!session_) {
     return;
   }
-  // If we're handling the first configure sequence and a `toplevel_session_`
-  // was instantiated at window creation (see CreateXdgToplevel), it must be
-  // removed now, so the requested `new_id` can be associated to this window.
-  // Note that IsConfigured returns true only after the first ack_configure.
-  if (!xdg_toplevel_->IsConfigured()) {
+  // On the first xdg_toplevel.configure, a `toplevel_session_` instantiated at
+  // window creation (see CreateXdgToplevel) must be removed, so the requested
+  // `new_id` can be associated to this window. Compositors may send more
+  // configures before the first ack_configure, and a hidden window shown again
+  // keeps its name in the session, so do this only once per window.
+  if (!session_state_updated_) {
+    session_state_updated_ = true;
     const auto& session_data = session_data_.value();
     if (toplevel_session_) {
       CHECK(session_data.restore_id.has_value());

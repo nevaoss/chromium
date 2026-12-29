@@ -146,6 +146,7 @@ Chrome тәжірибесін жақсарту үшін деректерді қ�
 <translation id="1515901671075971249">Қойындының навигация таңбашалары</translation>
 <translation id="1516966594427080024">Жаңа терезені инкогнито режимінде ашу</translation>
 <translation id="152204906462707884">Браузерді қолдану тарихын жылдам жойып, құпиялығыңызды бақылауға алыңыз.</translation>
+<translation id="1531038290222364269">Қойындыларды көрсету</translation>
 <translation id="153446405401665083">Chrome-ның жаңа нұсқасы қолжетімді.</translation>
 <translation id="1537160738459068682">Әзірлеуші құралдарының элементтерін ашу</translation>
 <translation id="1540012742443808215">Мекенжай жолағы қазір жоғарыға бекітілген.</translation>
@@ -168,6 +169,7 @@ Chrome тәжірибесін жақсарту үшін деректерді қ�
 <translation id="1600756129506222718"><ph name="TAB_TITLE" />, бөлісу қойындысы</translation>
 <translation id="1601378265092360672">Браузерді пайдалану деректеріне браузерді пайдалану тарихы, cookie файлдары және басқа сайт деректері, кэштелген суреттер мен файлдар және ашық қойындылар кіреді.</translation>
 <translation id="160275202205869636">Қосылса, Google аккаунтыңыздағы деректерді пайдаланыңыз және сақтаңыз. Өшірілсе, деректер тек осы құрылғыға сақталады.</translation>
+<translation id="1620510694547887537">Камера</translation>
 <translation id="1628019612362412531">{NUM_SELECTED,plural, =1{Таңдалған 1 элементті өшіру}other{Таңдалған # элементті өшіру}}</translation>
 <translation id="1639239467298939599">Жүктеліп жатыр</translation>
 <translation id="1641113438599504367">Safe Browsing</translation>
@@ -579,6 +581,7 @@ Chrome тәжірибесін жақсарту үшін деректерді қ�
 <translation id="3232754137068452469">Веб-қолданба</translation>
 <translation id="3236059992281584593">1 мин қалды</translation>
 <translation id="3237087289225714896">Стандартты алдын ала жүктеу:</translation>
+<translation id="3242123554343253302">Chrome профилін қосу</translation>
 <translation id="3243650379537999343">Сурет салу</translation>
 <translation id="3244271242291266297">АА</translation>
 <translation id="3245429137663807393">Chrome пайдалану есептерін де бөліссеңіз, бұл есептерде сіз кірген URL мекенжайлары қамтылады.</translation>
@@ -769,6 +772,7 @@ Chrome тәжірибесін жақсарту үшін деректерді қ�
 <translation id="4024768890073681126">Браузеріңізді ата-анаңыз басқарады</translation>
 <translation id="4027569221211770437"><ph name="FOLDER_TITLE" /> қалтасы</translation>
 <translation id="4034817413553209278">{HOURS,plural, =1{# сағ}other{# сағ}}</translation>
+<translation id="4035877632587724847">Рұқсат бермеу</translation>
 <translation id="4042941173059740150"><ph name="SITE_ETLD_PLUS_ONE" /> сайтына <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" /> көмегімен өту</translation>
 <translation id="4044708993631234325">Төменгі парақша</translation>
 <translation id="4045441967987592849">Қайта ашу</translation>
@@ -1404,6 +1408,7 @@ Google аккаунтының шолу тарихы басқа Google қызме
 <translation id="6411219469806822692">Бұдан жоғары көтерілмейді. Беттің жоғарғы жағынан бастап көріңіз.</translation>
 <translation id="6412215853589222273"><ph name="TAB_TITLE" />, көп рет таңдалған қойынды</translation>
 <translation id="641643625718530986">Басып шығару…</translation>
+<translation id="6421842534761702437">Сайттың деректеріңізді пайдалану жолын өзгерту үшін осы мәзірдегі <ph name="EXTENSION_NAME" /> астында "Басқан кезде ғана" опциясын таңдаңыз.</translation>
 <translation id="6433501201775827830">Іздеу жүйесін таңдаңыз</translation>
 <translation id="6434309073475700221">Тоқтату</translation>
 <translation id="6435307030888827407">Аккаунтқа кірмеу</translation>
@@ -2134,6 +2139,7 @@ Google аккаунтының шолу тарихы басқа Google қызме
 <translation id="9027728231343310283"><ph name="SITE" /> рұқсатын қайтарып алу</translation>
 <translation id="9035378196785279980">Мынаған жылжыту\u2026</translation>
 <translation id="9038316201889095704">Сақталмаған өзгерістер болған кезде, беттен табу функциясы өшіріледі.</translation>
+<translation id="9038940927403120310">Толық экран режиміне кіру немесе одан шығу</translation>
 <translation id="904146253922032365">Қойындыларды тігінен көрсету үшін басып тұрыңыз.</translation>
 <translation id="9042893549633094279">Құпиялық және қауіпсіздік</translation>
 <translation id="9047347135558855162">Chrome арқылы жылдам іздеңіз.</translation>

@@ -51,6 +51,12 @@ COMPONENT_EXPORT(INPUT)
 BASE_DECLARE_FEATURE(kIgnoreBubblingCollisionIfSourceDevicesMismatch);
 COMPONENT_EXPORT(INPUT) BASE_DECLARE_FEATURE(kScrollBubblingFix);
 
+// Kill switch for flushing queued RenderWidgetTargeter requests when an
+// in-flight async hit test is dropped (e.g. root view invalidated/destroyed),
+// along with nested-flush protection and same-root event coalescing.
+COMPONENT_EXPORT(INPUT)
+BASE_DECLARE_FEATURE(kFlushTargeterQueueOnDroppedRequest);
+
 COMPONENT_EXPORT(INPUT) BASE_DECLARE_FEATURE(kRendererHangWatcher);
 COMPONENT_EXPORT(INPUT)
 BASE_DECLARE_FEATURE_PARAM(base::TimeDelta, kRendererHangWatcherDelay);
@@ -72,6 +78,12 @@ BASE_DECLARE_FEATURE_PARAM(base::TimeDelta,
                            kUnresponsiveMultipleStackCollectionDelay);
 COMPONENT_EXPORT(INPUT)
 BASE_DECLARE_FEATURE_PARAM(size_t, kUnresponsiveMultipleStackCollectionCount);
+
+// Enforces root-viewport containment for web custom cursors in the browser
+// process.
+// TODO(crbug.com/582880443): Remove after rollout.
+COMPONENT_EXPORT(INPUT)
+BASE_DECLARE_FEATURE(kCustomCursorViewportContainment);
 
 }  // namespace input::features
 

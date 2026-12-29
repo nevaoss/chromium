@@ -6,16 +6,20 @@
 
 #include <stdint.h>
 
+#include <limits>
 #include <memory>
 #include <tuple>
+#include <type_traits>
 #include <utility>
 
+#include "base/check_deref.h"
 #include "base/containers/span.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
 #include "base/functional/callback_helpers.h"
 #include "base/memory/ptr_util.h"
 #include "base/memory/raw_ptr.h"
+#include "base/memory/raw_ref.h"
 #include "base/run_loop.h"
 #include "base/test/bind.h"
 #include "base/test/metrics/histogram_tester.h"
@@ -43,6 +47,8 @@
 #include "content/browser/service_worker/service_worker_test_utils.h"
 #include "content/browser/storage_partition_impl.h"
 #include "content/common/features.h"
+#include "content/public/browser/service_worker_external_request_result.h"
+#include "content/public/browser/service_worker_external_request_timeout_type.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_contents_delegate.h"
 #include "content/public/test/browser_task_environment.h"
@@ -181,6 +187,31 @@ class ServiceWorkerVersionTest
     int updated_count = 0;
   };
 
+  class NoWorkObserver : public ServiceWorkerVersion::Observer {
+   public:
+    explicit NoWorkObserver(ServiceWorkerVersion* version)
+        : weak_version_(version->GetWeakPtr()) {
+      version->AddObserver(this);
+    }
+    ~NoWorkObserver() override {
+      if (is_observing_ && weak_version_) {
+        weak_version_->RemoveObserver(this);
+      }
+    }
+    void OnNoWork(ServiceWorkerVersion* version) override {
+      EXPECT_TRUE(weak_version_);
+      ++no_work_count_;
+      is_observing_ = false;
+      version->RemoveObserver(this);
+    }
+    int no_work_count() const { return no_work_count_; }
+
+   private:
+    base::WeakPtr<ServiceWorkerVersion> weak_version_;
+    bool is_observing_ = true;
+    int no_work_count_ = 0;
+  };
+
   ServiceWorkerVersionTest()
       : task_environment_(BrowserTaskEnvironment::IO_MAINLOOP,
                           base::test::TaskEnvironment::TimeSource::MOCK_TIME) {}
@@ -271,7 +302,8 @@ class ServiceWorkerVersionTest
               version_->running_status());
 
     // Start request, as if an event is being dispatched.
-    int request_id = version_->StartRequest(event_type, base::DoNothing());
+    ServiceWorkerRequestId request_id =
+        version_->StartRequest(event_type, base::DoNothing());
     base::RunLoop().RunUntilIdle();
 
     // And finish request, as if a response to the event was received.
@@ -297,7 +329,7 @@ class ServiceWorkerVersionTest
               version_->running_status());
 
     // Start request with soft_update_on_completion flag.
-    int request_id =
+    ServiceWorkerRequestId request_id =
         version_->StartRequestForFunctionalEvent(event_type, base::DoNothing());
 
     // And finish request, as if a response to the event was received.
@@ -308,6 +340,60 @@ class ServiceWorkerVersionTest
   // and friend access doesn't inherit in C++.
   bool is_update_scheduled() const { return version_->is_update_scheduled_; }
   bool IsRegistrationStale() { return version_->IsRegistrationStale(); }
+  bool HasStartCallbacks(ServiceWorkerVersion* version) const {
+    return !version->start_callbacks_.empty();
+  }
+
+  static constexpr bool HasStrongInflightRequestKeyType() {
+    using KeyType = decltype(ServiceWorkerVersion::inflight_requests_)::KeyType;
+    using GeneratorType = decltype(ServiceWorkerVersion::request_id_generator_);
+    return std::is_same_v<KeyType, ServiceWorkerRequestId> &&
+           std::is_same_v<GeneratorType, ServiceWorkerRequestId::Generator>;
+  }
+
+  // Inserts a request with an explicit ID into `version_` so tests can
+  // exercise IDs above INT32_MAX without iterating 2^31 times. Callers should
+  // pass IDs distinct from any `StartRequest*()` IDs on the same `version_`.
+  void AddInflightRequestWithId(
+      ServiceWorkerRequestId request_id,
+      ServiceWorkerMetrics::EventType event_type,
+      ServiceWorkerVersion::StatusCallback error_callback,
+      base::TimeDelta timeout,
+      ServiceWorkerVersion::TimeoutBehavior timeout_behavior,
+      std::optional<base::Uuid> external_uuid = std::nullopt) {
+    ASSERT_TRUE(
+        version_->running_status() == blink::EmbeddedWorkerStatus::kRunning ||
+        version_->running_status() == blink::EmbeddedWorkerStatus::kStarting);
+    base::TimeTicks expiration_time =
+        version_->tick_clock_->NowTicks() + timeout;
+    auto request = std::make_unique<ServiceWorkerVersion::InflightRequest>(
+        std::move(error_callback), version_->clock_->Now(),
+        version_->tick_clock_->NowTicks(), event_type, expiration_time,
+        timeout_behavior);
+    ServiceWorkerVersion::InflightRequest* request_rawptr = request.get();
+    version_->inflight_requests_.AddWithID(std::move(request), request_id);
+    if (!base::FeatureList::IsEnabled(
+            features::kServiceWorkerInlineRequestTimeouts)) {
+      auto [iter, inserted] = version_->request_timeouts_.emplace(
+          request_id, expiration_time, timeout_behavior);
+      ASSERT_TRUE(inserted);
+      request_rawptr->timeout_iter = iter;
+    }
+    if (expiration_time > version_->max_request_expiration_time_) {
+      version_->max_request_expiration_time_ = expiration_time;
+    }
+    version_->worker_is_idle_on_renderer_ = false;
+    if (external_uuid.has_value()) {
+      version_->external_request_uuid_to_request_id_[*external_uuid] =
+          request_id;
+      ++version_->latest_external_keepalive_sequence_number_;
+      version_->has_external_keepalive_ = true;
+      version_->endpoint()->AddKeepAlive(
+          version_->latest_external_keepalive_sequence_number_);
+    }
+  }
+
+  void RunTimeoutTimer() { version_->OnTimeoutTimer(); }
 
   void SetupTestTickClock() { version_->SetTickClockForTesting(&tick_clock_); }
 
@@ -1088,7 +1174,7 @@ TEST_P(ServiceWorkerVersionTest, RequestTimeout) {
             StartServiceWorker(version_.get()));
 
   // Create a request.
-  int request_id = version_->StartRequest(
+  ServiceWorkerRequestId request_id = version_->StartRequest(
       ServiceWorkerMetrics::EventType::FETCH_MAIN_FRAME,
       ReceiveServiceWorkerStatus(&error_status, run_loop.QuitClosure()));
 
@@ -1139,7 +1225,7 @@ TEST_P(ServiceWorkerVersionTest, RequestNowTimeout) {
             StartServiceWorker(version_.get()));
 
   // Create a request that should expire Now().
-  int request_id = version_->StartRequestWithCustomTimeout(
+  ServiceWorkerRequestId request_id = version_->StartRequestWithCustomTimeout(
       ServiceWorkerMetrics::EventType::SYNC,
       ReceiveServiceWorkerStatus(&status, run_loop.QuitClosure()),
       base::TimeDelta(), ServiceWorkerVersion::CONTINUE_ON_TIMEOUT);
@@ -1169,7 +1255,7 @@ TEST_P(ServiceWorkerVersionTest, RequestNowTimeoutKill) {
             StartServiceWorker(version_.get()));
 
   // Create a request that should expire Now().
-  int request_id = version_->StartRequestWithCustomTimeout(
+  ServiceWorkerRequestId request_id = version_->StartRequestWithCustomTimeout(
       ServiceWorkerMetrics::EventType::SYNC,
       ReceiveServiceWorkerStatus(&status, run_loop.QuitClosure()),
       base::TimeDelta(), ServiceWorkerVersion::KILL_ON_TIMEOUT);
@@ -1201,17 +1287,21 @@ TEST_P(ServiceWorkerVersionTest, RequestCustomizedTimeout) {
 
   // Create two requests. One which times out in 10 seconds, one in 20 seconds.
   int timeout_seconds = 10;
-  int first_request_id = version_->StartRequestWithCustomTimeout(
-      ServiceWorkerMetrics::EventType::SYNC,
-      ReceiveServiceWorkerStatus(&first_status, first_run_loop.QuitClosure()),
-      base::Seconds(2 * timeout_seconds),
-      ServiceWorkerVersion::KILL_ON_TIMEOUT);
+  ServiceWorkerRequestId first_request_id =
+      version_->StartRequestWithCustomTimeout(
+          ServiceWorkerMetrics::EventType::SYNC,
+          ReceiveServiceWorkerStatus(&first_status,
+                                     first_run_loop.QuitClosure()),
+          base::Seconds(2 * timeout_seconds),
+          ServiceWorkerVersion::KILL_ON_TIMEOUT);
 
-  int second_request_id = version_->StartRequestWithCustomTimeout(
-      ServiceWorkerMetrics::EventType::SYNC,
-      ReceiveServiceWorkerStatus(&second_status, second_run_loop.QuitClosure()),
-      base::Seconds(timeout_seconds),
-      ServiceWorkerVersion::CONTINUE_ON_TIMEOUT);
+  ServiceWorkerRequestId second_request_id =
+      version_->StartRequestWithCustomTimeout(
+          ServiceWorkerMetrics::EventType::SYNC,
+          ReceiveServiceWorkerStatus(&second_status,
+                                     second_run_loop.QuitClosure()),
+          base::Seconds(timeout_seconds),
+          ServiceWorkerVersion::CONTINUE_ON_TIMEOUT);
 
   // The status should not have changed since neither task has timed out yet.
   base::RunLoop().RunUntilIdle();
@@ -1262,14 +1352,15 @@ TEST_P(ServiceWorkerVersionTest, MixedRequestTimeouts) {
             StartServiceWorker(version_.get()));
 
   // Create a fetch request that should expire sometime later.
-  int fetch_request_id = version_->StartRequest(
+  ServiceWorkerRequestId fetch_request_id = version_->StartRequest(
       ServiceWorkerMetrics::EventType::FETCH_MAIN_FRAME,
       ReceiveServiceWorkerStatus(&fetch_status, fetch_run_loop.QuitClosure()));
   // Create a request that should expire Now().
-  int sync_request_id = version_->StartRequestWithCustomTimeout(
-      ServiceWorkerMetrics::EventType::SYNC,
-      ReceiveServiceWorkerStatus(&sync_status, sync_run_loop.QuitClosure()),
-      base::TimeDelta(), ServiceWorkerVersion::CONTINUE_ON_TIMEOUT);
+  ServiceWorkerRequestId sync_request_id =
+      version_->StartRequestWithCustomTimeout(
+          ServiceWorkerMetrics::EventType::SYNC,
+          ReceiveServiceWorkerStatus(&sync_status, sync_run_loop.QuitClosure()),
+          base::TimeDelta(), ServiceWorkerVersion::CONTINUE_ON_TIMEOUT);
   base::RunLoop().RunUntilIdle();
   EXPECT_FALSE(sync_status);
 
@@ -1489,7 +1580,7 @@ TEST_P(ServiceWorkerVersionTest, RendererCrashDuringEvent) {
 
   base::RunLoop loop;
   blink::ServiceWorkerStatusCode status = blink::ServiceWorkerStatusCode::kOk;
-  int request_id = version_->StartRequest(
+  ServiceWorkerRequestId request_id = version_->StartRequest(
       ServiceWorkerMetrics::EventType::SYNC,
       base::BindOnce(
           [](base::OnceClosure done, blink::ServiceWorkerStatusCode* out_status,
@@ -2221,7 +2312,7 @@ TEST_P(ServiceWorkerVersionTest,
   version_->endpoint()->SetIdleDelay(base::Seconds(30));
 
   // Start a standard (non-external) request such as ACTIVATE.
-  int request_id = version_->StartRequest(
+  ServiceWorkerRequestId request_id = version_->StartRequest(
       ServiceWorkerMetrics::EventType::ACTIVATE, base::DoNothing());
 
   // Start an external request, which sends AddKeepAlive() and clears the
@@ -2248,7 +2339,7 @@ TEST_P(ServiceWorkerVersionTest,
   // Subsequent non-external requests finishing should not re-send
   // ClearKeepAlive().
   version_->endpoint()->SetIdleDelay(base::Seconds(0));
-  int next_request_id = version_->StartRequest(
+  ServiceWorkerRequestId next_request_id = version_->StartRequest(
       ServiceWorkerMetrics::EventType::ACTIVATE, base::DoNothing());
   EXPECT_TRUE(version_->FinishRequest(next_request_id, /*was_handled=*/true));
   service_worker->FlushForTesting();
@@ -2815,7 +2906,7 @@ TEST_P(ServiceWorkerVersionTest, OpenPaymentHandlerWindow_WithPendingEvent) {
   mojo::test::BadMessageObserver bad_message_observer;
 
   // Simulate a pending PAYMENT_REQUEST event.
-  int request_id = version_->StartRequest(
+  ServiceWorkerRequestId request_id = version_->StartRequest(
       ServiceWorkerMetrics::EventType::PAYMENT_REQUEST, base::DoNothing());
 
   GURL url = scope_.Resolve("payment_handler.html");
@@ -2906,7 +2997,7 @@ TEST_P(ServiceWorkerVersionTest,
   mojo::test::BadMessageObserver bad_message_observer;
 
   // Simulate a pending PAYMENT_REQUEST event.
-  int request_id = version_->StartRequest(
+  ServiceWorkerRequestId request_id = version_->StartRequest(
       ServiceWorkerMetrics::EventType::PAYMENT_REQUEST, base::DoNothing());
 
   GURL url = scope_.Resolve("payment_handler.html");
@@ -2943,7 +3034,7 @@ TEST_P(ServiceWorkerVersionTest,
 
   // Simulate a pending PAYMENT_REQUEST event, so that the request reaches the
   // preferred size checks.
-  int request_id = version_->StartRequest(
+  ServiceWorkerRequestId request_id = version_->StartRequest(
       ServiceWorkerMetrics::EventType::PAYMENT_REQUEST, base::DoNothing());
 
   GURL url = scope_.Resolve("payment_handler.html");
@@ -2981,7 +3072,7 @@ TEST_P(ServiceWorkerVersionTest, OpenPaymentHandlerWindow_ZeroPreferredSize) {
 
   // Simulate a pending PAYMENT_REQUEST event, so that the request reaches the
   // preferred size checks.
-  int request_id = version_->StartRequest(
+  ServiceWorkerRequestId request_id = version_->StartRequest(
       ServiceWorkerMetrics::EventType::PAYMENT_REQUEST, base::DoNothing());
 
   GURL url = scope_.Resolve("payment_handler.html");
@@ -3130,7 +3221,7 @@ TEST_P(ServiceWorkerVersionTest, OpenNewTab_WithPendingNotificationClickEvent) {
   mojo::test::BadMessageObserver bad_message_observer;
 
   // Simulate a pending NOTIFICATION_CLICK event.
-  int request_id = version_->StartRequest(
+  ServiceWorkerRequestId request_id = version_->StartRequest(
       ServiceWorkerMetrics::EventType::NOTIFICATION_CLICK, base::DoNothing());
 
   GURL url = scope_.Resolve("page.html");
@@ -3161,7 +3252,7 @@ TEST_P(ServiceWorkerVersionTest,
   mojo::test::BadMessageObserver bad_message_observer;
 
   // Simulate a pending BACKGROUND_FETCH_CLICK event.
-  int request_id = version_->StartRequest(
+  ServiceWorkerRequestId request_id = version_->StartRequest(
       ServiceWorkerMetrics::EventType::BACKGROUND_FETCH_CLICK,
       base::DoNothing());
 
@@ -3356,7 +3447,7 @@ TEST_P(ServiceWorkerVersionTest, FocusClient_Success) {
 
   // Start a NOTIFICATION_CLICK request to satisfy the browser-side window
   // interaction gate; otherwise FocusClient() rejects with a bad message.
-  int request_id = version_->StartRequest(
+  ServiceWorkerRequestId request_id = version_->StartRequest(
       ServiceWorkerMetrics::EventType::NOTIFICATION_CLICK, base::DoNothing());
 
   EXPECT_FALSE(focused);
@@ -3404,7 +3495,7 @@ TEST_P(ServiceWorkerVersionTest, FocusClient_WebContentsDestroyedDuringFocus) {
       base::BindLambdaForTesting([&]() { activated = true; }));
 
   // Satisfy the browser-side window interaction gate for FocusClient().
-  int request_id = version_->StartRequest(
+  ServiceWorkerRequestId request_id = version_->StartRequest(
       ServiceWorkerMetrics::EventType::NOTIFICATION_CLICK, base::DoNothing());
 
   ASSERT_TRUE(harness->web_contents);
@@ -3451,7 +3542,7 @@ TEST_P(ServiceWorkerVersionTest,
       base::BindLambdaForTesting([&]() { harness->web_contents.reset(); }));
 
   // Satisfy the browser-side window interaction gate for FocusClient().
-  int request_id = version_->StartRequest(
+  ServiceWorkerRequestId request_id = version_->StartRequest(
       ServiceWorkerMetrics::EventType::NOTIFICATION_CLICK, base::DoNothing());
 
   ASSERT_TRUE(harness->web_contents);
@@ -3502,7 +3593,7 @@ TEST_P(ServiceWorkerVersionTest,
       }));
 
   // Satisfy the browser-side window interaction gate for FocusClient().
-  int request_id = version_->StartRequest(
+  ServiceWorkerRequestId request_id = version_->StartRequest(
       ServiceWorkerMetrics::EventType::NOTIFICATION_CLICK, base::DoNothing());
 
   ASSERT_TRUE(harness->web_contents);
@@ -3577,7 +3668,7 @@ TEST_P(ServiceWorkerVersionTest,
   ScopedContentBrowserClientSetting browser_client_setting(&browser_client);
 
   // Satisfy the browser-side window interaction gate for OpenNewTab().
-  int request_id = version_->StartRequest(
+  ServiceWorkerRequestId request_id = version_->StartRequest(
       ServiceWorkerMetrics::EventType::NOTIFICATION_CLICK, base::DoNothing());
 
   ASSERT_TRUE(web_contents);
@@ -3906,7 +3997,7 @@ TEST_P(ServiceWorkerVersionTest,
   version_->SetStatus(ServiceWorkerVersion::ACTIVATED);
   registration_->SetActiveVersion(version_);
 
-  int request_id = version_->StartRequest(
+  ServiceWorkerRequestId request_id = version_->StartRequest(
       ServiceWorkerMetrics::EventType::FETCH_MAIN_FRAME, base::DoNothing());
 
   scoped_refptr<ServiceWorkerVersion> waiting_version =
@@ -3957,6 +4048,721 @@ TEST_P(ServiceWorkerVersionTest,
   EXPECT_TRUE(raw_version->FinishRequest(request_id, /*was_handled=*/true));
   EXPECT_EQ(1, observer.no_work_count);
   EXPECT_FALSE(weak_version);
+}
+
+// Verifies that FinishRequestWithFetchCount() keeps the version alive until it
+// returns when removing the in-flight request destroys an error callback
+// holding the sole remaining reference to the version.
+TEST_P(ServiceWorkerVersionTest,
+       FinishRequest_VersionDestroyedByErrorCallback) {
+  auto* client = helper_->AddNewPendingInstanceClient<
+      DelayedFakeEmbeddedWorkerInstanceClient>(helper_.get());
+  client->UnblockStartWorker();
+
+  ASSERT_EQ(blink::ServiceWorkerStatusCode::kOk,
+            StartServiceWorker(version_.get()));
+  ResetWorkerHost(version_.get());
+  version_->SetStatus(ServiceWorkerVersion::ACTIVATED);
+
+  ServiceWorkerRequestId request_id = version_->StartRequest(
+      ServiceWorkerMetrics::EventType::FETCH_MAIN_FRAME,
+      base::BindOnce([](scoped_refptr<ServiceWorkerVersion>,
+                        blink::ServiceWorkerStatusCode) {},
+                     version_));
+
+  // Transition `version_` to `kStopping` with `worker_is_idle_on_renderer_`
+  // set while `request_id` is still in-flight so FinishRequest() reaches
+  // OnNoWorkInBrowser() and notifies observers after removing `request_id`.
+  version_->SetDevToolsAttached(true);
+  version_->TriggerIdleTerminationAsap();
+  ASSERT_TRUE(RequestTermination(version_.get()));
+  ASSERT_EQ(blink::EmbeddedWorkerStatus::kStopping, version_->running_status());
+
+  ServiceWorkerVersion* raw_version = version_.get();
+  base::WeakPtr<ServiceWorkerVersion> weak_version = version_->GetWeakPtr();
+  NoWorkObserver observer(raw_version);
+
+  StopTimeoutTimer(version_.get());
+  // Drop all external references so the in-flight request's error callback
+  // holds the sole reference to `raw_version`.
+  registration_.reset();
+  version_.reset();
+  ASSERT_TRUE(weak_version);
+  ASSERT_TRUE(raw_version->HasOneRef());
+
+  EXPECT_TRUE(raw_version->FinishRequest(request_id, /*was_handled=*/true));
+  EXPECT_EQ(1, observer.no_work_count());
+  EXPECT_FALSE(weak_version);
+}
+
+// Verifies that a non-timing-out external request does not retain a
+// self-reference cycle that keeps a doomed, otherwise unreferenced version
+// alive.
+TEST_P(ServiceWorkerVersionTest,
+       StartExternalRequest_DoesNotHoldSelfReference) {
+  using Result = ServiceWorkerExternalRequestResult;
+  using TimeoutType = ServiceWorkerExternalRequestTimeoutType;
+
+  auto* client = helper_->AddNewPendingInstanceClient<
+      DelayedFakeEmbeddedWorkerInstanceClient>(helper_.get());
+  client->UnblockStartWorker();
+
+  ASSERT_EQ(blink::ServiceWorkerStatusCode::kOk,
+            StartServiceWorker(version_.get()));
+
+  const base::Uuid active_uuid = base::Uuid::GenerateRandomV4();
+  ASSERT_EQ(Result::kOk, version_->StartExternalRequest(
+                             active_uuid, TimeoutType::kDoesNotTimeout));
+  ASSERT_EQ(1u, version_->GetExternalRequestCountForTest());
+
+  version_->Doom();
+  ASSERT_EQ(blink::EmbeddedWorkerStatus::kStopping, version_->running_status());
+  ASSERT_EQ(1u, version_->GetExternalRequestCountForTest());
+
+  StopTimeoutTimer(version_.get());
+  ResetWorkerHost(version_.get());
+  base::WeakPtr<ServiceWorkerVersion> weak_version = version_->GetWeakPtr();
+
+  registration_.reset();
+  EXPECT_TRUE(version_->HasOneRef());
+  version_.reset();
+  EXPECT_FALSE(weak_version);
+}
+
+// Verifies that a default-timeout external request is still cleaned up via
+// WeakPtr on timeout while the version is alive.
+TEST_P(ServiceWorkerVersionTest, StartExternalRequest_CleanedUpOnTimeout) {
+  using Result = ServiceWorkerExternalRequestResult;
+  using TimeoutType = ServiceWorkerExternalRequestTimeoutType;
+
+  SetupTestTickClock();
+  ASSERT_EQ(blink::ServiceWorkerStatusCode::kOk,
+            StartServiceWorker(version_.get()));
+
+  const base::Uuid timeout_uuid = base::Uuid::GenerateRandomV4();
+  ASSERT_EQ(Result::kOk, version_->StartExternalRequest(timeout_uuid,
+                                                        TimeoutType::kDefault));
+  EXPECT_EQ(1u, version_->GetExternalRequestCountForTest());
+
+  tick_clock_.Advance(kTestTimeoutBeyondRequestTimeout);
+  version_->RunUserTasksForTesting();
+  EXPECT_EQ(0u, version_->GetExternalRequestCountForTest());
+}
+
+// Verifies that FinishRequestWithFetchCount() does not resurrect the refcount,
+// schedule updates, or notify OnNoWorkInBrowser() if re-entered from a
+// callback run during ~ServiceWorkerVersion().
+TEST_P(ServiceWorkerVersionTest, FinishRequest_ReenteredDuringDestructor) {
+  auto* client = helper_->AddNewPendingInstanceClient<
+      DelayedFakeEmbeddedWorkerInstanceClient>(helper_.get());
+  client->UnblockStartWorker();
+
+  ASSERT_EQ(blink::ServiceWorkerStatusCode::kOk,
+            StartServiceWorker(version_.get()));
+  version_->SetStatus(ServiceWorkerVersion::ACTIVATED);
+  registration_->set_last_update_check(GetYesterday());
+  ASSERT_TRUE(IsRegistrationStale());
+
+  ServiceWorkerRequestId request_id = version_->StartRequestForFunctionalEvent(
+      ServiceWorkerMetrics::EventType::FETCH_MAIN_FRAME, base::DoNothing());
+
+  // Transition `version_` to `kStopping` with `worker_is_idle_on_renderer_`
+  // set while `request_id` is still in-flight so all three `!in_dtor_` guards
+  // (`protect`, `ScheduleUpdate`, and `OnNoWorkInBrowser`) are exercised when
+  // `FinishRequest()` runs inside `~ServiceWorkerVersion()`.
+  version_->SetDevToolsAttached(true);
+  version_->TriggerIdleTerminationAsap();
+  ASSERT_TRUE(RequestTermination(version_.get()));
+  ASSERT_EQ(blink::EmbeddedWorkerStatus::kStopping, version_->running_status());
+  StopTimeoutTimer(version_.get());
+
+  base::WeakPtr<ServiceWorkerVersion> weak_version = version_->GetWeakPtr();
+  NoWorkObserver observer(version_.get());
+  bool callback_called = false;
+  // In `kStopping`, StartWorker() queues into `start_callbacks_` without
+  // resetting `worker_is_idle_on_renderer_`.
+  version_->StartWorker(
+      ServiceWorkerMetrics::EventType::FETCH_MAIN_FRAME,
+      base::BindLambdaForTesting([&](blink::ServiceWorkerStatusCode status) {
+        callback_called = true;
+        EXPECT_EQ(blink::ServiceWorkerStatusCode::kErrorAbort, status);
+        ASSERT_TRUE(weak_version);
+        EXPECT_TRUE(
+            weak_version->FinishRequest(request_id, /*was_handled=*/false));
+      }));
+  ASSERT_TRUE(HasStartCallbacks(version_.get()));
+
+  ResetWorkerHost(version_.get());
+  ASSERT_TRUE(version_->HasOneRef());
+
+  // Dropping the last reference runs `start_callbacks_` synchronously inside
+  // `~ServiceWorkerVersion()` while `in_dtor_` is true and `weak_version` is
+  // still valid.
+  version_.reset();
+  EXPECT_TRUE(callback_called);
+  EXPECT_EQ(0, observer.no_work_count());
+  EXPECT_FALSE(weak_version);
+}
+
+// Regression test for crbug.com/585428627: long-lived workers must support
+// request IDs beyond INT32_MAX without exhausting `inflight_requests_` or
+// truncating IDs across completion, callback, timeout, and external-request
+// lookup paths.
+TEST_P(ServiceWorkerVersionTest, RequestIdsExceedInt32Max) {
+  constexpr int64_t kInt32Max = std::numeric_limits<int32_t>::max();
+  constexpr ServiceWorkerRequestId kLargeFinishId =
+      ServiceWorkerRequestId::FromUnsafeValue(kInt32Max + 1);
+  constexpr ServiceWorkerRequestId kLargeSimpleCallbackId =
+      ServiceWorkerRequestId::FromUnsafeValue(kInt32Max + 2);
+  constexpr ServiceWorkerRequestId kLargePushCallbackId =
+      ServiceWorkerRequestId::FromUnsafeValue(kInt32Max + 3);
+  constexpr ServiceWorkerRequestId kLargeTimeoutId =
+      ServiceWorkerRequestId::FromUnsafeValue(kInt32Max + 4);
+  constexpr ServiceWorkerRequestId kLargeExternalId =
+      ServiceWorkerRequestId::FromUnsafeValue(kInt32Max + 5);
+
+  static_assert(HasStrongInflightRequestKeyType());
+  static_assert(
+      std::is_same_v<ServiceWorkerRequestId::underlying_type, int64_t>);
+  static_assert(!std::is_convertible_v<ServiceWorkerRequestId, int32_t>);
+
+  SetupTestTickClock();
+  version_->SetStatus(ServiceWorkerVersion::ACTIVATED);
+  ASSERT_EQ(blink::ServiceWorkerStatusCode::kOk,
+            StartServiceWorker(version_.get()));
+
+  // 1. Direct FinishRequest() distinguishes the 64-bit ID from its truncated
+  // 32-bit value.
+  AddInflightRequestWithId(
+      kLargeFinishId, ServiceWorkerMetrics::EventType::PUSH, base::DoNothing(),
+      ServiceWorkerVersion::kRequestTimeout,
+      ServiceWorkerVersion::KILL_ON_TIMEOUT);
+  EXPECT_FALSE(
+      version_->FinishRequest(ServiceWorkerRequestId::FromUnsafeValue(
+                                  static_cast<int32_t>(kLargeFinishId.value())),
+                              /*was_handled=*/true));
+  EXPECT_TRUE(version_->FinishRequest(kLargeFinishId, /*was_handled=*/true));
+
+  // 2. SimpleEventCallback routes the full 64-bit ID to OnSimpleEventFinished.
+  std::optional<blink::ServiceWorkerStatusCode> simple_callback_status;
+  AddInflightRequestWithId(
+      kLargeSimpleCallbackId, ServiceWorkerMetrics::EventType::PUSH,
+      base::BindLambdaForTesting([&](blink::ServiceWorkerStatusCode status) {
+        simple_callback_status = status;
+      }),
+      ServiceWorkerVersion::kRequestTimeout,
+      ServiceWorkerVersion::KILL_ON_TIMEOUT);
+  version_->CreateSimpleEventCallback(kLargeSimpleCallbackId)
+      .Run(blink::mojom::ServiceWorkerEventStatus::COMPLETED);
+  EXPECT_EQ(blink::ServiceWorkerStatusCode::kOk, simple_callback_status);
+  EXPECT_FALSE(
+      version_->FinishRequest(kLargeSimpleCallbackId, /*was_handled=*/true));
+
+  // 3. PushEventCallback routes the full 64-bit ID to OnPushEventFinished.
+  std::optional<blink::ServiceWorkerStatusCode> push_callback_status;
+  AddInflightRequestWithId(
+      kLargePushCallbackId, ServiceWorkerMetrics::EventType::PUSH,
+      base::BindLambdaForTesting([&](blink::ServiceWorkerStatusCode status) {
+        push_callback_status = status;
+      }),
+      ServiceWorkerVersion::kRequestTimeout,
+      ServiceWorkerVersion::KILL_ON_TIMEOUT);
+  version_->CreatePushEventCallback(kLargePushCallbackId)
+      .Run(blink::mojom::ServiceWorkerEventStatus::COMPLETED, std::nullopt);
+  EXPECT_EQ(blink::ServiceWorkerStatusCode::kOk, push_callback_status);
+  EXPECT_FALSE(
+      version_->FinishRequest(kLargePushCallbackId, /*was_handled=*/true));
+
+  // 4. Timeout tracking preserves the 64-bit ID and expires the right request.
+  std::optional<blink::ServiceWorkerStatusCode> timeout_status;
+  AddInflightRequestWithId(
+      kLargeTimeoutId, ServiceWorkerMetrics::EventType::SYNC,
+      base::BindLambdaForTesting([&](blink::ServiceWorkerStatusCode status) {
+        timeout_status = status;
+      }),
+      base::Seconds(10), ServiceWorkerVersion::CONTINUE_ON_TIMEOUT);
+  tick_clock_.Advance(base::Seconds(11));
+  RunTimeoutTimer();
+  EXPECT_EQ(blink::ServiceWorkerStatusCode::kErrorTimeout, timeout_status);
+  EXPECT_FALSE(version_->FinishRequest(kLargeTimeoutId, /*was_handled=*/true));
+
+  // 5. External request UUID -> request ID map preserves 64-bit IDs.
+  const base::Uuid uuid = base::Uuid::GenerateRandomV4();
+  AddInflightRequestWithId(
+      kLargeExternalId, ServiceWorkerMetrics::EventType::EXTERNAL_REQUEST,
+      base::DoNothing(), ServiceWorkerVersion::kRequestTimeout,
+      ServiceWorkerVersion::CONTINUE_ON_TIMEOUT, uuid);
+  EXPECT_EQ(1u, version_->GetExternalRequestCountForTest());
+  EXPECT_EQ(ServiceWorkerExternalRequestResult::kOk,
+            version_->FinishExternalRequest(uuid));
+  EXPECT_EQ(0u, version_->GetExternalRequestCountForTest());
+  EXPECT_FALSE(version_->FinishRequest(kLargeExternalId, /*was_handled=*/true));
+}
+
+TEST_P(ServiceWorkerVersionTest,
+       FinishRequestWithFetchCount_ReentrantOnNoWork) {
+  ASSERT_EQ(blink::ServiceWorkerStatusCode::kOk,
+            StartServiceWorker(version_.get()));
+  version_->SetStatus(ServiceWorkerVersion::ACTIVATED);
+  registration_->SetActiveVersion(version_);
+  registration_->set_last_update_check(GetYesterday());
+
+  std::optional<blink::ServiceWorkerStatusCode> initial_status;
+  ServiceWorkerRequestId request_id = version_->StartRequestForFunctionalEvent(
+      ServiceWorkerMetrics::EventType::FETCH_MAIN_FRAME,
+      base::BindLambdaForTesting([&](blink::ServiceWorkerStatusCode status) {
+        initial_status = status;
+      }));
+
+  // Simulate renderer idle so `FinishRequestWithFetchCount()` invokes
+  // `ScheduleUpdate()` and then `OnNoWorkInBrowser()`.
+  version_->worker_is_idle_on_renderer_ = true;
+
+  std::optional<blink::ServiceWorkerStatusCode> reentrant_status;
+  ServiceWorkerRequestId reentrant_finished_id;
+  ServiceWorkerRequestId reentrant_kept_id;
+  class ReentrantNoWorkObserver : public ServiceWorkerVersion::Observer {
+   public:
+    // Output pointers must be non-null and outlive this observer.
+    ReentrantNoWorkObserver(
+        std::optional<blink::ServiceWorkerStatusCode>* reentrant_status,
+        ServiceWorkerRequestId* reentrant_finished_id,
+        ServiceWorkerRequestId* reentrant_kept_id)
+        : reentrant_status_(CHECK_DEREF(reentrant_status)),
+          reentrant_finished_id_(CHECK_DEREF(reentrant_finished_id)),
+          reentrant_kept_id_(CHECK_DEREF(reentrant_kept_id)) {}
+
+    void OnNoWork(ServiceWorkerVersion* version) override {
+      version->RemoveObserver(this);
+      // The finished request must already be removed before callbacks run.
+      EXPECT_TRUE(version->inflight_requests_.IsEmpty());
+      // Mutate `inflight_requests_` re-entrantly (start + finish, plus keep one
+      // request active).
+      *reentrant_finished_id_ = version->StartRequest(
+          ServiceWorkerMetrics::EventType::PUSH, base::DoNothing());
+      EXPECT_TRUE(version->FinishRequest(*reentrant_finished_id_,
+                                         /*was_handled=*/true));
+      *reentrant_kept_id_ =
+          version->StartRequest(ServiceWorkerMetrics::EventType::PUSH,
+                                base::BindLambdaForTesting(
+                                    [&](blink::ServiceWorkerStatusCode status) {
+                                      *reentrant_status_ = status;
+                                    }));
+    }
+
+   private:
+    const raw_ref<std::optional<blink::ServiceWorkerStatusCode>>
+        reentrant_status_;
+    const raw_ref<ServiceWorkerRequestId> reentrant_finished_id_;
+    const raw_ref<ServiceWorkerRequestId> reentrant_kept_id_;
+  };
+  ReentrantNoWorkObserver observer(&reentrant_status, &reentrant_finished_id,
+                                   &reentrant_kept_id);
+  version_->AddObserver(&observer);
+
+  EXPECT_TRUE(version_->FinishRequestWithFetchCount(
+      request_id, /*was_handled=*/true, /*fetch_count=*/2));
+  EXPECT_TRUE(version_->update_timer_.IsRunning());
+  EXPECT_FALSE(initial_status.has_value());
+  EXPECT_FALSE(reentrant_finished_id.is_null());
+  EXPECT_FALSE(reentrant_kept_id.is_null());
+  EXPECT_EQ(1u, version_->inflight_requests_.size());
+
+  // Finish the remaining request and verify clean stop.
+  EXPECT_TRUE(version_->FinishRequest(reentrant_kept_id, /*was_handled=*/true));
+  EXPECT_FALSE(reentrant_status.has_value());
+  StopServiceWorker(version_.get());
+  EXPECT_EQ(blink::EmbeddedWorkerStatus::kStopped, version_->running_status());
+}
+
+TEST_P(ServiceWorkerVersionTest,
+       FinishRequestWithFetchCount_ReentrantStopWorker) {
+  ASSERT_EQ(blink::ServiceWorkerStatusCode::kOk,
+            StartServiceWorker(version_.get()));
+  version_->SetStatus(ServiceWorkerVersion::ACTIVATED);
+  registration_->SetActiveVersion(version_);
+  registration_->set_last_update_check(GetYesterday());
+
+  ServiceWorkerRequestId request_id = version_->StartRequestForFunctionalEvent(
+      ServiceWorkerMetrics::EventType::FETCH_MAIN_FRAME, base::DoNothing());
+
+  scoped_refptr<ServiceWorkerVersion> waiting_version =
+      CreateNewServiceWorkerVersion(
+          helper_->context()->registry(), registration_.get(),
+          GURL("https://www.example.com/test/service_worker_v2.js"),
+          blink::mojom::ScriptType::kClassic);
+  waiting_version->set_fetch_handler_type(
+      ServiceWorkerVersion::FetchHandlerType::kNotSkippable);
+  waiting_version->SetStatus(ServiceWorkerVersion::INSTALLED);
+  registration_->SetWaitingVersion(waiting_version);
+
+  // `SkipWaiting()` marks the registration ready to activate on `NoWork`.
+  static_cast<blink::mojom::ServiceWorkerHost*>(waiting_version.get())
+      ->SkipWaiting(base::DoNothing());
+  waiting_version.reset();
+
+  version_->worker_is_idle_on_renderer_ = true;
+
+  bool redundant_observed = false;
+  version_->RegisterStatusChangeCallback(base::BindLambdaForTesting([&]() {
+    if (version_->status() == ServiceWorkerVersion::REDUNDANT) {
+      redundant_observed = true;
+      EXPECT_TRUE(version_->inflight_requests_.IsEmpty());
+    }
+  }));
+
+  // `FinishRequestWithFetchCount()` removes `request_id` first, calls
+  // `ScheduleUpdate()`, and then invokes `OnNoWorkInBrowser()` ->
+  // `ActivateWaitingVersion()`, which synchronously calls `StopWorker()` and
+  // `SetStatus(REDUNDANT)` on `version_`.
+  EXPECT_TRUE(version_->FinishRequestWithFetchCount(
+      request_id, /*was_handled=*/true, /*fetch_count=*/1));
+  EXPECT_TRUE(version_->update_timer_.IsRunning());
+  EXPECT_TRUE(redundant_observed);
+  EXPECT_EQ(blink::EmbeddedWorkerStatus::kStopping, version_->running_status());
+
+  base::RunLoop stop_run_loop;
+  version_->StopWorker(stop_run_loop.QuitClosure());
+  stop_run_loop.Run();
+  EXPECT_EQ(blink::EmbeddedWorkerStatus::kStopped, version_->running_status());
+}
+
+TEST_P(ServiceWorkerVersionTest,
+       OnTimeoutTimer_DeterministicOrderAndReentrantMutation) {
+  base::test::ScopedFeatureList feature_list(
+      features::kServiceWorkerInlineRequestTimeouts);
+
+  version_->SetStatus(ServiceWorkerVersion::ACTIVATED);
+  ASSERT_EQ(blink::ServiceWorkerStatusCode::kOk,
+            StartServiceWorker(version_.get()));
+  SetupTestTickClock();
+
+  std::vector<std::string> fired_order;
+  std::optional<blink::ServiceWorkerStatusCode> skipped_status;
+  std::optional<blink::ServiceWorkerStatusCode> reentrant_status;
+
+  // Start requests out of expiration order to verify sorting by
+  // (`expiration_time`, `id`).
+  ServiceWorkerRequestId late_id = version_->StartRequestWithCustomTimeout(
+      ServiceWorkerMetrics::EventType::SYNC,
+      base::BindLambdaForTesting([&](blink::ServiceWorkerStatusCode status) {
+        EXPECT_EQ(blink::ServiceWorkerStatusCode::kErrorTimeout, status);
+        fired_order.push_back("late");
+      }),
+      base::Seconds(20), ServiceWorkerVersion::KILL_ON_TIMEOUT);
+
+  ServiceWorkerRequestId early_skipped_id;
+
+  ServiceWorkerRequestId early_1_id = version_->StartRequestWithCustomTimeout(
+      ServiceWorkerMetrics::EventType::SYNC,
+      base::BindLambdaForTesting([&](blink::ServiceWorkerStatusCode status) {
+        EXPECT_EQ(blink::ServiceWorkerStatusCode::kErrorTimeout, status);
+        fired_order.push_back("early_1");
+        // Finish another already-expired request before its turn in the loop.
+        EXPECT_TRUE(
+            version_->FinishRequest(early_skipped_id, /*was_handled=*/true));
+        // Start a new request and update expirations in place during timeout
+        // handling.
+        version_->StartRequestWithCustomTimeout(
+            ServiceWorkerMetrics::EventType::PUSH,
+            base::BindLambdaForTesting(
+                [&](blink::ServiceWorkerStatusCode status2) {
+                  reentrant_status = status2;
+                }),
+            base::Seconds(5), ServiceWorkerVersion::CONTINUE_ON_TIMEOUT);
+        version_->SetAllRequestExpirations(tick_clock_.NowTicks() +
+                                           base::Seconds(100));
+      }),
+      base::Seconds(10), ServiceWorkerVersion::CONTINUE_ON_TIMEOUT);
+
+  ServiceWorkerRequestId early_2_id = version_->StartRequestWithCustomTimeout(
+      ServiceWorkerMetrics::EventType::SYNC,
+      base::BindLambdaForTesting([&](blink::ServiceWorkerStatusCode status) {
+        EXPECT_EQ(blink::ServiceWorkerStatusCode::kErrorTimeout, status);
+        fired_order.push_back("early_2");
+      }),
+      base::Seconds(10), ServiceWorkerVersion::CONTINUE_ON_TIMEOUT);
+
+  early_skipped_id = version_->StartRequestWithCustomTimeout(
+      ServiceWorkerMetrics::EventType::SYNC,
+      base::BindLambdaForTesting([&](blink::ServiceWorkerStatusCode status) {
+        skipped_status = status;
+        fired_order.push_back("early_skipped");
+      }),
+      base::Seconds(10), ServiceWorkerVersion::CONTINUE_ON_TIMEOUT);
+
+  // Also add an infinite external request whose max expiration must be
+  // preserved by `SetAllRequestExpirations()`.
+  const base::Uuid external_uuid = base::Uuid::GenerateRandomV4();
+  EXPECT_EQ(ServiceWorkerExternalRequestResult::kOk,
+            version_->StartExternalRequest(
+                external_uuid,
+                ServiceWorkerExternalRequestTimeoutType::kDoesNotTimeout));
+  const ServiceWorkerRequestId external_id =
+      version_->external_request_uuid_to_request_id_.at(external_uuid);
+  EXPECT_TRUE(version_->inflight_requests_.Lookup(external_id)
+                  ->expiration_time.is_max());
+
+  EXPECT_LT(early_1_id, early_2_id);
+  EXPECT_LT(early_2_id, early_skipped_id);
+  EXPECT_NE(late_id, early_1_id);
+
+  // Advance past all finite expirations (not max) and verify max expiration is
+  // preserved across `SetAllRequestExpirations()`.
+  version_->SetAllRequestExpirations(tick_clock_.NowTicks() +
+                                     base::Seconds(20));
+  EXPECT_TRUE(version_->inflight_requests_.Lookup(external_id)
+                  ->expiration_time.is_max());
+
+  // Re-establish the staggered expiration times directly to verify
+  // (`expiration_time`, `id`) ordering on a single `OnTimeoutTimer()` pass.
+  version_->inflight_requests_.Lookup(late_id)->expiration_time =
+      tick_clock_.NowTicks() + base::Seconds(20);
+  version_->inflight_requests_.Lookup(early_1_id)->expiration_time =
+      tick_clock_.NowTicks() + base::Seconds(10);
+  version_->inflight_requests_.Lookup(early_2_id)->expiration_time =
+      tick_clock_.NowTicks() + base::Seconds(10);
+  version_->inflight_requests_.Lookup(early_skipped_id)->expiration_time =
+      tick_clock_.NowTicks() + base::Seconds(10);
+
+  tick_clock_.Advance(base::Seconds(25));
+  EXPECT_TRUE(version_->request_timeouts_.empty());
+  version_->OnTimeoutTimer();
+  EXPECT_TRUE(version_->request_timeouts_.empty());
+
+  const std::vector<std::string> expected_order = {"early_1", "early_2",
+                                                   "late"};
+  EXPECT_EQ(expected_order, fired_order);
+  EXPECT_FALSE(skipped_status.has_value());
+
+  // `KILL_ON_TIMEOUT` from `late_id` should stop the worker and abort the
+  // re-entrantly started request with `kErrorFailed` (not `kErrorTimeout`).
+  base::RunLoop stop_run_loop;
+  version_->StopWorker(stop_run_loop.QuitClosure());
+  stop_run_loop.Run();
+  EXPECT_EQ(blink::ServiceWorkerStatusCode::kErrorFailed,
+            reentrant_status.value());
+  EXPECT_EQ(blink::EmbeddedWorkerStatus::kStopped, version_->running_status());
+}
+
+TEST_P(ServiceWorkerVersionTest, OnTimeoutTimer_ReentrantStopWorker) {
+  version_->SetStatus(ServiceWorkerVersion::ACTIVATED);
+  ASSERT_EQ(blink::ServiceWorkerStatusCode::kOk,
+            StartServiceWorker(version_.get()));
+  SetupTestTickClock();
+
+  int req1_calls = 0;
+  int req2_calls = 0;
+  int req3_calls = 0;
+  std::optional<blink::ServiceWorkerStatusCode> req1_status;
+  std::optional<blink::ServiceWorkerStatusCode> req2_status;
+  std::optional<blink::ServiceWorkerStatusCode> req3_status;
+  bool stop_called = false;
+  base::RunLoop stop_run_loop;
+
+  version_->StartRequestWithCustomTimeout(
+      ServiceWorkerMetrics::EventType::SYNC,
+      base::BindLambdaForTesting([&](blink::ServiceWorkerStatusCode status) {
+        ++req1_calls;
+        req1_status = status;
+        version_->StopWorker(
+            VerifyCalled(&stop_called, stop_run_loop.QuitClosure()));
+      }),
+      base::Seconds(5), ServiceWorkerVersion::CONTINUE_ON_TIMEOUT);
+
+  version_->StartRequestWithCustomTimeout(
+      ServiceWorkerMetrics::EventType::SYNC,
+      base::BindLambdaForTesting([&](blink::ServiceWorkerStatusCode status) {
+        ++req2_calls;
+        req2_status = status;
+      }),
+      base::Seconds(10), ServiceWorkerVersion::KILL_ON_TIMEOUT);
+
+  version_->StartRequestWithCustomTimeout(
+      ServiceWorkerMetrics::EventType::SYNC,
+      base::BindLambdaForTesting([&](blink::ServiceWorkerStatusCode status) {
+        ++req3_calls;
+        req3_status = status;
+      }),
+      base::Seconds(60), ServiceWorkerVersion::CONTINUE_ON_TIMEOUT);
+
+  tick_clock_.Advance(base::Seconds(15));
+  version_->OnTimeoutTimer();
+  EXPECT_EQ(blink::EmbeddedWorkerStatus::kStopping, version_->running_status());
+  stop_run_loop.Run();
+
+  EXPECT_TRUE(stop_called);
+  EXPECT_EQ(1, req1_calls);
+  EXPECT_EQ(blink::ServiceWorkerStatusCode::kErrorTimeout, req1_status.value());
+  EXPECT_EQ(1, req2_calls);
+  EXPECT_EQ(blink::ServiceWorkerStatusCode::kErrorTimeout, req2_status.value());
+  EXPECT_EQ(1, req3_calls);
+  EXPECT_EQ(blink::ServiceWorkerStatusCode::kErrorFailed, req3_status.value());
+  EXPECT_EQ(blink::EmbeddedWorkerStatus::kStopped, version_->running_status());
+}
+
+TEST_P(ServiceWorkerVersionTest, OnTimeoutTimer_ReentrantSyncStopWorker) {
+  base::test::ScopedFeatureList feature_list(
+      features::kServiceWorkerInlineRequestTimeouts);
+
+  version_->SetStatus(ServiceWorkerVersion::ACTIVATED);
+  ASSERT_EQ(blink::ServiceWorkerStatusCode::kOk,
+            StartServiceWorker(version_.get()));
+  SetupTestTickClock();
+
+  int req1_calls = 0;
+  int req2_calls = 0;
+  std::optional<blink::ServiceWorkerStatusCode> req1_status;
+  std::optional<blink::ServiceWorkerStatusCode> req2_status;
+
+  version_->StartRequestWithCustomTimeout(
+      ServiceWorkerMetrics::EventType::SYNC,
+      base::BindLambdaForTesting([&](blink::ServiceWorkerStatusCode status) {
+        ++req1_calls;
+        req1_status = status;
+        // `Detach()` simulates synchronous renderer exit / detach, calling
+        // `OnDetached()` -> `OnStoppedInternal()` synchronously.
+        version_->embedded_worker_->Detach();
+        EXPECT_EQ(blink::EmbeddedWorkerStatus::kStopped,
+                  version_->running_status());
+      }),
+      base::Seconds(5), ServiceWorkerVersion::CONTINUE_ON_TIMEOUT);
+
+  version_->StartRequestWithCustomTimeout(
+      ServiceWorkerMetrics::EventType::SYNC,
+      base::BindLambdaForTesting([&](blink::ServiceWorkerStatusCode status) {
+        ++req2_calls;
+        req2_status = status;
+      }),
+      base::Seconds(10), ServiceWorkerVersion::KILL_ON_TIMEOUT);
+
+  tick_clock_.Advance(base::Seconds(15));
+  version_->OnTimeoutTimer();
+
+  EXPECT_EQ(1, req1_calls);
+  EXPECT_EQ(blink::ServiceWorkerStatusCode::kErrorTimeout, req1_status.value());
+  // `req2` was already aborted with `kErrorFailed` by synchronous `Detach()` /
+  // `OnStoppedInternal()` and must not be double-invoked with `kErrorTimeout`.
+  EXPECT_EQ(1, req2_calls);
+  EXPECT_EQ(blink::ServiceWorkerStatusCode::kErrorFailed, req2_status.value());
+  EXPECT_EQ(blink::EmbeddedWorkerStatus::kStopped, version_->running_status());
+}
+
+TEST_P(ServiceWorkerVersionTest, LegacyRequestTimeoutsKillSwitch) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitAndDisableFeature(
+      features::kServiceWorkerInlineRequestTimeouts);
+
+  ASSERT_EQ(blink::ServiceWorkerStatusCode::kOk,
+            StartServiceWorker(version_.get()));
+  version_->SetStatus(ServiceWorkerVersion::ACTIVATED);
+  registration_->SetActiveVersion(version_);
+  registration_->set_last_update_check(GetYesterday());
+  SetupTestTickClock();
+
+  // Verify `FinishRequestWithFetchCount()` removes the request from both
+  // `request_timeouts_` and `inflight_requests_` before `ScheduleUpdate()` and
+  // `OnNoWorkInBrowser()`, even when the kill switch is disabled.
+  ServiceWorkerRequestId functional_id =
+      version_->StartRequestForFunctionalEvent(
+          ServiceWorkerMetrics::EventType::FETCH_MAIN_FRAME, base::DoNothing());
+  EXPECT_EQ(1u, version_->inflight_requests_.size());
+  EXPECT_EQ(1u, version_->request_timeouts_.size());
+  version_->worker_is_idle_on_renderer_ = true;
+
+  class ReentrantLegacyNoWorkObserver : public ServiceWorkerVersion::Observer {
+   public:
+    // `observed` must be non-null and outlive this observer.
+    explicit ReentrantLegacyNoWorkObserver(bool* observed)
+        : observed_(CHECK_DEREF(observed)) {}
+
+    void OnNoWork(ServiceWorkerVersion* version) override {
+      version->RemoveObserver(this);
+      *observed_ = true;
+      EXPECT_TRUE(version->inflight_requests_.IsEmpty());
+      EXPECT_TRUE(version->request_timeouts_.empty());
+    }
+
+   private:
+    const raw_ref<bool> observed_;
+  };
+  bool on_no_work_observed = false;
+  ReentrantLegacyNoWorkObserver observer(&on_no_work_observed);
+  version_->AddObserver(&observer);
+
+  EXPECT_TRUE(version_->FinishRequestWithFetchCount(
+      functional_id, /*was_handled=*/true, /*fetch_count=*/1));
+  EXPECT_TRUE(on_no_work_observed);
+  EXPECT_TRUE(version_->update_timer_.IsRunning());
+  EXPECT_TRUE(version_->inflight_requests_.IsEmpty());
+  EXPECT_TRUE(version_->request_timeouts_.empty());
+
+  // Verify legacy `request_timeouts_` expiration updates and `OnTimeoutTimer()`
+  // handling with re-entrant `FinishRequest()` and `KILL_ON_TIMEOUT`.
+  std::vector<std::string> fired_order;
+  std::optional<blink::ServiceWorkerStatusCode> skipped_status;
+  ServiceWorkerRequestId late_id = version_->StartRequestWithCustomTimeout(
+      ServiceWorkerMetrics::EventType::SYNC,
+      base::BindLambdaForTesting([&](blink::ServiceWorkerStatusCode status) {
+        EXPECT_EQ(blink::ServiceWorkerStatusCode::kErrorTimeout, status);
+        fired_order.push_back("late");
+      }),
+      base::Seconds(20), ServiceWorkerVersion::KILL_ON_TIMEOUT);
+
+  ServiceWorkerRequestId skipped_id;
+  ServiceWorkerRequestId early_id = version_->StartRequestWithCustomTimeout(
+      ServiceWorkerMetrics::EventType::SYNC,
+      base::BindLambdaForTesting([&](blink::ServiceWorkerStatusCode status) {
+        EXPECT_EQ(blink::ServiceWorkerStatusCode::kErrorTimeout, status);
+        fired_order.push_back("early");
+        EXPECT_TRUE(version_->FinishRequest(skipped_id, /*was_handled=*/true));
+      }),
+      base::Seconds(10), ServiceWorkerVersion::CONTINUE_ON_TIMEOUT);
+
+  skipped_id = version_->StartRequestWithCustomTimeout(
+      ServiceWorkerMetrics::EventType::SYNC,
+      base::BindLambdaForTesting([&](blink::ServiceWorkerStatusCode status) {
+        skipped_status = status;
+      }),
+      base::Seconds(10), ServiceWorkerVersion::CONTINUE_ON_TIMEOUT);
+
+  const base::Uuid external_uuid = base::Uuid::GenerateRandomV4();
+  EXPECT_EQ(ServiceWorkerExternalRequestResult::kOk,
+            version_->StartExternalRequest(
+                external_uuid,
+                ServiceWorkerExternalRequestTimeoutType::kDoesNotTimeout));
+  const ServiceWorkerRequestId external_id =
+      version_->external_request_uuid_to_request_id_.at(external_uuid);
+  EXPECT_EQ(4u, version_->inflight_requests_.size());
+  EXPECT_EQ(4u, version_->request_timeouts_.size());
+  EXPECT_NE(late_id, early_id);
+
+  // `SetAllRequestExpirations()` must preserve `is_max()` on `external_id` and
+  // keep `request_timeouts_` in sync with `inflight_requests_`.
+  version_->SetAllRequestExpirations(tick_clock_.NowTicks() +
+                                     base::Seconds(15));
+  EXPECT_TRUE(version_->inflight_requests_.Lookup(external_id)
+                  ->expiration_time.is_max());
+  EXPECT_EQ(4u, version_->request_timeouts_.size());
+
+  tick_clock_.Advance(base::Seconds(20));
+  version_->OnTimeoutTimer();
+
+  // `late_id` had the lowest ID among the equal-expiration requests after
+  // `SetAllRequestExpirations()`, followed by `early_id` which finishes
+  // `skipped_id` before its turn.
+  const std::vector<std::string> expected_order = {"late", "early"};
+  EXPECT_EQ(expected_order, fired_order);
+  EXPECT_FALSE(skipped_status.has_value());
+  EXPECT_EQ(1u, version_->inflight_requests_.size());
+  EXPECT_EQ(1u, version_->request_timeouts_.size());
+
+  base::RunLoop stop_run_loop;
+  version_->StopWorker(stop_run_loop.QuitClosure());
+  stop_run_loop.Run();
+  EXPECT_EQ(blink::EmbeddedWorkerStatus::kStopped, version_->running_status());
+  EXPECT_TRUE(version_->inflight_requests_.IsEmpty());
+  EXPECT_TRUE(version_->request_timeouts_.empty());
 }
 
 }  // namespace service_worker_version_unittest

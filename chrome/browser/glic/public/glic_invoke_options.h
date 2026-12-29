@@ -19,10 +19,10 @@
 #include "base/memory/weak_ptr.h"
 #include "base/time/time.h"
 #include "base/types/pass_key.h"
-#include "chrome/browser/actor/actor_surface_handle.h"
 #include "chrome/browser/glic/host/glic.mojom.h"
 #include "chrome/browser/glic/public/context/glic_sharing_manager.h"
 #include "chrome/browser/glic/public/glic_instance_id.h"
+#include "components/actor/core/actor_surface_handle.h"
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/global_routing_id.h"
 
@@ -292,13 +292,16 @@ enum class GlicInvokeError {
   // (ClientLoadErrorReason::kSignIn), and the user had not signed in when the
   // invocation timed out. Not a failure of the client, and not a kTimeout
   // either: nothing the product did ran late. (An invocation that only shows
-  // the panel succeeds at that point instead; see SignInBehavior.) Counted as
-  // ABANDONED, which is what CUI 1 recorded for the sign-in panel before it
-  // was resolved from the invocation.
+  // the panel succeeds at that point instead; see ClientReadyRequirement.)
+  // Counted as ABANDONED, which is what CUI 1 recorded for the sign-in panel
+  // before it was resolved from the invocation.
   kSignInRequired = 27,
   // A browser window is in locked fullscreen mode.
   kLockedFullscreen = 28,
-  kMaxValue = kLockedFullscreen,
+  // The instance was hibernated (for example due to memory pressure or the
+  // unconnected hibernation timer) before the invocation could complete.
+  kInstanceHibernated = 29,
+  kMaxValue = kInstanceHibernated,
 };
 // LINT.ThenChange(//tools/metrics/histograms/metadata/glic/enums.xml:GlicInvokeResult,//chrome/browser/glic/public/glic_invoke_options.cc:GlicInvokeErrorToString)
 

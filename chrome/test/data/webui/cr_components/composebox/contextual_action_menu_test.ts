@@ -907,7 +907,12 @@ suite('ContextualActionMenu', () => {
                   intId} and composebox:${stringName}`);
         }
 
-        const newToolIconIds = [108];
+        const newToolIconIds = [
+          108,
+          // <if expr="_google_chrome">
+          109,
+          // </if>
+        ];
         for (const intId of newToolIconIds) {
           const intIcon = searchboxConfigIconset.createIcon(`${intId}`);
           assertTrue(
@@ -1163,6 +1168,23 @@ suite('ContextualActionMenu', () => {
         !!$$(actionMenu, `[data-model="${ModelMode.kGeminiProAutoroute}"]`));
     assertFalse(
         !!$$(actionMenu, `[data-model="${ModelMode.kGeminiRegular}"]`));
+  });
+
+  test('Renders tools and models outside the Mojom enums', async () => {
+    loadTimeData.overrideValues({useSearchboxConfigIconIds: false});
+    const unknownTool: number = 999;
+    const unknownModel: number = 999;
+    actionMenu.inputState = new MockInputState({
+      allowedTools: [unknownTool],
+      toolConfigs: [],
+      allowedModels: [unknownModel],
+      modelConfigs: [],
+    });
+    actionMenu.showAt(actionMenu);
+    await microtasksFinished();
+
+    assertTrue(!!$$(actionMenu, `[data-mode="${unknownTool}"]`));
+    assertTrue(!!$$(actionMenu, `[data-model="${unknownModel}"]`));
   });
 
   test('Browser tab suggestions respect allowedInputTypes', async () => {

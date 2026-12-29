@@ -81,6 +81,7 @@ void FileInputType::Trace(Visitor* visitor) const {
   visitor->Trace(file_list_);
   KeyboardClickableInputTypeView::Trace(visitor);
   InputType::Trace(visitor);
+  FileChooserClient::Trace(visitor);
 }
 
 InputTypeView* FileInputType::CreateView() {
@@ -336,7 +337,7 @@ FileList* FileInputType::CreateFileList(ExecutionContext& context,
           builder.Append("/");
         }
         builder.Append(display_name);
-        relative_path = builder.ToString();
+        relative_path = builder.ReleaseString();
       }
 #endif
       if (relative_path.empty()) {
@@ -583,7 +584,7 @@ String FileInputType::DefaultToolTip(const InputTypeView&) const {
     if (i != list_size - 1)
       names.Append('\n');
   }
-  return names.ToString();
+  return names.ReleaseString();
 }
 
 void FileInputType::CopyNonAttributeProperties(const HTMLInputElement& source) {

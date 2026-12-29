@@ -8,6 +8,7 @@
 #import "base/run_loop.h"
 #import "base/strings/sys_string_conversions.h"
 #import "base/test/ios/wait_util.h"
+#import "base/test/metrics/histogram_tester.h"
 #import "base/test/scoped_feature_list.h"
 #import "components/pref_registry/pref_registry_syncable.h"
 #import "components/prefs/pref_service.h"
@@ -24,11 +25,11 @@
 #import "ios/chrome/browser/authentication/ui_bundled/cells/signin_promo_view_configurator.h"
 #import "ios/chrome/browser/authentication/ui_bundled/cells/signin_promo_view_constants.h"
 #import "ios/chrome/browser/authentication/ui_bundled/cells/signin_promo_view_consumer.h"
+#import "ios/chrome/browser/authentication/ui_bundled/cells/signin_promo_view_delegate.h"
 #import "ios/chrome/browser/authentication/ui_bundled/not_reached_continuation.h"
 #import "ios/chrome/browser/authentication/ui_bundled/signin/signin_constants.h"
 #import "ios/chrome/browser/policy/model/policy_util.h"
 #import "ios/chrome/browser/shared/model/application_context/application_context.h"
-#import "ios/chrome/browser/shared/model/prefs/browser_prefs.h"
 #import "ios/chrome/browser/shared/model/prefs/pref_names.h"
 #import "ios/chrome/browser/shared/model/profile/test/test_profile_ios.h"
 #import "ios/chrome/browser/shared/model/profile/test/test_profile_manager_ios.h"
@@ -45,6 +46,7 @@
 #import "ios/chrome/grit/ios_strings.h"
 #import "ios/chrome/test/ios_chrome_scoped_testing_local_state.h"
 #import "ios/web/public/test/web_task_environment.h"
+#import "testing/gtest/include/gtest/gtest.h"
 #import "testing/platform_test.h"
 #import "third_party/ocmock/OCMock/OCMock.h"
 #import "third_party/ocmock/gtest_support.h"
@@ -134,15 +136,6 @@ class SigninPromoViewMediatorTest : public PlatformTest {
     OCMStub([signin_promo_view_ secondaryButton]).andReturn(secondary_button_);
     close_button_ = OCMStrictClassMock([UIButton class]);
     OCMStub([signin_promo_view_ closeButton]).andReturn(close_button_);
-  }
-
-  std::unique_ptr<PrefServiceSyncable> CreatePrefService() {
-    PrefServiceMockFactory factory;
-    scoped_refptr<PrefRegistrySyncable> registry(new PrefRegistrySyncable);
-    std::unique_ptr<PrefServiceSyncable> prefs =
-        factory.CreateSyncable(registry.get());
-    RegisterProfilePrefs(registry.get());
-    return prefs;
   }
 
   AuthenticationService* GetAuthenticationService() {
@@ -531,6 +524,23 @@ TEST_F(SigninPromoViewMediatorTest,
             mediator_.signinPromoViewState);
 }
 
+// Tests closing the top-of-feed promo before `-[SigninPromoViewMediator
+// signinPromoDidBecomeVisible]` is called.
+TEST_F(SigninPromoViewMediatorTest,
+       CloseTopOfFeedSigninPromoBeforeMostlyVisible) {
+  base::HistogramTester histogram_tester;
+  CreateMediator(signin_metrics::AccessPoint::kNtpFeedTopPromo);
+  EXPECT_EQ(SigninPromoViewState::kNotOrPartiallyDisplayed,
+            mediator_.signinPromoViewState);
+  OCMExpect([consumer_ signinPromoViewMediatorCloseButtonWasTapped:mediator_]);
+  [mediator_ signinPromoViewCloseButtonWasTapped:signin_promo_view_];
+  EXPECT_EQ(SigninPromoViewState::kClosed, mediator_.signinPromoViewState);
+  EXPECT_TRUE(
+      profile_->GetPrefs()->GetBoolean(prefs::kIosNtpFeedTopPromoAlreadySeen));
+  histogram_tester.ExpectUniqueSample(
+      "MobileSignInPromo.NTPFeedTop.ImpressionsTilXButton", 0, 1);
+}
+
 // Test that tapping buttons after closing the promo is ignored.
 TEST_F(SigninPromoViewMediatorTest, SigninPromoViewTappedAfterClosed) {
   CreateMediator(signin_metrics::AccessPoint::kBookmarkManager);
@@ -628,9 +638,7 @@ TEST_F(SigninPromoViewMediatorTest,
 TEST_F(SigninPromoViewMediatorTest,
        ShouldNotDisplaySigninPromoViewIfDisabledByPolicy) {
   CreateMediator(signin_metrics::AccessPoint::kRecentTabs);
-  TestProfileIOS::Builder builder;
-  builder.SetPrefService(CreatePrefService());
-  std::unique_ptr<TestProfileIOS> profile = std::move(builder).Build();
+  std::unique_ptr<TestProfileIOS> profile = TestProfileIOS::Builder().Build();
   GetLocalState()->SetInteger(prefs::kBrowserSigninPolicy,
                               static_cast<int>(BrowserSigninMode::kDisabled));
   EXPECT_FALSE([SigninPromoViewMediator
@@ -779,9 +787,7 @@ TEST_F(SigninPromoViewMediatorTest,
 TEST_F(SigninPromoViewMediatorTest,
        ShouldNotDisplaySigninPromoViewIfAlreadySeen) {
   CreateMediator(signin_metrics::AccessPoint::kBookmarkManager);
-  TestProfileIOS::Builder builder;
-  builder.SetPrefService(CreatePrefService());
-  std::unique_ptr<TestProfileIOS> profile = std::move(builder).Build();
+  std::unique_ptr<TestProfileIOS> profile = TestProfileIOS::Builder().Build();
   profile->GetPrefs()->SetBoolean(prefs::kIosBookmarkSettingsPromoAlreadySeen,
                                   true);
   EXPECT_FALSE([SigninPromoViewMediator

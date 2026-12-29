@@ -21,6 +21,7 @@
 <translation id="1015318665228971643">Klasör Adını Düzenle</translation>
 <translation id="1016566241875885511">Ek bilgi (isteğe bağlı)</translation>
 <translation id="1016876401615857435">Geçiş anahtarlarınızı bu cihazda kullanmak için kimliğinizi doğrulayın</translation>
+<translation id="1017274157068243337">Mevcut Gemini'ınızı kullanmaya devam etmek için yeniden başlatın</translation>
 <translation id="1017280919048282932">&amp;Sözlüğe ekle</translation>
 <translation id="1018656279737460067">İptal Edildi</translation>
 <translation id="1020008977311763380">Nominal performans katmanı: <ph name="CPU_TIER" /></translation>
@@ -212,6 +213,7 @@
 <translation id="1203247227716551969">Hesabınızı doğrulayın</translation>
 <translation id="1203942045716040624">Paylaşılan Çalışan: <ph name="SCRIPT_URL" /></translation>
 <translation id="1206832039833782423">Güvenlik kodunuz, kartınızın arka tarafında yer alır</translation>
+<translation id="1207569719181453240">Önerileni kullan</translation>
 <translation id="1208339823324516598">{GROUP_COUNT,plural, =1{Grubu sil}other{Grupları sil}}</translation>
 <translation id="1210376751550516429">Ses çıkış cihazı seçin</translation>
 <translation id="1211769675100312947">Kısayollar sizin tarafınızdan seçilir</translation>
@@ -374,7 +376,6 @@
 <translation id="1407970155431887387"><ph name="SEARCH_ENGINE_NAME" /> düzenleme iletişim kutusunu açmak için tıklayın</translation>
 <translation id="1410197035576869800">Uygulama Simgesi</translation>
 <translation id="1410616244180625362">Kameranıza <ph name="HOST" /> tarafından erişilmesine izin vermeye devam edin</translation>
-<translation id="1410797069449661718">İlk sekmeye doğru kaydırın</translation>
 <translation id="1411400282355634827">Tüm Bluetooth cihaz izinleri sıfırlansın mı?</translation>
 <translation id="1414315029670184034">Sitelerin kameramı kullanmasına izin verme</translation>
 <translation id="1415708812149920388">Pano okuma erişimi reddedildi</translation>
@@ -661,7 +662,6 @@
 <translation id="1722460139690167654"><ph name="BEGIN_LINK" /><ph name="DEVICE_TYPE" /><ph name="END_LINK" />, <ph name="ENROLLMENT_DOMAIN" /> tarafından yönetilmektedir</translation>
 <translation id="1723824996674794290">Ye&amp;ni pencere</translation>
 <translation id="1729533290416704613">Ayrıca, Çok Amaçlı Adres Çubuğu'ndan arama yaptığınızda gösterilecek sayfayı da denetler.</translation>
-<translation id="1730989807608739928">Son sekmeye doğru kaydırın</translation>
 <translation id="1731520826054843792">Microsoft Sertifika Şablonu</translation>
 <translation id="1731911755844941020">İstek gönderiliyor...</translation>
 <translation id="1732380773380808394">Ayrıca, Google Hesabınızdaki şifrelerinizi ve diğer öğeleri de kullanabilirsiniz.</translation>
@@ -723,6 +723,7 @@
 <translation id="1798726622311813209">Kredi ve banka kartları</translation>
 <translation id="1802687198411089702">Sayfa yanıt vermiyor. Sayfanın yanıt vermesini bekleyebilir veya sayfadan çıkabilirsiniz.</translation>
 <translation id="1803287124763873748">Telefonda oturum açılsın mı?</translation>
+<translation id="1803357771926359311">Sohbet geçmişiniz veya ayarlarınız etkilenebilir.</translation>
 <translation id="1803531841600994172">Çeviri hedef dili</translation>
 <translation id="1803703903842028149">Kredi ve banka kartları ile IBAN'lar</translation>
 <translation id="180441032496361123"><ph name="SEARCH_ENGINE_NAME" /> ağını etkinleştirmek için tıklayın</translation>
@@ -781,7 +782,9 @@
 <translation id="1850508293116537636">Saat &amp;yönünde döndür</translation>
 <translation id="1851551847729706116"><ph name="TAB_NAME" /> bu sekmeyle paylaşılıyor</translation>
 <translation id="1854180393107901205">Yayını durdur</translation>
+<translation id="1854463785401910334">Açık sekmelerde ara</translation>
 <translation id="1857044401921988155">Kaydet'i tıkladığınızda bu sekme grubu, yer işareti klasörü haline gelir ve tüm cihazlardaki gruplarınızdan kaldırılır</translation>
+<translation id="1858652634014471688">Şu anda bu uzantı, bu sitedeki verilerinize yalnızca simgesini tıkladığınızda erişebilir</translation>
 <translation id="1859294693760125695">Artık ilgilenmiyorum</translation>
 <translation id="1859339856433307593">Bu hesaba ait bir şifre, <ph name="BRAND" /> (<ph name="USER_EMAIL" />) hizmetinde zaten kayıtlı</translation>
 <translation id="1861262398884155592">Bu klasör boş</translation>
@@ -1005,6 +1008,7 @@
 <translation id="2114326799768592691">&amp;Çerçeveyi Yeniden Yükle</translation>
 <translation id="2115808389282428160">Sitelerin bu cihazdaki diğer uygulamalara ve hizmetlere erişmesine izin verme</translation>
 <translation id="2116619964159595185">Düşük enerjili işaretçileri, sağlık veya fitness takip cihazlarını veya akıllı ampulleri kurmak veya senkronize etmek gibi özelliklerin kullanılması için siteler genellikle Bluetooth cihazlara bağlanır</translation>
+<translation id="2117418736479959999">Uzantılarınızı yönetmek için uzantılar simgesini tıklayın</translation>
 <translation id="2118594521750010466">Şimdi Düzelt</translation>
 <translation id="2119602978828978573">Desteklenen Canlı Altyazı dilleri</translation>
 <translation id="2120639962942052471"><ph name="PERMISSION" /> engellendi</translation>
@@ -1024,6 +1028,7 @@
 <translation id="2135420518376202233">Bluetooth Cihaz Adları</translation>
 <translation id="21354425047973905">PIN numaralarını gizle</translation>
 <translation id="2135787500304447609">&amp;Devam Ettir</translation>
+<translation id="2135817401849813046">Profil oluşturulsun mu?</translation>
 <translation id="2136476978468204130">Girdiğiniz parola yanlış</translation>
 <translation id="2137871148058020508">Ürün içi yardım: PDF çevirileri, okuma modu yan panelinde gösterilir</translation>
 <translation id="2142328300403846845">Bağlantıyı Farklı Aç</translation>
@@ -1158,6 +1163,7 @@
 <translation id="2271452184061378400">Sekme gruplarınız buraya kaydedilir</translation>
 <translation id="2271986192355138465">Web uygulamalarını nasıl yükleyeceğinizi öğrenin</translation>
 <translation id="2275352532065325930">Sekme arama konumu</translation>
+<translation id="2276192166848926921">Hesap değiştirilsin mi?</translation>
 <translation id="227763434929139750">Sitelerin hareket veya ışık sensörlerini kullanmasına izin verme</translation>
 <translation id="2278193750452754829">Bu sitede uzantılara izin veriliyor. Menüyü açmak için seçin</translation>
 <translation id="2278562042389100163">Tarayıcı penceresini aç</translation>
@@ -1219,6 +1225,7 @@
 <translation id="2343160676229467122"><ph name="SITE_NAME" /> sitesinde uzantılara izin verilmiyor</translation>
 <translation id="2343390523044483367">Rocky Mountain Ulusal Parkı</translation>
 <translation id="234559068082989648">Chrome Uygulamalarının eski sürümleri Aralık 2022'den sonra açılmayacaktır. Yeni sürüme güncellemek veya bu uygulamayı kaldırmak için yöneticinizle iletişime geçin.</translation>
+<translation id="2346930159146218161">Bu bilgisayarda</translation>
 <translation id="2348729153658512593"><ph name="WINDOW_TITLE" /> - İzin istendi, yanıtlamak için Ctrl + İleri tuşlarına basın</translation>
 <translation id="2349610121459545414">Bu sitenin konumuma erişmesine izin vermeye devam et</translation>
 <translation id="2350133097354918058">Yeniden yüklendi</translation>
@@ -1353,6 +1360,7 @@
 <translation id="2491587035099903063"><ph name="LANGUAGE" /> sesi önizle</translation>
 <translation id="2492461744635776704">Sertifika imzalama isteği hazırlanıyor</translation>
 <translation id="2496180316473517155">Tarama geçmişi</translation>
+<translation id="2496341582341465204">Gemini ile göz atmaya ve çalışmaya devam edebilirsiniz ancak Gemini, kuruluşunuzun kaynaklarına bağlı değildir. Yanıtlar kuruluşunuzun dosya ve hizmetlerine dayalı olmaz. Sohbet geçmişiniz de aktarılmaz.</translation>
 <translation id="2496616243169085015">Fotoğrafçılık</translation>
 <translation id="24977856422126200"><ph name="WINDOW_TITLE" />: Bu sekmeyi bu sohbet boyunca Gemini ile paylaşıyorsunuz</translation>
 <translation id="2498539833203011245">Simge durumuna küçült</translation>
@@ -1386,7 +1394,6 @@
 <translation id="2523184218357549926">Ziyaret ettiğiniz sayfaların URL'lerini Google'a gönderir</translation>
 <translation id="252513908494776481">Bu sekme hakkında soru sorun</translation>
 <translation id="2525746158911982776">Sistemde yeterli depolama alanı olmadığı için güncelleme başarısız oldu.</translation>
-<translation id="2525842906387880861">Bu sayfada bir daha öneri görmeyeceksiniz</translation>
 <translation id="2526346836766369775">Yeni yalıtılmış &amp;sekme</translation>
 <translation id="2526590354069164005">Masaüstü</translation>
 <translation id="2526619973349913024">Güncellemeleri denetle</translation>
@@ -1695,6 +1702,7 @@
 <translation id="2871029453856004998">Bu uygulama tehlikeli olabilir ve Google tarafından engellenmiştir</translation>
 <translation id="2871733351037274014">Sayfaları önceden yükle</translation>
 <translation id="2871813825302180988">Bu hesap bu cihazda zaten kullanılıyor.</translation>
+<translation id="2872736500963950098">Kuruluşunuz, Chrome'da Gemini Enterprise ile ilgili politikalarını güncelledi</translation>
 <translation id="2874939134665556319">Önceki parça</translation>
 <translation id="2875698561019555027">(Chrome hata sayfaları)</translation>
 <translation id="2876369937070532032">Güvenliğiniz risk altında olduğunda ziyaret ettiğiniz bazı sayfaların URL'lerini Google'a gönderir</translation>
@@ -1743,6 +1751,7 @@
 <translation id="2920346489891435227">Bağlantıyı sağ görünümde aç</translation>
 <translation id="2920852127376356161">Protokolleri işlemesine izin verilmeyenler</translation>
 <translation id="292371311537977079">Chrome ayarları</translation>
+<translation id="2924766244879918241">Profil oluşturuldu</translation>
 <translation id="2926085873880284723">Varsayılan kısayolları geri yükle</translation>
 <translation id="2926708162326352948">Tema, yüklenen resimle güncellendi</translation>
 <translation id="2928030851119977280">Seçim kaydedildi. Seçiminiz diğer Google hizmetlerinde oturum açtığınızda geçerli olur.</translation>
@@ -1873,6 +1882,7 @@
 <translation id="3048742847101793553">Bu dosya taranamadığı için kuruluşunuz tarafından engellendi.</translation>
 <translation id="3048917188684939573">Yayın ve Cihaz Günlükleri</translation>
 <translation id="3049356453907822148">Yeni beceri ekle</translation>
+<translation id="3049518648433463756">Mevcut</translation>
 <translation id="3053273573829329829">Kullanıcı pin kodunu etkinleştir</translation>
 <translation id="3057938290530993634">Bir dahaki sefere kolayca erişebilmek için en çok ziyaret ettiğiniz web sitelerine dokunup basılı tutarak bu siteleri sabitleyin</translation>
 <translation id="3058498974290601450">Senkronizasyonu istediğiniz zaman ayarlardan açabilirsiniz</translation>
@@ -1967,6 +1977,7 @@
 <translation id="3159335509547415276">Engellenen hesaplar hakkında bilgi</translation>
 <translation id="3159493096109238499">Bej</translation>
 <translation id="3163085718713826852">Sertifika şifresini girin</translation>
+<translation id="3163123168164085995">Chrome'da Gemini Enterprise artık kullanılabilir</translation>
 <translation id="3163201441334626963"><ph name="VENDOR_ID" /> adlı satıcı firma tarafından sağlanan <ph name="PRODUCT_ID" /> ürün kimliğine sahip bilinmeyen ürün</translation>
 <translation id="3164329792803560526">Bu sekme <ph name="APP_NAME" /> ile paylaşılıyor</translation>
 <translation id="3164924738522238507">Ev, iş ve daha fazlası</translation>
@@ -2003,7 +2014,6 @@
 <translation id="3195773549050092642">Gemini görevi durduracak</translation>
 <translation id="3199637719075529971">Bu sekme bir seri bağlantı noktasına bağlıdır</translation>
 <translation id="3201237270673604992">Z'den A'ya</translation>
-<translation id="3201749168732432347">Teklifler ve bağlılık kartları</translation>
 <translation id="3202499879214571401">Ekranı <ph name="DEVICE_NAME" /> adlı cihazda yayınlamayı duraklatın</translation>
 <translation id="3202578601642193415">En yeni</translation>
 <translation id="3207344462385471911">Son etkinliğinize göre ilginizi çekebilecek önerilen aramaları ve alışveriş indirimlerini görüyorsunuz.
@@ -2517,6 +2527,7 @@
 <translation id="3721119614952978349">Siz ve Google</translation>
 <translation id="3721178866505920080">Genişletilmiş önceden yüklemeyi etkinleştirme hakkında daha fazla bilgi</translation>
 <translation id="3722624153992426516"><ph name="IMPORT_CERTIFICATE__INSTRUCTION_NAME" /> talimatı alındı</translation>
+<translation id="3722965255780629153">Hesap Değiştirildi</translation>
 <translation id="3726334084188857295"><ph name="SITE_ETLD_PLUS_ONE" /> • <ph name="LAST_USED" /></translation>
 <translation id="3726965532284929944">QT</translation>
 <translation id="3727187387656390258">Pop-up'ı incele</translation>
@@ -2762,6 +2773,7 @@
 <translation id="3950479158728806902">Daha hızlı oturum açmak için otomatik olarak geçiş anahtarı oluştur</translation>
 <translation id="3950755269510650933">Gemini'ın deneyiminizi kişiselleştirmek için kullanabileceği bilgileri yönetin</translation>
 <translation id="3950820424414687140">Oturum açın</translation>
+<translation id="3953908535048190971">Kuruluşunuzun politikaları nedeniyle Chrome'da Gemini Enterprise kullanılamıyor. Gemini ile göz atmaya ve çalışmaya devam edebilirsiniz ancak Gemini, kuruluşunuzun kaynaklarına bağlı değildir. Yanıtlar kuruluşunuzun dosya ve hizmetlerine dayalı olmaz.</translation>
 <translation id="3954953195017194676">Yakın zamanda yakalanmış herhangi bir WebRTC etkinlik günlüğünüz yok.</translation>
 <translation id="3955321697524543127">Sitelerin USB cihazlara bağlanmasına izin verme</translation>
 <translation id="3957663711862465084">USB ayarları</translation>
@@ -3079,6 +3091,7 @@
 <translation id="4330963457501417204">Üzerine gelerek daraltılmış sekmeleri genişlet</translation>
 <translation id="4334768748331667190"><ph name="MODULE_NAME" /> artık gösterilmeyecek</translation>
 <translation id="4335835283689002019">Güvenli Tarama kapalı</translation>
+<translation id="4336342431188283719">Önerileni kullan</translation>
 <translation id="4336967529148557673">Chromium'un bu görevi tamamlayabilmesi için oturum açmanız gerekir</translation>
 <translation id="433776600277609450">Filtre Ekle</translation>
 <translation id="4339203724549370495">Uygulamayı kaldır</translation>
@@ -3114,6 +3127,7 @@
 <translation id="4370759810292068807">Yapay zekayı kullanan bu özellikler geliştirme aşamasındadır ve her zaman doğru sonuç vermeyebilir.</translation>
 <translation id="4373973310429385827">Deniz feneri</translation>
 <translation id="4375035964737468845">İndirilen dosyaları açma</translation>
+<translation id="4375713324844644827"><ph name="DEVICE" /> cihazında</translation>
 <translation id="4376226992615520204">Konum kapatıldı</translation>
 <translation id="4377363674125277448">Sunucunun sertifikasıyla ilgili bir sorun vardı.</translation>
 <translation id="4378154925671717803">Telefon</translation>
@@ -3248,6 +3262,7 @@
 <translation id="4522570452068850558">Ayrıntılar</translation>
 <translation id="4522600456902129422">Bu sitenin panoyu görmesine izin vermeye devam et</translation>
 <translation id="4523876148417776526">XML site listeleri henüz getirilmedi.</translation>
+<translation id="4525145875333990752">Chrome'da Gemini Enterprise kullanılamıyor</translation>
 <translation id="4526051299161934899">Gizlenen kayıtlı sekme grupları</translation>
 <translation id="4528216716764031072">Modern (şeffaf)</translation>
 <translation id="4529455689802245339">Chrome Canlı Altyazı işlevi çalışmayabilir</translation>
@@ -3308,6 +3323,7 @@
 <translation id="4593021220803146968"><ph name="URL" /> adresine &amp;git</translation>
 <translation id="4593962599442730215">Tercihlerinizi değiştirin</translation>
 <translation id="4595560905247879544">Uygulamalar ve uzantılar sadece yönetici (<ph name="CUSTODIAN_NAME" />) tarafından değiştirilebilir.</translation>
+<translation id="4595827772758283031">Sohbet geçmişiniz veya ayarlarınız etkilenebilir</translation>
 <translation id="4598345735110653698">Geçiş anahtarlarını yönet</translation>
 <translation id="4600978165652322776">Bir ağ hatası oluştu. İnternet bağlantınızı ve ağ ayarlarınızı kontrol edin.</translation>
 <translation id="4601095002996233687">Şüpheli indirme işlemleri için ayrıntılı taramalar.</translation>
@@ -3373,6 +3389,7 @@
 <translation id="4666483368282673356">Gemini geçmişinizi yönetin</translation>
 <translation id="4667646546186544608">uzaklaştır, küçült, daha küçük, azalt, düşür, ölçeği azalt, sayfayı yakınlaştır</translation>
 <translation id="4668929960204016307">,</translation>
+<translation id="4670516938999126440">Google Hesabınızla başlangıçta ilişkilendirilmiş Gemini ile göz atmaya devam etmek için Chrome'u yeniden başlatmanız gerekiyor</translation>
 <translation id="4670909875730475086">Tebrikler! <ph name="APP_NAME" />, cihazınıza başarıyla yüklendi</translation>
 <translation id="4672759829555593783"><ph name="FILE_NAME" /> dosyasını şimdi aç</translation>
 <translation id="4673785607287397025">Bağlantı sorunu. Chromecast'inizin ve bilgisayarınızın aynı ağda olduğundan emin olup tekrar deneyin.</translation>
@@ -3409,8 +3426,10 @@
 <translation id="4699172675775169585">Önbelleğe alınan resimler ve dosyalar</translation>
 <translation id="4699357559218762027">(otomatik başlatıldı)</translation>
 <translation id="4699473989647132421">Sahil</translation>
+<translation id="4700248816060146237">Chrome'da Gemini Enterprise'a hoş geldiniz</translation>
 <translation id="4700734033170984447">Bu Sayfayı Gemini ile Özetle</translation>
 <translation id="4705082603944362042">{MIN_PIN_LENGTH,plural, =1{Yeni PIN'inizi girin. PIN en az bir karakter uzunluğunda olmalıdır ve harflerle rakamların yanı sıra diğer karakterleri içerebilir.}other{Yeni PIN'inizi girin. PIN en az # karakter uzunluğunda olmalıdır ve harflerle rakamların yanı sıra diğer karakterleri içerebilir.}}</translation>
+<translation id="4705416609012354006"><ph name="USER_EMAIL_ADDRESS" /> hesabını yeni bir profil penceresinde kullanın. Mevcut sekmeleriniz açık kalır.</translation>
 <translation id="4707337002099455863">Tüm Sitelerde Her Zaman</translation>
 <translation id="4708849949179781599"><ph name="PRODUCT_NAME" /> uygulamasından çık</translation>
 <translation id="4708892882822652439">Sekme sesine de izin ver</translation>
@@ -3423,6 +3442,7 @@
 <translation id="4715631922189108923">Kullanıcı adını düzenle</translation>
 <translation id="47158868804223727">Genişletmek veya daraltmak için grup adını tıklayın</translation>
 <translation id="471759229191973607">Temayı değiştir</translation>
+<translation id="4721436080211542611">Kuruluşunuz, Chrome'daki Gemini Enterprise politikalarını güncelledi. Devam etmek için tarayıcınızı yeniden başlatmanız gerekiyor.</translation>
 <translation id="4722332387043141878">Sanal gerçeklik veya fitness takibi gibi özelliklerin kullanılması için siteler genellikle cihazınızın hareket ve ışık sensörlerini kullanır</translation>
 <translation id="4722676601353983425">{GROUP_COUNT,plural, =1{Grubu sil}other{Grupları sil}}</translation>
 <translation id="4722735765955348426"><ph name="USERNAME" /> için şifre</translation>
@@ -3613,6 +3633,7 @@
 <translation id="490375751687810070">Dikey</translation>
 <translation id="4906679076183257864">Varsayılana Sıfırla</translation>
 <translation id="4907129260985716018">Bu uzantının site verilerinizi ne zaman okuyup değiştirebileceğini seçin</translation>
+<translation id="4908893273698037926">Tüm izin seçeneklerini görmek için "Yalnızca uzantıyı tıkladığınızda" seçeneğini tıklayın</translation>
 <translation id="4912643508233590958">Boşta Kalma Uyanmaları</translation>
 <translation id="4913209098186576320">Bu dosya tehlikeli olabilir<ph name="LINE_BREAK" />Kontrol işlemi normalden daha uzun sürüyor...</translation>
 <translation id="4915961947098019832">Resim göstermesine izin verilenler</translation>
@@ -3744,6 +3765,7 @@
 <translation id="5068553687099139861">şifreleri göstermek</translation>
 <translation id="5068919226082848014">Pizza</translation>
 <translation id="5070630163913211970">Yeni bir sohbet başlattığınızda geçerli sekme Gemini ile paylaşılır. <ph name="LINK_BEGIN" />Yapay zeka ve gizlilik hakkında daha fazla bilgi edinin<ph name="LINK_END" />.</translation>
+<translation id="5071044909215005741">Gemini Enterprise ile göz atmaya başlamak için Chrome'u yeniden başlatın.</translation>
 <translation id="5071295820492622726">Son indirilenlere geri dönün</translation>
 <translation id="5071892329440114717">Standart koruma ayrıntılarını göster</translation>
 <translation id="5072836811783999860">Yönetilen yer işaretlerini göster</translation>
@@ -4085,7 +4107,6 @@
 <translation id="5459864179070366255">Yüklemeye devam et</translation>
 <translation id="5460861858595506978">İlham</translation>
 <translation id="5463275305984126951"><ph name="LOCATION" /> dizini</translation>
-<translation id="5463348003600590648">Önerileri devre dışı bırak</translation>
 <translation id="5463625433003343978">Cihazlar bulunuyor...</translation>
 <translation id="5463856536939868464">Gizlenmiş yer işaretlerini içeren menü</translation>
 <translation id="5465214111614807935">Yeni &amp;Yalıtılmış pencere</translation>
@@ -4224,6 +4245,7 @@
 <translation id="5616571005307953937">En eski</translation>
 <translation id="561698261642843490">Firefox'u Kapat</translation>
 <translation id="5616991717083739666">Grubu yer işareti çubuğuna sabitle</translation>
+<translation id="5617102698820048861">Bazı uzantıların beklendiği gibi çalışması için kalıcı erişim gerekebilir. Bunu dilediğiniz zaman değiştirebilirsiniz.</translation>
 <translation id="561748693926762192">Sekme gruplarınızı senkronize edin</translation>
 <translation id="5620163320393916465">Kaydedilen şifre yok</translation>
 <translation id="5620540760831960151">Bu liste; <ph name="BEGIN_LINK1" />{BrowserSwitcherUrlList}<ph name="END_LINK1" />
@@ -4541,6 +4563,7 @@ Hassas bilgileri vermediğinizden emin olun.</translation>
 <translation id="5990386583461751448">Çevrildi</translation>
 <translation id="5991039386730545918">Seçtiğiniz sayfa rengi teması yalnızca sistem yüksek kontrastı açıkken kullanılır</translation>
 <translation id="5992652489368666106">Kenarlık yok</translation>
+<translation id="599463189994396731">Açtığınız veya sizinle paylaşılan dosyalar burada görünür</translation>
 <translation id="5996490984199062729">Profiliniz ayarlanmadı</translation>
 <translation id="5997337190805127100">Site Erişimi Hakkında Daha Fazla Bilgi</translation>
 <translation id="5997562608469198702"><ph name="MODEL_CATEGORY" /> ayrıntılarını göster</translation>
@@ -4843,6 +4866,7 @@ Hassas bilgileri vermediğinizden emin olun.</translation>
 <translation id="6334414747317381822">Becerileriniz burada gösterilir</translation>
 <translation id="6336496072159969591">Bu simgeye tıklayıp bilgisayarınıza kaydedin</translation>
 <translation id="6337543438445391085">Bazı kişisel bilgiler yine de verilere eklenmiş olabilir. Dışa aktarılan dosyaları mutlaka inceleyin.</translation>
+<translation id="633872643108308775">Hesap değiştirildi</translation>
 <translation id="6339668969738228384"><ph name="USER_EMAIL_ADDRESS" /> için yeni profil oluştur</translation>
 <translation id="6341850831632289108">Fiziksel konumunuzu belirleme</translation>
 <translation id="6342069812937806050">Az önce</translation>
@@ -4880,6 +4904,7 @@ Hassas bilgileri vermediğinizden emin olun.</translation>
 <translation id="6379228010899751161"><ph name="ACCOUNT_EMAIL" /> hesabınızdaki şifreleri her zaman kullanabilmek için kimliğinizi doğrulayın</translation>
 <translation id="6379827283296619736">Hayır, bu profilde çalışmaya devam et</translation>
 <translation id="6380618366311601172">Gemini, <ph name="DOMAIN" /> sitesinde oturum açmayı gerektiren görevleri tamamlayamaz.</translation>
+<translation id="6382325494528333354">Bu uzantının veri erişimini yönetin</translation>
 <translation id="6383382161803538830">Okuma modu bu sayfada kullanılamıyor</translation>
 <translation id="638418309848716977">Desteklenen bağlantılar</translation>
 <translation id="6384275966486438344">Arama ayarlarınızı <ph name="SEARCH_HOST" /> olarak değiştirme</translation>
@@ -4894,6 +4919,7 @@ Hassas bilgileri vermediğinizden emin olun.</translation>
 <translation id="6393550101331051049">Güvenli olmayan içerik göstermesine izin verilenler</translation>
 <translation id="6394634179843537518">Dosya ekle</translation>
 <translation id="6395423953133416962"><ph name="BEGIN_LINK1" />Sistem bilgileri<ph name="END_LINK1" /> ve <ph name="BEGIN_LINK2" />metrikleri<ph name="END_LINK2" /> gönder</translation>
+<translation id="6397487714290370018">Chrome'da Gemini Enterprise ile göz atmaya başlamak için yeniden başlatın</translation>
 <translation id="6398765197997659313">Tam ekrandan çık</translation>
 <translation id="639880411171387127">Google Lens seçiminiz. Google Lens seçiminizi silmek için Enter veya geri tuşuna basın</translation>
 <translation id="6400360390396538896">Her zaman açık <ph name="ORIGIN" /></translation>
@@ -5021,6 +5047,7 @@ Hassas bilgileri vermediğinizden emin olun.</translation>
 <translation id="6540488083026747005">Bu sitede üçüncü taraf çerezlerine izin verdiniz</translation>
 <translation id="6541638731489116978">Bu sitenin, hareket sensörlerinize erişimi engellenmiştir.</translation>
 <translation id="6542417422899025860">Kişisel bilgilerin çoğunu otomatik olarak kaldırın</translation>
+<translation id="6543442716664192638">Profil oluşturulsun mu?</translation>
 <translation id="654871471440386944">Klavyeyle göz atma açılsın mı?</translation>
 <translation id="6549689063733911810">En son</translation>
 <translation id="6550675742724504774">Seçenekler</translation>
@@ -5140,6 +5167,7 @@ Sızdırılmış # şifreniz daha var. Google Şifre Yöneticisi bu şifreleri h
 <translation id="6659594942844771486">Sekme</translation>
 <translation id="6660099350750552197"><ph name="WINDOW_TITLE" /> - Kamera kayıtta</translation>
 <translation id="6660301751798595791">Ses seçimi</translation>
+<translation id="6660618475263683726">Gemini ile göz atmaya devam etmek için Chrome'u yeniden başlatın.</translation>
 <translation id="666099631117081440">Yazdırma sunucuları</translation>
 <translation id="6662339038589469159">Gemini'a sormak istediğiniz metni seçin</translation>
 <translation id="6662394424395160792">Google Şifre Yöneticisi'ni kullanarak tüm cihazlarınızdan sitelerde daha hızlı oturum açın</translation>
@@ -5154,6 +5182,7 @@ Sızdırılmış # şifreniz daha var. Google Şifre Yöneticisi bu şifreleri h
 <translation id="6670767097276846646">Bazı uzantılar Chrome'a arama motoru ekleyebilir</translation>
 <translation id="6672697278890207089">Parolanızı girin</translation>
 <translation id="6673353404516008367">Gizli mod, <ph name="BEGIN_LINK" />internette gezinme işlemlerinizi cihazınızı kullanan diğer kişilerden gizli tutar<ph name="END_LINK" /></translation>
+<translation id="6675643386639799976">Geçiş yaparsanız sohbet geçmişiniz aktarılmaz ancak istediğiniz zaman ayarlardan geri dönebilirsiniz.</translation>
 <translation id="6675717447295898330">Mevcut verilerim olmadan iş için yeni profil oluştur</translation>
 <translation id="6678604587151240716">Arka planda uzaklardaki kara parçası ve denizde sıçrayan dev dalgalar. Karanlık ve kasvetli gökyüzünde ufukta yer yer turuncu ışıklar görülüyor.</translation>
 <translation id="6678717876183468697">Sorgu URL'si</translation>
@@ -5173,6 +5202,7 @@ Sızdırılmış # şifreniz daha var. Google Şifre Yöneticisi bu şifreleri h
 <translation id="6694634756612002311">Paylaşımı yönet</translation>
 <translation id="6697172646384837537">Şifrelerinizin aktarılacağı yeri seçin</translation>
 <translation id="6698810901424468597"><ph name="WEBSITE_1" /> ve <ph name="WEBSITE_2" /> web sitelerinde verilerinizi okuma ve değiştirme</translation>
+<translation id="6698843902793742388">Profiller arasında dilediğiniz zaman geçiş yapın</translation>
 <translation id="6700480081846086223"><ph name="HOST_NAME" /> adresini yayınla</translation>
 <translation id="670121579181704262">&amp;Senkronizasyon açık</translation>
 <translation id="6701535245008341853">Profil alınamadı.</translation>
@@ -5242,6 +5272,7 @@ Sızdırılmış # şifreniz daha var. Google Şifre Yöneticisi bu şifreleri h
 <translation id="6774766462964447244">Şifre değiştirme önerilerini zamanında sunmak için ziyaret ettiğiniz sayfaların içeriği ve URL'leri buluttaki özel alanda işlenebilir. <ph name="LINK" /></translation>
 <translation id="6776589734354015877">Ek özelliklerden yararlanın</translation>
 <translation id="6777817260680419853">Yönlendirme engellendi</translation>
+<translation id="677790449852070664">Teşekkür ederiz. Geri bildirimleriniz bize yardımcı oluyor.</translation>
 <translation id="6779092717724412415">Buna benzer vurgulamalar yapmak için herhangi bir metni seçip sağ tıklayın.</translation>
 <translation id="6779348349813025131">Google Şifre Yöneticisi'nin MacOS Anahtar Zinciri'ne erişmesi gerekiyor</translation>
 <translation id="677965093459947883">Çok küçük</translation>
@@ -5491,6 +5522,7 @@ Sızdırılmış # şifreniz daha var. Google Şifre Yöneticisi bu şifreleri h
 <translation id="7015135594296285641">Uzantılara izin ver</translation>
 <translation id="7017219178341817193">Yeni sayfa ekle</translation>
 <translation id="7017354871202642555">Pencere ayarlandıktan sonra mod ayarlanamaz.</translation>
+<translation id="7017401995560463366">Bu tarayıcının yöneticisi, Chrome'da Gemini Enterprise'ı etkinleştirdi. <ph name="DOMAIN" />, Gemini Enterprise'ı iş için yapılandırdı. Gemini Enterprise, kuruluşun dosya ve hizmetlerine dayalı olarak bilgi bulabilir veya yanıt verebilir.</translation>
 <translation id="7020810150082302220">Varsayılan tarayıcınız değiştirildi</translation>
 <translation id="7020961208013161090">Uzantılar ve beceriler</translation>
 <translation id="7022562585984256452">Ana sayfanız ayarlandı.</translation>
@@ -5610,6 +5642,7 @@ Sızdırılmış # şifreniz daha var. Google Şifre Yöneticisi bu şifreleri h
 <translation id="7165263843655074092">Bu cihazda standart güvenlik korumasına sahipsiniz</translation>
 <translation id="7166017546802325772">Bu grupta güncelleme yok</translation>
 <translation id="7167486101654761064">&amp;Bu tür dosyaları her zaman aç</translation>
+<translation id="7167492035723448423"><ph name="USER_EMAIL" /> hesabına geri dön</translation>
 <translation id="7168109975831002660">Minimum yazı tipi boyutu</translation>
 <translation id="7171000599584840888">Profil Ekle...</translation>
 <translation id="7172470549472604877">{NUM_TABS,plural, =1{Sekmeyi yeni gruba ekle}other{Sekmeleri yeni gruba ekle}}</translation>
@@ -5680,11 +5713,13 @@ Sızdırılmış # şifreniz daha var. Google Şifre Yöneticisi bu şifreleri h
 <translation id="7227458944009118910">Aşağıda listelenen uygulamalar, protokol bağlantılarını da işleyebilir. Diğer uygulamalar izin ister.</translation>
 <translation id="7232962679391151113">{BOOKMARK_COUNT,plural, =1{1 yer işareti ve diğer öğeler yalnızca bu cihazda kayıtlı. Diğer cihazlarınızda kullanmak için Google Hesabınıza kaydedin.}other{{BOOKMARK_COUNT} yer işareti ve diğer öğeler yalnızca bu cihazda kayıtlı. Diğer cihazlarınızda kullanmak için Google Hesabınıza kaydedin.}}</translation>
 <translation id="723343421145275488"><ph name="VISUAL_SEARCH_PROVIDER" /> ile görsel ara</translation>
+<translation id="7234562059184754703">Bu pencerede <ph name="USER_EMAIL_ADDRESS" /> hesabına geçin. Mevcut sekmeleriniz açık kalır.</translation>
 <translation id="7235716375204803342">Etkinlikler getiriliyor...</translation>
 <translation id="7235737137505019098">Güvenlik anahtarınızda başka hesaplar için yeterli alan yok.</translation>
 <translation id="7235873936132740888">Siteler, belirli türde bağlantıları tıkladığınızda e-posta istemcinizde yeni bir mesaj oluşturmak veya çevrimiçi takviminize yeni etkinlikler eklemek gibi özel görevler gerçekleştirebilir</translation>
 <translation id="7237454422623102448">Sistem Ayarları</translation>
 <translation id="7237820815228048635"><ph name="EXAMPLE_DOMAIN_1" />, <ph name="EXAMPLE_DOMAIN_2" /> için</translation>
+<translation id="7238677216545503547">Gmail veya YouTube gibi bazı Google uygulamalarının sayfalarını yenilemeniz gerekebilir.</translation>
 <translation id="7239401402533584029">Web'de yazdıklarınızı iyileştirmenize veya yaratıcı fikirler bulmanıza yardımcı olur</translation>
 <translation id="7241763419756062043">Arama ve tarama kalitenizi seçin</translation>
 <translation id="7243092385765551741">Geçiş anahtarı silinsin mi?</translation>
@@ -6225,6 +6260,7 @@ Yüklü yazılımlar, dosyalar, tarayıcınız, cihazın işletim sistemi ve IP 
 <translation id="7843778027750163580">ara, bak, sayfa, metin, dize, değiştir, düzenleyici, bul</translation>
 <translation id="7846161022626028328">Hata oluştu. Tekrar deneyin.</translation>
 <translation id="7846296061357476882">Google hizmetleri</translation>
+<translation id="784652447248278262">Geçerli pencere</translation>
 <translation id="7848244988854036372">Tümünü (<ph name="URL_COUNT" />) yeni sekme grubunda aç</translation>
 <translation id="7848892492535275379"><ph name="USER_EMAIL" /> için <ph name="CREDENTIAL_TYPE" /></translation>
 <translation id="7849264908733290972">&amp;Resmi Yeni Sekmede Aç</translation>
@@ -6243,6 +6279,7 @@ Yüklü yazılımlar, dosyalar, tarayıcınız, cihazın işletim sistemi ve IP 
 <translation id="7870005751202275328">Adres çubuğunu tıklayın.</translation>
 <translation id="7876027585589532670">Kısayol düzenlenemiyor</translation>
 <translation id="7876243839304621966">Tümünü kaldır</translation>
+<translation id="7876303817029245204">Sohbet geçmişiniz aktarılmaz.</translation>
 <translation id="7877212753140190672">Bu görsel hakkında soru sorun</translation>
 <translation id="7877451762676714207">Bilinmeyen sunucu hatası. Lütfen tekrar deneyin veya sunucu yöneticinize başvurun.</translation>
 <translation id="7879631849810108578">Kısayol ayarlandı: <ph name="IDS_SHORT_SET_COMMAND" /></translation>
@@ -6309,6 +6346,7 @@ Yüklü yazılımlar, dosyalar, tarayıcınız, cihazın işletim sistemi ve IP 
 <translation id="7946243258100028201"><ph name="ORIGIN" />, siz bu siteye ait tüm sekmeleri kapatana kadar <ph name="FOLDERNAME" /> klasöründeki dosyaları görüntüleyip kendi kopyalarını oluşturabilecek</translation>
 <translation id="7946586320617670168">Kaynak güvenli olmalıdır</translation>
 <translation id="794676567536738329">İzinleri Onayla</translation>
+<translation id="7947179918742716848"><ph name="USER_EMAIL" /> için profil oluşturuldu. Bu menüden diğer profilinize geri dönebilirsiniz.</translation>
 <translation id="7947962633355574091">Video Adresini K&amp;opyala</translation>
 <translation id="7947964080535614577">Siteler genellikle içerik veya hizmetlerini ücretsiz olarak sunabilmek için reklam gösterirler. Ancak araya giren veya yanıltıcı reklamlar gösterdiği bilinen bazı siteler vardır.</translation>
 <translation id="7949038991703929816">Geçmiş yüklenemedi. Dosyaların geçerli güncelleme hizmeti günlüklerini içerdiğinden emin olun.</translation>
@@ -6362,6 +6400,8 @@ Anahtar dosyanızı güvenli bir yerde saklayın. Uzantınızın yeni sürümler
 <translation id="8000020256436988724">Araç Çubuğu</translation>
 <translation id="800117767980299235">Sesli not</translation>
 <translation id="8001561107130904792">Sayfa içeriği paylaşımı</translation>
+<translation id="8001891211663742263">Uzantılar menüsünü açın</translation>
+<translation id="8001985815636144092">Verilerinize nasıl erişeceğini seçin</translation>
 <translation id="8002597610026749658">Chrome, burada gösterilen diller için altyazı oluşturabilir</translation>
 <translation id="8004092996156083991">Şifrelerinizin güvenliği ihlal edilirse size haber veririz.</translation>
 <translation id="8004582292198964060">Tarayıcı</translation>
@@ -6427,7 +6467,9 @@ Anahtar dosyanızı güvenli bir yerde saklayın. Uzantınızın yeni sürümler
 <translation id="8053390638574070785">Bu Sayfayı Tekrar Yükle</translation>
 <translation id="8054517699425078995">Bu türden dosyalar cihazınıza zarar verebilir. Yine de <ph name="FILE_NAME" /> adlı dosyayı saklamak istiyor musunuz?</translation>
 <translation id="8054883179223321715">Belirli video sitelerinde kullanılabilir</translation>
+<translation id="8056380829138945153">Google Lens ve AI Modu'nu göster</translation>
 <translation id="8058655154417507695">Son kullanım tarihinin yılı</translation>
+<translation id="8058859727260002063"><ph name="USER_EMAIL" /> olarak değiştirildi</translation>
 <translation id="8058986560951482265">Titriyor</translation>
 <translation id="8059417245945632445">&amp;Cihazları denetle</translation>
 <translation id="8061091456562007989">Geri değiştir</translation>
@@ -6520,11 +6562,13 @@ Anahtar dosyanızı güvenli bir yerde saklayın. Uzantınızın yeni sürümler
 <translation id="8163152278172770963">Sitelerin otomatik olarak pencere içinde pencere moduna girmesine izin verme</translation>
 <translation id="8163708146810922598">en eski</translation>
 <translation id="8164842729077473463">Bu sitenin, korumalı içerik oynatmak için kimlik kullanmasını engellemeye devam et</translation>
+<translation id="8168423969194642240">Artık iş için geliştirilen Gemini ile göz atabilirsiniz. Kuruluşunuzun dosyalarına ve hizmetlerine dayalı olarak bilgi bulabilir veya yanıt verebilir.</translation>
 <translation id="8168435359814927499">İçerik</translation>
 <translation id="8169165065843881617">{NUM_TABS,plural, =1{Okuma Listesine Sekme Ekle}other{Okuma Listesine Sekme Ekle}}</translation>
 <translation id="8174047975335711832">Cihaz bilgileri</translation>
 <translation id="8176332201990304395">Pembe ve beyaz</translation>
 <translation id="8177318697334260664">{NUM_TABS,plural, =1{Sekmeyi yeni pencereye taşı}other{Sekmeleri yeni pencereye taşı}}</translation>
+<translation id="8177438555390725227">Profil oluşturuldu</translation>
 <translation id="8178657161962192959">Dün açtınız</translation>
 <translation id="8180785270975217276">Enerji Tasarrufu açık</translation>
 <translation id="8181132988581553950">Gemini, oturum açtığınız siteler de dahil olmak üzere sizinle aynı sitelere erişebilir. Gerekli bilgileri üçüncü taraflarla paylaşır. Bu bilgiler, hassas olabileceğini düşündüğünüz kişisel bilgileri de içerebilir.</translation>
@@ -6755,6 +6799,7 @@ Anahtar dosyanızı güvenli bir yerde saklayın. Uzantınızın yeni sürümler
 <translation id="8434837876193928924">Sekme grubu ayrıntıları</translation>
 <translation id="8435951291982398331">{NUM_TABS,plural, =1{Bu sekmeyle ilgili sorunu düzelt}other{Bu sekmelerle ilgili sorunu düzelt}}</translation>
 <translation id="8436800506934625875">Google Şifre Yöneticisi için alfanümerik kurtarma PIN'i oluşturun</translation>
+<translation id="8437114898564982762">Bu bilgisayardaki diğer Google uygulamalarında <ph name="USER_EMAIL" /> olarak oturum açtınız</translation>
 <translation id="8438518537545182071">Anne veya babanızın yaptığı seçimlerle artık internette daha güvende olacaksınız</translation>
 <translation id="8438566539970814960">Aramaları ve göz atmayı daha iyi yap</translation>
 <translation id="8439351243086395033">Düşük Enerji kullanarak Bluetooth cihazlarına mesaj gönderip bu cihazlardan mesaj alabilir.</translation>
@@ -6912,6 +6957,7 @@ Anahtar dosyanızı güvenli bir yerde saklayın. Uzantınızın yeni sürümler
 <translation id="8606857385325125054">Bu uygulama, <ph name="PARENT_APP_NAME" /> tarafından yüklendi. <ph name="APP_NAME" /> kaldırıldığında <ph name="PARENT_APP_NAME" /> veya yüklediği diğer uygulamalar etkilenmez.</translation>
 <translation id="8607661817136110841">Sekme gruplarınız</translation>
 <translation id="860907040896565281">Klavye Kısayolunu Özelleştir...</translation>
+<translation id="8609384931113445781">Sohbet geçmişiniz aktarılmaz ancak <ph name="GEMINI_URL" /> adresinden geçmişinize erişebilirsiniz. Ayrıca ayarlardan dilediğiniz zaman Google Hesabınızla başlangıçta ilişkilendirilmiş Gemini'a geri dönebilirsiniz.</translation>
 <translation id="8609465669617005112">Yukarı taşı</translation>
 <translation id="8611922158252451755">Bağlantıya sahip olan herkes tüm sekmeleri düzenleyebilir. Bu nedenle paylaşım yaparken dikkatli olun. Bağlantı 48 saat süreyle geçerlidir.</translation>
 <translation id="8612252270453580753"><ph name="VISUAL_SEARCH_PROVIDER" /> ile video karesi &amp;ara</translation>
@@ -7030,6 +7076,7 @@ Anahtar dosyanızı güvenli bir yerde saklayın. Uzantınızın yeni sürümler
 <translation id="8715480913140015283">Arka plan sekmesi kameranızı kullanıyor</translation>
 <translation id="8716050156658570300">Siteler, hareket ve ışık sensörlerini kullanmak için izin isteyebilir</translation>
 <translation id="8717864919010420084">Bağlantıyı Kopyala</translation>
+<translation id="871802252366489669"><ph name="USER_EMAIL" /> hesabına geri dön</translation>
 <translation id="8719472795285728850">Uzantı etkinlikleri dinleniyor...</translation>
 <translation id="8721093493695533465">Bu işlem, siteler ve yükledikleri uygulamalar tarafından depolanan <ph name="TOTAL_USAGE" /> veriyi temizleyecek.</translation>
 <translation id="8724859055372736596">Klasörde &amp;Göster</translation>
@@ -7148,6 +7195,7 @@ Yüklü yazılımlar, dosyalar, tarayıcınız, cihazın işletim sistemi ve IP 
 <translation id="8845001906332463065">Yardım alın</translation>
 <translation id="8846132060409673887">Bu bilgisayarın üreticisini ve modelini okuma</translation>
 <translation id="8847988622838149491">USB</translation>
+<translation id="8848795681217461838"><ph name="EXTENSION_NAME" /> uzantısının verilerinize ne zaman erişebileceğini kontrol edin</translation>
 <translation id="8849262417389398097"><ph name="CHECKED" />/<ph name="CHECKING" /></translation>
 <translation id="885246833287407341">API işlevi bağımsız değişkenleri</translation>
 <translation id="8853586775156634952">Bu kart yalnızca bu cihaza kaydedilecek</translation>
@@ -7161,6 +7209,7 @@ Yüklü yazılımlar, dosyalar, tarayıcınız, cihazın işletim sistemi ve IP 
 <translation id="8863753581171631212">Bağlantıyı yeni <ph name="APP" /> uygulamasında aç</translation>
 <translation id="8864055848767439877"><ph name="TAB_NAME" />, <ph name="APP_NAME" /> ile paylaşılıyor</translation>
 <translation id="8864104359314908853">Şifreniz kaydedildi</translation>
+<translation id="8864621997418130768">Gemini ile göz atmaya devam etmek için yeniden başlatın</translation>
 <translation id="8866424952450451412">Şu hizmet tarafından desteklenen özel iş akışlarınızı yönetin:</translation>
 <translation id="8867102760244540173">Sekme Ara...</translation>
 <translation id="8867568208303837180">Gönderiliyor...</translation>
@@ -7361,6 +7410,7 @@ Yüklü yazılımlar, dosyalar, tarayıcınız, cihazın işletim sistemi ve IP 
 <translation id="9084064520949870008">Pencere Olarak Aç</translation>
 <translation id="9084383457260170045">Yalıtılmış web uygulamaları, akıllı kart okuyucularını kontrol etmek için izin isteyebilir.</translation>
 <translation id="9085256200913095638">Seçili Sekmeyi Kopyala</translation>
+<translation id="9087278630667466898">Henüz dosya yok</translation>
 <translation id="9088234649737575428"><ph name="PLUGIN_NAME" /> eklentisi kurumsal politika tarafından engellendi</translation>
 <translation id="90885733430013283">Kablosuz ağ SSID'si</translation>
 <translation id="9088578317174654338">Gemini alt sayfası kapatıldı.</translation>
@@ -7418,6 +7468,7 @@ Yüklü yazılımlar, dosyalar, tarayıcınız, cihazın işletim sistemi ve IP 
 <translation id="9148126808321036104">Tekrar oturum açın</translation>
 <translation id="9148963623915467028">Bu site konumunuza erişebilir.</translation>
 <translation id="9149350223856106714">Google'a Bu Sayfa Hakkında Soru Sor</translation>
+<translation id="9149838591339335235">Hesap değiştirilsin mi?</translation>
 <translation id="9149866541089851383">Düzenle...</translation>
 <translation id="9150045010208374699">Kameranızı kullanma</translation>
 <translation id="9154194610265714752">Güncellendi</translation>

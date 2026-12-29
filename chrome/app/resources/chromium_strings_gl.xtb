@@ -119,6 +119,7 @@
 <translation id="2174917724755363426">A instalación non finalizou. Seguro que queres cancelala?</translation>
 <translation id="2185166961232948079">Chromium (inicio de sesión de rede, <ph name="PAGE_TITLE" />)</translation>
 <translation id="2190166659037789668">Produciuse un erro durante a comprobación de actualizacións: <ph name="UPDATE_CHECK_ERROR" />.</translation>
+<translation id="2197044454642338662">Se usas a mesma conta con Chromium en todos os teus dispositivos, podes aproveitar ao máximo os teus datos e retomar a actividade onde a deixases.</translation>
 <translation id="2199210295479376551">Quitar conta de Chromium</translation>
 <translation id="2199625713624030299">Pechar Busca en Chrome</translation>
 <translation id="2209877494277346829">Illar Chromium doutras aplicacións</translation>
@@ -357,6 +358,7 @@
 <translation id="4746050847053251315">Queres saír de Chromium de todas formas?</translation>
 <translation id="4748217263233248895">Acábase de aplicar unha actualización de seguranza especial para Chromium. Reinicia agora e restauraremos as túas pestanas.</translation>
 <translation id="4771701986670315895">Levas un tempo sen entrar. Chromium quitou os seguintes permisos: <ph name="PERMISSION_1" />, <ph name="PERMISSION_2" /> e <ph name="COUNT" /> máis.</translation>
+<translation id="4780594963498128279">Accede a máis información gardada en Chromium</translation>
 <translation id="4786083865378785874">Se Gemini está aberto en Chromium, o panel lateral permanecerá aberto cando crees pestanas novas</translation>
 <translation id="479167709087336770">Esta función utiliza o mesmo corrector ortográfico que o usado na busca de Google. O texto que escribas no navegador enviarase a Google. Podes cambiar esta opción na configuración cando queiras.</translation>
 <translation id="4814736265800133385">Utilizar Chromium sen ningunha conta</translation>
@@ -422,6 +424,7 @@ Proba a permitila se esta páxina non funciona como debería.</translation>
 <translation id="5595526984151073167">{NUM_TABS,plural, =1{Compartir pestana coa Busca}other{Compartir # pestanas coa Busca}}</translation>
 <translation id="5596063723521813107">{COUNT,plural, =1{A persoa que che administra a conta esixe que reinicies Chromium para aplicar unha actualización. Non se volverá abrir a ventá illada.}other{A persoa que che administra a conta esixe que reinicies Chromium para aplicar unha actualización. Non se volverán abrir # ventás illadas.}}</translation>
 <translation id="5596627076506792578">Máis opcións</translation>
+<translation id="5602727230429365683">Estás deixando pasar novas funcións e correccións de seguranza. Para actualizar Chromium, usa o xestor de paquetes.</translation>
 <translation id="5608863008645990586">Cambiar a Gemini Enterprise, que xestiona <ph name="DOMAIN" /></translation>
 <translation id="5614149501995591823">Hai unha <ph name="IMPORTANT_UPDATE" /> dispoñible. Podes reiniciar Chromium agora ou configuralo para que se actualice a próxima vez que a pantalla permaneza acendida e sen usar durante <ph name="IDLE_DURATION" />.</translation>
 <translation id="5623402015214259806">{0,plural, =0{Hai unha actualización de Chromium dispoñible}=1{Hai unha actualización de Chromium dispoñible}other{Hai unha actualización de Chromium que leva dispoñible # días}}</translation>
@@ -436,6 +439,7 @@ Proba a permitila se esta páxina non funciona como debería.</translation>
 <translation id="5762954990778294910">Usa o botón Panel da Busca, situado na barra de ferramentas, para volver abrilo e facer preguntas mentres navegas</translation>
 <translation id="5768371961535086509">Chromium libera memoria das pestanas inactivas. Desta forma, as pestanas activas e outras aplicacións dispoñen de máis recursos informáticos e Chromium segue funcionando rápido. As pestanas inactivas volven activarse automaticamente cando regresas a elas. <ph name="BEGIN_LINK" />Máis información sobre o aforro de memoria<ph name="END_LINK" /></translation>
 <translation id="5775198138441669627">Se esqueciches a frase de acceso ou queres cambiar esta opción de configuración, <ph name="SETTINGS_LINK" /> os datos de Chromium da túa conta</translation>
+<translation id="577871377961692501">Mostrar atallos de sitios de Chromium</translation>
 <translation id="5802618941556161431">Define Chromium como o navegador predeterminado para manter os contrasinais, os marcadores e o historial perfectamente sincronizados en todos os dispositivos.</translation>
 <translation id="5809516625706423866">Non se puido establecer conexión con Internet. Erro: HTTP 401 (acceso non autorizado). Revisa a configuración do proxy.</translation>
 <translation id="5817952762723416573">Acelera os sitios co motor V8 de Chromium, pero fai que Chromium sexa un pouco menos resistente aos ataques. Esta opción de configuración está desactivada.</translation>
@@ -454,6 +458,7 @@ Proba a permitila se esta páxina non funciona como debería.</translation>
 <translation id="5924017743176219022">Conectando a Internet…</translation>
 <translation id="5941711191222866238">Minimizar</translation>
 <translation id="5953657885167112863">Configura Chromium ao teu gusto</translation>
+<translation id="5959107183803051449">Podes xestionar a túa conta en Chromium desde este menú en calquera momento.</translation>
 <translation id="5960071705175224773">Unha aplicación descoñecida cambiou a túa configuración</translation>
 <translation id="5986585015444752010">{COUNT,plural, =1{A túa organización pechará Chromium automaticamente cando leve 1 minuto sen usarse.}other{A túa organización pechará Chromium automaticamente cando leve # minutos sen usarse.}}</translation>
 <translation id="5990360079535151574">Usa o botón Tarefas contextuais da barra de ferramentas para volver abrir esta función e facer preguntas mentres navegas</translation>
@@ -701,6 +706,7 @@ Chromium non pode recuperar a túa configuración.</translation>
 <translation id="8164014945047474187">Condicións de servizo adicionais de Chromium</translation>
 <translation id="8172503648109091906">{COUNT,plural, =1{A persoa que che administra a conta esixe que reinicies Chromium para aplicar unha actualización. Hai unha ventá no modo de incógnito ou illada aberta. Non se volverá abrir tras o reinicio.}other{A persoa que che administra a conta esixe que reinicies Chromium para aplicar unha actualización. Hai # ventás do modo de incógnito e illadas abertas nos perfís. Non se volverán abrir tras o reinicio.}}</translation>
 <translation id="81770708095080097">Este ficheiro é perigoso, así que Chromium bloqueouno.</translation>
+<translation id="8177354974561647890">Para usar este perfil con Buscar en Chromium, abre Chromium e inicia sesión</translation>
 <translation id="8177472873527554730">Non se puido atopar contido na páxina</translation>
 <translation id="8200109504272824693">Escribe a túa frase de acceso para usar e gardar os datos de Chromium na túa conta (<ph name="USER_EMAIL" />)</translation>
 <translation id="820759916613250543">Buscar nesta imaxe coa busca de imaxes</translation>

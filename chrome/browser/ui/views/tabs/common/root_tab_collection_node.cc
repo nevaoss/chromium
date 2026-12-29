@@ -256,21 +256,18 @@ void RootTabCollectionNode::OnTabStripModelChanged(
   std::set<tabs::TabInterface*> changed_tabs;
 
   if (selection.active_tab_changed()) {
-    if (selection.old_tab) {
-      changed_tabs.insert(selection.old_tab);
+    if (tabs::TabInterface* const old_tab = selection.old_state.active_tab()) {
+      changed_tabs.insert(old_tab);
     }
-    if (selection.new_tab) {
-      changed_tabs.insert(selection.new_tab);
+    tabs::TabInterface* const new_tab = selection.new_state.active_tab();
+    if (new_tab) {
+      changed_tabs.insert(new_tab);
     }
-    on_active_tab_changed_callback_list_.Notify(selection.new_tab);
+    on_active_tab_changed_callback_list_.Notify(new_tab);
   }
 
   if (selection.selection_changed()) {
-    SelectionHandles selected_tabs;
-    for (auto index : selection.new_model.selected_indices()) {
-      tabs::TabInterface* tab = tab_strip_model->GetTabAtIndex(index);
-      selected_tabs.insert(tab->GetHandle());
-    }
+    const SelectionHandles& selected_tabs = selection.new_state.selected_tabs();
     auto old_selections =
         base::STLSetDifference<SelectionHandles>(selected_tabs_, selected_tabs);
     auto new_selections =

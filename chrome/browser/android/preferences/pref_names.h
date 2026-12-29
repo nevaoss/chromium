@@ -7,19 +7,112 @@
 
 // Android-only profile prefs, typically migrated from SharedPreferences, that
 // don't belong in a feature-specific prefs header. Available in Java as
-// org.chromium.chrome.browser.preferences.Pref.
+// org.chromium.chrome.browser.preferences.Pref. Keep sorted by name, so that
+// CLs adding prefs rarely conflict.
 namespace prefs {
 
-// Boolean that is true if the History page shows its info header (privacy
-// disclaimers). Toggled from the History page's info button. Migrated from the
-// Android SharedPreferences key "history_home_show_info".
-inline constexpr char kHistoryHomeShowInfo[] = "history.home_show_info";
+// Boolean that is true once the Clear browsing data dialog about other forms
+// of browsing history has been shown. Migrated from the Android
+// SharedPreferences key
+// "org.chromium.chrome.browser.settings.privacy.PREF_OTHER_FORMS_OF_HISTORY_DIALOG_SHOWN".
+inline constexpr char kClearBrowsingDataOtherFormsOfHistoryDialogShown[] =
+    "browser.clear_data.other_forms_of_history_dialog_shown";
+
+// Boolean that is false while the Synced Set Up cross-device setting import
+// (for all settings, including NTP settings) is still pending after the First
+// Run Experience, and true once it has finished. Migrated from the Android
+// SharedPreferences key "Chrome.CrossDeviceImport.FinishedAllSettings".
+inline constexpr char kCrossDeviceImportFinishedAllSettings[] =
+    "cross_device_import.finished_all_settings";
+
+// Boolean that is true once the Synced Set Up cross-device setting import for
+// settings that affect non-NTP pages has finished. Migrated from the Android
+// SharedPreferences key "Chrome.CrossDeviceImport.FinishedNonNtpSettings" (or,
+// if that is unset, the older
+// "Chrome.CrossDeviceImport.FinishedBottomOmnibox").
+inline constexpr char kCrossDeviceImportFinishedNonNtpSettings[] =
+    "cross_device_import.finished_non_ntp_settings";
 
 // Boolean that is true once the app-specific History page has shown its info
 // header for the first time. Migrated from the Android SharedPreferences key
 // "Chrome.History.AppSpecificInfoSeen".
 inline constexpr char kHistoryAppSpecificInfoSeen[] =
     "history.app_specific_info_seen";
+
+// Boolean that is true if the History page shows its info header (privacy
+// disclaimers). Toggled from the History page's info button. Migrated from the
+// Android SharedPreferences key "history_home_show_info".
+inline constexpr char kHistoryHomeShowInfo[] = "history.home_show_info";
+
+// Boolean that is true if the user chose "Don't ask again" in the image
+// descriptions dialog. Migrated from the Android SharedPreferences key
+// "Chrome.ImageDescriptions.DontAskAgain".
+inline constexpr char kImageDescriptionsDontAskAgain[] =
+    "image_descriptions.dont_ask_again";
+
+// Integer counting how many times the user chose "Just once" in the image
+// descriptions dialog. Migrated from the Android SharedPreferences key
+// "Chrome.ImageDescriptions.JustOnceCount".
+inline constexpr char kImageDescriptionsJustOnceCount[] =
+    "image_descriptions.just_once_count";
+
+// Boolean that is true while the Incognito reauth promo card may be shown in
+// the Incognito tab switcher. Set to false once the promo is accepted,
+// dismissed or has been shown too many times. Migrated from the Android
+// SharedPreferences key "Chrome.IncognitoReauth.PromoCardEnabled".
+inline constexpr char kIncognitoReauthPromoCardEnabled[] =
+    "incognito.reauth_promo_card_enabled";
+
+// Integer number of times the Incognito reauth promo card has been shown in
+// the Incognito tab switcher. Migrated from the Android SharedPreferences key
+// "Chrome.IncognitoReauth.PromoShowCount".
+inline constexpr char kIncognitoReauthPromoShowCount[] =
+    "incognito.reauth_promo_show_count";
+
+// Int64 time in milliseconds since the Unix epoch when the reader mode
+// contextual page action was first shown in the current tracking window, or -1
+// if unset. Migrated from the Android SharedPreferences key
+// "Chrome.ReaderMode.ActionFirstShownTimestamp".
+inline constexpr char kReaderModeActionFirstShownTimestamp[] =
+    "reader_mode.action_first_shown_timestamp";
+
+// Integer number of times the reader mode contextual page action has been shown
+// in the current tracking window. Migrated from the Android SharedPreferences
+// key "Chrome.ReaderMode.ActionShowCount".
+inline constexpr char kReaderModeActionShowCount[] =
+    "reader_mode.action_show_count";
+
+// Integer number of times the reader mode contextual page action has been
+// temporarily suppressed. Migrated from the Android SharedPreferences key
+// "Chrome.ReaderMode.ActionSuppressionCount".
+inline constexpr char kReaderModeActionSuppressionCount[] =
+    "reader_mode.action_suppression_count";
+
+// Int64 time in milliseconds since the Unix epoch until which the reader mode
+// contextual page action is suppressed, or -1 if unset. Migrated from the
+// Android SharedPreferences key
+// "Chrome.ReaderMode.ActionSuppressionEndTimestamp".
+inline constexpr char kReaderModeActionSuppressionEndTimestamp[] =
+    "reader_mode.action_suppression_end_timestamp";
+
+// String containing a JSON array of the most recent settings search results
+// the user opened. Empty if there are none. Migrated from the Android
+// SharedPreferences key "Chrome.Settings.RecentSearchEntries".
+inline constexpr char kSettingsSearchRecentEntries[] =
+    "settings_search.recent_entries";
+
+// String containing the flattened ComponentName of the app that was last used
+// to share from Chrome. Empty if no app has been used yet. Migrated from the
+// Android SharedPreferences key "Chrome.Sharing.LastSharedComponentName".
+inline constexpr char kSharingLastSharedComponentName[] =
+    "last_shared_component_name";
+
+// Int64 timestamp (milliseconds since the Unix epoch) of when the sync error
+// message was last shown. 0 if it has not been shown since the last reset.
+// Migrated from the Android SharedPreferences key
+// "sync_error_infobar_shown_shown_at_time".
+inline constexpr char kSyncErrorMessageShownAtTime[] =
+    "sync.error_message_shown_at_time";
 
 }  // namespace prefs
 

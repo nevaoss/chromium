@@ -146,6 +146,7 @@ Ga naar <ph name="BEGIN_LINK2" />Google-services<ph name="END_LINK2" /> voor mee
 <translation id="1515901671075971249">Sneltoetsen voor tabbladnavigatie</translation>
 <translation id="1516966594427080024">Een nieuw venster openen in de incognitomodus</translation>
 <translation id="152204906462707884">Verwijder snel je browsegeschiedenis en krijg meer controle over je privacy</translation>
+<translation id="1531038290222364269">Tabbladen tonen</translation>
 <translation id="153446405401665083">Nieuwe versie van Chrome beschikbaar</translation>
 <translation id="1537160738459068682">Elementen van tools voor ontwikkelaars openen</translation>
 <translation id="1540012742443808215">Adresbalk staat op dit moment bovenaan</translation>
@@ -168,6 +169,7 @@ Alleen iemand met je wachtwoordzin kan je versleutelde gegevens lezen. De wachtw
 <translation id="1600756129506222718"><ph name="TAB_TITLE" />, tabblad voor content delen</translation>
 <translation id="1601378265092360672">Browsegegevens omvatten je browsegeschiedenis, cookies en andere sitegegevens, gecachete afbeeldingen en bestanden, en geopende tabbladen</translation>
 <translation id="160275202205869636">Als dit aanstaat, kun je gegevens gebruiken en opslaan in je Google-account. Staat dit uit, dan worden gegevens alleen opgeslagen op dit apparaat.</translation>
+<translation id="1620510694547887537">Camera</translation>
 <translation id="1628019612362412531">{NUM_SELECTED,plural, =1{1 geselecteerd item verwijderen}other{# geselecteerde items verwijderen}}</translation>
 <translation id="1639239467298939599">Laden</translation>
 <translation id="1641113438599504367">Safe Browsing</translation>
@@ -496,6 +498,7 @@ Alleen iemand met je wachtwoordzin kan je versleutelde gegevens lezen. De wachtw
 <translation id="2909615210195135082">Platform voor Google-meldingen</translation>
 <translation id="2912247081180973411">Vensters sluiten</translation>
 <translation id="2912345083818861431">Gebruik schermvergrendeling om geopende incognitotabbladen te bekijken</translation>
+<translation id="2916900049900975670"><ph name="FIRST_PART" />, <ph name="SECOND_PART" /></translation>
 <translation id="2918484639460781603">Ga naar instellingen</translation>
 <translation id="2920713489113095380"><ph name="TAB_TITLE" />, tabblad met geluid uit</translation>
 <translation id="2923908459366352541">Naam is ongeldig</translation>
@@ -579,6 +582,7 @@ Alleen iemand met je wachtwoordzin kan je versleutelde gegevens lezen. De wachtw
 <translation id="3232754137068452469">Webapp</translation>
 <translation id="3236059992281584593">1 minuut resterend</translation>
 <translation id="3237087289225714896">Standaard vooraf laden:</translation>
+<translation id="3242123554343253302">Chrome-profiel toevoegen</translation>
 <translation id="3243650379537999343">Tekenen</translation>
 <translation id="3244271242291266297">MM</translation>
 <translation id="3245429137663807393">Als je ook Chrome-gebruiksrapporten deelt, bevatten die rapporten de URL's die je bezoekt</translation>
@@ -769,6 +773,7 @@ Alleen iemand met je wachtwoordzin kan je versleutelde gegevens lezen. De wachtw
 <translation id="4024768890073681126">Je browser wordt beheerd door je ouder</translation>
 <translation id="4027569221211770437">Map <ph name="FOLDER_TITLE" /></translation>
 <translation id="4034817413553209278">{HOURS,plural, =1{# uur}other{# uur}}</translation>
+<translation id="4035877632587724847">Niet toestaan</translation>
 <translation id="4042941173059740150">Doorgaan naar <ph name="SITE_ETLD_PLUS_ONE" /> met <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" /></translation>
 <translation id="4044708993631234325">Blad onderaan</translation>
 <translation id="4045441967987592849">Opnieuw openen</translation>
@@ -1404,6 +1409,7 @@ Zo kunnen sommige websites op dit verzoek reageren door advertenties te bekijken
 <translation id="6411219469806822692">Kan niet verder omhoog gaan. Probeer hoger op de pagina te beginnen.</translation>
 <translation id="6412215853589222273"><ph name="TAB_TITLE" />, tabblad met meerdere selecties</translation>
 <translation id="641643625718530986">Afdrukken…</translation>
+<translation id="6421842534761702437">Selecteer Alleen als je klikt onder <ph name="EXTENSION_NAME" /> in dit menu om te wijzigen hoe een site toegang heeft tot je gegevens.</translation>
 <translation id="6433501201775827830">Je zoekmachine kiezen</translation>
 <translation id="6434309073475700221">Verwijderen</translation>
 <translation id="6435307030888827407">Uitgelogd blijven</translation>
@@ -2134,6 +2140,7 @@ Als je deze instelling wilt wijzigen, <ph name="BEGIN_LINK" />verwijder je de Ch
 <translation id="9027728231343310283">Actie voor <ph name="SITE" /> ongedaan maken</translation>
 <translation id="9035378196785279980">Verplaatsen naar\u2026</translation>
 <translation id="9038316201889095704">Zoeken op pagina uitgezet terwijl er niet-opgeslagen wijzigingen zijn.</translation>
+<translation id="9038940927403120310">Volledig scherm openen of sluiten</translation>
 <translation id="904146253922032365">Houd je vinger op het scherm om tabbladen verticaal te tonen</translation>
 <translation id="9042893549633094279">Privacy en beveiliging</translation>
 <translation id="9047347135558855162">Start snel een zoekopdracht in Chrome</translation>

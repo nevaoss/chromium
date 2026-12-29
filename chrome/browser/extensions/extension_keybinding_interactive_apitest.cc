@@ -696,8 +696,11 @@ IN_PROC_BROWSER_TEST_F(CommandsApiTest, MediaKeysFromSystemMediaControls) {
   const Extension* extension = LoadExtension(test_dir.UnpackedPath());
   ASSERT_TRUE(extension);
 
-  CreateBrowser(profile());
-  ASSERT_TRUE(ui_test_utils::BringBrowserWindowToFront(browser()));
+  // Activate the newly created window rather than switching back to `browser()`
+  // because Wayland compositors ignore programmatic activation of an
+  // already-mapped background window without a user-input activation token.
+  BrowserWindowInterface* second_browser = CreateBrowser(profile());
+  ASSERT_TRUE(ui_test_utils::BringBrowserWindowToFront(second_browser));
 
   ExtensionTestMessageListener play_pause_listener("MediaPlayPause:1");
   content::SimulateSystemMediaControlsKeyPress(ui::VKEY_MEDIA_PLAY_PAUSE);

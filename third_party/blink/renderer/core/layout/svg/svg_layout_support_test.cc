@@ -27,8 +27,8 @@ TEST_F(SVGLayoutSupportTest, FindClosestLayoutSVGText) {
   UpdateAllLifecyclePhasesForTest();
 
   constexpr gfx::PointF kBelowT3(220, 250);
-  LayoutObject* hit_text = SVGLayoutSupport::FindClosestLayoutSVGText(
-      GetLayoutBoxByElementId("svg"), kBelowT3);
+  LayoutObject* hit_text = svg_layout_support::FindClosestLayoutSVGText(
+      *GetLayoutBoxByElementId("svg"), kBelowT3);
   EXPECT_EQ("t3", To<Element>(hit_text->GetNode())->GetIdAttribute());
 }
 
@@ -54,6 +54,66 @@ TEST_F(SVGLayoutSupportTest, VisualRectInAncestorSpaceContainerWithFilter) {
   PhysicalRect result_rect = VisualRectInDocument(*target);
 
   EXPECT_EQ(result_rect, PhysicalRect(8, 8, 220, 220));
+}
+
+TEST_F(SVGLayoutSupportTest, SharedReferenceFilterMapsRectPerElement) {
+  // Both polygons inherit the same computed filter (and its
+  // ReferenceFilterOperation) while having different bounding boxes.
+  // The filter region clips height to 50% of each element's objectBoundingBox,
+  // so the mapped rects are non-identity and distinct per element.
+  SetBodyInnerHTML(R"HTML(
+    <svg width="500" height="500">
+      <defs>
+        <filter id="f" filterUnits="objectBoundingBox"
+                x="0" y="0" width="1" height="0.5">
+          <feOffset/>
+        </filter>
+      </defs>
+      <g style="filter: url(#f)">
+        <polygon id="big" style="filter: inherit" points="0,0 200,0 200,200 0,200"/>
+        <polygon id="tiny" style="filter: inherit" points="0,0 1,0 1,2 0,2"/>
+      </g>
+    </svg>
+  )HTML");
+  UpdateAllLifecyclePhasesForTest();
+
+  const LayoutObject* big = GetLayoutObjectByElementId("big");
+  const LayoutObject* tiny = GetLayoutObjectByElementId("tiny");
+  ASSERT_TRUE(big && tiny);
+  ASSERT_TRUE(big->Style().HasReferenceFilter());
+  EXPECT_EQ(big->Style().Filter().at(0), tiny->Style().Filter().at(0));
+
+  EXPECT_EQ(gfx::RectF(0, 0, 200, 100), svg_layout_support::ApplyFiltersToRect(
+                                            *big, gfx::RectF(0, 0, 200, 200)));
+  EXPECT_EQ(gfx::RectF(0, 0, 1, 1), svg_layout_support::ApplyFiltersToRect(
+                                        *tiny, gfx::RectF(0, 0, 1, 2)));
+}
+
+TEST_F(SVGLayoutSupportTest, ForeignObjectWithReferenceFilterMapsRect) {
+  // <foreignObject> has a PaintLayer whose reference filter is built in
+  // box-local coordinates, while ApplyFiltersToRect operates in SVG
+  // coordinates that include the foreignObject's (x, y) offset.
+  SetBodyInnerHTML(R"HTML(
+    <svg width="500" height="500">
+      <defs>
+        <filter id="shift" filterUnits="userSpaceOnUse"
+                x="-200" y="-200" width="500" height="500">
+          <feOffset dx="-40" dy="-20"/>
+        </filter>
+      </defs>
+      <foreignObject id="fo" x="100" y="50" width="80" height="80"
+                     style="filter: url(#shift)">
+        <div style="width: 80px; height: 80px; background: blue;"></div>
+      </foreignObject>
+    </svg>
+  )HTML");
+  UpdateAllLifecyclePhasesForTest();
+
+  const LayoutObject* fo = GetLayoutObjectByElementId("fo");
+  ASSERT_TRUE(fo);
+  ASSERT_TRUE(fo->HasLayer());
+  EXPECT_EQ(gfx::RectF(60, 30, 80, 80), svg_layout_support::ApplyFiltersToRect(
+                                            *fo, fo->DecoratedBoundingBox()));
 }
 
 class SVGLayoutSupport3DTransformTest : public SVGLayoutSupportTest {
@@ -130,15 +190,15 @@ TEST_F(SVGLayoutSupportTest, IsOverflowHiddenAuto) {
       *GetLayoutObjectByElementId("inner-visible");
   {
     ScopedSvgOverflowAutoClipsViewportForTest enabled(true);
-    EXPECT_TRUE(SVGLayoutSupport::IsOverflowHidden(inner_auto));
-    EXPECT_TRUE(SVGLayoutSupport::IsOverflowHidden(inner_overlay));
-    EXPECT_FALSE(SVGLayoutSupport::IsOverflowHidden(inner_visible));
+    EXPECT_TRUE(svg_layout_support::IsOverflowHidden(inner_auto));
+    EXPECT_TRUE(svg_layout_support::IsOverflowHidden(inner_overlay));
+    EXPECT_FALSE(svg_layout_support::IsOverflowHidden(inner_visible));
   }
   {
     ScopedSvgOverflowAutoClipsViewportForTest disabled(false);
-    EXPECT_FALSE(SVGLayoutSupport::IsOverflowHidden(inner_auto));
-    EXPECT_FALSE(SVGLayoutSupport::IsOverflowHidden(inner_overlay));
-    EXPECT_FALSE(SVGLayoutSupport::IsOverflowHidden(inner_visible));
+    EXPECT_FALSE(svg_layout_support::IsOverflowHidden(inner_auto));
+    EXPECT_FALSE(svg_layout_support::IsOverflowHidden(inner_overlay));
+    EXPECT_FALSE(svg_layout_support::IsOverflowHidden(inner_visible));
   }
 }
 

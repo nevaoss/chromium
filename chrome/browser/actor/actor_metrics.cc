@@ -106,11 +106,37 @@ void RecordToolTimings(
   }
 }
 
+void RecordActorActActionCount(size_t action_count) {
+  base::UmaHistogramCounts100("Actor.ExecutionEngine.Act.ActionCount",
+                              action_count);
+}
+
+void RecordActorBundleSkippedWaits(size_t skipped_waits) {
+  base::UmaHistogramCounts100("Actor.ExecutionEngine.Bundle.SkippedWaits",
+                              skipped_waits);
+}
+
+void RecordActionResultCodePerAction(
+    actor::mojom::ActionResultCode action_result_code) {
+  base::UmaHistogramSparse("Actor.ExecutionEngine.Action.ResultCode.PerAction",
+                           std::to_underlying(action_result_code));
+}
+
+void RecordActTotalStabilizationWait(base::TimeDelta total_wait) {
+  base::UmaHistogramMediumTimes(
+      "Actor.ExecutionEngine.Act.TotalStabilizationWait", total_wait);
+}
+
 void RecordActionResultCodeAfterSkippedWait(
     actor::mojom::ActionResultCode action_result_code) {
   base::UmaHistogramSparse(
       "Actor.ExecutionEngine.Action.ResultCode.AfterSkippedWait",
       std::to_underlying(action_result_code));
+}
+
+void RecordActorBundleBoundaryReason(ActorBundleBoundaryReason reason) {
+  base::UmaHistogramEnumeration("Actor.ExecutionEngine.Bundle.BoundaryReason",
+                                reason);
 }
 
 void RecordActorTaskVisibilityDurationHistograms(

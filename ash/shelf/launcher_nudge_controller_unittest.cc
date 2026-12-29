@@ -15,6 +15,7 @@
 #include "ash/shelf/shelf_controller.h"
 #include "ash/shelf/shelf_test_util.h"
 #include "ash/shelf/shelf_view_test_api.h"
+#include "ash/shelf/shelf_widget.h"
 #include "ash/shell.h"
 #include "ash/test/ash_test_base.h"
 #include "ash/wm/tablet_mode/tablet_mode_controller.h"
@@ -25,6 +26,7 @@
 #include "base/test/scoped_feature_list.h"
 #include "base/test/task_environment.h"
 #include "ui/compositor/layer.h"
+#include "ui/display/manager/display_manager.h"
 #include "ui/gfx/scoped_animation_duration_scale_mode.h"
 
 namespace ash {

@@ -9,6 +9,13 @@
 
 namespace payments::facilitated {
 
+// When enabled, Chrome defers fetching the GMSCore client token and checking
+// Pix account linking eligibility until the user returns to Chrome, avoiding
+// Android background network restrictions and unnecessary requests if the user
+// never returns.
+BASE_FEATURE(kDeferPixAccountLinkingTokenFetch,
+             base::FEATURE_DISABLED_BY_DEFAULT);
+
 // When enabled, the check for matching the main frame domain with the
 // allowlisted domains will be disabled.
 BASE_FEATURE(kDisableFacilitatedPaymentsMerchantAllowlist,
@@ -47,14 +54,14 @@ BASE_FEATURE(kEnableEwalletNewAccountLinking,
 
 // When enabled, Chrome will offer a native Pix account linking flow for
 // users on Chrome, removing the Wallet app dependency.
-BASE_FEATURE(kEnablePixAccountLinkingNative, base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kEnablePixAccountLinkingNative, base::FEATURE_ENABLED_BY_DEFAULT);
 
 const base::FeatureParam<int> kPixAccountLinkingNativeTriggerDelaySeconds{
-    &kEnablePixAccountLinkingNative, "trigger_delay_seconds", 3};
+    &kEnablePixAccountLinkingNative, "trigger_delay_seconds", 7};
 
 #if BUILDFLAG(IS_ANDROID)
 const base::FeatureParam<std::string> kPixAccountLinkingNativePromptVariant{
-    &kEnablePixAccountLinkingNative, "prompt_variant", "VariationA"};
+    &kEnablePixAccountLinkingNative, "prompt_variant", "VariationB"};
 
 const base::FeatureParam<std::string> kVideoUrlOnPrompt{
     &kEnablePixAccountLinkingNative, "video_url_on_prompt",
@@ -63,6 +70,10 @@ const base::FeatureParam<std::string> kVideoUrlOnPrompt{
 
 // When enabled, Pix code detection will be supported in Chrome Custom Tabs.
 BASE_FEATURE(kEnablePixInCct, base::FEATURE_ENABLED_BY_DEFAULT);
+
+// When enabled, Chrome will delegate the Pix payment flow to the GMSCore Pay
+// module.
+BASE_FEATURE(kEnablePixPayflowInGmsCore, base::FEATURE_DISABLED_BY_DEFAULT);
 
 // When enabled, Chrome will offer to pay with accounts supporting Pix to users
 // using their devices in landscape mode. Chrome always offers to pay with Pix

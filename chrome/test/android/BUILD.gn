@@ -132,6 +132,11 @@ java_group("chrome_java_unit_test_support") {
   public_deps = [ ":chrome_java_test_support_common" ]
 }
 
+android_resources("empty_attribute_set_resources") {
+  testonly = true
+  sources = [ "res/xml/empty_attribute_set.xml" ]
+}
+
 android_library("chrome_java_transit") {
   testonly = true
   resources_package = "org.chromium.chrome"
@@ -213,7 +218,6 @@ android_library("chrome_java_transit") {
     "javatests/src/org/chromium/chrome/test/transit/page/BasePageStation.java",
     "javatests/src/org/chromium/chrome/test/transit/page/CctPageStation.java",
     "javatests/src/org/chromium/chrome/test/transit/page/CtaPageStation.java",
-    "javatests/src/org/chromium/chrome/test/transit/page/FrameInfoUpdatedCondition.java",
     "javatests/src/org/chromium/chrome/test/transit/page/IncognitoWebPageAppMenuFacility.java",
     "javatests/src/org/chromium/chrome/test/transit/page/PageAppMenuFacility.java",
     "javatests/src/org/chromium/chrome/test/transit/page/PdfCtaPageStation.java",
@@ -264,6 +268,7 @@ android_library("chrome_java_transit") {
     "javatests/src/org/chromium/chrome/test/transit/testhtmls/PopupOnLoadPageStation.java",
     "javatests/src/org/chromium/chrome/test/transit/testhtmls/TopBottomLinksPageStation.java",
     "javatests/src/org/chromium/chrome/test/transit/toolbar/ToolbarFacility.java",
+    "javatests/src/org/chromium/chrome/test/transit/toolbar/ToolbarWithUrlBarFacility.java",
     "javatests/src/org/chromium/chrome/test/transit/ui/BottomSheetFacility.java",
     "javatests/src/org/chromium/chrome/test/transit/ui/ListMenuFacility.java",
     "javatests/src/org/chromium/chrome/test/transit/ui/MessageFacility.java",
@@ -312,6 +317,7 @@ android_library("chrome_java_transit") {
     "//chrome/browser/tabmodel:java",
     "//chrome/browser/ui/android/appmenu:java",
     "//chrome/browser/ui/android/appmenu/test:test_support_java",
+    "//chrome/browser/ui/android/bottombar:config_java",
     "//chrome/browser/ui/android/edge_to_edge:java",
     "//chrome/browser/ui/android/layouts:java",
     "//chrome/browser/ui/android/multiwindow:java",
@@ -405,16 +411,15 @@ android_library("chrome_java_integration_test_support") {
     "javatests/src/org/chromium/chrome/test/util/AdvancedProtectionTestRule.java",
     "javatests/src/org/chromium/chrome/test/util/BookmarkTestRule.java",
     "javatests/src/org/chromium/chrome/test/util/BookmarkTestUtil.java",
-    "javatests/src/org/chromium/chrome/test/util/BottomBarTestUtils.java",
     "javatests/src/org/chromium/chrome/test/util/ChromeApplicationTestUtils.java",
     "javatests/src/org/chromium/chrome/test/util/ChromeTabUtils.java",
+    "javatests/src/org/chromium/chrome/test/util/EdgeToEdgeTestUtils.java",
     "javatests/src/org/chromium/chrome/test/util/FullscreenTestUtils.java",
     "javatests/src/org/chromium/chrome/test/util/MenuUtils.java",
     "javatests/src/org/chromium/chrome/test/util/OmniboxTestUtils.java",
     "javatests/src/org/chromium/chrome/test/util/SettingsTestUtils.java",
     "javatests/src/org/chromium/chrome/test/util/TabBinningUtil.java",
     "javatests/src/org/chromium/chrome/test/util/TabRestoreServiceUtils.java",
-    "javatests/src/org/chromium/chrome/test/util/TabStripUtils.java",
     "javatests/src/org/chromium/chrome/test/util/ToolbarTestUtils.java",
     "javatests/src/org/chromium/chrome/test/util/WaitForFocusHelper.java",
     "javatests/src/org/chromium/chrome/test/util/browser/TabLoadObserver.java",
@@ -473,8 +478,6 @@ android_library("chrome_java_integration_test_support") {
     "//chrome/browser/ui/android/actions:java",
     "//chrome/browser/ui/android/appmenu:java",
     "//chrome/browser/ui/android/appmenu/test:test_support_java",
-    "//chrome/browser/ui/android/bottombar:config_java",
-    "//chrome/browser/ui/android/bottombar:java",
     "//chrome/browser/ui/android/favicon:java",
     "//chrome/browser/ui/android/layouts:java",
     "//chrome/browser/ui/android/native_page:java",
@@ -540,6 +543,7 @@ android_library("chrome_java_integration_test_support") {
     "//third_party/junit",
     "//ui/android:ui_java",
     "//ui/android:ui_java_test_support",
+    "//ui/edge_to_edge:java",
     "//url:gurl_java",
     "//url:gurl_junit_test_support",
   ]

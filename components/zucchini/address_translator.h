@@ -116,7 +116,7 @@ class AddressTranslator {
     // lifetime.
     explicit OffsetToRvaCache(const AddressTranslator& translator);
     OffsetToRvaCache(const OffsetToRvaCache&) = delete;
-    const OffsetToRvaCache& operator=(const OffsetToRvaCache&) = delete;
+    OffsetToRvaCache& operator=(const OffsetToRvaCache&) = delete;
 
     rva_t Convert(offset_t offset) const;
 
@@ -133,7 +133,7 @@ class AddressTranslator {
     // lifetime.
     explicit RvaToOffsetCache(const AddressTranslator& translator);
     RvaToOffsetCache(const RvaToOffsetCache&) = delete;
-    const RvaToOffsetCache& operator=(const RvaToOffsetCache&) = delete;
+    RvaToOffsetCache& operator=(const RvaToOffsetCache&) = delete;
 
     bool IsValid(rva_t rva) const;
 
@@ -154,13 +154,14 @@ class AddressTranslator {
 
   AddressTranslator();
   AddressTranslator(AddressTranslator&&);
+  AddressTranslator& operator=(AddressTranslator&&);
   AddressTranslator(const AddressTranslator&) = delete;
-  const AddressTranslator& operator=(const AddressTranslator&) = delete;
+  AddressTranslator& operator=(const AddressTranslator&) = delete;
   ~AddressTranslator();
 
   // Consumes |units| to populate data in this class. Performs consistency
   // checks and overlapping Units. Returns Status to indicate success.
-  Status Initialize(std::vector<Unit>&& units);
+  Status Initialize(std::vector<Unit> units);
 
   // Returns the (possibly dangling) RVA corresponding to |offset|, or
   // kInvalidRva if not found.

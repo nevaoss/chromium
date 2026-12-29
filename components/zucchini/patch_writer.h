@@ -70,6 +70,7 @@ class EquivalenceSink {
                   const std::vector<uint8_t>& copy_count);
 
   EquivalenceSink(EquivalenceSink&&);
+  EquivalenceSink& operator=(EquivalenceSink&&);
   ~EquivalenceSink();
 
   // Core functions.
@@ -99,6 +100,7 @@ class ExtraDataSink {
   ExtraDataSink();
   explicit ExtraDataSink(const std::vector<uint8_t>& extra_data);
   ExtraDataSink(ExtraDataSink&&);
+  ExtraDataSink& operator=(ExtraDataSink&&);
   ~ExtraDataSink();
 
   // Core functions.
@@ -117,6 +119,7 @@ class RawDeltaSink {
   RawDeltaSink(const std::vector<uint8_t>& raw_delta_skip,
                const std::vector<uint8_t>& raw_delta_diff);
   RawDeltaSink(RawDeltaSink&&);
+  RawDeltaSink& operator=(RawDeltaSink&&);
   ~RawDeltaSink();
 
   // Core functions.
@@ -141,6 +144,7 @@ class ReferenceDeltaSink {
   ReferenceDeltaSink();
   explicit ReferenceDeltaSink(const std::vector<uint8_t>& reference_delta);
   ReferenceDeltaSink(ReferenceDeltaSink&&);
+  ReferenceDeltaSink& operator=(ReferenceDeltaSink&&);
   ~ReferenceDeltaSink();
 
   // Core functions.
@@ -158,6 +162,7 @@ class TargetSink {
   TargetSink();
   explicit TargetSink(const std::vector<uint8_t>& extra_targets);
   TargetSink(TargetSink&&);
+  TargetSink& operator=(TargetSink&&);
   ~TargetSink();
 
   // Core functions.
@@ -186,6 +191,7 @@ class PatchElementWriter {
   PatchElementWriter();
   explicit PatchElementWriter(ElementMatch element_match);
   PatchElementWriter(PatchElementWriter&&);
+  PatchElementWriter& operator=(PatchElementWriter&&);
   ~PatchElementWriter();
 
   const ElementMatch& element_match() const { return element_match_; }
@@ -196,20 +202,20 @@ class PatchElementWriter {
   // corresponding block is replaced. All streams must be set before call to
   // SerializedSize() of SerializeInto().
 
-  void SetEquivalenceSink(EquivalenceSink&& equivalences) {
+  void SetEquivalenceSink(EquivalenceSink equivalences) {
     equivalences_.emplace(std::move(equivalences));
   }
-  void SetExtraDataSink(ExtraDataSink&& extra_data) {
+  void SetExtraDataSink(ExtraDataSink extra_data) {
     extra_data_.emplace(std::move(extra_data));
   }
-  void SetRawDeltaSink(RawDeltaSink&& raw_delta) {
+  void SetRawDeltaSink(RawDeltaSink raw_delta) {
     raw_delta_.emplace(std::move(raw_delta));
   }
   void SetReferenceDeltaSink(ReferenceDeltaSink reference_delta) {
     reference_delta_.emplace(std::move(reference_delta));
   }
   // Set additional targets for pool identified with |pool_tag|.
-  void SetTargetSink(PoolTag pool_tag, TargetSink&& extra_targets) {
+  void SetTargetSink(PoolTag pool_tag, TargetSink extra_targets) {
     DCHECK(pool_tag != kNoPoolTag);
     extra_targets_.emplace(pool_tag, std::move(extra_targets));
   }
@@ -237,7 +243,7 @@ class EnsemblePatchWriter {
   explicit EnsemblePatchWriter(const PatchHeader& header);
   EnsemblePatchWriter(ConstBufferView old_image, ConstBufferView new_image);
   EnsemblePatchWriter(const EnsemblePatchWriter&) = delete;
-  const EnsemblePatchWriter& operator=(const EnsemblePatchWriter&) = delete;
+  EnsemblePatchWriter& operator=(const EnsemblePatchWriter&) = delete;
   ~EnsemblePatchWriter();
 
   // Reserves space for |count| patch elements.
@@ -245,7 +251,7 @@ class EnsemblePatchWriter {
 
   // Adds an patch element into the patch. Patch elements must be ordered by
   // their location in the new image file.
-  void AddElement(PatchElementWriter&& patch_element);
+  void AddElement(PatchElementWriter patch_element);
 
   // Returns the serialized size in bytes of the data this object is holding.
   size_t SerializedSize() const;

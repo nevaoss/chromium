@@ -868,12 +868,8 @@ TEST_F(AppStartupParametersTest, ExternalActionSchemeInvalidActionNoPath) {
                                      /*ACTION_INVALID*/ 0, 1);
 }
 
-// Tests that Google One deep links do not open the URL when the feature is
-// enabled.
+// Tests that Google One deep links do not open the URL.
 TEST_F(AppStartupParametersTest, GoogleOneDeepLink) {
-  base::test::ScopedFeatureList feature_list;
-  feature_list.InitAndEnableFeature(kSupportGoogleOneDeepLink);
-
   NSURL* url = [NSURL URLWithString:@"https://one.google.com/deeplink"];
   ChromeAppStartupParameters* params = [ChromeAppStartupParameters
       startupParametersWithURL:url
@@ -885,25 +881,6 @@ TEST_F(AppStartupParametersTest, GoogleOneDeepLink) {
   EXPECT_TRUE([params externalURL].is_empty());
   EXPECT_EQ("https://one.google.com/deeplink", [params completeURL].spec());
   EXPECT_EQ(SHOW_GOOGLE_ONE_SCREEN, [params postOpeningAction]);
-}
-
-// Tests that Google One deep links open the URL normally when the feature is
-// disabled.
-TEST_F(AppStartupParametersTest, GoogleOneDeepLinkDisabled) {
-  base::test::ScopedFeatureList feature_list;
-  feature_list.InitAndDisableFeature(kSupportGoogleOneDeepLink);
-
-  NSURL* url = [NSURL URLWithString:@"https://one.google.com/deeplink"];
-  ChromeAppStartupParameters* params = [ChromeAppStartupParameters
-      startupParametersWithURL:url
-             sourceApplication:@"com.apple.mobilesafari"
-               applicationMode:ApplicationModeForTabOpening::UNDETERMINED
-          forceApplicationMode:NO];
-
-  ASSERT_TRUE(params);
-  EXPECT_EQ("https://one.google.com/deeplink", [params externalURL].spec());
-  EXPECT_EQ("https://one.google.com/deeplink", [params completeURL].spec());
-  EXPECT_EQ(NO_ACTION, [params postOpeningAction]);
 }
 
 // Tests that IsAppSwitcherAISummarizationTestingExternalURLEnabled returns
@@ -1088,36 +1065,74 @@ TEST_F(AppStartupParametersTest, RemoteActorURL_DefersPayloadDecryption) {
                                     0);
 }
 
-// Tests that `SaveFieldTrialValuesForGroupApp()` sets
-// `kChromeSupportsRemoteActorCredentialSharingCapability` when the feature is
-// enabled.
+// Tests that `SaveFieldTrialValuesForGroupApp()` sets all Remote Actor
+// capabilities to `@YES` when the features are enabled.
 TEST_F(AppStartupParametersTest, SaveFieldTrialValues_RemoteActorEnabled) {
   base::test::ScopedFeatureList scoped_feature_list;
-  scoped_feature_list.InitAndEnableFeature(
-      password_manager::features::kRemoteActorCredentialSharing);
+  scoped_feature_list.InitWithFeatures(
+      {password_manager::features::kRemoteActorCredentialSharing,
+       password_manager::features::
+           kRemoteActorCredentialSharingSaveNewCredential,
+       password_manager::features::
+           kRemoteActorCredentialSharingUploadNewCredential,
+       password_manager::features::
+           kRemoteActorCredentialSharingAlreadyConsented},
+      {});
 
   SaveFieldTrialValuesForGroupApp();
 
   NSUserDefaults* defaults = app_group::GetCommonGroupUserDefaults();
   NSDictionary* capabilities =
       [defaults dictionaryForKey:app_group::kChromeCapabilitiesPreference];
-  EXPECT_TRUE([capabilities
-          [app_group::kChromeSupportsRemoteActorCredentialSharingCapability]
-      boolValue]);
+  EXPECT_NSEQ(
+      @YES,
+      capabilities
+          [app_group::kChromeSupportsRemoteActorCredentialSharingCapability]);
+  EXPECT_NSEQ(
+      @YES,
+      capabilities
+          [app_group::
+               kChromeSupportsRemoteActorCredentialSharingSaveNewCredentialCapability]);
+  EXPECT_NSEQ(
+      @YES,
+      capabilities
+          [app_group::
+               kChromeSupportsRemoteActorCredentialSharingUploadNewCredentialCapability]);
+  EXPECT_NSEQ(
+      @YES,
+      capabilities
+          [app_group::
+               kChromeSupportsRemoteActorCredentialSharingAlreadyConsentedCapability]);
 }
 
-// Tests that `SaveFieldTrialValuesForGroupApp()` removes
-// `kChromeSupportsRemoteActorCredentialSharingCapability` when the feature is
-// disabled.
+// Tests that `SaveFieldTrialValuesForGroupApp()` sets all Remote Actor
+// capabilities to `@NO` when the master feature is disabled, even if
+// sub-features are enabled.
 TEST_F(AppStartupParametersTest, SaveFieldTrialValues_RemoteActorDisabled) {
   base::test::ScopedFeatureList scoped_feature_list;
-  scoped_feature_list.InitAndDisableFeature(
-      password_manager::features::kRemoteActorCredentialSharing);
+  scoped_feature_list.InitWithFeatures(
+      {password_manager::features::
+           kRemoteActorCredentialSharingSaveNewCredential,
+       password_manager::features::
+           kRemoteActorCredentialSharingUploadNewCredential,
+       password_manager::features::
+           kRemoteActorCredentialSharingAlreadyConsented},
+      {password_manager::features::kRemoteActorCredentialSharing});
 
-  // Pre-populate defaults to verify it gets cleared when feature is disabled.
+  // Pre-populate defaults to verify stale `@YES` values are overwritten with
+  // `@NO` when the feature is disabled.
   NSUserDefaults* defaults = app_group::GetCommonGroupUserDefaults();
   [defaults setObject:@{
-    app_group::kChromeSupportsRemoteActorCredentialSharingCapability : @YES
+    app_group::kChromeSupportsRemoteActorCredentialSharingCapability : @YES,
+    app_group::
+    kChromeSupportsRemoteActorCredentialSharingSaveNewCredentialCapability :
+        @YES,
+    app_group::
+    kChromeSupportsRemoteActorCredentialSharingUploadNewCredentialCapability :
+        @YES,
+    app_group::
+    kChromeSupportsRemoteActorCredentialSharingAlreadyConsentedCapability :
+        @YES,
   }
                forKey:app_group::kChromeCapabilitiesPreference];
 
@@ -1126,19 +1141,40 @@ TEST_F(AppStartupParametersTest, SaveFieldTrialValues_RemoteActorDisabled) {
   NSDictionary* capabilities =
       [defaults dictionaryForKey:app_group::kChromeCapabilitiesPreference];
   EXPECT_NSEQ(
-      nil,
+      @NO,
       capabilities
           [app_group::kChromeSupportsRemoteActorCredentialSharingCapability]);
+  EXPECT_NSEQ(
+      @NO,
+      capabilities
+          [app_group::
+               kChromeSupportsRemoteActorCredentialSharingSaveNewCredentialCapability]);
+  EXPECT_NSEQ(
+      @NO,
+      capabilities
+          [app_group::
+               kChromeSupportsRemoteActorCredentialSharingUploadNewCredentialCapability]);
+  EXPECT_NSEQ(
+      @NO,
+      capabilities
+          [app_group::
+               kChromeSupportsRemoteActorCredentialSharingAlreadyConsentedCapability]);
 }
 
-// Tests that `SaveFieldTrialValuesForGroupApp()` leaves
-// `kChromeSupportsRemoteActorCredentialSharingCapability` absent when only the
-// Search feature is enabled and the Gemini feature is disabled.
+// Tests that `SaveFieldTrialValuesForGroupApp()` sets all Remote Actor
+// capabilities to `@NO` when only the Search feature is enabled and the Gemini
+// feature is disabled.
 TEST_F(AppStartupParametersTest,
        SaveFieldTrialValues_RemoteActorOnlySearchFeatureEnabled) {
   base::test::ScopedFeatureList scoped_feature_list;
   scoped_feature_list.InitWithFeatures(
-      {password_manager::features::kRemoteActorCredentialSharingSearch},
+      {password_manager::features::kRemoteActorCredentialSharingSearch,
+       password_manager::features::
+           kRemoteActorCredentialSharingSaveNewCredential,
+       password_manager::features::
+           kRemoteActorCredentialSharingUploadNewCredential,
+       password_manager::features::
+           kRemoteActorCredentialSharingAlreadyConsented},
       {password_manager::features::kRemoteActorCredentialSharing});
 
   SaveFieldTrialValuesForGroupApp();
@@ -1148,9 +1184,145 @@ TEST_F(AppStartupParametersTest,
       [defaults dictionaryForKey:app_group::kChromeCapabilitiesPreference];
   EXPECT_NE(nil, capabilities);
   EXPECT_NSEQ(
-      nil,
+      @NO,
       capabilities
           [app_group::kChromeSupportsRemoteActorCredentialSharingCapability]);
+  EXPECT_NSEQ(
+      @NO,
+      capabilities
+          [app_group::
+               kChromeSupportsRemoteActorCredentialSharingSaveNewCredentialCapability]);
+  EXPECT_NSEQ(
+      @NO,
+      capabilities
+          [app_group::
+               kChromeSupportsRemoteActorCredentialSharingUploadNewCredentialCapability]);
+  EXPECT_NSEQ(
+      @NO,
+      capabilities
+          [app_group::
+               kChromeSupportsRemoteActorCredentialSharingAlreadyConsentedCapability]);
+}
+
+// Tests that disabling `kRemoteActorCredentialSharingSaveNewCredential` sets
+// both SaveNewCredential and UploadNewCredential capabilities to `@NO` while
+// keeping Sharing and AlreadyConsented `@YES`.
+TEST_F(AppStartupParametersTest,
+       SaveFieldTrialValues_RemoteActorSaveNewCredentialDisabled) {
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitWithFeatures(
+      {password_manager::features::kRemoteActorCredentialSharing,
+       password_manager::features::
+           kRemoteActorCredentialSharingUploadNewCredential,
+       password_manager::features::
+           kRemoteActorCredentialSharingAlreadyConsented},
+      {password_manager::features::
+           kRemoteActorCredentialSharingSaveNewCredential});
+
+  SaveFieldTrialValuesForGroupApp();
+
+  NSUserDefaults* defaults = app_group::GetCommonGroupUserDefaults();
+  NSDictionary* capabilities =
+      [defaults dictionaryForKey:app_group::kChromeCapabilitiesPreference];
+  EXPECT_NSEQ(
+      @YES,
+      capabilities
+          [app_group::kChromeSupportsRemoteActorCredentialSharingCapability]);
+  EXPECT_NSEQ(
+      @NO,
+      capabilities
+          [app_group::
+               kChromeSupportsRemoteActorCredentialSharingSaveNewCredentialCapability]);
+  EXPECT_NSEQ(
+      @NO,
+      capabilities
+          [app_group::
+               kChromeSupportsRemoteActorCredentialSharingUploadNewCredentialCapability]);
+  EXPECT_NSEQ(
+      @YES,
+      capabilities
+          [app_group::
+               kChromeSupportsRemoteActorCredentialSharingAlreadyConsentedCapability]);
+}
+
+// Tests that disabling `kRemoteActorCredentialSharingUploadNewCredential` sets
+// only the UploadNewCredential capability to `@NO`.
+TEST_F(AppStartupParametersTest,
+       SaveFieldTrialValues_RemoteActorUploadNewCredentialDisabled) {
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitWithFeatures(
+      {password_manager::features::kRemoteActorCredentialSharing,
+       password_manager::features::
+           kRemoteActorCredentialSharingSaveNewCredential,
+       password_manager::features::
+           kRemoteActorCredentialSharingAlreadyConsented},
+      {password_manager::features::
+           kRemoteActorCredentialSharingUploadNewCredential});
+
+  SaveFieldTrialValuesForGroupApp();
+
+  NSUserDefaults* defaults = app_group::GetCommonGroupUserDefaults();
+  NSDictionary* capabilities =
+      [defaults dictionaryForKey:app_group::kChromeCapabilitiesPreference];
+  EXPECT_NSEQ(
+      @YES,
+      capabilities
+          [app_group::kChromeSupportsRemoteActorCredentialSharingCapability]);
+  EXPECT_NSEQ(
+      @YES,
+      capabilities
+          [app_group::
+               kChromeSupportsRemoteActorCredentialSharingSaveNewCredentialCapability]);
+  EXPECT_NSEQ(
+      @NO,
+      capabilities
+          [app_group::
+               kChromeSupportsRemoteActorCredentialSharingUploadNewCredentialCapability]);
+  EXPECT_NSEQ(
+      @YES,
+      capabilities
+          [app_group::
+               kChromeSupportsRemoteActorCredentialSharingAlreadyConsentedCapability]);
+}
+
+// Tests that disabling `kRemoteActorCredentialSharingAlreadyConsented` sets
+// only the AlreadyConsented capability to `@NO`.
+TEST_F(AppStartupParametersTest,
+       SaveFieldTrialValues_RemoteActorAlreadyConsentedDisabled) {
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitWithFeatures(
+      {password_manager::features::kRemoteActorCredentialSharing,
+       password_manager::features::
+           kRemoteActorCredentialSharingSaveNewCredential,
+       password_manager::features::
+           kRemoteActorCredentialSharingUploadNewCredential},
+      {password_manager::features::
+           kRemoteActorCredentialSharingAlreadyConsented});
+
+  SaveFieldTrialValuesForGroupApp();
+
+  NSUserDefaults* defaults = app_group::GetCommonGroupUserDefaults();
+  NSDictionary* capabilities =
+      [defaults dictionaryForKey:app_group::kChromeCapabilitiesPreference];
+  EXPECT_NSEQ(
+      @YES,
+      capabilities
+          [app_group::kChromeSupportsRemoteActorCredentialSharingCapability]);
+  EXPECT_NSEQ(
+      @YES,
+      capabilities
+          [app_group::
+               kChromeSupportsRemoteActorCredentialSharingSaveNewCredentialCapability]);
+  EXPECT_NSEQ(
+      @YES,
+      capabilities
+          [app_group::
+               kChromeSupportsRemoteActorCredentialSharingUploadNewCredentialCapability]);
+  EXPECT_NSEQ(
+      @NO,
+      capabilities
+          [app_group::
+               kChromeSupportsRemoteActorCredentialSharingAlreadyConsentedCapability]);
 }
 
 }  // namespace

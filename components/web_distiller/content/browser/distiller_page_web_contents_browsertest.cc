@@ -35,6 +35,7 @@
 #include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/web_contents_observer.h"
+#include "content/public/browser/webid/federated_identity_permission_context_delegate.h"
 #include "content/public/common/isolated_world_ids.h"
 #include "content/public/test/browser_test.h"
 #include "content/public/test/content_browser_test.h"
@@ -48,6 +49,7 @@
 #include "testing/gmock/include/gmock/gmock.h"
 #include "ui/base/l10n/l10n_util.h"
 #include "url/gurl.h"
+#include "url/origin.h"
 
 using content::ContentBrowserTest;
 using testing::ContainsRegex;
@@ -148,6 +150,29 @@ std::unique_ptr<net::test_server::HttpResponse> HandleTestRequests(
         "tacimates est ex, ad movet iracundia mei, delicata iracundia "
         "laboramus ei eos. Illud principes complectitur te nec, ius alienum "
         "insolens ea, cu quo oratio omnesque.</p>"
+        "<p>Lorem ipsum dolor sit amet, at alia aliquip vel. Quas inani "
+        "labore an vel. Sed an nemore minimum accusata. Sint inermis "
+        "tacimates est ex, ad movet iracundia mei, delicata iracundia "
+        "laboramus ei eos. Illud principes complectitur te nec, ius alienum "
+        "insolens ea, cu quo oratio omnesque.</p>"
+        "</div></body></html>");
+    return http_response;
+  }
+  if (request.GetURL().path() == "/set-login-article") {
+    auto http_response =
+        std::make_unique<net::test_server::BasicHttpResponse>();
+    http_response->set_code(net::HTTP_OK);
+    http_response->set_content_type("text/html");
+    http_response->AddCustomHeader("Set-Login", "logged-in");
+    http_response->set_content(
+        "<!doctype html><html><head><title>Original Article Title</title>"
+        "<script>if (navigator.login) {"
+        " navigator.login.setStatus('logged-in'); }</script></head><body><div>"
+        "<p>Original article paragraph text. Lorem ipsum dolor sit amet, at "
+        "alia aliquip vel. Quas inani labore an vel. Sed an nemore minimum "
+        "accusata. Sint inermis tacimates est ex, ad movet iracundia mei, "
+        "delicata iracundia laboramus ei eos. Illud principes complectitur te "
+        "nec, ius alienum insolens ea, cu quo oratio omnesque.</p>"
         "<p>Lorem ipsum dolor sit amet, at alia aliquip vel. Quas inani "
         "labore an vel. Sed an nemore minimum accusata. Sint inermis "
         "tacimates est ex, ad movet iracundia mei, delicata iracundia "
@@ -261,6 +286,10 @@ class WebContentsMainFrameHelper : public content::WebContentsObserver {
   bool wait_for_document_loaded_;
 };
 
+constexpr char kDanglingMarkupArticlePath[] = "/dangling_markup_article.html";
+constexpr char kDanglingMarkupBaseArticlePath[] =
+    "/dangling_markup_base_article.html";
+
 }  // namespace
 
 namespace web_distiller {
@@ -346,6 +375,10 @@ class TestDistillerPageWebContents : public DistillerPageWebContents {
   }
 
   bool new_web_contents_created() { return new_web_contents_created_; }
+
+  content::WebContents* source_web_contents() {
+    return source_page_handle_ ? source_page_handle_->web_contents() : nullptr;
+  }
 
  protected:
   void DistillPageImpl(const GURL& url, const std::string& script) override {
@@ -1023,6 +1056,134 @@ IN_PROC_BROWSER_TEST_F(DistillerPageWebContentsTest,
     std::string js = viewer::GetUnsafeArticleContentJs(article_proto.get());
     EXPECT_THAT(js, HasSubstr(no_content));
   }
+}
+
+IN_PROC_BROWSER_TEST_F(DistillerPageWebContentsTest,
+                       StripsPotentiallyDanglingMarkupUrls) {
+  auto distill_page = [&](const std::string& path) -> std::string {
+    DistillerPageWebContents distiller_page(
+        shell()->web_contents()->GetBrowserContext(),
+        shell()->web_contents()->GetContainerBounds().size(),
+        std::unique_ptr<SourcePageHandleWebContents>());
+    base::AutoReset<decltype(distiller_page_)> resetter{&distiller_page_,
+                                                        &distiller_page};
+    base::RunLoop run_loop;
+    DistillPage(run_loop.QuitClosure(), path);
+    run_loop.Run();
+    EXPECT_TRUE(distiller_result_);
+    return distiller_result_ ? distiller_result_->html() : std::string();
+  };
+
+  {
+    const std::string html = distill_page(kDanglingMarkupArticlePath);
+    EXPECT_THAT(
+        html,
+        HasSubstr("src=\"" +
+                  embedded_test_server()->GetURL("/valid_relative.png").spec() +
+                  "\""));
+    EXPECT_THAT(
+        html,
+        HasSubstr(
+            "src=\"" +
+            embedded_test_server()->GetURL("/orig_set_placeholder.png").spec() +
+            "\""));
+    EXPECT_THAT(html, HasSubstr("alt=\"Line 1\nx &lt; y\""));
+    EXPECT_THAT(html,
+                HasSubstr("src=\"http://www.google.com/valid_absolute.png\""));
+    EXPECT_THAT(
+        html,
+        HasSubstr(
+            "src=\"https://example.com/valid?q=%3Cspan%3Eok%3C/span%3E\""));
+    EXPECT_THAT(html, HasSubstr("https://example.com/1x.png 1x"));
+    EXPECT_THAT(html, HasSubstr("https://example.com/2x.png 2x"));
+    EXPECT_THAT(html,
+                HasSubstr("https://example.com/valid_data_srcset_2x.png 2x"));
+    EXPECT_THAT(html,
+                HasSubstr("https://example.com/valid_before_data_1x.png 1x"));
+    EXPECT_THAT(html, HasSubstr("src=\"data:image/svg+xml,"));
+    EXPECT_THAT(
+        html,
+        HasSubstr("href=\"" +
+                  embedded_test_server()->GetURL("/valid_link.html").spec() +
+                  "\""));
+    EXPECT_THAT(html, HasSubstr("Caption text"));
+    EXPECT_THAT(html, HasSubstr("Unwrapped link text"));
+    EXPECT_THAT(html, HasSubstr("<video"));
+    EXPECT_THAT(html, HasSubstr("data-embed=\"//www.youtube.com/embed/abc\""));
+
+    EXPECT_THAT(html, Not(HasSubstr("lead_query")));
+    EXPECT_THAT(html, Not(HasSubstr("lead_section_marker")));
+    EXPECT_THAT(html, Not(HasSubstr("image_query")));
+    EXPECT_THAT(html, Not(HasSubstr("inline_section_marker")));
+    EXPECT_THAT(html, Not(HasSubstr("srcset_query")));
+    EXPECT_THAT(html, Not(HasSubstr("srcset_section_marker")));
+    EXPECT_THAT(html, Not(HasSubstr("srcset_data_query")));
+    EXPECT_THAT(html, Not(HasSubstr("srcset_data_marker")));
+    EXPECT_THAT(html, Not(HasSubstr("srcset_space_comma")));
+    EXPECT_THAT(html, Not(HasSubstr("space_comma_marker")));
+    EXPECT_THAT(html, Not(HasSubstr("lazy_query")));
+    EXPECT_THAT(html, Not(HasSubstr("lazy_section_marker")));
+    EXPECT_THAT(html, Not(HasSubstr("orig_set_query")));
+    EXPECT_THAT(html, Not(HasSubstr("orig_set_marker")));
+    EXPECT_THAT(html, Not(HasSubstr("img_poster_query")));
+    EXPECT_THAT(html, Not(HasSubstr("img_poster_marker")));
+    EXPECT_THAT(html, Not(HasSubstr("poster_query")));
+    EXPECT_THAT(html, Not(HasSubstr("poster_section_marker")));
+    EXPECT_THAT(html, Not(HasSubstr("link_query")));
+    EXPECT_THAT(html, Not(HasSubstr("link_section_marker")));
+    EXPECT_THAT(html, Not(HasSubstr("iframe_query")));
+    EXPECT_THAT(html, Not(HasSubstr("iframe_section_marker")));
+  }
+
+  {
+    const std::string html = distill_page(kDanglingMarkupBaseArticlePath);
+    EXPECT_THAT(
+        html,
+        HasSubstr("src=\"http://www.google.com/independent_absolute.png\""));
+    EXPECT_THAT(html, HasSubstr("http://www.google.com/abs_1x.png 1x"));
+    EXPECT_THAT(html,
+                HasSubstr("http://www.google.com/w_1600,h_1200/abs_2x.png 2x"));
+    EXPECT_THAT(html, Not(HasSubstr("base_path")));
+    EXPECT_THAT(html, Not(HasSubstr("base_section_marker")));
+    EXPECT_THAT(html, Not(HasSubstr("secondary.example.com")));
+    EXPECT_THAT(html, Not(HasSubstr("relative_under_base.png")));
+    EXPECT_THAT(html, Not(HasSubstr("same_scheme_relative.png")));
+    EXPECT_THAT(html, Not(HasSubstr("mixed_relative.png")));
+  }
+}
+
+IN_PROC_BROWSER_TEST_F(
+    DistillerPageWebContentsTest,
+    OwnedWebContentsIsNeverCompositedAndBlocksFedCmSetLogin) {
+  content::BrowserContext* browser_context =
+      shell()->web_contents()->GetBrowserContext();
+  const GURL article_url = embedded_test_server()->GetURL("/set-login-article");
+  const url::Origin article_origin = url::Origin::Create(article_url);
+
+  TestDistillerPageWebContents distiller_page(
+      browser_context, shell()->web_contents()->GetContainerBounds().size(),
+      /*optional_web_contents_handle=*/nullptr,
+      /*expect_new_web_contents=*/true);
+  base::AutoReset<decltype(distiller_page_)> resetter{&distiller_page_,
+                                                      &distiller_page};
+
+  base::RunLoop run_loop;
+  DistillPage(run_loop.QuitClosure(), "/set-login-article");
+  run_loop.Run();
+
+  EXPECT_TRUE(distiller_page.new_web_contents_created());
+  ASSERT_NE(distiller_page.source_web_contents(), nullptr);
+  EXPECT_TRUE(distiller_page.source_web_contents()->IsNeverComposited());
+
+  content::FederatedIdentityPermissionContextDelegate* fedcm_delegate =
+      browser_context->GetFederatedIdentityPermissionContext();
+  ASSERT_NE(fedcm_delegate, nullptr);
+  EXPECT_FALSE(
+      fedcm_delegate->GetIdpSigninStatus(article_origin).value_or(false));
+
+  EXPECT_EQ("Original Article Title", distiller_result_->title());
+  EXPECT_THAT(distiller_result_->html(),
+              HasSubstr("Original article paragraph text"));
 }
 
 }  // namespace web_distiller

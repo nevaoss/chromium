@@ -12,10 +12,10 @@
 
 #include "base/types/expected.h"
 #include "base/types/pass_key.h"
-#include "chrome/browser/actor/actor_surface_handle.h"
 #include "chrome/browser/actor/tools/observation_delay_controller.h"
 #include "chrome/browser/actor/tools/registry/tool_definition.h"
 #include "chrome/common/actor.mojom.h"
+#include "components/actor/core/actor_surface_handle.h"
 #include "components/actor/core/task_id.h"
 #include "ui/gfx/geometry/point.h"
 #include "url/gurl.h"
@@ -86,6 +86,11 @@ class ToolRequest {
   // NOTE: This value is persisted to UMA logs so do not change after a
   // ToolRequest is added.
   virtual std::string_view Name() const = 0;
+
+  // Returns true if this tool request should skip side effects such as
+  // recording UMA metrics, observation policy voting, and dispatching UI
+  // events.
+  virtual bool SkipsSideEffects() const;
 
   // Used by ConvertToVariantFn to convert a polymorphic ToolRequest object into
   // the proper ToolRequestVariant type.

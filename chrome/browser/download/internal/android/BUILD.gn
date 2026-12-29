@@ -337,8 +337,12 @@ robolectric_library("junit") {
     "java/src/org/chromium/chrome/browser/download/home/list/ItemUtilsTest.java",
     "java/src/org/chromium/chrome/browser/download/home/list/ShareUtilsTest.java",
     "java/src/org/chromium/chrome/browser/download/home/list/UiUtilsTest.java",
+    "java/src/org/chromium/chrome/browser/download/home/list/holder/OfflineItemViewHolderUnitTest.java",
+    "java/src/org/chromium/chrome/browser/download/home/rename/RenameDialogCustomViewUnitTest.java",
+    "java/src/org/chromium/chrome/browser/download/home/rename/RenameDialogManagerUnitTest.java",
     "java/src/org/chromium/chrome/browser/download/home/rename/RenameExtensionDialogCoordinatorUnitTest.java",
     "java/src/org/chromium/chrome/browser/download/interstitial/DownloadInterstitialMediatorUnitTest.java",
+    "java/src/org/chromium/chrome/browser/download/interstitial/DownloadInterstitialViewUnitTest.java",
   ]
 
   deps = [
@@ -353,10 +357,12 @@ robolectric_library("junit") {
     "//chrome/browser/ui/messages/android:java",
     "//components/browser_ui/modaldialog/android:java",
     "//components/browser_ui/util/android:java",
+    "//components/browser_ui/widget/android:java",
     "//components/download/public/common:public_java",
     "//components/offline_items_collection/core:core_java",
     "//components/url_formatter/android:url_formatter_java",
     "//content/public/test/android:content_java_test_support",
+    "//third_party/androidx:androidx_activity_activity_java",
     "//third_party/androidx:androidx_core_core_java",
     "//third_party/androidx:androidx_test_core_java",
     "//third_party/androidx:androidx_test_runner_java",

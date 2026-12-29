@@ -13,6 +13,7 @@
 
 #import "base/callback_list.h"
 #import "base/functional/callback.h"
+#import "base/location.h"
 #import "base/memory/raw_ptr.h"
 #import "base/memory/weak_ptr.h"
 #import "base/sequence_checker.h"
@@ -56,8 +57,9 @@ struct TaskSourceInfo;
 // from anywhere on the service's sequence, including from observer and
 // delegate callbacks:
 // - Commands (`PerformActions`, `PauseTask`, `ResumeTask`, `InterruptTask`,
-//   `StopTask`) are enqueued and return immediately. They run in call order,
-//   each as its own task, so task logic never runs on the caller's stack.
+//   `StopTask`, `StopTaskControllingWebState`) are enqueued and return
+//   immediately. They run in call order, each as its own task, so task logic
+//   never runs on the caller's stack.
 // - Task setup (`CreateTask`, `AddControlledWebState`) applies immediately, so
 //   that the task is usable as soon as the call returns.
 // - Replies and notifications are posted, in the order of the effects that
@@ -106,7 +108,10 @@ class ActorService : public KeyedService {
   // `added_writable_mainframe_origins` are added to the task. If the user
   // paused the task since the last reply, it runs with a single
   // `mojom::ActionResultCode::kTaskPaused` result without executing the
-  // actions, once the task resumes.
+  // actions, once the task resumes. If the user pauses the task while the
+  // actions run, while waiting on the user, or while their page loads are
+  // awaited, it also runs with a single `kTaskPaused` result once the task
+  // resumes, dropping the results of actions that completed before the pause.
   // Unless the request is rejected or the task stops, `page_contexts` holds an
   // observation of the task's first live controlled WebState, if any, even if
   // an action failed.
@@ -163,6 +168,13 @@ class ActorService : public KeyedService {
                 ActorTaskStoppedReason reason,
                 base::OnceClosure callback = {});
 
+  // Enqueues a stop, with `reason`, of the active task controlling
+  // `web_state`. The task is resolved immediately, so `web_state` may be
+  // destroyed before the stop runs. No-op if `web_state` is null or if no
+  // active task controls it.
+  void StopTaskControllingWebState(web::WebState* web_state,
+                                   ActorTaskStoppedReason reason);
+
   // Returns the aggregated journal for this service.
   AggregatedJournal* GetJournal() {
     DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
@@ -207,6 +219,10 @@ class ActorService : public KeyedService {
   std::vector<base::WeakPtr<ActorTaskBackgroundWorker>>
   GetWeakTaskBackgroundWorkers();
 
+  // Returns whether enterprise policy allows acting on the web for this
+  // profile, on at least some URLs. Returns false after `Shutdown()`.
+  bool CanActOnWeb() const;
+
   // Returns a weak pointer to this service instance, which is null after
   // `Shutdown()`.
   base::WeakPtr<ActorService> GetWeakPtr() {
@@ -249,17 +265,20 @@ class ActorService : public KeyedService {
   // answered on the next request instead of this one.
   std::map<web::WebStateID, PageContextWrapper*> pending_observations_;
 
-  // Posts `method` with `args` as a command. Commands run in call order, each
-  // as its own task, so that task logic never runs on a caller's stack. Bound
-  // to `weak_this_`, so commands still queued at `Shutdown()`, or enqueued
-  // after it, never run.
+  // Posts `method` with `args` as a command from `location`. Commands run in
+  // call order, each as its own task, so that task logic never runs on a
+  // caller's stack. Bound to `weak_this_`, so commands still queued at
+  // `Shutdown()`, or enqueued after it, never run.
   template <typename Method, typename... Args>
-  void EnqueueCommand(Method method, Args&&... args);
+  void EnqueueCommand(const base::Location& location,
+                      Method method,
+                      Args&&... args);
 
   // Posts `reply`, a caller's callback bound to its result, so that callers
   // are never re-entered from within the service. Bound to `weak_this_`, so
   // replies still pending at `Shutdown()`, or posted after it, never run.
-  void PostReply(base::OnceClosure reply);
+  void PostReply(base::OnceClosure reply,
+                 const base::Location& location = base::Location::Current());
 
   // Runs a reply posted by `PostReply`.
   void RunReply(base::OnceClosure reply);

@@ -4,6 +4,10 @@
 
 #include "third_party/blink/renderer/modules/encoding/text_decoder.h"
 
+#include <array>
+#include <cstdint>
+
+#include "base/containers/span.h"
 #include "base/test/scoped_feature_list.h"
 #include "build/build_config.h"
 #include "testing/gtest/include/gtest/gtest.h"
@@ -18,6 +22,22 @@
 #include "third_party/blink/renderer/platform/testing/task_environment.h"
 #include "third_party/blink/renderer/platform/wtf/text/string_impl.h"
 #include "third_party/blink/renderer/platform/wtf/text/text_encoding.h"
+
+#ifdef V8_ENABLE_SANDBOX
+#include <algorithm>
+#include <atomic>
+
+#include "base/compiler_specific.h"
+#include "base/functional/bind.h"
+#include "base/location.h"
+#include "base/synchronization/waitable_event.h"
+#include "base/task/thread_pool.h"
+#include "third_party/blink/public/common/features.h"
+#include "third_party/blink/renderer/core/typed_arrays/dom_shared_array_buffer.h"
+#include "third_party/blink/renderer/platform/wtf/allocator/partitions.h"
+#include "third_party/blink/renderer/platform/wtf/vector.h"
+#include "v8/include/v8-initialization.h"
+#endif
 
 namespace blink {
 namespace {
@@ -58,6 +78,173 @@ TEST(TextDecoderTest, TransformerOversizedBufferThrowsRangeError) {
   transformer->Transform(v8_buffer, /*controller=*/nullptr, exception_state);
   EXPECT_TRUE(exception_state.HadException());
   EXPECT_EQ(ESErrorType::kRangeError, exception_state.CodeAs<ESErrorType>());
+}
+#endif
+
+#ifdef V8_ENABLE_SANDBOX
+// Regression test for crbug.com/592811513.
+TEST(TextDecoderTest, V8SandboxBuffersAreDetectedAndDecodedSafely) {
+  base::test::ScopedFeatureList feature_list(
+      features::kSimdutfTextCodecUtf8Decode);
+  test::TaskEnvironment task_environment;
+  V8TestingScope scope;
+
+  DOMArrayBuffer* ab = DOMArrayBuffer::Create(512, 1);
+  DOMSharedArrayBuffer* sab = DOMSharedArrayBuffer::Create(512, 1);
+  EXPECT_TRUE(Partitions::IsInV8Sandbox(ab->ByteSpan()));
+  EXPECT_TRUE(Partitions::IsInV8Sandbox(sab->ByteSpanMaybeShared()));
+
+  // Out-of-sandbox stack and WTF::Vector buffers must remain eligible for
+  // simdutf decoding.
+  std::array<uint8_t, 512> stack_buf{};
+  Vector<uint8_t> heap_buf(512, 'a');
+  EXPECT_FALSE(Partitions::IsInV8Sandbox(stack_buf));
+  EXPECT_FALSE(Partitions::IsInV8Sandbox(heap_buf));
+  EXPECT_FALSE(Partitions::IsInV8Sandbox({}));
+
+  // Verify boundary interval checks against the actual V8 sandbox range.
+  v8::VirtualAddressSpace* sandbox = v8::V8::GetSandboxAddressSpace();
+  ASSERT_TRUE(sandbox);
+  const auto* sandbox_start = reinterpret_cast<const uint8_t*>(sandbox->base());
+  const auto* sandbox_end =
+      reinterpret_cast<const uint8_t*>(sandbox->base() + sandbox->size());
+  // SAFETY: `IsInV8Sandbox()` only compares pointer addresses and does not
+  // dereference the span.
+  UNSAFE_BUFFERS({
+    EXPECT_TRUE(Partitions::IsInV8Sandbox({sandbox_start, 1u}));
+    EXPECT_TRUE(Partitions::IsInV8Sandbox({sandbox_start - 4, 8u}));
+    EXPECT_FALSE(Partitions::IsInV8Sandbox({sandbox_start - 4, 4u}));
+    EXPECT_TRUE(Partitions::IsInV8Sandbox({sandbox_end - 1, 1u}));
+    EXPECT_FALSE(Partitions::IsInV8Sandbox({sandbox_end, 1u}));
+  });
+
+  // Verify decoding >=256-byte V8-sandbox ArrayBuffers (Latin-1, UTF-16, and
+  // unaligned subspan views) produces accurate output via the snapshotted
+  // simdutf path.
+  DummyExceptionStateForTesting exception_state;
+  TextDecoder* decoder = TextDecoder::Create(
+      "utf-8", TextDecoderOptions::Create(), exception_state);
+  ASSERT_FALSE(exception_state.HadException());
+
+  base::span<uint8_t> span = ab->ByteSpan();
+  for (size_t i = 0; i < span.size(); i += 2) {
+    span[i] = 0xC3u;
+    span[i + 1] = 0xA9u;
+  }
+  v8::Local<v8::String> decoded =
+      decoder->decode(scope.GetIsolate(), span, exception_state)
+          .ToLocalChecked();
+  ASSERT_FALSE(exception_state.HadException());
+  String result = ToCoreString(scope.GetIsolate(), decoded);
+  EXPECT_EQ(result.length(), 256u);
+  EXPECT_TRUE(result.Is8Bit());
+  EXPECT_EQ(result[0], u'\u00E9');
+
+  // Unaligned 1-byte offset view into a V8 sandbox buffer.
+  span[0] = 'x';
+  for (size_t i = 1; i < span.size() - 1; i += 2) {
+    span[i] = 0xC3u;
+    span[i + 1] = 0xA9u;
+  }
+  v8::Local<v8::String> unaligned_decoded =
+      decoder
+          ->decode(scope.GetIsolate(), span.subspan(1u, 510u), exception_state)
+          .ToLocalChecked();
+  ASSERT_FALSE(exception_state.HadException());
+  String unaligned_result = ToCoreString(scope.GetIsolate(), unaligned_decoded);
+  EXPECT_EQ(unaligned_result.length(), 255u);
+  EXPECT_TRUE(unaligned_result.Is8Bit());
+  EXPECT_EQ(unaligned_result[0], u'\u00E9');
+
+  // 16-bit UTF-16 case: 3-byte BMP U+4E16 (0xE4 0xB8 0x96) repeated.
+  DOMArrayBuffer* utf16_ab = DOMArrayBuffer::Create(510, 1);
+  base::span<uint8_t> utf16_span = utf16_ab->ByteSpan();
+  for (size_t i = 0; i < utf16_span.size(); i += 3) {
+    utf16_span[i] = 0xE4u;
+    utf16_span[i + 1] = 0xB8u;
+    utf16_span[i + 2] = 0x96u;
+  }
+  v8::Local<v8::String> utf16_decoded =
+      decoder->decode(scope.GetIsolate(), utf16_span, exception_state)
+          .ToLocalChecked();
+  ASSERT_FALSE(exception_state.HadException());
+  String utf16_result = ToCoreString(scope.GetIsolate(), utf16_decoded);
+  EXPECT_EQ(utf16_result.length(), 170u);
+  EXPECT_FALSE(utf16_result.Is8Bit());
+  EXPECT_EQ(utf16_result[0], u'\u4E16');
+
+  // Heap-copied V8 sandbox buffer (> 4 KiB stack-buffer threshold).
+  DOMArrayBuffer* large_ab = DOMArrayBuffer::Create(5100, 1);
+  base::span<uint8_t> large_span = large_ab->ByteSpan();
+  for (size_t i = 0; i < large_span.size(); i += 3) {
+    large_span[i] = 0xE4u;
+    large_span[i + 1] = 0xB8u;
+    large_span[i + 2] = 0x96u;
+  }
+  v8::Local<v8::String> large_decoded =
+      decoder->decode(scope.GetIsolate(), large_span, exception_state)
+          .ToLocalChecked();
+  ASSERT_FALSE(exception_state.HadException());
+  String large_result = ToCoreString(scope.GetIsolate(), large_decoded);
+  EXPECT_EQ(large_result.length(), 1700u);
+  EXPECT_FALSE(large_result.Is8Bit());
+  EXPECT_EQ(large_result[0], u'\u4E16');
+
+  // Concurrent mutation regression test (b/592811513): flip 3-byte UTF-8
+  // sequences <-> ASCII in a V8 sandbox buffer on a background thread while
+  // decoding through TextCodecUtf8::Decode().
+  base::span<uint8_t> race_span = sab->ByteSpanMaybeShared().first(510u);
+  for (size_t i = 0; i < race_span.size(); i += 3) {
+    race_span[i] = 0xE4u;
+    race_span[i + 1] = 0xB8u;
+    race_span[i + 2] = 0x96u;
+  }
+
+  std::atomic<bool> stop_mutator{false};
+  base::WaitableEvent mutator_started;
+  base::WaitableEvent mutator_finished;
+  base::ThreadPool::PostTask(
+      FROM_HERE,
+      base::BindOnce(
+          [](base::span<uint8_t> target, std::atomic<bool>* stop,
+             base::WaitableEvent* started, base::WaitableEvent* finished) {
+            started->Signal();
+            bool ascii = true;
+            while (!stop->load(std::memory_order_relaxed)) {
+              for (size_t i = 0; i < target.size(); i += 3) {
+                std::atomic_ref<uint8_t>(target[i]).store(
+                    ascii ? 'a' : 0xE4u, std::memory_order_relaxed);
+                std::atomic_ref<uint8_t>(target[i + 1])
+                    .store(ascii ? 'a' : 0xB8u, std::memory_order_relaxed);
+                std::atomic_ref<uint8_t>(target[i + 2])
+                    .store(ascii ? 'a' : 0x96u, std::memory_order_relaxed);
+              }
+              ascii = !ascii;
+            }
+            finished->Signal();
+          },
+          race_span, base::Unretained(&stop_mutator),
+          base::Unretained(&mutator_started),
+          base::Unretained(&mutator_finished)));
+  mutator_started.Wait();
+
+  size_t max_decoded_length = 0;
+  for (int i = 0; i < 500; ++i) {
+    v8::MaybeLocal<v8::String> raced =
+        decoder->decode(scope.GetIsolate(), race_span, exception_state);
+    if (exception_state.HadException() || raced.IsEmpty()) {
+      break;
+    }
+    max_decoded_length =
+        std::max(max_decoded_length,
+                 static_cast<size_t>(raced.ToLocalChecked()->Length()));
+  }
+
+  stop_mutator.store(true, std::memory_order_relaxed);
+  mutator_finished.Wait();
+
+  EXPECT_FALSE(exception_state.HadException());
+  EXPECT_LE(max_decoded_length, race_span.size());
 }
 #endif
 

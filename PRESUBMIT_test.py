@@ -1879,6 +1879,87 @@ class CheckNoDownstreamDepsTest(unittest.TestCase):
             'Expected %d items, found %d: %s' % (0, len(msgs), msgs))
 
 
+class CheckNoWholeChromeTestDataTest(unittest.TestCase):
+
+    def _Check(self, new_lines, path='chrome/test/BUILD.gn'):
+        input_api = MockInputApi()
+        input_api.files = [MockAffectedFile(path, new_lines, [])]
+        return PRESUBMIT.CheckNoWholeChromeTestData(input_api, MockOutputApi())
+
+    def testWholeChromeTestDataInBrowserBuildGnErrors(self):
+        results = self._Check(
+            ['  data = [ "//chrome/test/data/" ]'],
+            path='chrome/browser/foo/BUILD.gn',
+        )
+        self.assertEqual(1, len(results))
+        self.assertEqual('error', results[0].type)
+        self.assertEqual(
+            ['chrome/browser/foo/BUILD.gn:1: "//chrome/test/data/"'],
+            results[0].items,
+        )
+
+    def testWholeChromeTestDataWithoutTrailingSlashErrors(self):
+        results = self._Check(
+            ['  data = [ "//chrome/test/data" ]'],
+            path='ash/foo/BUILD.gn',
+        )
+        self.assertEqual(1, len(results))
+        self.assertEqual('error', results[0].type)
+        self.assertEqual(
+            ['ash/foo/BUILD.gn:1: "//chrome/test/data"'],
+            results[0].items,
+        )
+
+    def testRelativeDataDirInChromeTestBuildGnErrors(self):
+        results = self._Check(
+            ['  data = [ "data/" ]'],
+            path='chrome/test/BUILD.gn',
+        )
+        self.assertEqual(1, len(results))
+        self.assertEqual('error', results[0].type)
+
+    def testRelativeDataDirOutsideChromeTestBuildGnIsAllowed(self):
+        self.assertEqual(
+            [],
+            self._Check(
+                ['  data = [ "data/" ]'],
+                path='chrome/browser/foo/BUILD.gn',
+            ),
+        )
+
+    def testWebuiDirInChromeTestDataBuildGnErrors(self):
+        results = self._Check(
+            ['  data += [ "webui/" ]'],
+            path='chrome/test/data/BUILD.gn',
+        )
+        self.assertEqual(1, len(results))
+        self.assertEqual('error', results[0].type)
+
+    def testSpecificSubdirOrFileIsAllowed(self):
+        self.assertEqual(
+            [],
+            self._Check(
+                [
+                    '  data = [',
+                    '    "//chrome/test/data/simple.html",',
+                    '    "//chrome/test/data/banners/",',
+                    '    "data/extensions/",',
+                    '  ]',
+                ],
+                path='chrome/test/BUILD.gn',
+            ),
+        )
+
+    def testCommentIsIgnored(self):
+        self.assertEqual(
+            [],
+            self._Check(
+                ['  # Do not add "//chrome/test/data/" or "data/" here.'],
+                path='chrome/test/BUILD.gn',
+            ),
+        )
+
+
 class AndroidDebuggableBuildTest(unittest.TestCase):
 
     def testCheckAndroidDebuggableBuild(self):
@@ -3519,9 +3600,37 @@ class BannedTypeCheckTest(unittest.TestCase):
                     'std::ranges::reverse_view rv(vec);',
                     'std::ranges::zip_view zv(vec1, vec2);',
                     'std::ranges::as_rvalue_view arv(vec);',
+                    'std::ranges::transform_view tv(vec, fn);',
+                    'std::ranges::enumerate_view ev(vec);',
+                    'std::ranges::zip_transform_view ztv(fn, vec1, vec2);',
+                    'std::ranges::adjacent_view<V, 2> av(vec);',
+                    'std::ranges::adjacent_transform_view<V, F, 2> atv;',
+                    'std::ranges::elements_view<V, 0> elv(map);',
+                    'std::ranges::keys_view kv(map);',
+                    'std::ranges::values_view vv(map);',
+                    'std::ranges::common_view cv(vec);',
+                    'std::ranges::empty_view<int> emv;',
+                    'std::ranges::single_view sv(value);',
+                    'std::ranges::iota_view iv(0, 3);',
+                    'std::ranges::repeat_view rpv(value, count);',
                     'std::ranges::views::reverse(vec);',
                     'std::ranges::views::zip(vec1, vec2);',
                     'std::ranges::views::as_rvalue(vec);',
+                    'std::ranges::views::transform(vec, fn);',
+                    'std::ranges::views::enumerate(vec);',
+                    'std::ranges::views::zip_transform(fn, vec1, vec2);',
+                    'std::ranges::views::adjacent<3>(vec);',
+                    'std::ranges::views::pairwise(vec);',
+                    'std::ranges::views::adjacent_transform<3>(vec, fn);',
+                    'std::ranges::views::pairwise_transform(vec, fn);',
+                    'std::ranges::views::elements<0>(map);',
+                    'std::ranges::views::keys(map);',
+                    'std::ranges::views::values(map);',
+                    'std::ranges::views::common(vec);',
+                    'std::ranges::views::empty<int>;',
+                    'std::ranges::views::single(value);',
+                    'std::ranges::views::iota(0, count);',
+                    'std::ranges::views::repeat(value, count);',
                     'std::ranges::swap(a, b);',
                 ],
             ),
@@ -3531,6 +3640,21 @@ class BannedTypeCheckTest(unittest.TestCase):
                     'std::views::reverse(vec);',
                     'std::views::zip(vec1, vec2);',
                     'std::views::as_rvalue(vec);',
+                    'std::views::transform(vec, fn);',
+                    'std::views::enumerate(vec);',
+                    'std::views::zip_transform(fn, vec1, vec2);',
+                    'std::views::adjacent<3>(vec);',
+                    'std::views::pairwise(vec);',
+                    'std::views::adjacent_transform<3>(vec, fn);',
+                    'std::views::pairwise_transform(vec, fn);',
+                    'std::views::elements<0>(map);',
+                    'std::views::keys(map);',
+                    'std::views::values(map);',
+                    'std::views::common(vec);',
+                    'std::views::empty<int>;',
+                    'std::views::single(value);',
+                    'std::views::iota(0, count);',
+                    'std::views::repeat(value, count);',
                 ],
             ),
             MockFile(
@@ -3539,9 +3663,14 @@ class BannedTypeCheckTest(unittest.TestCase):
                     'std::ranges::borrowed_subrange_t(subrange);',
                     # Edge case: make sure std::ranges::views is disallowed,
                     # even though std::ranges::view is allowed.
-                    'std::ranges::views::take(first, count);',
-                    'std::ranges::views::transform(vec, fn);',
-                    'std::ranges::transform_view tv;',
+                    'std::ranges::views::filter(vec, fn);',
+                    'std::ranges::views::take_while(vec, fn);',
+                    'std::ranges::views::take(vec, count);',
+                    'std::ranges::views::drop(vec, count);',
+                    'std::ranges::take_view tkv(vec, count);',
+                    'std::ranges::drop_view dv(vec, count);',
+                    'std::ranges::filter_view fv;',
+                    'std::ranges::istream_view<int> iv(stream);',
                 ],
             ),
             MockFile(
@@ -3549,8 +3678,13 @@ class BannedTypeCheckTest(unittest.TestCase):
                 [
                     'std::views::all(vec);',
                     'std::views::filter(vec, fn);',
+                    'std::views::take(vec, count);',
+                    'std::views::drop(vec, count);',
                     'namespace views = std::views;',
                     'using std::views::all;',
+                    'std::views::istream<int>(stream);',
+                    'std::views::counted(it, count);',
+                    'std::views::stride(vec, 2);',
                 ],
             ),
             MockFile(
@@ -3592,7 +3726,7 @@ class BannedTypeCheckTest(unittest.TestCase):
 
         # Each entry in results corresponds to a BanRule with a violation, in
         # the order they were encountered.
-        self.assertEqual(16, len(results))
+        self.assertEqual(26, len(results))
         self.assertIn('some/cpp/problematic/file.cc', results[0].message)
         self.assertIn('third_party/blink/problematic/file.cc',
                       results[1].message)
@@ -3613,17 +3747,29 @@ class BannedTypeCheckTest(unittest.TestCase):
         self.assertIn('banned_ranges_usage.cc', results[6].message)
         self.assertIn('banned_ranges_usage.cc', results[7].message)
         self.assertIn('banned_ranges_usage.cc', results[8].message)
-        self.assertIn('views_usage.cc', results[9].message)
-        self.assertIn('views_usage.cc', results[10].message)
-        self.assertIn('views_usage.cc', results[11].message)
-        self.assertIn('views_usage.cc', results[12].message)
-        self.assertIn('content/desktop_android.cc', results[13].message)
+        self.assertIn('banned_ranges_usage.cc', results[9].message)
+        self.assertIn('banned_ranges_usage.cc', results[10].message)
+        self.assertIn('banned_ranges_usage.cc', results[11].message)
+        self.assertIn('banned_ranges_usage.cc', results[12].message)
+        self.assertIn('banned_ranges_usage.cc', results[13].message)
+        self.assertIn('views_usage.cc', results[14].message)
+        self.assertIn('views_usage.cc', results[15].message)
+        self.assertIn('views_usage.cc', results[16].message)
+        self.assertIn('views_usage.cc', results[17].message)
+        self.assertIn('views_usage.cc', results[18].message)
+        self.assertIn('views_usage.cc', results[19].message)
+        self.assertIn('views_usage.cc', results[20].message)
+        self.assertIn('views_usage.cc', results[21].message)
+        self.assertIn('views_usage.cc', results[22].message)
+        self.assertIn('content/desktop_android.cc', results[23].message)
         self.assertTrue(
             all('content/desktop_android_test.cc' not in r.message
                 for r in results))
-        self.assertIn('some/cpp/problematic/json_parse.cc', results[14].message)
-        self.assertIn('some/cpp/problematic/json_parse_no_namespace.cc',
-                      results[15].message)
+        self.assertIn('some/cpp/problematic/json_parse.cc', results[24].message)
+        self.assertIn(
+            'some/cpp/problematic/json_parse_no_namespace.cc',
+            results[25].message,
+        )
         self.assertTrue(
             all('third_party/json/ok/json_parse.cc' not in r.message
                 for r in results))
@@ -3633,10 +3779,11 @@ class BannedTypeCheckTest(unittest.TestCase):
             all('v8/ok/v8_json_parse.cc' not in r.message for r in results))
 
         # Check ResultLocation data. Line nums start at 1.
-        self.assertEqual(results[13].locations[0].file_path,
-                         'content/desktop_android.cc')
-        self.assertEqual(results[13].locations[0].start_line, 2)
-        self.assertEqual(results[13].locations[0].end_line, 2)
+        self.assertEqual(
+            results[23].locations[0].file_path, 'content/desktop_android.cc'
+        )
+        self.assertEqual(results[23].locations[0].start_line, 2)
+        self.assertEqual(results[23].locations[0].end_line, 2)
 
     def testBannedWebContentsDestroyedDoesNotMatchWatcher(self):
         input_api = MockInputApi()
@@ -3720,6 +3867,25 @@ class BannedTypeCheckTest(unittest.TestCase):
             self.assertTrue(
                 all('third_party/ok/file.cc' not in r.message
                     for r in results))
+
+    def testBannedCppRand(self):
+        input_api = MockInputApi()
+        input_api.files = [
+            MockFile('some/cpp/problematic/file.cc', ['int x = rand();']),
+            MockFile(
+                'third_party/blink/problematic/file.cc', ['int x = rand();']
+            ),
+            MockFile('third_party/ok/file.h', ['  and rand() is awful.']),
+        ]
+        results = PRESUBMIT.CheckNoBannedPatterns(input_api, MockOutputApi())
+        self.assertEqual(2, len(results))
+        self.assertIn('some/cpp/problematic/file.cc', results[0].message)
+        self.assertIn(
+            'third_party/blink/problematic/file.cc', results[1].message
+        )
+        self.assertTrue(
+            all('third_party/ok/file.h' not in r.message for r in results)
+        )
 
     def testBannedIcuLocaleGetDefault(self):
         input_api = MockInputApi()

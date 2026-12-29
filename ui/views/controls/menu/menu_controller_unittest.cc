@@ -1894,6 +1894,43 @@ TEST_F(MenuControllerTest, ChildButtonHotTrackedWhenNested) {
   EXPECT_EQ(button2, hot_button());
 }
 
+TEST_F(MenuControllerTest, SetHotTrackedButtonScrollsIntoView) {
+  CreateMenu();
+  MenuItemView* const top_item = menu_item()->GetSubmenu()->GetMenuItemAt(0);
+  auto* const top_button = top_item->AddChildView(
+      std::make_unique<LabelButton>(Button::PressedCallback(), u"Top"));
+  top_button->SetFocusBehavior(View::FocusBehavior::ALWAYS);
+
+  // Add enough items so shrinking the menu height still leaves plenty of
+  // viewport for `top_button` while clipping `bottom_button` out of view.
+  for (int i = 10; i < 20; ++i) {
+    menu_item()->AppendMenuItem(i, u"Item");
+  }
+
+  MenuItemView* const bottom_item = AddButtonMenuItems(/*single_child=*/true);
+  GET_CHILD_BUTTON(bottom_button, bottom_item, 0);
+
+  SubmenuView* const submenu = menu_item()->GetSubmenu();
+  MenuHost::InitParams params;
+  params.parent = owner();
+  params.bounds = gfx::Rect(GetPreferredSizeForSubmenu(*submenu));
+  params.bounds.set_height(params.bounds.height() / 2);
+  submenu->ShowAt(params);
+
+  // Initially, `top_button` is fully visible and `bottom_button` is clipped.
+  ASSERT_EQ(top_button->GetVisibleBounds(), top_button->GetLocalBounds());
+  ASSERT_NE(bottom_button->GetVisibleBounds(), bottom_button->GetLocalBounds());
+
+  // Hot-tracking `bottom_button` should scroll it fully into view.
+  SetHotTrackedButton(bottom_button);
+  EXPECT_EQ(bottom_button->GetVisibleBounds(), bottom_button->GetLocalBounds());
+  EXPECT_NE(top_button->GetVisibleBounds(), top_button->GetLocalBounds());
+
+  // Hot-tracking `top_button` should scroll it back into view.
+  SetHotTrackedButton(top_button);
+  EXPECT_EQ(top_button->GetVisibleBounds(), top_button->GetLocalBounds());
+}
+
 // Tests that destroying a non-root MenuItemView subtree notifies the
 // MenuController so it drops its references to the destroyed items. Only the
 // root item holds a direct controller pointer, so the destructor has to walk up
@@ -4925,6 +4962,56 @@ TEST_F(MenuControllerTest, GetForOwnerWidgetAndCancelAllActive) {
 
   MenuController::CancelAllActive();
   EXPECT_EQ(MenuController::ExitType::kAll, menu_controller()->exit_type());
+}
+
+// Tests that menus are closed when the owner's window is moved or resized, e.g.
+// when the window manager tiles the window, instead of staying detached at
+// their old position.
+TEST_F(MenuControllerTest, OwnerBoundsChangeCancelsMenu) {
+  CreateMenu();
+  EXPECT_EQ(MenuController::ExitType::kNone, menu_controller()->exit_type());
+
+  // A notification with unchanged bounds keeps the menu open.
+  gfx::Rect bounds = owner()->GetWindowBoundsInScreen();
+  menu_controller()->OnWidgetBoundsChanged(owner(), bounds);
+  EXPECT_EQ(MenuController::ExitType::kNone, menu_controller()->exit_type());
+
+  bounds.Offset(10, 10);
+  bounds.set_width(bounds.width() + 20);
+  owner()->SetBounds(bounds);
+  EXPECT_EQ(MenuController::ExitType::kAll, menu_controller()->exit_type());
+}
+
+// Tests that for a menu owned by a widget anchored to another window (e.g. a
+// bubble), moving the owner keeps the menu open but moving its primary window
+// closes it.
+TEST_F(MenuControllerTest, PrimaryWindowBoundsChangeCancelsMenu) {
+  class AnchoredWidget : public Widget {
+   public:
+    explicit AnchoredWidget(Widget* primary) : primary_(primary) {}
+    Widget* GetPrimaryWindowWidget() override { return primary_; }
+
+   private:
+    raw_ptr<Widget> primary_;
+  };
+  AnchoredWidget bubble(owner());
+  bubble.Init(CreateParams(Widget::InitParams::CLIENT_OWNS_WIDGET,
+                           Widget::InitParams::TYPE_WINDOW_FRAMELESS));
+  bubble.SetBounds(gfx::Rect(0, 0, 100, 100));
+  bubble.Show();
+
+  CreateMenu({.show = false});
+  menu_controller()->Run(&bubble, nullptr, menu_item(), gfx::Rect(),
+                         MenuAnchorPosition::kTopLeft,
+                         ui::mojom::MenuSourceType::kNone);
+  bubble.SetBounds(gfx::Rect(10, 10, 120, 120));
+  EXPECT_EQ(MenuController::ExitType::kNone, menu_controller()->exit_type());
+
+  gfx::Rect bounds = owner()->GetWindowBoundsInScreen();
+  bounds.Offset(10, 10);
+  owner()->SetBounds(bounds);
+  EXPECT_EQ(MenuController::ExitType::kAll, menu_controller()->exit_type());
+  bubble.CloseNow();
 }
 
 TEST_F(MenuControllerTest, SelectChildButtonViewByMnemonic) {

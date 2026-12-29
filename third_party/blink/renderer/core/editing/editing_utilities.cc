@@ -229,6 +229,12 @@ static bool HasEditableLevel(const Node& node, EditableLevel editable_level) {
   if (node.IsPseudoElement())
     return false;
 
+  // Nodes inside a user-agent shadow root must not be editable unless they are
+  // (or are inside) a TextControlElement's inner editor.
+  if (node.IsInUserAgentShadowRoot() && !IsInTextControlInnerEditor(node)) {
+    return false;
+  }
+
   // Ideally we'd call DCHECK(!needsStyleRecalc()) here, but
   // ContainerNode::setFocus() calls setNeedsStyleRecalc(), so the assertion
   // would fire in the middle of Document::setFocusedNode().
@@ -1033,7 +1039,7 @@ String StringWithRebalancedWhitespace(const StringView& string,
 
   DCHECK_EQ(rebalanced_string.length(), length);
 
-  return rebalanced_string.ToString();
+  return rebalanced_string.ReleaseString();
 }
 
 String RepeatString(const String& string, wtf_size_t count) {
@@ -1042,7 +1048,7 @@ String RepeatString(const String& string, wtf_size_t count) {
   for (wtf_size_t counter = 0; counter < count; ++counter) {
     builder.Append(string);
   }
-  return builder.ToString();
+  return builder.ReleaseString();
 }
 
 template <typename Strategy>

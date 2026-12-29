@@ -21,9 +21,11 @@
 #import "ios/chrome/browser/data_sharing/model/data_sharing_service_factory.h"
 #import "ios/chrome/browser/saved_tab_groups/coordinator/face_pile_configuration.h"
 #import "ios/chrome/browser/saved_tab_groups/coordinator/face_pile_coordinator.h"
+#import "ios/chrome/browser/saved_tab_groups/coordinator/tab_group_removal_coordinator.h"
 #import "ios/chrome/browser/saved_tab_groups/model/ios_tab_group_sync_util.h"
 #import "ios/chrome/browser/saved_tab_groups/model/tab_group_sync_service_factory.h"
 #import "ios/chrome/browser/saved_tab_groups/ui/face_pile_providing.h"
+#import "ios/chrome/browser/saved_tab_groups/ui/tab_group_removal_type.h"
 #import "ios/chrome/browser/share_kit/model/share_kit_manage_configuration.h"
 #import "ios/chrome/browser/share_kit/model/share_kit_service.h"
 #import "ios/chrome/browser/share_kit/model/share_kit_service_factory.h"
@@ -46,10 +48,9 @@
 #import "ios/chrome/browser/tab_switcher/ui_bundled/tab_grid/tab_groups/tab_group_mediator.h"
 #import "ios/chrome/browser/tab_switcher/ui_bundled/tab_grid/tab_groups/tab_group_positioner.h"
 #import "ios/chrome/browser/tab_switcher/ui_bundled/tab_grid/tab_groups/tab_group_presentation_commands.h"
+#import "ios/chrome/browser/tab_switcher/ui_bundled/tab_grid/tab_groups/tab_group_removal_commands.h"
 #import "ios/chrome/browser/tab_switcher/ui_bundled/tab_grid/tab_groups/tab_group_view_controller.h"
 #import "ios/chrome/browser/tab_switcher/ui_bundled/tab_grid/tab_groups/tab_groups_constants.h"
-#import "ios/chrome/browser/tab_switcher/ui_bundled/tab_group_action_type.h"
-#import "ios/chrome/browser/tab_switcher/ui_bundled/tab_group_confirmation_coordinator.h"
 #import "ios/chrome/common/ui/util/ui_util.h"
 #import "ios/web/public/web_state_id.h"
 
@@ -68,6 +69,7 @@ constexpr CGFloat kFacePileAvatarSize = 26;
 @interface TabGroupCoordinator () <
     GridViewControllerDelegate,
     SharedTabGroupUserEducationCoordinatorDelegate,
+    TabGroupRemovalCommands,
     TabGroupPresentationCommands>
 @end
 
@@ -85,7 +87,10 @@ constexpr CGFloat kFacePileAvatarSize = 26;
   SharedTabGroupUserEducationCoordinator* _userEducationCoordinator;
   // Coordinator that handles confirmation dialog when the last tab of a group
   // is closed.
-  TabGroupConfirmationCoordinator* _lastTabClosingAlert;
+  TabGroupRemovalCoordinator* _lastTabClosingAlert;
+  // Coordinator confirming and executing an action requested from the tab
+  // group view's menu.
+  TabGroupRemovalCoordinator* _tabGroupRemovalCoordinator;
 }
 
 #pragma mark - Public
@@ -107,6 +112,7 @@ constexpr CGFloat kFacePileAvatarSize = 26;
 }
 
 - (void)stopChildCoordinators {
+  [self stopTabGroupRemovalCoordinator];
   [_viewController.gridViewController dismissModals];
   [_userEducationCoordinator stop];
 }
@@ -168,6 +174,8 @@ constexpr CGFloat kFacePileAvatarSize = 26;
 
   [_userEducationCoordinator stop];
   _userEducationCoordinator = nil;
+
+  [self stopTabGroupRemovalCoordinator];
 
   [self hideViewControllerAnimated:YES];
 
@@ -434,6 +442,45 @@ constexpr CGFloat kFacePileAvatarSize = 26;
       std::move(delegate), _tabGroup->tab_group_id(), entryPoint);
 }
 
+#pragma mark - TabGroupRemovalCommands
+
+- (void)requestTabGroupRemoval:(TabGroupRemovalType)removalType
+                         group:(base::WeakPtr<const TabGroup>)group
+                    sourceView:(UIView*)sourceView {
+  if (!group) {
+    return;
+  }
+  [self stopTabGroupRemovalCoordinator];
+  // Use the tab grid as base view controller (rather than the tab group view)
+  // because the shared group leave/delete flow can still present UI (e.g. an
+  // error) after the tab group view has been dismissed.
+  // Keep a local strong reference because `-start` can synchronously complete
+  // and clear `_tabGroupRemovalCoordinator`.
+  TabGroupRemovalCoordinator* confirmationCoordinator =
+      [[TabGroupRemovalCoordinator alloc]
+          initWithBaseViewController:self.baseViewController
+                             browser:self.browser
+                         removalType:removalType
+                             groupID:group->tab_group_id()
+                          sourceView:sourceView];
+  _tabGroupRemovalCoordinator = confirmationCoordinator;
+  __weak TabGroupCoordinator* weakSelf = self;
+  // `TabGroupMediator` can synchronously stop this coordinator while the
+  // action is executed, so the idle status handler is captured directly.
+  __weak id<TabGridIdleStatusHandler> idleStatusHandler =
+      self.tabGridIdleStatusHandler;
+  confirmationCoordinator.completion = ^(BOOL confirmed) {
+    if (confirmed) {
+      [idleStatusHandler
+          tabGridDidPerformAction:TabGridActionType::kInPageAction];
+    }
+    [weakSelf handleTabGroupRemovalCompleted:confirmed];
+  };
+  [confirmationCoordinator start];
+  _viewController.gridViewController.tabGroupConfirmationHandler =
+      _tabGroupRemovalCoordinator;
+}
+
 #pragma mark - SharedTabGroupUserEducationCoordinatorDelegate
 
 - (void)userEducationCoordinatorDidDismiss:
@@ -458,6 +505,30 @@ constexpr CGFloat kFacePileAvatarSize = 26;
   _viewController.layoutState = self.sceneState.layoutState;
   _viewController.gridViewController.delegate = self;
   _viewController.presentationHandler = self;
+  _viewController.tabGroupRemovalHandler = self;
+}
+
+// Handles completion of `_tabGroupRemovalCoordinator`.
+- (void)handleTabGroupRemovalCompleted:(BOOL)confirmed {
+  [self stopTabGroupRemovalCoordinator];
+  // `_viewController` is nil if the tab group view was already dismissed, e.g.
+  // by `TabGroupMediator` when the group was deleted synchronously by an
+  // ungroup or delete action.
+  if (!confirmed || !_viewController) {
+    return;
+  }
+  // Shared groups are only closed locally once the server acknowledges the
+  // leave/delete, so dismiss the tab group view explicitly.
+  id<TabGroupsCommands> tabGroupsHandler = HandlerForProtocol(
+      self.browser->GetCommandDispatcher(), TabGroupsCommands);
+  [tabGroupsHandler hideTabGroup];
+}
+
+// Stops `_tabGroupRemovalCoordinator`.
+- (void)stopTabGroupRemovalCoordinator {
+  [_tabGroupRemovalCoordinator stop];
+  _tabGroupRemovalCoordinator = nil;
+  _viewController.gridViewController.tabGroupConfirmationHandler = nil;
 }
 
 // Called when the tab group is presented, to show the user education

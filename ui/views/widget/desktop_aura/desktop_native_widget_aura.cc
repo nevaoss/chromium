@@ -253,6 +253,23 @@ class DesktopNativeWidgetTopLevelHandler : public aura::WindowObserver,
     }
   }
 
+  void OnWindowPropertyChanged(aura::Window* window,
+                               const void* key,
+                               intptr_t old) override {
+    // The anchor places the top level widget (see
+    // DesktopWindowTreeHostPlatform::GetOwnedWindowAnchorAndRectInDIP()), so
+    // forward updates of the child window's anchor to it.
+    if (!top_level_widget_ || window != child_window_ ||
+        key != aura::client::kOwnedWindowAnchor) {
+      return;
+    }
+    if (const ui::OwnedWindowAnchor* anchor =
+            window->GetProperty(aura::client::kOwnedWindowAnchor)) {
+      top_level_widget_->GetNativeView()->SetProperty(
+          aura::client::kOwnedWindowAnchor, *anchor);
+    }
+  }
+
   // WidgetObserver:
   void OnWidgetDestroying(Widget* widget) override {
     top_level_widget_observation_.Reset();
@@ -1420,6 +1437,12 @@ void DesktopNativeWidgetAura::ScheduleLayout() {
 
 void DesktopNativeWidgetAura::SetCursor(const ui::Cursor& cursor) {
   cursor_ = cursor;
+  // The drag-and-drop client owns the cursor during a drag session.
+  aura::client::DragDropClient* drag_drop_client =
+      aura::client::GetDragDropClient(host_->window());
+  if (drag_drop_client && drag_drop_client->IsDragDropInProgress()) {
+    return;
+  }
   aura::client::CursorClient* cursor_client =
       aura::client::GetCursorClient(host_->window());
   if (cursor_client) {

@@ -116,6 +116,7 @@
 <translation id="2174917724755363426">Instalacja nie została ukończona. Czy na pewno chcesz ją anulować?</translation>
 <translation id="2185166961232948079">Chromium – logowanie do sieci – <ph name="PAGE_TITLE" /></translation>
 <translation id="2190166659037789668">Błąd sprawdzania aktualizacji: <ph name="UPDATE_CHECK_ERROR" />.</translation>
+<translation id="2197044454642338662">Gdy używasz tego samego konta w Chromium na wszystkich urządzeniach, możesz uzyskać dostęp do większej ilości swoich danych i kontynuować przeglądanie tam, gdzie zostało przerwane.</translation>
 <translation id="2199210295479376551">Usuń konto z Chromium</translation>
 <translation id="2199625713624030299">Zamknij wyszukiwarkę w Chrome</translation>
 <translation id="2209877494277346829">Izoluj Chromium od innych aplikacji</translation>
@@ -352,6 +353,7 @@
 <translation id="4746050847053251315">Zamknąć Chromium mimo to?</translation>
 <translation id="4748217263233248895">Właśnie została zastosowana specjalna aktualizacja zabezpieczeń Chromium. Uruchom ponownie Chromium teraz. Karty zostaną przywrócone.</translation>
 <translation id="4771701986670315895">Od jakiegoś czasu nie odwiedzasz tej witryny. Przeglądarka Chromium usunęła te uprawnienia: <ph name="PERMISSION_1" />, <ph name="PERMISSION_2" /> i jeszcze <ph name="COUNT" />.</translation>
+<translation id="4780594963498128279">Dostęp do większej ilości danych zapisanych w Chromium</translation>
 <translation id="4786083865378785874">Jeśli Gemini w Chromium jest otwarty, panel boczny pozostaje otwarty podczas tworzenia nowych kart</translation>
 <translation id="479167709087336770">Będzie stosowany ten sam mechanizm sprawdzania pisowni, który jest używany w wyszukiwarce Google. Tekst wpisywany w przeglądarce jest wysyłany do Google. Zawsze możesz to zmienić w ustawieniach.</translation>
 <translation id="4814736265800133385">Używaj Chromium bez konta</translation>
@@ -432,6 +434,7 @@ Jeśli ta strona nie działa zgodnie z oczekiwaniami, spróbuj zezwolić na opt
 <translation id="5762954990778294910">Klikając przycisk „Panel wyszukiwarki” na pasku narzędzi, możesz ponownie otworzyć panel wyszukiwarki i zadawać pytania podczas przeglądania stron</translation>
 <translation id="5768371961535086509">Chromium zwalnia pamięć zajętą przez nieaktywne karty. Dzięki temu aktywne karty i inne aplikacje mają więcej zasobów komputerowych, a Chromium działa szybciej. Nieaktywne karty zostaną automatycznie włączone, gdy ponownie je otworzysz. <ph name="BEGIN_LINK" />Więcej informacji o Oszczędzaniu pamięci<ph name="END_LINK" /></translation>
 <translation id="5775198138441669627">Jeśli zapomnisz hasło lub zechcesz zmienić to ustawienie, <ph name="SETTINGS_LINK" /> dane Chromium na swoim koncie</translation>
+<translation id="577871377961692501">Pokaż skróty do witryn w Chromium</translation>
 <translation id="5802618941556161431">Ustaw Chromium jako przeglądarkę domyślną, aby synchronizować hasła, zakładki i historię na wszystkich swoich urządzeniach.</translation>
 <translation id="5809516625706423866">Nie można połączyć się z internetem. Kod HTTP 401 (Brak autoryzacji). Sprawdź konfigurację proxy.</translation>
 <translation id="5817952762723416573">Witryny będą działać szybciej dzięki mechanizmowi V8 w przeglądarce Chromium, ale będzie ona trochę mniej odporna na ataki. To ustawienie jest wyłączone.</translation>
@@ -450,6 +453,7 @@ Jeśli ta strona nie działa zgodnie z oczekiwaniami, spróbuj zezwolić na opt
 <translation id="5924017743176219022">Łączę z internetem…</translation>
 <translation id="5941711191222866238">Minimalizuj</translation>
 <translation id="5953657885167112863">Dostosuj Chromium do swoich potrzeb</translation>
+<translation id="5959107183803051449">Zawsze możesz zarządzać swoim kontem w Chromium z poziomu tego menu.</translation>
 <translation id="5960071705175224773">Twoje ustawienia zmieniła nieznana aplikacja</translation>
 <translation id="5986585015444752010">{COUNT,plural, =1{Twoja organizacja automatycznie zamyka przeglądarkę Chromium, gdy nie korzystasz z niej przez minutę.}few{Twoja organizacja automatycznie zamyka przeglądarkę Chromium, gdy nie korzystasz z niej przez # minuty.}many{Twoja organizacja automatycznie zamyka przeglądarkę Chromium, gdy nie korzystasz z niej przez # minut.}other{Twoja organizacja automatycznie zamyka przeglądarkę Chromium, gdy nie korzystasz z niej przez # minuty.}}</translation>
 <translation id="5990360079535151574">Za pomocą przycisku „Zadania kontekstowe” na pasku narzędzi możesz ponownie otworzyć zadania kontekstowe, aby zadawać pytania podczas przeglądania</translation>
@@ -697,6 +701,7 @@ Chromium nie może odzyskać ustawień.</translation>
 <translation id="8164014945047474187">Dodatkowe warunki korzystania z Chromium</translation>
 <translation id="8172503648109091906">{COUNT,plural, =1{Administrator wymaga ponownego uruchomienia Chromium, aby przeglądarka mogła zainstalować aktualizację. Masz otwarte okno incognito lub przeglądania prywatnego. Nie otworzy się po ponownym uruchomieniu przeglądarki.}few{Administrator wymaga ponownego uruchomienia Chromium, aby przeglądarka mogła zainstalować aktualizację. W profilach są otwarte # okna incognito lub przeglądania prywatnego. Nie otworzą się po ponownym uruchomieniu przeglądarki.}many{Administrator wymaga ponownego uruchomienia Chromium, aby przeglądarka mogła zainstalować aktualizację. W profilach jest otwartych # okien incognito lub przeglądania prywatnego. Nie otworzą się po ponownym uruchomieniu przeglądarki.}other{Administrator wymaga ponownego uruchomienia Chromium, aby przeglądarka mogła zainstalować aktualizację. W profilach jest otwarte # okna incognito lub przeglądania prywatnego. Nie otworzy się po ponownym uruchomieniu przeglądarki.}}</translation>
 <translation id="81770708095080097">Ten plik jest niebezpieczny, dlatego został zablokowany przez Chromium.</translation>
+<translation id="8177354974561647890">Aby używać tego profilu w wyszukiwarce Chromium, otwórz Chromium i zaloguj się</translation>
 <translation id="8177472873527554730">Nie można znaleźć treści na stronie</translation>
 <translation id="8200109504272824693">Wpisz hasło, aby móc zapisywać dane z Chromium na koncie <ph name="USER_EMAIL" /> i ich używać</translation>
 <translation id="820759916613250543">Wyszukaj ten obraz za pomocą wyszukiwania obrazów</translation>

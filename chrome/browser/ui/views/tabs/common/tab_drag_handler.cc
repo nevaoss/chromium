@@ -679,7 +679,11 @@ void TabDragHandler::PrepareForDetachedWindowDrag(
     total_dragged_width += unique_dragged_views[i]->width();
   }
 
-  int start_x = 0;
+  const int leading_padding =
+      GetLeadingChildPadding(unique_dragged_views.front());
+  const int trailing_padding =
+      GetTrailingChildPadding(unique_dragged_views.back());
+  int start_x = leading_padding;
   const gfx::Rect source_draggable_bounds =
       source_handler->get_draggable_bounds_callback_.Run();
 
@@ -709,8 +713,9 @@ void TabDragHandler::PrepareForDetachedWindowDrag(
           (static_cast<float>(new_draggable_width) / old_draggable_width));
     }
     const int max_start_x =
-        std::max(0, new_draggable_width - total_dragged_width);
-    start_x = std::clamp(leading_x, 0, max_start_x);
+        std::max(leading_padding,
+                 new_draggable_width - total_dragged_width - trailing_padding);
+    start_x = std::clamp(leading_x, leading_padding, max_start_x);
   }
 
   detached_drag_range_ = gfx::Range(start_x, start_x + total_dragged_width);
@@ -780,6 +785,7 @@ void TabDragHandler::DestroyDragController() {
 }
 
 void TabDragHandler::StartedDragging(const std::vector<views::View*>& views) {
+  CHECK(drag_controller_);
   const auto& drag_data = drag_controller_->GetSessionData();
   if (drag_data.group_header_drag_data_.has_value()) {
     tab_groups::TabGroupId group_id = drag_data.group_header_drag_data_->group;
@@ -826,15 +832,23 @@ void TabDragHandler::StartedDragging(const std::vector<views::View*>& views) {
   if (!detached_drag_range_.is_empty()) {
     InvalidateContainerLayouts();
   }
-  if (!detached_drag_range_.is_empty() ||
-      (drag_data.group_header_drag_data_.has_value() &&
-       drag_data.group_header_drag_data_->was_collapsed_from_drag)) {
+
+  // Several attached views may share one dragged view (e.g. the tabs of a
+  // dragged group), so set up each dragged view once.
+  const std::vector<views::View*> dragged_views = GetDraggedViews(views);
+  for (views::View* dragged_view : dragged_views) {
+    AcquireViewLayer(dragged_view);
+    if (auto* group_view = views::AsViewClass<TabGroupView>(dragged_view)) {
+      group_view->SetIsGroupDragging(true);
+    }
+  }
+
+  if (!detached_drag_range_.is_empty() || !drag_data.dragging_groups.empty()) {
     if (views::Widget* widget = GetWidget()) {
       widget->LayoutRootViewIfNecessary();
     }
   }
 
-  CHECK(drag_controller_);
   auto* source_dragged_view =
       GetDraggedViewForAttachedView(drag_controller_->GetSessionData()
                                         .source_view_drag_data()
@@ -843,10 +857,7 @@ void TabDragHandler::StartedDragging(const std::vector<views::View*>& views) {
   gfx::Point source_view_origin_in_screen =
       source_dragged_view->GetBoundsInScreen().origin();
 
-  // Several attached views may share one dragged view (e.g. the tabs of a
-  // dragged group), so set up each dragged view once.
-  for (views::View* dragged_view : GetDraggedViews(views)) {
-    AcquireViewLayer(dragged_view);
+  for (views::View* dragged_view : dragged_views) {
     gfx::Vector2d offset = dragged_view->GetBoundsInScreen().origin() -
                            source_view_origin_in_screen;
     dragged_view->SetProperty(kOffsetAtTabDragStart, offset);
@@ -882,6 +893,9 @@ void TabDragHandler::StoppedDragging() {
   const DragSessionData& drag_data = drag_controller_->GetSessionData();
   for (views::View* dragged_view :
        GetDraggedViews(drag_data.attached_views())) {
+    if (auto* group_view = views::AsViewClass<TabGroupView>(dragged_view)) {
+      group_view->SetIsGroupDragging(false);
+    }
     // The drop may have started a layout animation that slides the dragged
     // view into its final slot; keep its layer until that animation ends.
     TabCollectionAnimatingLayoutManager::HoldLayerWhileParentAnimates(
@@ -890,43 +904,50 @@ void TabDragHandler::StoppedDragging() {
     dragged_view->ClearProperty(kOffsetAtTabDragStart);
   }
 
-  if (!drag_data.group_header_drag_data_.has_value() ||
-      tab_strip_model_->GetFocusedGroup() ==
+  bool is_collapsed_group_drag = false;
+  if (drag_data.group_header_drag_data_.has_value() &&
+      tab_strip_model_->GetFocusedGroup() !=
           drag_data.group_header_drag_data_->group) {
-    return;
-  }
-
-  if (drag_data.group_header_drag_data_->was_collapsed_from_drag) {
     tab_groups::TabGroupId group_id = drag_data.group_header_drag_data_->group;
-    const TabGroup* group =
-        tab_strip_model_->group_model()->GetTabGroup(group_id);
-    if (group && group->visual_data()->is_collapsed()) {
-      tab_groups::TabGroupVisualData new_data(group->visual_data()->title(),
-                                              group->visual_data()->color(),
-                                              /*is_collapsed=*/false);
-      tab_strip_model_->ChangeTabGroupVisuals(group_id, new_data);
+    if (drag_data.group_header_drag_data_->was_collapsed_from_drag) {
+      const TabGroup* group =
+          tab_strip_model_->group_model()->GetTabGroup(group_id);
+      if (group && group->visual_data()->is_collapsed()) {
+        tab_groups::TabGroupVisualData new_data(group->visual_data()->title(),
+                                                group->visual_data()->color(),
+                                                /*is_collapsed=*/false);
+        tab_strip_model_->ChangeTabGroupVisuals(group_id, new_data);
+      }
+    }
+
+    // Do not select tabs in the group if the group is collapsed, so that the
+    // active tab remains unchanged and hidden tabs in collapsed groups are not
+    // activated.
+    if (!tab_strip_model_->IsGroupCollapsed(group_id)) {
+      // Offset by 1 to account for the group header.
+      const int drag_data_index =
+          1 + drag_data.group_header_drag_data_->active_tab_index_within_group;
+      const int index = tab_strip_model_->GetIndexOfWebContents(
+          drag_data.tab_drag_data_[drag_data_index].contents);
+
+      // The tabs in the group may have been closed during the drag.
+      if (index != TabStripModel::kNoTab) {
+        ui::ListSelectionModel selection;
+        CHECK_GE(index, 0);
+        selection.AddIndexToSelection(static_cast<size_t>(index));
+        selection.set_active(static_cast<size_t>(index));
+        selection.set_anchor(static_cast<size_t>(index));
+        tab_strip_model_->SetSelectionFromModel(selection);
+      }
+    } else {
+      is_collapsed_group_drag = true;
     }
   }
 
-  // Do not select tabs in the group if the group is collapsed, so that the
-  // active tab remains unchanged and hidden tabs in collapsed groups are not
-  // activated.
-  if (!tab_strip_model_->IsGroupCollapsed(
-          drag_data.group_header_drag_data_->group)) {
-    // Offset by 1 to account for the group header.
-    const int drag_data_index =
-        1 + drag_data.group_header_drag_data_->active_tab_index_within_group;
-    const int index = tab_strip_model_->GetIndexOfWebContents(
-        drag_data.tab_drag_data_[drag_data_index].contents);
-
-    // The tabs in the group may have been closed during the drag.
-    if (index != TabStripModel::kNoTab) {
-      ui::ListSelectionModel selection;
-      CHECK_GE(index, 0);
-      selection.AddIndexToSelection(static_cast<size_t>(index));
-      selection.set_active(static_cast<size_t>(index));
-      selection.set_anchor(static_cast<size_t>(index));
-      tab_strip_model_->SetSelectionFromModel(selection);
+  if (!is_collapsed_group_drag) {
+    if (auto* tab_strip_view = views::AsViewClass<TabStripView>(
+            tab_strip_region_view_->GetTabStripView())) {
+      tab_strip_view->OnTabDragEnded();
     }
   }
 }

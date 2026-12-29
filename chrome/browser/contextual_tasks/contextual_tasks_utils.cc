@@ -5,6 +5,9 @@
 #include "chrome/browser/contextual_tasks/contextual_tasks_utils.h"
 
 #include <algorithm>
+#include <optional>
+#include <string>
+#include <utility>
 
 #include "base/check.h"
 #include "base/containers/fixed_flat_map.h"
@@ -13,6 +16,7 @@
 #include "base/metrics/user_metrics.h"
 #include "base/metrics/user_metrics_action.h"
 #include "base/strings/strcat.h"
+#include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/timer/elapsed_timer.h"
 #include "base/uuid.h"
@@ -176,15 +180,35 @@ std::optional<std::string> GetAiModeThreadId(const GURL& url) {
 void UpdateAiModeThreadForTask(ContextualTasksService& service,
                                const base::Uuid& task_id,
                                const std::string& thread_id,
-                               const GURL& url) {
-  std::string query;
+                               const GURL& url,
+                               std::optional<std::string> synced_title) {
+  std::optional<std::string> title = std::move(synced_title);
+  if (title.has_value() && title->empty()) {
+    title.reset();
+  }
+  if (!title.has_value()) {
+    std::optional<ContextualTask> existing_task =
+        service.GetTaskFromServerId(ThreadType::kAiMode, thread_id);
+    const bool has_existing_title = existing_task &&
+                                    existing_task->GetThread() &&
+                                    !existing_task->GetThread()->title.empty();
+    if (!has_existing_title) {
+      std::string query;
+      if (net::GetValueForKeyInQuery(url, "q", &query)) {
+        std::string trimmed = base::UTF16ToUTF8(
+            base::TrimWhitespace(base::UTF8ToUTF16(query), base::TRIM_ALL));
+        if (!trimmed.empty()) {
+          title = std::move(trimmed);
+        }
+      }
+    }
+  }
   std::string mstk;
-  net::GetValueForKeyInQuery(url, "q", &query);
-  service.UpdateThreadForTask(
-      task_id, ThreadType::kAiMode, thread_id,
-      net::GetValueForKeyInQuery(url, "mstk", &mstk) ? std::make_optional(mstk)
-                                                     : std::nullopt,
-      query.empty() ? std::nullopt : std::make_optional(query));
+  service.UpdateThreadForTask(task_id, ThreadType::kAiMode, thread_id,
+                              net::GetValueForKeyInQuery(url, "mstk", &mstk)
+                                  ? std::make_optional(mstk)
+                                  : std::nullopt,
+                              title);
 }
 
 std::unique_ptr<
@@ -518,42 +542,70 @@ CaptureAndUploadTabContext(
     user_data->OnTabContextUploadStarted(context_token);
   }
 
-  tab_contextualization_controller->GetPageContext(base::BindOnce(
-      [](base::UnguessableToken context_token,
-         base::WeakPtr<contextual_search::ContextualSearchSessionHandle>
-             session_handle,
-         base::WeakPtr<ContextualTasksWebContentsUserData> user_data,
-         base::RepeatingClosure on_context_uploaded,
-         std::unique_ptr<lens::ContextualInputData> page_content_data) {
-        if (!session_handle) {
-          return;
-        }
-        auto uploaded_context_tokens =
-            session_handle->GetUploadedContextTokens();
-        if (std::ranges::find(uploaded_context_tokens, context_token) ==
-            uploaded_context_tokens.end()) {
-          return;
-        }
-        if (!page_content_data) {
-          if (user_data) {
-            user_data->OnContextUploadStatusChanged(
-                context_token, lens::MimeType::kUnknown,
-                contextual_search::ContextUploadStatus::kValidationFailed,
-                contextual_search::ContextUploadErrorType::
-                    kBrowserProcessingError);
-          }
-          return;
-        }
-        session_handle->StartTabContextUploadFlow(context_token,
-                                                  std::move(page_content_data),
-                                                  CreateImageEncodingOptions());
-        if (on_context_uploaded) {
-          on_context_uploaded.Run();
-        }
-      },
-      context_token, session_handle->AsWeakPtr(),
-      user_data ? user_data->AsWeakPtr() : nullptr,
-      std::move(on_context_uploaded)));
+  session_handle->RegisterPendingTabContextCapture(
+      context_token,
+      base::BindOnce(
+          [](int32_t tab_id, base::UnguessableToken context_token) {
+            if (tabs::TabInterface* tab = tabs::TabHandle(tab_id).Get()) {
+              if (auto* controller =
+                      lens::TabContextualizationController::From(tab)) {
+                controller->CancelPageContextRequest(context_token);
+              }
+            }
+          },
+          tab_id, context_token),
+      base::BindOnce(
+          [](int32_t tab_id,
+             base::WeakPtr<ContextualTasksWebContentsUserData> user_data,
+             base::UnguessableToken context_token) {
+            if (user_data) {
+              RemoveTabUnderline(tab_id, user_data->GetBrowserWindowInterface(),
+                                 &user_data->GetWebContents());
+              user_data->DeleteContext(context_token);
+              user_data->NotifyExtensionFramesTabContextUpdated();
+            }
+          },
+          tab_id, user_data ? user_data->AsWeakPtr() : nullptr, context_token));
+
+  tab_contextualization_controller->GetPageContext(
+      base::BindOnce(
+          [](base::UnguessableToken context_token,
+             base::WeakPtr<contextual_search::ContextualSearchSessionHandle>
+                 session_handle,
+             base::WeakPtr<ContextualTasksWebContentsUserData> user_data,
+             base::RepeatingClosure on_context_uploaded,
+             std::unique_ptr<lens::ContextualInputData> page_content_data) {
+            if (!session_handle) {
+              return;
+            }
+            session_handle->CompletePendingTabContextCapture(context_token);
+            auto uploaded_context_tokens =
+                session_handle->GetUploadedContextTokens();
+            if (std::ranges::find(uploaded_context_tokens, context_token) ==
+                uploaded_context_tokens.end()) {
+              return;
+            }
+            if (!page_content_data) {
+              if (user_data) {
+                user_data->OnContextUploadStatusChanged(
+                    context_token, lens::MimeType::kUnknown,
+                    contextual_search::ContextUploadStatus::kValidationFailed,
+                    contextual_search::ContextUploadErrorType::
+                        kBrowserProcessingError);
+              }
+              return;
+            }
+            session_handle->StartTabContextUploadFlow(
+                context_token, std::move(page_content_data),
+                CreateImageEncodingOptions());
+            if (on_context_uploaded) {
+              on_context_uploaded.Run();
+            }
+          },
+          context_token, session_handle->AsWeakPtr(),
+          user_data ? user_data->AsWeakPtr() : nullptr,
+          std::move(on_context_uploaded)),
+      context_token);
 
   return base::ok(context_token);
 }

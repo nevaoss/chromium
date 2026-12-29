@@ -104,6 +104,16 @@ BASE_FEATURE_PARAM(base::TimeDelta,
                    "smart_search_timeout",
                    base::Seconds(15));
 
+BASE_FEATURE_PARAM(base::TimeDelta,
+                   kProjectResumeTimeout,
+                   &browser::context_hub::mojom::kProjectResume,
+                   base::Minutes(10));
+
+BASE_FEATURE_PARAM(base::TimeDelta,
+                   kProjectResumeCacheTtl,
+                   &browser::context_hub::mojom::kProjectResume,
+                   base::Hours(24));
+
 BASE_FEATURE_PARAM(bool,
                    kTopicsFishfoodFeedback,
                    &browser::context_hub::mojom::kTopics,

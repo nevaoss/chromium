@@ -34,6 +34,7 @@
 #include "components/tabs/public/tab_strip_collection.h"
 #include "components/tabs/public/unpinned_tab_collection.h"
 #include "third_party/jni_zero/default_conversions.h"
+#include "third_party/jni_zero/jni_zero.h"
 #include "ui/gfx/range/range.h"
 
 // Must come after all headers that specialize FromJniType() / ToJniType().
@@ -409,22 +410,48 @@ void TabCollectionTabModelImpl::CreateSplit(
   tab_strip_collection_->CreateSplit(split_id, tabs, std::move(visual_data));
 }
 
-std::vector<TabAndroid*> TabCollectionTabModelImpl::Unsplit(
-    split_tabs::SplitTabId split_id) {
-  SplitTabCollection* split_collection =
-      tab_strip_collection_->GetSplitTabCollection(split_id);
-  if (!split_collection) {
-    return {};
+jni_zero::ScopedJavaLocalRef<JSplitTabData> TabCollectionTabModelImpl::Unsplit(
+    const split_tabs::SplitTabId& split_id) {
+  jni_zero::ScopedJavaLocalRef<JSplitTabData> split_tab_data =
+      GetSplitTabData(split_id);
+  if (!split_tab_data) {
+    return nullptr;
   }
 
-  std::vector<TabAndroid*> android_tabs = GetTabsInSplit(*split_collection);
   tab_strip_collection_->Unsplit(split_id);
-  return android_tabs;
+  return split_tab_data;
+}
+
+std::optional<split_tabs::SplitTabVisualData>
+TabCollectionTabModelImpl::SetSplitTabVisualData(
+    const split_tabs::SplitTabId& split_id,
+    split_tabs::SplitTabVisualData visual_data) {
+  SplitTabCollection* split_collection =
+      tab_strip_collection_->GetSplitTabCollection(split_id);
+  CHECK(split_collection);
+
+  const double split_ratio = visual_data.split_ratio();
+
+  // Defense-in-depth for builds with Java assertions disabled (in
+  // assert-enabled builds, SplitTabVisualData's constructor asserts the same
+  // range). Negated range check also rejects NaN and infinities.
+  if (!(0.0 <= split_ratio && split_ratio <= 1.0)) {
+    return std::nullopt;
+  }
+
+  split_tabs::SplitTabVisualData* current_visual_data =
+      split_collection->data()->visual_data();
+  if (*current_visual_data == visual_data) {
+    return std::nullopt;
+  }
+
+  split_tabs::SplitTabVisualData old_visual_data = *current_visual_data;
+  *current_visual_data = std::move(visual_data);
+  return old_visual_data;
 }
 
 jni_zero::ScopedJavaLocalRef<JSplitTabData>
 TabCollectionTabModelImpl::GetSplitTabData(
-    JNIEnv* env,
     const split_tabs::SplitTabId& split_id) const {
   SplitTabCollection* split_collection =
       tab_strip_collection_->GetSplitTabCollection(split_id);
@@ -433,8 +460,9 @@ TabCollectionTabModelImpl::GetSplitTabData(
   }
 
   const split_tabs::SplitTabData* data = split_collection->data();
-  return SplitTabDataJni::New(
-      env, data->id(), GetTabsInSplit(*split_collection), *data->visual_data());
+  return SplitTabDataJni::New(jni_zero::AttachCurrentThread(), data->id(),
+                              GetTabsInSplit(*split_collection),
+                              *data->visual_data());
 }
 
 std::set<split_tabs::SplitTabId> TabCollectionTabModelImpl::ListSplits() const {

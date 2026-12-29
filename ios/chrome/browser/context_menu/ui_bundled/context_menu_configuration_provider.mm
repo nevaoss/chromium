@@ -78,6 +78,7 @@
 #import "ios/chrome/browser/url_loading/model/image_search_param_generator.h"
 #import "ios/chrome/browser/url_loading/model/url_loading_browser_agent.h"
 #import "ios/chrome/browser/url_loading/model/url_loading_params.h"
+#import "ios/chrome/browser/url_loading/model/url_loading_util.h"
 #import "ios/chrome/browser/web/model/image_fetch/image_fetch_tab_helper.h"
 #import "ios/chrome/browser/web/model/web_navigation_util.h"
 #import "ios/chrome/common/ui/favicon/favicon_constants.h"
@@ -409,10 +410,10 @@ NSString* const kAlertAccessibilityIdentifier = @"AlertAccessibilityIdentifier";
   NSMutableArray<UIMenuElement*>* linkOpeningElements =
       [[NSMutableArray alloc] init];
 
-  _URLToLoad = linkURL;
   base::RecordAction(
       base::UserMetricsAction("MobileWebContextMenuLinkImpression"));
-  if (web::UrlHasWebScheme(linkURL)) {
+  if (linkURL.is_valid() && web::UrlHasWebScheme(linkURL)) {
+    _URLToLoad = linkURL;
     // Open in New Tab.
     UrlLoadParams loadParams = UrlLoadParams::InNewTab(linkURL);
     loadParams.SetInBackground(YES);
@@ -762,6 +763,15 @@ NSString* const kAlertAccessibilityIdentifier = @"AlertAccessibilityIdentifier";
                  isOffTheRecord:(BOOL)isOffTheRecord
                          isLink:(BOOL)isLink
                          params:(web::ContextMenuParams)params {
+  // `blob:` images are allowed in addition to web schemes: a `blob:` document
+  // loads in the origin that created it, so opening one grants no access the
+  // page didn't already have.
+  const bool canOpenImage =
+      imageURL.is_valid() &&
+      (web::UrlHasWebScheme(imageURL) || imageURL.SchemeIsBlob());
+  if (!canOpenImage) {
+    return @[];
+  }
   BrowserActionFactory* actionFactory =
       [[BrowserActionFactory alloc] initWithBrowser:_browser scenario:scenario];
 
@@ -770,7 +780,7 @@ NSString* const kAlertAccessibilityIdentifier = @"AlertAccessibilityIdentifier";
 
   // Open Image.
   // TODO(crbug.com/351817704): Add open image suport for lens overlay.
-  if (!_isLensOverlay) {
+  if (!_isLensOverlay && !IsChromeBrowserCrashURL(imageURL)) {
     UIAction* openImage = [actionFactory actionOpenImageWithURL:imageURL
                                                      completion:nil];
     [imageOpeningMenuElements addObject:openImage];

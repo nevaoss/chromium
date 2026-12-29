@@ -18,6 +18,7 @@ import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 
 import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.eq;
@@ -54,7 +55,9 @@ import org.chromium.base.test.util.ApplicationTestUtils;
 import org.chromium.base.test.util.Batch;
 import org.chromium.base.test.util.CallbackHelper;
 import org.chromium.base.test.util.CommandLineFlags;
+import org.chromium.base.test.util.Criteria;
 import org.chromium.base.test.util.CriteriaHelper;
+import org.chromium.base.test.util.CriteriaNotSatisfiedException;
 import org.chromium.base.test.util.DisableIf;
 import org.chromium.base.test.util.DisabledTest;
 import org.chromium.base.test.util.Feature;
@@ -71,6 +74,7 @@ import org.chromium.chrome.test.util.AdvancedProtectionTestRule;
 import org.chromium.components.browser_ui.settings.ChromeImageViewPreference;
 import org.chromium.components.browser_ui.settings.ExpandablePreferenceGroup;
 import org.chromium.components.browser_ui.settings.SettingsNavigation;
+import org.chromium.components.browser_ui.site_settings.ContentSettingException;
 import org.chromium.components.browser_ui.site_settings.CookieSettings;
 import org.chromium.components.browser_ui.site_settings.CookieSettingsPreference;
 import org.chromium.components.browser_ui.site_settings.GroupedWebsitesSettings;
@@ -86,6 +90,7 @@ import org.chromium.components.content_settings.ContentSettingsType;
 import org.chromium.components.content_settings.CookieControlsMode;
 import org.chromium.components.policy.test.annotations.Policies;
 import org.chromium.components.user_prefs.UserPrefs;
+import org.chromium.content_public.browser.BrowserContextHandle;
 import org.chromium.content_public.common.ContentSwitches;
 import org.chromium.ui.base.DeviceFormFactor;
 import org.chromium.url.GURL;
@@ -287,8 +292,9 @@ public class SiteSettingsCookiesTest {
     }
 
     private CookieSettingsPreference getCookieToggle(SettingsActivity settingsActivity) {
-        SingleCategorySettings preferences =
-                (SingleCategorySettings) settingsActivity.getMainFragment();
+        if (!(settingsActivity.getMainFragment() instanceof SingleCategorySettings preferences)) {
+            return null;
+        }
         return preferences.findPreference(SingleCategorySettings.COOKIE_TOGGLE);
     }
 
@@ -298,6 +304,7 @@ public class SiteSettingsCookiesTest {
                 () -> {
                     CookieSettingsPreference preference = getCookieToggle(settingsActivity);
                     return preference != null
+                            && preference.getButton(CookieControlsMode.INCOGNITO_ONLY) != null
                             && preference.getButton(CookieControlsMode.BLOCK_THIRD_PARTY) != null;
                 },
                 "Cookie toggle button was never bound to the view.");
@@ -373,7 +380,6 @@ public class SiteSettingsCookiesTest {
     @Test
     @SmallTest
     @Feature({"Preferences"})
-    @DisableIf.Device(DeviceFormFactor.DESKTOP_FREEFORM) // crbug.com/511287320
     public void testCookiesSubpageIsLaunched() throws Exception {
         SettingsActivity settingsActivity =
                 SiteSettingsTestUtils.startSiteSettingsCategory(
@@ -384,6 +390,7 @@ public class SiteSettingsCookiesTest {
                 settingsActivity, CookieControlsMode.BLOCK_THIRD_PARTY);
         verifyCookieSubpageIsLaunchedWithParams(
                 settingsActivity, CookieControlsMode.INCOGNITO_ONLY);
+        settingsActivity.finish();
     }
 
     /** Blocks specific sites from setting cookies and ensures that no cookies can be set. */
@@ -521,7 +528,6 @@ public class SiteSettingsCookiesTest {
     @Test
     @SmallTest
     @Feature({"Preferences"})
-    @DisabledTest(message = "https://crbug.com/40842614")
     public void testClearDomainCookies() throws Exception {
         final String url =
                 mActivityTestRule
@@ -539,9 +545,21 @@ public class SiteSettingsCookiesTest {
 
         SiteSettingsTestHelper.resetSite(WebsiteAddress.create("test.example.com"));
 
-        // Load the page again and ensure the cookie is gone.
+        // Load about:blank before reloading url so waitForTabPageLoaded waits for a fresh load.
+        mActivityTestRule.loadUrl("about:blank");
         mActivityTestRule.loadUrl(url);
-        Assert.assertEquals("\"\"", mActivityTestRule.runJavaScriptCodeInCurrentTab("getCookie()"));
+        // clearCookieData() runs GetAllCookies -> DeleteCanonicalCookie asynchronously over Mojo
+        // without a completion callback; poll until deletion propagates to the NetworkService.
+        CriteriaHelper.pollInstrumentationThread(
+                () -> {
+                    try {
+                        Criteria.checkThat(
+                                mActivityTestRule.runJavaScriptCodeInCurrentTab("getCookie()"),
+                                is("\"\""));
+                    } catch (TimeoutException e) {
+                        throw new CriteriaNotSatisfiedException(e);
+                    }
+                });
     }
 
     /**
@@ -552,7 +570,6 @@ public class SiteSettingsCookiesTest {
     @SmallTest
     @Feature({"Preferences"})
     @Policies.Add({@Policies.Item(key = "DefaultCookiesSetting", string = "1")})
-    @DisableIf.Device(DeviceFormFactor.DESKTOP_FREEFORM) // crbug.com/511287320
     public void testDefaultCookiesSettingManagedAllow() throws Exception {
         checkDefaultCookiesSettingManaged(true);
         checkThirdPartyCookieBlockingManaged(false);
@@ -583,7 +600,6 @@ public class SiteSettingsCookiesTest {
     @SmallTest
     @Feature({"Preferences"})
     @Policies.Add({@Policies.Item(key = "BlockThirdPartyCookies", string = "true")})
-    @DisableIf.Device(DeviceFormFactor.DESKTOP_FREEFORM) // crbug.com/511287320
     public void testBlockThirdPartyCookiesManagedTrue() throws Exception {
         checkDefaultCookiesSettingManaged(false);
         checkThirdPartyCookieBlockingManaged(true);
@@ -619,7 +635,6 @@ public class SiteSettingsCookiesTest {
     @SmallTest
     @Feature({"Preferences"})
     @Policies.Add({@Policies.Item(key = "BlockThirdPartyCookies", string = "false")})
-    @DisableIf.Device(DeviceFormFactor.DESKTOP) // crbug.com/481297705
     public void testBlockThirdPartyCookiesManagedFalse() throws Exception {
         checkDefaultCookiesSettingManaged(false);
         checkThirdPartyCookieBlockingManaged(true);
@@ -651,7 +666,6 @@ public class SiteSettingsCookiesTest {
         @Policies.Item(key = "DefaultCookiesSetting", string = "1"),
         @Policies.Item(key = "BlockThirdPartyCookies", string = "false")
     })
-    @DisableIf.Device(DeviceFormFactor.DESKTOP_FREEFORM) // crbug.com/511287320
     public void testAllCookieSettingsManaged() throws Exception {
         checkDefaultCookiesSettingManaged(true);
         checkThirdPartyCookieBlockingManaged(true);
@@ -676,7 +690,6 @@ public class SiteSettingsCookiesTest {
     @Test
     @SmallTest
     @Feature({"Preferences"})
-    @DisableIf.Device(DeviceFormFactor.DESKTOP_FREEFORM) // crbug.com/511287320
     public void testNoCookieSettingsManaged() throws Exception {
         checkDefaultCookiesSettingManaged(false);
         checkThirdPartyCookieBlockingManaged(false);
@@ -702,7 +715,6 @@ public class SiteSettingsCookiesTest {
     @Test
     @SmallTest
     @Feature({"Preferences"})
-    @DisableIf.Device(DeviceFormFactor.DESKTOP_FREEFORM) // crbug.com/511287320
     public void blockAndAllowThirdPartyCookieOptionsShown() throws Exception {
         checkDefaultCookiesSettingManaged(false);
         checkThirdPartyCookieBlockingManaged(false);
@@ -966,7 +978,6 @@ public class SiteSettingsCookiesTest {
     @Test
     @SmallTest
     @Feature({"Preferences"})
-    @DisableIf.Device(DeviceFormFactor.DESKTOP_FREEFORM) // crbug.com/511287320
     public void testExpectedCookieButtonsChecked() {
         SettingsActivity settingsActivity =
                 SiteSettingsTestUtils.startSiteSettingsCategory(
@@ -1054,5 +1065,64 @@ public class SiteSettingsCookiesTest {
         onView(withText(R.string.managed_by_your_organization))
                 .inRoot(withDecorView(allOf(withId(R.id.toast_text))))
                 .check(matches(isDisplayed()));
+    }
+
+    @Test
+    @SmallTest
+    @Feature({"Preferences"})
+    @Policies.Add({@Policies.Item(key = "BlockThirdPartyCookies", string = "false")})
+    public void testAddThirdPartyCookieExceptionWhenCookieControlsModeOff() {
+        SettingsActivity settingsActivity =
+                SiteSettingsTestUtils.startSiteSettingsCategory(
+                        SiteSettingsCategory.Type.THIRD_PARTY_COOKIES);
+        ThreadUtils.runOnUiThreadBlocking(
+                () -> {
+                    BrowserContextHandle browserContextHandle =
+                            SiteSettingsTestHelper.getBrowserContextHandle();
+                    Assert.assertEquals(
+                            CookieControlsMode.OFF,
+                            UserPrefs.get(browserContextHandle).getInteger(COOKIE_CONTROLS_MODE));
+                    WebsitePreferenceBridge bridge = new WebsitePreferenceBridge();
+                    for (ContentSettingException exception :
+                            bridge.getContentSettingsExceptions(
+                                    browserContextHandle, ContentSettingsType.COOKIES)) {
+                        String secondaryPattern = exception.getSecondaryPattern();
+                        Assert.assertFalse(
+                                WebsitePreferenceBridge.SITE_WILDCARD.equals(
+                                                exception.getPrimaryPattern())
+                                        && secondaryPattern != null
+                                        && secondaryPattern.contains("example.com"));
+                    }
+
+                    SingleCategorySettings singleCategorySettings =
+                            (SingleCategorySettings) settingsActivity.getMainFragment();
+                    singleCategorySettings.onAddSite(
+                            WebsitePreferenceBridge.SITE_WILDCARD, "example.com");
+
+                    Assert.assertEquals(
+                            ContentSetting.ALLOW,
+                            WebsitePreferenceBridge.getContentSetting(
+                                    browserContextHandle,
+                                    ContentSettingsType.COOKIES,
+                                    new GURL("https://thirdparty.com"),
+                                    new GURL("https://example.com")));
+
+                    ContentSettingException addedException = null;
+                    for (ContentSettingException exception :
+                            bridge.getContentSettingsExceptions(
+                                    browserContextHandle, ContentSettingsType.COOKIES)) {
+                        String secondaryPattern = exception.getSecondaryPattern();
+                        if (WebsitePreferenceBridge.SITE_WILDCARD.equals(
+                                        exception.getPrimaryPattern())
+                                && secondaryPattern != null
+                                && secondaryPattern.contains("example.com")) {
+                            addedException = exception;
+                            break;
+                        }
+                    }
+                    Assert.assertNotNull(addedException);
+                    Assert.assertEquals(ContentSetting.ALLOW, addedException.getContentSetting());
+                });
+        settingsActivity.finish();
     }
 }

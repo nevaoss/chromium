@@ -4,21 +4,41 @@
 
 package org.chromium.chrome.browser.actor;
 
+import android.app.Activity;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.os.Build.VERSION;
 import android.os.Build.VERSION_CODES;
 
+import androidx.core.app.NotificationManagerCompat;
+
+import org.jni_zero.CalledByNative;
+import org.jni_zero.CalledByNativeForTesting;
+import org.jni_zero.JNINamespace;
+
+import org.chromium.base.ActivityState;
+import org.chromium.base.ApplicationStatus;
+import org.chromium.base.Callback;
+import org.chromium.base.ContextUtils;
 import org.chromium.base.DeviceInfo;
+import org.chromium.base.Log;
+import org.chromium.base.task.PostTask;
+import org.chromium.base.task.TaskTraits;
 import org.chromium.build.annotations.NullMarked;
+import org.chromium.build.annotations.Nullable;
+import org.chromium.chrome.browser.actor.background_tabs.OffscreenRenderingManager;
+import org.chromium.chrome.browser.actor.foreground_service.ActorForegroundServiceController;
 import org.chromium.chrome.browser.flags.ChromeFeatureList;
 import org.chromium.chrome.browser.notifications.channels.ChromeChannelDefinitions;
 import org.chromium.components.browser_ui.notifications.NotificationManagerProxyImpl;
 import org.chromium.components.browser_ui.notifications.NotificationProxyUtils;
 
 /** Utility methods for Actor tasks. */
+@JNINamespace("actor")
 @NullMarked
 public class ActorUtils {
+    private static final String TAG = "ActorUtils";
+
     /**
      * @return True if Android 16+ live notifications (promoted ongoing) are enabled.
      */
@@ -103,6 +123,50 @@ public class ActorUtils {
         NotificationChannel channel =
                 NotificationManagerProxyImpl.getInstance()
                         .getNotificationChannel(ChromeChannelDefinitions.ChannelId.ACTOR);
+        return getChannelPermissionState(channel);
+    }
+
+    /**
+     * Asynchronously determines the current notification permission state for Actor notifications
+     * without blocking the UI thread on Binder IPC calls.
+     */
+    public static void getActorNotificationPermissionState(
+            Callback<@ActorMetrics.ActorNotificationPermissionState Integer> callback) {
+        PostTask.postTask(
+                TaskTraits.BEST_EFFORT_MAY_BLOCK,
+                () -> {
+                    NotificationManagerCompat notificationManager;
+                    boolean notificationsEnabled;
+                    try {
+                        notificationManager =
+                                NotificationManagerCompat.from(
+                                        ContextUtils.getApplicationContext());
+                        notificationsEnabled = notificationManager.areNotificationsEnabled();
+                    } catch (Exception e) {
+                        Log.w(TAG, "Failed to check notification enabled state.", e);
+                        return;
+                    }
+                    @ActorMetrics.ActorNotificationPermissionState int state;
+                    if (!notificationsEnabled) {
+                        state = ActorMetrics.ActorNotificationPermissionState.OS_DISABLED;
+                    } else {
+                        NotificationChannel channel;
+                        try {
+                            channel =
+                                    notificationManager.getNotificationChannel(
+                                            ChromeChannelDefinitions.ChannelId.ACTOR);
+                        } catch (Exception e) {
+                            Log.w(TAG, "Failed to get Actor notification channel.", e);
+                            return;
+                        }
+                        state = getChannelPermissionState(channel);
+                    }
+                    PostTask.postTask(TaskTraits.UI_DEFAULT, callback.bind(state));
+                });
+    }
+
+    private static @ActorMetrics.ActorNotificationPermissionState int getChannelPermissionState(
+            @Nullable NotificationChannel channel) {
         // IMPORTANCE_NONE indicates the user specifically disabled the Actor notification channel
         // in Chrome/Android notification settings even though app-wide notifications are enabled.
         if (channel != null && channel.getImportance() == NotificationManager.IMPORTANCE_NONE) {
@@ -141,6 +205,7 @@ public class ActorUtils {
      * desktop, the base GlicBackgroundActuation feature flag is enabled, and either notifications
      * are enabled or the feature param is configured not to require notifications).
      */
+    @CalledByNative
     public static boolean isBackgroundActuationEnabled() {
         if (!isBackgroundActuationFeatureEnabled()) {
             return false;
@@ -156,5 +221,25 @@ public class ActorUtils {
     public static boolean isTabGroupSyncHandlingEnabled() {
         return ChromeFeatureList.sGlicBackgroundActuationTabGroupSync.isEnabled()
                 && isBackgroundActuationEnabled();
+    }
+
+    // NotificationProxyUtils.setNotificationEnabledForTest(Boolean) lacks @Nullable.
+    @SuppressWarnings("NullAway")
+    @CalledByNativeForTesting
+    private static void setActivitiesStoppedForTesting(boolean stopped) {
+        if (stopped) {
+            NotificationProxyUtils.setNotificationEnabledForTest(true); // IN-TEST
+        }
+        int targetState = stopped ? ActivityState.STOPPED : ActivityState.RESUMED;
+        for (Activity activity : ApplicationStatus.getRunningActivities()) {
+            if (!activity.isFinishing() && !activity.isDestroyed()) {
+                ApplicationStatus.onStateChangeForTesting(activity, targetState); // IN-TEST
+            }
+        }
+        if (!stopped) {
+            NotificationProxyUtils.setNotificationEnabledForTest(null); // IN-TEST
+            ActorForegroundServiceController.get().destroyBackgroundActuationManager();
+            OffscreenRenderingManager.getInstance().destroy();
+        }
     }
 }

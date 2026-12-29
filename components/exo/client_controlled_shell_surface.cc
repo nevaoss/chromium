@@ -18,6 +18,7 @@
 #include "ash/root_window_controller.h"
 #include "ash/screen_util.h"
 #include "ash/shell.h"
+#include "ash/shell_delegate.h"
 #include "ash/wm/client_controlled_state.h"
 #include "ash/wm/collision_detection/collision_detection_utils.h"
 #include "ash/wm/drag_details.h"
@@ -208,9 +209,9 @@ class ClientControlledWindowStateDelegate : public ash::WindowStateDelegate {
     return true;
   }
 
-  void ToggleTrustedPinned(ash::WindowState*) override {
-    // No special handling for locked ARC windows.
-    return;
+  void ToggleTrustedPinned(ash::WindowState* window_state) override {
+    ash::Shell::Get()->shell_delegate()->SetUpEnvironmentForLockedFullscreen(
+        *window_state);
   }
 
   void OnDragStarted(int component) override {
@@ -397,6 +398,7 @@ ClientControlledShellSurface::ClientControlledShellSurface(
 }
 
 ClientControlledShellSurface::~ClientControlledShellSurface() {
+  UnpinIfTrustedPinned();
   // Reset the window delegate here so that we won't try to do any dragging
   // operation on a to-be-destroyed window. |widget_| can be nullptr in tests.
   if (GetWidget()) {
@@ -1312,9 +1314,12 @@ bool ClientControlledShellSurface::OnPreWidgetCommit() {
                                                pending_window_state_)) {
     client_controlled_state_->set_next_bounds_change_animation_type(
         animation_type);
+  } else {
+    pending_window_state_ = window_state->GetStateType();
+    state_changed_ = false;
   }
 
-  if (wasPip && !window_state->IsMinimized()) {
+  if (state_changed_ && wasPip && !window_state->IsMinimized()) {
     // Expanding PIP should end tablet split view (see crbug.com/941788).
     // Clamshell split view does not require special handling. We activate the
     // PIP window, and so overview ends, which means clamshell split view ends.
@@ -1386,6 +1391,7 @@ void ClientControlledShellSurface::OnPostWidgetCommit() {
 }
 
 void ClientControlledShellSurface::OnSurfaceDestroying(Surface* surface) {
+  UnpinIfTrustedPinned();
   if (client_controlled_state_) {
     client_controlled_state_->ResetDelegate();
     client_controlled_state_ = nullptr;
@@ -1627,6 +1633,17 @@ ClientControlledShellSurface::GetClientBoundsForWindowBoundsAndWindowState(
         GetFrameView()->NonClientTopBorderPreferredHeight()));
   }
   return client_bounds;
+}
+
+void ClientControlledShellSurface::UnpinIfTrustedPinned() {
+  if (!GetWidget() || !client_controlled_state_) {
+    return;
+  }
+  ash::WindowState* window_state = GetWindowState();
+  if (window_state && window_state->IsTrustedPinned()) {
+    client_controlled_state_->EnterNextState(
+        window_state, chromeos::WindowStateType::kNormal);
+  }
 }
 
 // static

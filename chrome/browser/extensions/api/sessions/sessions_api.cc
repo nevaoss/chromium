@@ -103,6 +103,8 @@ const char kNoActiveTabError[] = "No active tab.";
 const char kRestoreForeignTabError[] = "Unable to restore the synced tab.";
 
 #if BUILDFLAG(IS_ANDROID)
+const char kRestoreSessionError[] = "Failed to restore session.";
+
 // Must match Java TabWindowManager.WINDOW_INVALID_ID.
 constexpr int kInvalidWindowId = -1;
 #endif  // BUILDFLAG(IS_ANDROID)
@@ -373,9 +375,19 @@ ExtensionFunction::ResponseAction SessionsGetRecentlyClosedFunction::Run() {
   for (const auto& entry : tab_restore_service->entries()) {
     // TODO(crbug.com/40757179): Support group entries in the Sessions API,
     // rather than sharding the group out into individual tabs.
+    // TODO(crbug.com/593159322): Support split entries in the Sessions API,
+    // rather than sharding the split out into individual tabs.
+    const std::vector<std::unique_ptr<sessions::tab_restore::Tab>>*
+        sharded_tabs = nullptr;
     if (entry->type == sessions::tab_restore::Type::GROUP) {
-      auto& group = static_cast<const sessions::tab_restore::Group&>(*entry);
-      for (const auto& tab : group.tabs) {
+      sharded_tabs =
+          &static_cast<const sessions::tab_restore::Group&>(*entry).tabs;
+    } else if (entry->type == sessions::tab_restore::Type::SPLIT) {
+      sharded_tabs =
+          &static_cast<const sessions::tab_restore::Split&>(*entry).tabs;
+    }
+    if (sharded_tabs) {
+      for (const auto& tab : *sharded_tabs) {
         if (result_.size() < max_results_) {
           result_.push_back(CreateSessionModel(*tab));
         } else {
@@ -843,6 +855,10 @@ void SessionsRestoreFunction::OnGetRecentlyClosedWindow(
 
 void SessionsRestoreFunction::OnBrowserWindowCreated(
     BrowserWindowInterface* browser) {
+  if (!browser) {
+    Respond(Error(kRestoreSessionError));
+    return;
+  }
   TabListInterface* new_tab_list = TabListInterface::From(browser);
   CHECK(new_tab_list);
 

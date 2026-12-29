@@ -79,7 +79,6 @@ PerformanceLongAnimationFrameTiming::PerformanceLongAnimationFrameTiming(
                        startTime,
                        source,
                        navigation_id),
-      script_count_(info->ScriptCount()),
       render_start_(Performance::MonotonicTimeToDOMHighResTimeStamp(
           time_origin,
           info->RenderStartTime(),
@@ -90,11 +89,18 @@ PerformanceLongAnimationFrameTiming::PerformanceLongAnimationFrameTiming(
           info->StyleAndLayoutStartTime(),
           /*allow_negative_value=*/false,
           cross_origin_isolated_capability)),
-      first_ui_event_timestamp_(Performance::MonotonicTimeToDOMHighResTimeStamp(
-          time_origin,
-          info->FirstUIEventTime(),
-          /*allow_negative_value=*/false,
-          cross_origin_isolated_capability)),
+      first_ui_event_timestamp_(
+          !info->FirstUIEventTime().is_null() &&
+                  (!observer_security_origin ||
+                   (info->FirstUIEventOrigin() &&
+                    observer_security_origin->CanAccess(
+                        info->FirstUIEventOrigin())))
+              ? Performance::MonotonicTimeToDOMHighResTimeStamp(
+                    time_origin,
+                    info->FirstUIEventTime(),
+                    /*allow_negative_value=*/false,
+                    cross_origin_isolated_capability)
+              : 0),
       blocking_duration_(
           CoarsenedBlockingDuration(info->TaskIntervals(),
                                     info->RenderStartTime(),
@@ -109,6 +115,14 @@ PerformanceLongAnimationFrameTiming::PerformanceLongAnimationFrameTiming(
       CoarsenedIntervalsDuration(info->LayoutIntervals(),
                                  cross_origin_isolated_capability) -
       style_during_layout;
+
+  for (const auto& entry : info->ScriptCounts()) {
+    if (!observer_security_origin ||
+        observer_security_origin->CanAccess(entry.security_origin.get())) {
+      script_count_ += entry.count;
+    }
+  }
+
   for (ScriptTimingInfo* script : info->Scripts()) {
     if (!observer_security_origin ||
         observer_security_origin->CanAccess(script->GetSecurityOrigin())) {

@@ -159,6 +159,7 @@ android_library("chrome_test_java_helper") {
     "//chrome/browser/profiles/android:test_support_java",
     "//chrome/browser/quick_delete:java",
     "//chrome/browser/readaloud/android:java",
+    "//chrome/browser/reader_mode/android:java",
     "//chrome/browser/recent_tabs:java",
     "//chrome/browser/regional_capabilities/android:java",
     "//chrome/browser/safe_browsing/android:java",
@@ -198,6 +199,7 @@ android_library("chrome_test_java_helper") {
     "//chrome/browser/ui/android/desktop_windowing:java",
     "//chrome/browser/ui/android/device_lock:java",
     "//chrome/browser/ui/android/device_lock:java_resources",
+    "//chrome/browser/ui/android/dragdrop:java",
     "//chrome/browser/ui/android/edge_to_edge:java",
     "//chrome/browser/ui/android/edge_to_edge/internal:java",
     "//chrome/browser/ui/android/ephemeraltab:java",
@@ -658,6 +660,7 @@ android_library(
   resources_package = "org.chromium.chrome"
 
   sources = [
+    "src/org/chromium/chrome/browser/browserservices/ConcurrentHttpsTestServer.java",
     "src/org/chromium/chrome/browser/browserservices/ManageTrustedWebActivityDataActivityTest.java",
     "src/org/chromium/chrome/browser/browserservices/RunningInChromeTest.java",
     "src/org/chromium/chrome/browser/browserservices/TrustedWebActivityClientContactsDelegationTest.java",
@@ -667,6 +670,8 @@ android_library(
     "src/org/chromium/chrome/browser/browserservices/TrustedWebActivityOrientationTest.java",
     "src/org/chromium/chrome/browser/browserservices/TrustedWebActivityShareTargetTest.java",
     "src/org/chromium/chrome/browser/browserservices/TrustedWebActivityTest.java",
+    "src/org/chromium/chrome/browser/browserservices/TwaCujIntegrationTest.java",
+    "src/org/chromium/chrome/browser/browserservices/TwaCujTestRule.java",
     "src/org/chromium/chrome/browser/browserservices/TwaValidatorTest.java",
     "src/org/chromium/chrome/browser/browserservices/digitalgoods/DigitalGoodsTest.java",
     "src/org/chromium/chrome/browser/browserservices/digitalgoods/FakeDigitalGoods.java",
@@ -679,7 +684,10 @@ android_library(
   deps = [
     ":chrome_test_java_helper",
     "//chrome/browser/settings:settings_in_tab_java",
+    "//chrome/test/android/javatests_twa:javatests_twa_contracts_java",
   ]
+
+  data = [ "//net/data/ssl/certificates/ok_cert.pem" ]
 }
 
 android_library("chrome_test_java_org.chromium.chrome.browser.browsing_data") {
@@ -1003,6 +1011,20 @@ android_library("chrome_test_java_org.chromium.chrome.browser.metrics") {
   ]
 }
 
+android_library("chrome_test_java_org.chromium.chrome.browser.multidisplay") {
+  resources_package = "org.chromium.chrome"
+
+  sources = [
+    "src/org/chromium/chrome/browser/multidisplay/SimulatedDisplayRuleScopeTest.java",
+    "src/org/chromium/chrome/browser/multidisplay/SimulatedDisplayRuleTestUtils.java",
+  ]
+
+  deps = [
+    ":chrome_test_java_helper",
+    "//ui/android:multidisplay_test_support_java",
+  ]
+}
+
 android_library("chrome_test_java_org.chromium.chrome.browser.native_page") {
   resources_package = "org.chromium.chrome"
 
@@ -1229,6 +1251,7 @@ android_library("chrome_test_java_org.chromium.chrome.browser.payments") {
 
   deps = [
     ":chrome_test_java_helper",
+    "//components/browser_ui/adaptive_ui/android:java",
     "//components/payments/content/android:service_impl_java",
     "//components/payments/content/android:service_java",
   ]
@@ -1314,20 +1337,6 @@ android_library("chrome_test_java_org.chromium.chrome.browser.provider") {
     "src/org/chromium/chrome/browser/provider/ProviderBookmarksUriTest.java",
     "src/org/chromium/chrome/browser/provider/ProviderSearchesUriTest.java",
     "src/org/chromium/chrome/browser/provider/ProviderTestRule.java",
-  ]
-
-  deps = [ ":chrome_test_java_helper" ]
-}
-
-android_library("chrome_test_java_org.chromium.chrome.browser.reader_mode") {
-  resources_package = "org.chromium.chrome"
-
-  sources = [
-    "src/org/chromium/chrome/browser/reader_mode/DistillabilityServiceTest.java",
-    "src/org/chromium/chrome/browser/reader_mode/DistilledPagePrefsTest.java",
-    "src/org/chromium/chrome/browser/reader_mode/ReaderModeBottomSheetRenderTest.java",
-    "src/org/chromium/chrome/browser/reader_mode/ReaderModePrefsRenderTest.java",
-    "src/org/chromium/chrome/browser/reader_mode/ReaderModeTest.java",
   ]
 
   deps = [ ":chrome_test_java_helper" ]
@@ -1757,6 +1766,7 @@ android_library("chrome_test_java_org.chromium.chrome.browser.toolbar") {
   deps = [
     ":chrome_test_java_helper",
     "//chrome/browser/prefs/android:java",
+    "//chrome/browser/subscription_eligibility:java",
     "//chrome/browser/ui/android/actions:java",
     "//chrome/browser/ui/android/bars_common:java",
     "//chrome/browser/ui/android/toolbar:adaptive_features_java",
@@ -1795,6 +1805,7 @@ android_library("chrome_test_java_org.chromium.chrome.browser.webapps") {
     "src/org/chromium/chrome/browser/webapps/WebApkCurrentPageVerifierTest.java",
     "src/org/chromium/chrome/browser/webapps/WebApkInitializationTest.java",
     "src/org/chromium/chrome/browser/webapps/WebApkIntegrationTest.java",
+    "src/org/chromium/chrome/browser/webapps/WebApkThemeColorTest.java",
     "src/org/chromium/chrome/browser/webapps/WebApkUpdateDataFetcherTest.java",
     "src/org/chromium/chrome/browser/webapps/WebApkUpdateIntegrationTest.java",
     "src/org/chromium/chrome/browser/webapps/WebApkUpdateManagerTest.java",
@@ -2146,7 +2157,9 @@ android_library(
 
   deps = [
     ":common_unit_test_deps_java",
+    "//chrome/browser/glic:metrics_java",
     "//chrome/browser/glic:public_java",
+    "//chrome/browser/glic/android:jni_headers_java",
     "//chrome/browser/gsa:java",
     "//chrome/browser/language/android:java",
     "//chrome/browser/ui/android/signin:java",
@@ -2235,6 +2248,7 @@ android_library("chrome_unit_test_java_various") {
     "//chrome/browser/ui/android/pdf:pdf_utils_java",
     "//components/omnibox/browser:scheme_classifier_java",
     "//components/omnibox/common:features_java",
+    "//device/gamepad:java",
     "//ui/accessibility:ax_base_java",
   ]
 }

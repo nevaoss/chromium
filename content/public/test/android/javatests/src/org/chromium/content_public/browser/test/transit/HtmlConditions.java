@@ -20,12 +20,18 @@ import org.chromium.content_public.browser.Visibility;
 import org.chromium.content_public.browser.WebContents;
 import org.chromium.content_public.browser.test.util.DOMUtils;
 
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 
 /** {@link Condition}s related to HTML DOM Elements. */
 @NullMarked
 public class HtmlConditions {
+    // Keep each JS poll well below ConditionWaiter.MAX_TIME_TO_POLL (5 s, also scaled by
+    // ScalableTimeout) so an eval dropped or stalled in BFCache mid-navigation retries on the new
+    // primary main frame instead of consuming the entire Trip budget.
+    private static final long JS_EVAL_TIMEOUT_SECONDS = 1L;
+
     /**
      * Fulfilled when the first DOM Element matching the given {@link HtmlElementSpec} exists and
      * has non-zero bounds in a WebContents that isn't hidden or destroyed.
@@ -54,7 +60,12 @@ public class HtmlConditions {
                 return notFulfilled("WebContents destroyed or hidden").withoutResult();
             }
 
-            Rect bounds = DOMUtils.getNodeBoundsByJsOrNull(webContents, mSpec.getSelectorJs());
+            Rect bounds =
+                    DOMUtils.getNodeBoundsByJsOrNull(
+                            webContents,
+                            mSpec.getSelectorJs(),
+                            JS_EVAL_TIMEOUT_SECONDS,
+                            TimeUnit.SECONDS);
             if (bounds == null) {
                 return notFulfilled("Element not found").withoutResult();
             }
@@ -68,14 +79,20 @@ public class HtmlConditions {
             }
 
             Rect nodeClientRect =
-                    DOMUtils.getNodeClientRectByJsOrNull(webContents, mSpec.getSelectorJs());
+                    DOMUtils.getNodeClientRectByJsOrNull(
+                            webContents,
+                            mSpec.getSelectorJs(),
+                            JS_EVAL_TIMEOUT_SECONDS,
+                            TimeUnit.SECONDS);
             if (nodeClientRect == null) {
                 return notFulfilled("Element not found").withoutResult();
             }
 
             Rect viewport;
             try {
-                viewport = DOMUtils.getDocumentViewport(webContents);
+                viewport =
+                        DOMUtils.getDocumentViewport(
+                                webContents, JS_EVAL_TIMEOUT_SECONDS, TimeUnit.SECONDS);
             } catch (AssertionError e) {
                 return error("getDocumentViewport() threw: " + e).withoutResult();
             }
@@ -145,7 +162,12 @@ public class HtmlConditions {
                 return fulfilled("WebContents destroyed or hidden");
             }
 
-            Rect bounds = DOMUtils.getNodeBoundsByJsOrNull(webContents, mSpec.getSelectorJs());
+            Rect bounds =
+                    DOMUtils.getNodeBoundsByJsOrNull(
+                            webContents,
+                            mSpec.getSelectorJs(),
+                            JS_EVAL_TIMEOUT_SECONDS,
+                            TimeUnit.SECONDS);
             if (bounds == null) {
                 return fulfilled("Element not found");
             }
@@ -159,14 +181,20 @@ public class HtmlConditions {
             }
 
             Rect nodeClientRect =
-                    DOMUtils.getNodeClientRectByJsOrNull(webContents, mSpec.getSelectorJs());
+                    DOMUtils.getNodeClientRectByJsOrNull(
+                            webContents,
+                            mSpec.getSelectorJs(),
+                            JS_EVAL_TIMEOUT_SECONDS,
+                            TimeUnit.SECONDS);
             if (nodeClientRect == null) {
                 return fulfilled("Element not found");
             }
 
             Rect viewport;
             try {
-                viewport = DOMUtils.getDocumentViewport(webContents);
+                viewport =
+                        DOMUtils.getDocumentViewport(
+                                webContents, JS_EVAL_TIMEOUT_SECONDS, TimeUnit.SECONDS);
             } catch (AssertionError e) {
                 return fulfilled("getDocumentViewport() threw assertion, object likely gone");
             }
@@ -187,24 +215,47 @@ public class HtmlConditions {
 
     /**
      * Fulfilled when the first DOM Element matching the given {@link HtmlElementSpec} exists and
-     * its string property (e.g. {@code value}, {@code textContent}) equals {@code expected} in a
-     * WebContents that isn't hidden or destroyed.
+     * its string property (e.g. {@code value}, {@code textContent}) or attribute (via {@link
+     * #forAttribute}) equals {@code expected} in a WebContents that isn't hidden or destroyed.
      */
     public static class StringPropertyCondition extends InstrumentationThreadCondition {
         private final Supplier<@Nullable WebContents> mWebContentsSupplier;
         private final HtmlElementSpec mSpec;
-        private final String mPropertyName;
+        private final String mName;
         private final String mExpected;
+        private final boolean mIsAttribute;
 
         public StringPropertyCondition(
                 Supplier<@Nullable WebContents> webContentsSupplier,
                 HtmlElementSpec spec,
                 String propertyName,
                 String expected) {
+            this(webContentsSupplier, spec, propertyName, expected, /* isAttribute= */ false);
+        }
+
+        /**
+         * Creates a condition checking that DOM attribute {@code attributeName} equals expected.
+         */
+        public static StringPropertyCondition forAttribute(
+                Supplier<@Nullable WebContents> webContentsSupplier,
+                HtmlElementSpec spec,
+                String attributeName,
+                String expected) {
+            return new StringPropertyCondition(
+                    webContentsSupplier, spec, attributeName, expected, /* isAttribute= */ true);
+        }
+
+        private StringPropertyCondition(
+                Supplier<@Nullable WebContents> webContentsSupplier,
+                HtmlElementSpec spec,
+                String name,
+                String expected,
+                boolean isAttribute) {
             mWebContentsSupplier = dependOnSupplier(webContentsSupplier, "WebContents");
             mSpec = spec;
-            mPropertyName = propertyName;
+            mName = name;
             mExpected = expected;
+            mIsAttribute = isAttribute;
         }
 
         @Override
@@ -213,21 +264,28 @@ public class HtmlConditions {
             if (isDestroyedOrHidden(webContents)) {
                 return notFulfilled("WebContents destroyed or hidden");
             }
-
             String actual =
-                    DOMUtils.getNodeFieldByJsOrNull(
-                            webContents, mSpec.getSelectorJs(), mPropertyName);
+                    mIsAttribute
+                            ? DOMUtils.getNodeAttributeByJsOrNull(
+                                    webContents, mSpec.getSelectorJs(), mName)
+                            : DOMUtils.getNodeFieldByJsOrNull(
+                                    webContents, mSpec.getSelectorJs(), mName);
             if (actual == null) {
-                return notFulfilled("Element not found or %s is null", mPropertyName);
+                String member = mIsAttribute ? "attribute " + mName : mName;
+                return notFulfilled("Element not found or %s is null", member);
             }
             return whetherEquals(mExpected, actual);
         }
 
         @Override
         public String buildDescription() {
+            if (mIsAttribute) {
+                return String.format(
+                        "DOM element with %s has attribute \"%s\" = \"%s\"",
+                        mSpec.getDescription(), mName, mExpected);
+            }
             return String.format(
-                    "DOM element with %s has %s \"%s\"",
-                    mSpec.getDescription(), mPropertyName, mExpected);
+                    "DOM element with %s has %s \"%s\"", mSpec.getDescription(), mName, mExpected);
         }
     }
 

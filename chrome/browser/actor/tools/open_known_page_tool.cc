@@ -13,8 +13,6 @@
 #include "base/check.h"
 #include "base/functional/bind.h"
 #include "base/time/time.h"
-#include "chrome/browser/actor/actor_surface.h"
-#include "chrome/browser/actor/actor_surface_handle.h"
 #include "chrome/browser/actor/actor_task.h"
 #include "chrome/browser/actor/tools/navigate_tool.h"
 #include "chrome/browser/actor/tools/page_search_utils.h"
@@ -26,6 +24,8 @@
 #include "chrome/browser/tab_list/tab_list_interface.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/common/actor/action_result.h"
+#include "components/actor/core/actor_surface.h"
+#include "components/actor/core/actor_surface_handle.h"
 #include "components/actor/public/mojom/actor_types.mojom.h"
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/web_contents.h"
@@ -193,9 +193,8 @@ void OpenKnownPageTool::OnHistoryMatches(
       TabMatch{active_tab->GetHandle(), chosen_page->url, chosen_page->title};
   // TODO(b/565736154): Replace this delegation once composite tools are
   // supported (b/555808355).
-  navigate_tool_ = std::make_unique<NavigateTool>(task_id(), tool_delegate(),
-                                                  *actor_surface_handle.Get(),
-                                                  chosen_page->url);
+  navigate_tool_ = std::make_unique<NavigateTool>(
+      task_id(), tool_delegate(), actor_surface_handle.Get(), chosen_page->url);
 
   ValidateDestinationUrl(chosen_page->url, std::move(callback));
 }
@@ -257,7 +256,7 @@ void OpenKnownPageTool::Invoke(DeprecatedToolCallback callback) {
   // TODO(b/565736154): Replace this delegation once composite tools are
   // supported (b/555808355).
   navigate_tool_ = std::make_unique<NavigateTool>(task_id(), tool_delegate(),
-                                                  *actor_surface_handle.Get(),
+                                                  actor_surface_handle.Get(),
                                                   navigation_target_->url);
   navigate_tool_->Invoke(std::move(callback));
 }

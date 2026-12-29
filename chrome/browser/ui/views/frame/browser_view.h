@@ -109,6 +109,7 @@ class AnimationRunner;
 }  // namespace gfx
 
 namespace tabs {
+class TabInterface;
 class VerticalTabStripStateController;
 }  // namespace tabs
 
@@ -156,13 +157,7 @@ class BrowserView : public BrowserWindow,
   BrowserView& operator=(const BrowserView&) = delete;
   ~BrowserView() override;
 
-  void set_browser_widget(std::unique_ptr<BrowserWidget> widget) {
-    browser_widget_ = std::move(widget);
-    paint_as_active_subscription_ =
-        browser_widget_->RegisterPaintAsActiveChangedCallback(
-            base::BindRepeating(&BrowserView::PaintAsActiveChanged,
-                                base::Unretained(this)));
-  }
+  void SetBrowserWidget(std::unique_ptr<BrowserWidget> widget);
   BrowserWidget* browser_widget() const { return browser_widget_.get(); }
 
   // Returns a pointer to the BrowserView* interface implementation (an
@@ -886,6 +881,14 @@ class BrowserView : public BrowserWindow,
   bool IsTabChangeInSplitView(content::WebContents* old_contents,
                               content::WebContents* new_contents);
 
+  // Returns true if split view should be displayed for `tab`. `tab` may be
+  // null, in which case `false` is returned.
+  bool ShouldShowSplitView(const tabs::TabInterface* tab) const;
+
+  // Returns true if the browser is in ChromeOS extension locked fullscreen
+  // mode, excluding OnTask sessions (always `false` on non-ChromeOS platforms).
+  bool IsExtensionLockedFullscreen() const;
+
   void UpdateTabModalDialogHost();
 
   // Updates stored focus for web contents that is being activated.
@@ -1073,6 +1076,7 @@ class BrowserView : public BrowserWindow,
   const WebAppFrameToolbarView* web_app_frame_toolbar() const;
 
   void PaintAsActiveChanged();
+  void TreeActiveChanged();
   void FrameColorsChanged();
 
   // Called by BrowserWindowThemeObserver when the theme changes.
@@ -1408,6 +1412,7 @@ class BrowserView : public BrowserWindow,
   std::optional<bool> resizable_from_web_api_;
 
   base::CallbackListSubscription paint_as_active_subscription_;
+  base::CallbackListSubscription tree_active_subscription_;
 
   PrefChangeRegistrar registrar_;
 

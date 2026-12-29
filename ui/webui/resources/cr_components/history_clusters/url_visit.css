@@ -18,7 +18,6 @@
 
 :host-context([history-page-refresh-enabled]) {
   background-color: var(--cr-card-background-color);
-  box-shadow: var(--cr-card-shadow);
   box-sizing: border-box;
   padding: 14px 0;
 }
@@ -147,6 +146,12 @@ a {
   font-size: 12px;
   font-weight: 500;
   line-height: 16px;
+}
+
+:host-context([history-page-refresh-enabled]) #title {
+  font-size: var(--item-title-font-size);
+  font-weight: 400;
+  line-height: var(--item-title-line-height);
 }
 
 :host([in-side-panel_]) #title {

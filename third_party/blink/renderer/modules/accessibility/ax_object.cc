@@ -2758,6 +2758,24 @@ void AXObject::SerializeComputedDetailsRelation(
     return;
   }
 
+  // Add aria-details for an interest invoker while its rich hint is open. As
+  // with the expanded state (see AXNodeObject::IsExpanded()), a rich hint
+  // interest invoker takes precedence over commandfor and popovertarget
+  // (combining them is an authoring error), even when the rich hint is closed.
+  if (rich_hint) {
+    auto* popover = To<HTMLElement>(rich_hint->GetElement());
+    if (popover->popoverOpen()) {
+      if (AXObject* details = GetPopoverForDetailsRelation(
+              *popover, /*exclude_plain_content=*/false)) {
+        node_data->AddIntListAttribute(
+            ax::mojom::blink::IntListAttribute::kDetailsIds,
+            {static_cast<int32_t>(details->AXObjectID())});
+        node_data->SetDetailsFrom(ax::mojom::blink::DetailsFrom::kInterestFor);
+      }
+    }
+    return;
+  }
+
   // Add aria-details for a command invoker.
   if (AXObject* command_for = GetCommandForElementForDetailsRelation()) {
     node_data->AddIntListAttribute(
@@ -2774,23 +2792,6 @@ void AXObject::SerializeComputedDetailsRelation(
         {static_cast<int32_t>(popover->AXObjectID())});
     node_data->SetDetailsFrom(ax::mojom::blink::DetailsFrom::kPopoverTarget);
     return;
-  }
-
-  // Add aria-details for an interest invoker while its rich hint is open. As
-  // with the expanded state (see AXNodeObject::IsExpanded()), this is never
-  // done for a popover invoker, which only relates to the popover it invokes.
-  if (rich_hint && !IsPopoverInvoker()) {
-    auto* popover = To<HTMLElement>(rich_hint->GetElement());
-    if (popover->popoverOpen()) {
-      if (AXObject* details = GetPopoverForDetailsRelation(
-              *popover, /*exclude_plain_content=*/false)) {
-        node_data->AddIntListAttribute(
-            ax::mojom::blink::IntListAttribute::kDetailsIds,
-            {static_cast<int32_t>(details->AXObjectID())});
-        node_data->SetDetailsFrom(ax::mojom::blink::DetailsFrom::kInterestFor);
-        return;
-      }
-    }
   }
 
   // Add aria-details for a scroll marker pseudo-element.
@@ -2899,23 +2900,6 @@ AXObject* AXObject::GetCommandForElementForDetailsRelation() const {
   const bool exclude_plain_content =
       command_for->PopoverType() == PopoverValueType::kHint;
   return GetPopoverForDetailsRelation(*command_for, exclude_plain_content);
-}
-
-bool AXObject::IsPopoverInvoker() const {
-  auto* html_element = DynamicTo<HTMLElement>(GetElement());
-  if (!html_element) {
-    return false;
-  }
-  if (auto* command_for =
-          DynamicTo<HTMLElement>(html_element->commandForElement())) {
-    CommandEventType command = command_for->GetCommandEventType(
-        html_element->command(), html_element->GetExecutionContext());
-    if (command_for->IsValidBuiltinPopoverCommand(command)) {
-      return true;
-    }
-  }
-  auto* form_control = DynamicTo<HTMLFormControlElement>(html_element);
-  return form_control && form_control->popoverTargetElement().popover;
 }
 
 // The target of an interest invoker is a rich hint if it is a popover whose
@@ -3179,20 +3163,26 @@ void AXObject::SerializeTextChangeTypesAttributes(
     return;
   }
 
-  if (ime_context->committed_text_length > 0) {
-    node_data->AddIntAttribute(
-        ax::mojom::blink::IntAttribute::kCommittedTextLength,
-        ime_context->committed_text_length);
-  } else if (ime_context->has_composition) {
-    node_data->AddBoolAttribute(
-        ax::mojom::blink::BoolAttribute::kHasComposition, true);
-    if (ime_context->ime_state ==
-        mojom::blink::ImeState::kTextSuggestionSelected) {
+  // The IME context was recorded for the element focused at that time, and the
+  // page may have changed its role or contenteditable since then. Only text
+  // fields may carry the IME attributes.
+  if (node_data->IsTextField()) {
+    if (ime_context->committed_text_length > 0) {
+      node_data->AddIntAttribute(
+          ax::mojom::blink::IntAttribute::kCommittedTextLength,
+          ime_context->committed_text_length);
+    } else if (ime_context->has_composition) {
       node_data->AddBoolAttribute(
-          ax::mojom::blink::BoolAttribute::kTextSuggestionSelectedByIME, true);
+          ax::mojom::blink::BoolAttribute::kHasComposition, true);
+      if (ime_context->ime_state ==
+          mojom::blink::ImeState::kTextSuggestionSelected) {
+        node_data->AddBoolAttribute(
+            ax::mojom::blink::BoolAttribute::kTextSuggestionSelectedByIME,
+            true);
+      }
+    } else {
+      NOTREACHED();
     }
-  } else {
-    NOTREACHED();
   }
   AXObjectCache().ClearImeContext();
 }
@@ -5172,7 +5162,7 @@ String AXObject::GetName(ax::mojom::blink::NameFrom& name_from,
   name_from = ax::mojom::blink::NameFrom::kNone;
   String text = TextAlternative(
       /*recursive=*/false, /*aria_label_or_description_root=*/nullptr, visited,
-      name_from, &related_objects, name_sources);
+      name_from, &related_objects, name_sources, /*name_root=*/this);
 
   if (name_objects) {
     name_objects->clear();
@@ -5186,23 +5176,25 @@ String AXObject::GetName(ax::mojom::blink::NameFrom& name_from,
 String AXObject::RecursiveTextAlternative(
     const AXObject& ax_obj,
     const AXObject* aria_label_or_description_root,
-    AXObjectSet& visited) {
+    AXObjectSet& visited,
+    const AXObject* name_root) {
   ax::mojom::blink::NameFrom tmp_name_from;
   return RecursiveTextAlternative(ax_obj, aria_label_or_description_root,
-                                  visited, tmp_name_from);
+                                  visited, tmp_name_from, name_root);
 }
 
 String AXObject::RecursiveTextAlternative(
     const AXObject& ax_obj,
     const AXObject* aria_label_or_description_root,
     AXObjectSet& visited,
-    ax::mojom::blink::NameFrom& name_from) {
+    ax::mojom::blink::NameFrom& name_from,
+    const AXObject* name_root) {
   if (visited.Contains(&ax_obj) && !aria_label_or_description_root) {
     return String();
   }
 
   return ax_obj.TextAlternative(true, aria_label_or_description_root, visited,
-                                name_from, nullptr, nullptr);
+                                name_from, nullptr, nullptr, name_root);
 }
 
 const ComputedStyle* AXObject::GetComputedStyle() const {
@@ -5470,7 +5462,8 @@ String AXObject::AriaTextAlternative(
     ax::mojom::blink::NameFrom& name_from,
     AXRelatedObjectVector* related_objects,
     NameSources* name_sources,
-    bool* found_text_alternative) const {
+    bool* found_text_alternative,
+    const AXObject* name_root) const {
   String text_alternative;
 
   bool already_visited = !visited.insert(this).is_new_entry;
@@ -5523,8 +5516,9 @@ String AXObject::AriaTextAlternative(
         // DevTools
         if (const GCedHeapVector<Member<Element>>* elements_from_attribute =
                 ElementsFromAttributeOrInternals(element, *attr)) {
-          text_from_aria_labelledby = TextFromElements(
-              true, visited, *elements_from_attribute, related_objects);
+          text_from_aria_labelledby =
+              TextFromElements(true, visited, *elements_from_attribute,
+                               related_objects, name_root);
         }
         if (!text_from_aria_labelledby.ContainsOnlyWhitespaceOrEmpty()) {
           if (name_sources) {
@@ -5615,11 +5609,11 @@ void AXObject::CheckSubtreeIsForLabelOrDescription(const AXObject* obj) const {
 }
 #endif
 
-String AXObject::TextFromElements(
-    bool in_aria_labelledby_traversal,
-    AXObjectSet& visited,
-    base::span<const Member<Element>> elements,
-    AXRelatedObjectVector* related_objects) const {
+String AXObject::TextFromElements(bool in_aria_labelledby_traversal,
+                                  AXObjectSet& visited,
+                                  base::span<const Member<Element>> elements,
+                                  AXRelatedObjectVector* related_objects,
+                                  const AXObject* name_root) const {
   StringBuilder accumulated_text;
   bool found_valid_element = false;
   AXRelatedObjectVector local_related_objects;
@@ -5634,8 +5628,8 @@ String AXObject::TextFromElements(
       AXObject* aria_labelled_by_node = nullptr;
       if (in_aria_labelledby_traversal)
         aria_labelled_by_node = ax_element;
-      String result =
-          RecursiveTextAlternative(*ax_element, aria_labelled_by_node, visited);
+      String result = RecursiveTextAlternative(
+          *ax_element, aria_labelled_by_node, visited, name_root);
       visited.insert(ax_element);
       local_related_objects.push_back(
           MakeGarbageCollected<NameSourceRelatedObject>(ax_element, result));
@@ -7385,13 +7379,18 @@ bool AXObject::ShouldDestroyWhenDetachingFromParent() const {
     return true;
   }
 
-  // Image map children are entirely dependent on the parent image.
+  // Image map children are entirely dependent on the parent image, so they are
+  // destroyed when detached from it. They are kept when they are aria-owned,
+  // because their owner adopts them, or when the image is still their natural
+  // parent, so that they can be re-added to it when its children are rebuilt.
   // Use ParentObjectIfPresent() because during detachment the parent may
   // already be detached, and we should not destroy the child in that case
   // since the parent's destruction will handle cleanup.
   AXObject* parent = ParentObjectIfPresent();
   if (parent && !parent->IsDetached() &&
-      IsA<HTMLImageElement>(parent->GetNode())) {
+      IsA<HTMLImageElement>(parent->GetNode()) &&
+      !AXObjectCache().IsAriaOwned(this, /*checks=*/false) &&
+      ComputeNonARIAParent(AXObjectCache(), GetNode()) != parent) {
     return true;
   }
 

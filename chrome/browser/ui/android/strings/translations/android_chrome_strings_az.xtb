@@ -146,6 +146,7 @@ Chrome təcrübənizi təkmilləşdirmək məqsədilə datadan istifadə edən d
 <translation id="1515901671075971249">Tab naviqasiyası qısayolları</translation>
 <translation id="1516966594427080024">Anonim rejimində yeni pəncərə açın</translation>
 <translation id="152204906462707884">Brauzer tarixçənizi sürətlə silin və məxfiliyinizə daha çox nəzarət edin</translation>
+<translation id="1531038290222364269">Tabları göstərin</translation>
 <translation id="153446405401665083">Chrome-un yeni versiyası əlçatandır</translation>
 <translation id="1537160738459068682">Tərtibatçı Alətləri Elementlərini açın</translation>
 <translation id="1540012742443808215">Ünvan paneli yuxarıdadır</translation>
@@ -168,6 +169,7 @@ Yalnız parol ifadəsini bilən şəxs şifrələnmiş datanı oxuya bilər. Goo
 <translation id="1600756129506222718"><ph name="TAB_TITLE" />, Paylaşım tabı</translation>
 <translation id="1601378265092360672">Baxış datasına baxış tarixçəsi, kukilər və digər sayt datası, keşlənmiş şəkil və fayllar, həmçinin açıq tablar daxildir</translation>
 <translation id="160275202205869636">Aktiv olduqda datanı Google Hesabında istifadə edə və yadda saxlaya bilərsiniz. Deaktiv olduqda data yalnız bu cihazda yadda saxlanır.</translation>
+<translation id="1620510694547887537">Kamera</translation>
 <translation id="1628019612362412531">{NUM_SELECTED,plural, =1{Seçilmiş 1 elementi silin}other{Seçilmiş # elementi silin}}</translation>
 <translation id="1639239467298939599">Yüklənir</translation>
 <translation id="1641113438599504367">Təhlükəsiz Axtarış</translation>
@@ -496,6 +498,7 @@ Yalnız parol ifadəsini bilən şəxs şifrələnmiş datanı oxuya bilər. Goo
 <translation id="2909615210195135082">Google Bildiriş Platforması</translation>
 <translation id="2912247081180973411">Pəncərələri qapadın</translation>
 <translation id="2912345083818861431">Açıq Incognito tablarını görmək üçün ekran kilidi işlədin</translation>
+<translation id="2916900049900975670"><ph name="FIRST_PART" />, <ph name="SECOND_PART" /></translation>
 <translation id="2918484639460781603">Ayarlara keçin</translation>
 <translation id="2920713489113095380"><ph name="TAB_TITLE" />, Susdurulmuş tab</translation>
 <translation id="2923908459366352541">Ad yanlışdır</translation>
@@ -579,6 +582,7 @@ Yalnız parol ifadəsini bilən şəxs şifrələnmiş datanı oxuya bilər. Goo
 <translation id="3232754137068452469">Veb Tətbiq</translation>
 <translation id="3236059992281584593">1 dəqiqə qaldı</translation>
 <translation id="3237087289225714896">Standart əvvəlcədən yükləmə:</translation>
+<translation id="3242123554343253302">Chrome profili əlavə edin</translation>
 <translation id="3243650379537999343">Çəkin</translation>
 <translation id="3244271242291266297">MM</translation>
 <translation id="3245429137663807393">Chrome istifadə hesabatlarını da paylaşırsınızsa, bu hesabatlara ziyarət etdiyiniz keçidlər daxil olacaq</translation>
@@ -769,6 +773,7 @@ Yalnız parol ifadəsini bilən şəxs şifrələnmiş datanı oxuya bilər. Goo
 <translation id="4024768890073681126">Brauzeri valideyn idarə edir</translation>
 <translation id="4027569221211770437"><ph name="FOLDER_TITLE" /> qovluğu</translation>
 <translation id="4034817413553209278">{HOURS,plural, =1{# saat}other{# saat}}</translation>
+<translation id="4035877632587724847">İcazə verməyin</translation>
 <translation id="4042941173059740150"><ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" /> ilə <ph name="SITE_ETLD_PLUS_ONE" /> saytına davam edin</translation>
 <translation id="4044708993631234325">Aşağıdakı vərəq</translation>
 <translation id="4045441967987592849">Yenidən açın</translation>
@@ -1402,6 +1407,7 @@ Yalnız parol ifadəsini bilən şəxs şifrələnmiş datanı oxuya bilər. Goo
 <translation id="6411219469806822692">Bundan yuxarıya keçmək olmur. Səhifənin yuxarısından başlamağı sınayın.</translation>
 <translation id="6412215853589222273"><ph name="TAB_TITLE" />, Çoxseçimli tab</translation>
 <translation id="641643625718530986">Çap edin...</translation>
+<translation id="6421842534761702437">Saytın datanıza giriş qaydasını dəyişmək üçün bu menyuda <ph name="EXTENSION_NAME" /> bölməsində "Yalnız kliklədiyiniz zaman" seçimini edin.</translation>
 <translation id="6433501201775827830">Axtarış sistemini seçin</translation>
 <translation id="6434309073475700221">Ləğv edin</translation>
 <translation id="6435307030888827407">Hesaba giriş etməyin</translation>
@@ -2132,6 +2138,7 @@ Bu ayarı dəyişmək üçün <ph name="BEGIN_LINK" />hesabda Chrome datasını 
 <translation id="9027728231343310283"><ph name="SITE" /> üçün geri qaytarın</translation>
 <translation id="9035378196785279980">Bura köçürün\u2026</translation>
 <translation id="9038316201889095704">Yadda saxlanılmamış dəyişikliklər olduqda səhifədə tapın funksiyası deaktiv edilir.</translation>
+<translation id="9038940927403120310">Tam ekrana keçin və ya tam ekrandan çıxın</translation>
 <translation id="904146253922032365">Tabların şaquli göstərilməsi üçün toxunub saxlayın</translation>
 <translation id="9042893549633094279">Məxfilik və təhlükəsizlik</translation>
 <translation id="9047347135558855162">Chrome-da axtarışa tez başlayın</translation>

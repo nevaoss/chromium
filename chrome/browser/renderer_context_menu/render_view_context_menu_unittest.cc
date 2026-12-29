@@ -1607,8 +1607,8 @@ TEST_F(RenderViewContextMenuPrefsTest, GlicShareImageEligibility) {
   }
 
   {
-    // Case 3: Helper returns eligible -> visible with "Ask Gemini" label,
-    // preceding image search by default.
+    // Case 3: Helper returns eligible -> visible with
+    // "Ask Gemini about this image" label, preceding image search by default.
     EXPECT_CALL(*mock_helper, IsPageContextEligible())
         .WillRepeatedly(testing::Return(
             optimization_guide::PageContextEligibilityStatus::kEligible));
@@ -1622,9 +1622,9 @@ TEST_F(RenderViewContextMenuPrefsTest, GlicShareImageEligibility) {
     auto glic_index =
         menu.GetMenuModelAndItemIndex(IDC_CONTENT_CONTEXT_GLICSHAREIMAGE);
     ASSERT_TRUE(glic_index.has_value());
-    EXPECT_EQ(
-        glic_index->first->GetLabelAt(glic_index->second),
-        l10n_util::GetStringUTF16(IDS_GLIC_BUTTON_ENTRYPOINT_ASK_GEMINI_LABEL));
+    EXPECT_EQ(glic_index->first->GetLabelAt(glic_index->second),
+              l10n_util::GetStringUTF16(
+                  IDS_GLIC_CONTEXT_MENU_ASK_GEMINI_ABOUT_IMAGE));
     auto search_index =
         menu.GetMenuModelAndItemIndex(IDC_CONTENT_CONTEXT_SEARCHLENSFORIMAGE);
     ASSERT_TRUE(search_index.has_value());
@@ -3341,17 +3341,13 @@ TEST_F(RenderViewContextMenuSendTabToSelfPageTest,
   EXPECT_FALSE(menu->menu_model().GetIconAt(index.value()).IsEmpty());
 }
 
+#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 class RenderViewContextMenuSendTabToSelfPageSigninPromosTest
     : public RenderViewContextMenuSendTabToSelfPageTest {
  public:
   RenderViewContextMenuSendTabToSelfPageSigninPromosTest() {
-    feature_list_.InitWithFeatures(
-        {send_tab_to_self::kSendTabToSelfSubmenuSigninPromos,
-#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
-         switches::kCrossDeviceSigninFromDesktopFollowup
-#endif
-        },
-        {});
+    feature_list_.InitAndEnableFeature(
+        switches::kCrossDeviceSigninFromDesktopFollowup);
   }
 
  private:
@@ -3359,7 +3355,7 @@ class RenderViewContextMenuSendTabToSelfPageSigninPromosTest
 };
 
 // Tests that Send Tab to Self is displayed as a submenu for `kOfferSignIn` when
-// `kSendTabToSelfSubmenuSigninPromos` is enabled.
+// `switches::kCrossDeviceSigninFromDesktopFollowup` is enabled.
 TEST_F(RenderViewContextMenuSendTabToSelfPageSigninPromosTest,
        SubmenuPresentWhenOfferSignIn) {
   std::unique_ptr<TestRenderViewContextMenu> menu =
@@ -3372,7 +3368,7 @@ TEST_F(RenderViewContextMenuSendTabToSelfPageSigninPromosTest,
 }
 
 // Tests that Send Tab to Self is displayed as a submenu for `kOfferReauth` when
-// `kSendTabToSelfSubmenuSigninPromos` is enabled.
+// `switches::kCrossDeviceSigninFromDesktopFollowup` is enabled.
 TEST_F(RenderViewContextMenuSendTabToSelfPageSigninPromosTest,
        SubmenuPresentWhenOfferReauth) {
   std::unique_ptr<TestRenderViewContextMenu> menu =
@@ -3384,10 +3380,9 @@ TEST_F(RenderViewContextMenuSendTabToSelfPageSigninPromosTest,
             menu->menu_model().GetTypeAt(index.value()));
 }
 
-#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 // Tests that Send Tab to Self is displayed as a submenu for
-// `kInformNoTargetDevice` when both `kSendTabToSelfSubmenuSigninPromos` and
-// `switches::kCrossDeviceSigninFromDesktopFollowup` are enabled.
+// `kInformNoTargetDevice` when
+// `switches::kCrossDeviceSigninFromDesktopFollowup` is enabled.
 TEST_F(RenderViewContextMenuSendTabToSelfPageSigninPromosTest,
        SubmenuPresentWhenInformNoTargetDevice) {
   std::unique_ptr<TestRenderViewContextMenu> menu =
@@ -3398,7 +3393,7 @@ TEST_F(RenderViewContextMenuSendTabToSelfPageSigninPromosTest,
   EXPECT_EQ(ui::MenuModel::TYPE_SUBMENU,
             menu->menu_model().GetTypeAt(index.value()));
 }
-#endif
+#endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 
 // Tests that Send Tab to Self is displayed as a submenu when target devices are
 // available.
@@ -3518,17 +3513,14 @@ TEST_F(RenderViewContextMenuSendTabToSelfLinkTest,
             menu->menu_model().GetTypeAt(index.value()));
 }
 
+#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 class RenderViewContextMenuSendTabToSelfLinkSigninPromosTest
     : public RenderViewContextMenuSendTabToSelfLinkTest {
  public:
   RenderViewContextMenuSendTabToSelfLinkSigninPromosTest() {
     feature_list_.InitWithFeatures(
         {send_tab_to_self::kSendTabToSelfEnhancedDesktopUIv2,
-         send_tab_to_self::kSendTabToSelfSubmenuSigninPromos,
-#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
-         switches::kCrossDeviceSigninFromDesktopFollowup
-#endif
-        },
+         switches::kCrossDeviceSigninFromDesktopFollowup},
         {});
   }
 
@@ -3538,7 +3530,7 @@ class RenderViewContextMenuSendTabToSelfLinkSigninPromosTest
 
 // Tests that when right-clicking a hyperlink for `kOfferSignIn`, the Send Tab
 // to Self item is appended as a submenu when
-// `kSendTabToSelfSubmenuSigninPromos` is enabled.
+// `switches::kCrossDeviceSigninFromDesktopFollowup` is enabled.
 TEST_F(RenderViewContextMenuSendTabToSelfLinkSigninPromosTest,
        SubmenuPresentForLinkWhenOfferSignIn) {
   std::unique_ptr<TestRenderViewContextMenu> menu =
@@ -3552,7 +3544,7 @@ TEST_F(RenderViewContextMenuSendTabToSelfLinkSigninPromosTest,
 
 // Tests that when right-clicking a hyperlink for `kOfferReauth`, the Send Tab
 // to Self item is appended as a submenu when
-// `kSendTabToSelfSubmenuSigninPromos` is enabled.
+// `switches::kCrossDeviceSigninFromDesktopFollowup` is enabled.
 TEST_F(RenderViewContextMenuSendTabToSelfLinkSigninPromosTest,
        SubmenuPresentForLinkWhenOfferReauth) {
   std::unique_ptr<TestRenderViewContextMenu> menu =
@@ -3564,11 +3556,9 @@ TEST_F(RenderViewContextMenuSendTabToSelfLinkSigninPromosTest,
             menu->menu_model().GetTypeAt(index.value()));
 }
 
-#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 // Tests that when right-clicking a hyperlink for `kInformNoTargetDevice`, the
-// Send Tab to Self item is appended as a submenu when both
-// `kSendTabToSelfSubmenuSigninPromos` and
-// `switches::kCrossDeviceSigninFromDesktopFollowup` are enabled.
+// Send Tab to Self item is appended as a submenu when
+// `switches::kCrossDeviceSigninFromDesktopFollowup` is enabled.
 TEST_F(RenderViewContextMenuSendTabToSelfLinkSigninPromosTest,
        SubmenuPresentForLinkWhenInformNoTargetDevice) {
   std::unique_ptr<TestRenderViewContextMenu> menu =
@@ -3579,7 +3569,7 @@ TEST_F(RenderViewContextMenuSendTabToSelfLinkSigninPromosTest,
   EXPECT_EQ(ui::MenuModel::TYPE_SUBMENU,
             menu->menu_model().GetTypeAt(index.value()));
 }
-#endif
+#endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 
 // Tests that right-clicking a hyperlink does NOT append the Send Tab to Self
 // item at all when `kSendTabToSelfEnhancedDesktopUIv2` is disabled.

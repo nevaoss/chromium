@@ -9,6 +9,7 @@ assert(enable_extensions_core)
 source_set("agents") {
   public = [
     "agent.h",
+    "agent_permissions_manager.h",
     "agent_service.h",
     "agent_service_factory.h",
   ]
@@ -17,6 +18,7 @@ source_set("agents") {
     "//base",
     "//chrome/browser/profiles:profile",
     "//components/keyed_service/core",
+    "//extensions/browser",
     "//extensions/common",
     "//ui/base",
     "//url",
@@ -26,10 +28,9 @@ source_set("agents") {
 source_set("impl") {
   sources = [
     "agent.cc",
+    "agent_permissions_manager.cc",
     "agent_service.cc",
     "agent_service_factory.cc",
-    "filler_agents.cc",
-    "filler_agents.h",
   ]
 
   deps = [
@@ -37,9 +38,15 @@ source_set("impl") {
     "//base",
     "//chrome/browser/profiles:profile",
     "//chrome/common:chrome_features",
+    "//chrome/common/extensions",
     "//components/keyed_service/core",
     "//components/vector_icons",
+    "//extensions/browser",
+    "//extensions/common",
+    "//ui/base",
     "//ui/color:color_headers",
+    "//ui/gfx",
+    "//ui/gfx/geometry",
   ]
 }
 
@@ -61,9 +68,20 @@ if (!is_android) {
       "agent_window_controller.h",
     ]
 
-    public_deps = [ "//ui/base/unowned_user_data" ]
+    public_deps = [
+      "//base",
+      "//extensions/common",
+      "//ui/base/unowned_user_data",
+    ]
 
-    deps = [ "//chrome/browser/ui/browser_window" ]
+    deps = [
+      ":agents",
+      "//chrome/browser/ui/browser_window",
+      "//content/public/browser",
+      "//ui/base",
+      "//ui/base/mojom",
+      "//url",
+    ]
   }
 }
 
@@ -71,6 +89,7 @@ source_set("unit_tests") {
   testonly = true
 
   sources = [
+    "agent_permissions_manager_unittest.cc",
     "agent_service_unittest.cc",
     "agent_tab_controller_unittest.cc",
   ]
@@ -85,7 +104,13 @@ source_set("unit_tests") {
     "//chrome/test:test_support",
     "//components/tabs:test_support",
     "//content/test:test_support",
+    "//extensions/browser",
+    "//extensions/common",
+    "//testing/gmock",
     "//testing/gtest",
+    "//ui/base",
+    "//ui/gfx:test_support",
+    "//ui/gfx/geometry",
     "//url",
   ]
 
@@ -94,7 +119,9 @@ source_set("unit_tests") {
     deps += [
       ":window_controller",
       "//chrome/browser/ui/browser_window/test:test_support",
-      "//testing/gmock",
+      "//content/public/browser",
+      "//ui/base",
+      "//ui/base/mojom",
     ]
   }
 }

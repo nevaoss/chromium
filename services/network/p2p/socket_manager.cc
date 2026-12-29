@@ -13,6 +13,7 @@
 #include "base/feature_list.h"
 #include "base/functional/bind.h"
 #include "base/memory/raw_ptr.h"
+#include "base/notreached.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/task/thread_pool.h"
 #include "net/base/address_family.h"
@@ -33,8 +34,11 @@
 #include "net/url_request/url_request_context.h"
 #include "net/url_request/url_request_context_getter.h"
 #include "services/network/p2p/socket.h"
+#include "services/network/p2p/socket_tcp.h"
 #include "services/network/proxy_resolving_client_socket_factory.h"
 #include "services/network/public/cpp/p2p_param_traits.h"
+#include "services/network/throttling/throttling_controller.h"
+#include "services/network/throttling/throttling_p2p_network_interceptor.h"
 #include "third_party/webrtc/media/base/rtp_utils.h"
 #include "third_party/webrtc/media/base/turn_utils.h"
 
@@ -76,6 +80,36 @@ constexpr char kLocalTld[] = ".local.";
 
 bool HasLocalTld(const std::string& host_name) {
   return EndsWith(host_name, kLocalTld, base::CompareCase::INSENSITIVE_ASCII);
+}
+
+// Returns true if the P2P port restrictions allow a socket of `type` for
+// `remote_address`.
+bool CheckPortRestrictions(P2PSocketType type,
+                           const P2PHostAndIPEndPoint& remote_address) {
+  if (!base::FeatureList::IsEnabled(kEnforceP2PSocketPortRestrictions)) {
+    return true;
+  }
+  switch (type) {
+    case P2P_SOCKET_UDP: {
+      // UDP sockets are initially created with port 0, which is restricted.
+      const net::IPEndPoint& endpoint = remote_address.ip_address;
+      bool should_skip_port_validation = endpoint.port() == 0;
+      bool is_restricted_port =
+          !net::IsPortAllowedForIpEndpoint(endpoint) ||
+          !net::IsPortAllowedForScheme(endpoint.port(), "stun");
+      return !is_restricted_port || should_skip_port_validation;
+    }
+    case P2P_SOCKET_TCP_CLIENT:
+    case P2P_SOCKET_STUN_TCP_CLIENT:
+    case P2P_SOCKET_SSLTCP_CLIENT:
+    case P2P_SOCKET_STUN_SSLTCP_CLIENT:
+    case P2P_SOCKET_TLS_CLIENT:
+    case P2P_SOCKET_STUN_TLS_CLIENT:
+      // TCP sockets connect to the hostname instead of the IP address if set.
+      return P2PSocketTcpBase::GetAllowedDestination(remote_address)
+          .has_value();
+  }
+  NOTREACHED();
 }
 
 }  // namespace
@@ -173,10 +207,12 @@ P2PSocketManager::P2PSocketManager(
         trusted_socket_manager_receiver,
     mojo::PendingReceiver<mojom::P2PSocketManager> socket_manager_receiver,
     DeleteCallback delete_callback,
-    net::URLRequestContext* url_request_context)
+    net::URLRequestContext* url_request_context,
+    std::optional<base::UnguessableToken> devtools_token)
     : delete_callback_(std::move(delete_callback)),
       url_request_context_(url_request_context),
       network_anonymization_key_(network_anonymization_key),
+      devtools_token_(std::move(devtools_token)),
       network_list_task_runner_(base::ThreadPool::CreateSequencedTaskRunner(
           {base::MayBlock(), base::TaskPriority::USER_VISIBLE})),
       trusted_socket_manager_client_(std::move(trusted_socket_manager_client)),
@@ -406,6 +442,14 @@ void P2PSocketManager::GetHostAddress(
     std::optional<net::AddressFamily> address_family,
     bool enable_mdns,
     mojom::P2PSocketManager::GetHostAddressCallback callback) {
+  if (devtools_token_) {
+    if (auto* interceptor = ThrottlingController::GetP2PInterceptorForProfile(
+            *devtools_token_);
+        interceptor && interceptor->IsOffline()) {
+      std::move(callback).Run(net::IPAddressList());
+      return;
+    }
+  }
   if (dns_requests_.size() >= kMaxSimultaneousDnsRequests) {
     LOG(WARNING) << "Too many concurrent DNS requests";
     std::move(callback).Run(net::IPAddressList());
@@ -427,7 +471,6 @@ void P2PSocketManager::CreateSocket(
     const P2PPortRange& port_range,
     const P2PHostAndIPEndPoint& remote_address,
     const net::MutableNetworkTrafficAnnotationTag& traffic_annotation,
-    const std::optional<base::UnguessableToken>& devtools_token,
     mojo::PendingRemote<mojom::P2PSocketClient> client,
     mojo::PendingReceiver<mojom::P2PSocket> receiver) {
   if (port_range.min_port > port_range.max_port ||
@@ -436,18 +479,8 @@ void P2PSocketManager::CreateSocket(
     return;
   }
 
-  if (base::FeatureList::IsEnabled(kEnforceP2PSocketPortRestrictions)) {
-    // When creating UDP sockets, the renderer initially passes port 0.
-    // Port 0 is normally restricted, so we skip validation when type is UDP
-    // and port is 0.
-    bool should_skip_port_validation =
-        type == P2P_SOCKET_UDP && remote_address.ip_address.port() == 0;
-    bool is_restricted_port =
-        !net::IsPortAllowedForIpEndpoint(remote_address.ip_address) ||
-        !net::IsPortAllowedForScheme(remote_address.ip_address.port(), "stun");
-    if (is_restricted_port && !should_skip_port_validation) {
-      return;
-    }
+  if (!CheckPortRestrictions(type, remote_address)) {
+    return;
   }
 
   if (!proxy_resolving_socket_factory_) {
@@ -459,11 +492,19 @@ void P2PSocketManager::CreateSocket(
     LOG(ERROR) << "Too many sockets created";
     return;
   }
+  if (devtools_token_) {
+    if (auto* interceptor =
+            ThrottlingController::GetP2PInterceptorForProfile(*devtools_token_);
+        interceptor && interceptor->IsOffline()) {
+      return;
+    }
+  }
+
   std::unique_ptr<P2PSocket> socket = P2PSocket::Create(
       this, std::move(client), std::move(receiver), type,
       net::NetworkTrafficAnnotationTag(traffic_annotation),
       url_request_context_->net_log(), proxy_resolving_socket_factory_.get(),
-      &throttler_, devtools_token);
+      &throttler_, devtools_token_);
 
   if (!socket)
     return;

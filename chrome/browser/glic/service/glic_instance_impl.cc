@@ -5,11 +5,13 @@
 #include "chrome/browser/glic/service/glic_instance_impl.h"
 
 #include <algorithm>
+#include <array>
 #include <memory>
 #include <optional>
 #include <sstream>
 
 #include "base/auto_reset.h"
+#include "base/feature_list.h"
 #include "base/functional/bind.h"
 #include "base/logging.h"
 #include "base/notimplemented.h"
@@ -30,7 +32,6 @@
 #include "chrome/browser/glic/glic_metrics.h"
 #include "chrome/browser/glic/glic_pref_names.h"
 #include "chrome/browser/glic/glic_zero_state_suggestions_manager.h"
-#include "chrome/browser/glic/host/auth_controller.h"
 #include "chrome/browser/glic/host/context/glic_active_pinned_focused_tab_manager.h"
 #include "chrome/browser/glic/host/context/glic_empty_focused_browser_manager.h"
 #include "chrome/browser/glic/host/context/glic_empty_focused_tab_manager.h"
@@ -40,8 +41,8 @@
 #include "chrome/browser/glic/host/context/glic_sharing_manager_impl.h"
 #include "chrome/browser/glic/host/context/glic_sharing_utils.h"
 #include "chrome/browser/glic/host/glic.mojom-shared.h"
+#include "chrome/browser/glic/host/glic.mojom.h"
 #include "chrome/browser/glic/host/glic_skills_manager_impl.h"
-#include "chrome/browser/glic/host/glic_ui.h"
 #include "chrome/browser/glic/host/glic_web_contents_manager.h"
 #include "chrome/browser/glic/host/guest_util.h"
 #include "chrome/browser/glic/host/host.h"
@@ -143,6 +144,15 @@ constexpr auto kZssWarmingBlocklist = std::to_array<mojom::InvocationSource>({
     mojom::InvocationSource::kPromotionPage,
 });
 
+// Invocation sources that suppress daisy chaining until the user interacts
+// with the panel, submits a prompt, or explicitly invokes Glic.
+// TODO(b/593174017): Evaluate expanding this list to other automatic
+// invocation sources (e.g. kAutoOpenedForPdf, kAutoOpenedByContextualCue).
+constexpr auto kDaisyChainingSuppressedInvocationSources =
+    std::to_array<mojom::InvocationSource>({
+        mojom::InvocationSource::kPromotionPage,
+    });
+
 // Invocation sources that are not a user-triggered entry point and can mean
 // the panel was reopened or reshown due to browser state changes, window
 // management, or layout adjustments (e.g. restoring a tab or re-attaching
@@ -231,6 +241,10 @@ void GlicInstanceImpl::MaybeDaisyChainToTab(tabs::TabInterface* source_tab,
     if (!GlicEnabling::HasConsentedForProfile(profile())) {
       return;
     }
+  }
+
+  if (ShouldSuppressDaisyChaining()) {
+    return;
   }
 
   // Only bind if the previous instance was showing or backgrounded.
@@ -348,14 +362,8 @@ GlicInstanceImpl::GlicInstanceImpl(
   base::trace_event::EmitNamedTrigger("glic-instance-created");
   TRACE_EVENT_INSTANT("glic", "GlicInstanceImpl::GlicInstanceImpl",
                       perfetto::Flow::FromPointer(this));
-  if (coordinator_delegate_) {
-    instance_metrics_.SetOptInShownCallback(base::BindRepeating(
-        &InstanceCoordinatorDelegate::OnFreOptInShown, coordinator_delegate_));
-  }
-  auto* auth_controller = service_->GetAuthController();
-  if (auth_controller) {
-    auth_controller->OnInstanceCreated();
-  }
+  instance_metrics_.SetOptInShownCallback(base::BindRepeating(
+      &GlicKeyedService::OnFreOptInShown, service_->GetWeakPtr()));
   if (auto* actor_keyed_service =
           actor::ActorKeyedServiceFactory::GetActorKeyedService(profile_)) {
     actor_task_manager_ = std::make_unique<GlicActorTaskManager>(
@@ -368,7 +376,7 @@ GlicInstanceImpl::GlicInstanceImpl(
   }
   experimental_triggering_manager_ =
       std::make_unique<GlicExperimentalTriggeringManager>(
-          this, &GetSharingManagerInternal());
+          this, &GetSharingManagerInternal(), &service_->provider_spec());
   experimental_triggering_session_subscription_ =
       experimental_triggering_manager_
           ->AddActiveActuationSessionChangedCallback(base::BindRepeating(
@@ -576,6 +584,8 @@ void GlicInstanceImpl::Show(ShowOptions options) {
   }
   base::AutoReset<bool> in_show_reset(&is_in_show_, true);
 
+  UpdateDaisyChainingSuppressionState(options.invocation_source);
+
   if (const auto* side_panel_options =
           std::get_if<SidePanelShowOptions>(&options.embedder_options);
       side_panel_options) {
@@ -595,7 +605,7 @@ void GlicInstanceImpl::Show(ShowOptions options) {
     // invoking Glic again at a failed panel should get that retry rather than
     // the stale failure. This is a no-op for a page whose client is up.
     if (options.invocation_source != mojom::InvocationSource::kReshowInactive) {
-      host_.NotifyWindowIntentToShow();
+      host_.ReloadIfNeeded();
     }
     return;
   }
@@ -629,13 +639,14 @@ void GlicInstanceImpl::Show(ShowOptions options) {
     instance_metrics().OnOpen(options.invocation_source, options);
     service_->metrics()->OnGlicWindowStartedOpening(/*attached=*/false,
                                                     options.invocation_source);
+    tabs::TabInterface* tab = GetTabFromEmbedderKey(new_key);
+    if (!tab) {
+      tab = GetSharingManagerInternal().GetFocusedTabData().focus();
+    }
+    service_->OnInstanceInvoked(options.invocation_source,
+                                GetUkmSourceIdForTab(tab));
     if (coordinator_delegate_) {
-      tabs::TabInterface* tab = GetTabFromEmbedderKey(new_key);
-      if (!tab) {
-        tab = GetSharingManagerInternal().GetFocusedTabData().focus();
-      }
-      coordinator_delegate_->OnInvoked(options.invocation_source,
-                                       GetUkmSourceIdForTab(tab));
+      coordinator_delegate_->OnInvoked(options.invocation_source);
     }
   }
 
@@ -700,6 +711,7 @@ void GlicInstanceImpl::Attach(tabs::TabHandle tab) {
 }
 
 void GlicInstanceImpl::AcceptNativeFre() {
+  daisy_chaining_suppression_state_ = DaisyChainingSuppressionState::kUnlocked;
   instance_metrics_.OnNativeFreAccepted();
   // Before CompleteOnboarding(), so the FRE attempt is still unconsented and
   // ends as kAccepted rather than kAcceptedElsewhere on the next close.
@@ -919,15 +931,22 @@ void GlicInstanceImpl::PrepareForOpen() {
 void GlicInstanceImpl::OnUserInputSubmitted(mojom::WebClientMode mode,
                                             mojom::PromptType /*prompt_type*/) {
   last_prompt_submission_time_ = base::TimeTicks::Now();
-  if (coordinator_delegate_) {
-    tabs::TabInterface* tab =
-        GetSharingManagerInternal().GetFocusedTabData().focus();
-    coordinator_delegate_->OnUserInputSubmitted(GetUkmSourceIdForTab(tab));
-  }
+  daisy_chaining_suppression_state_ = DaisyChainingSuppressionState::kUnlocked;
+  tabs::TabInterface* tab =
+      GetSharingManagerInternal().GetFocusedTabData().focus();
   // TODO(harringtond): The only subscriber to this event is the tab underline
   // controller and I think it makes more sense for it to get that signal from
   // sharing manager instead of going through the keyed service.
-  service_->OnUserInputSubmitted(mode);
+  service_->OnUserInputSubmitted(mode, GetUkmSourceIdForTab(tab));
+}
+
+void GlicInstanceImpl::OnConversationStatusChanged(
+    mojom::ConversationStatusPtr status) {
+  if (!status) {
+    return;
+  }
+  observers_.Notify(&GlicInstanceObserver::OnInstanceConversationStatusChanged,
+                    *this, *status);
 }
 
 void GlicInstanceImpl::OnResponseStarted() {
@@ -935,6 +954,7 @@ void GlicInstanceImpl::OnResponseStarted() {
 }
 
 void GlicInstanceImpl::OnResponseStopped(mojom::ResponseStopCause cause) {
+  service_->OnResponseStopped(cause);
   observers_.Notify(&GlicInstanceObserver::OnInstanceResponseStopped, *this,
                     cause);
 }
@@ -1216,7 +1236,7 @@ bool GlicInstanceImpl::IsInvoking() const {
 
 void GlicInstanceImpl::CancelInvoke() {
   if (coordinator_delegate_) {
-    coordinator_delegate_->CancelInvoke(this);
+    coordinator_delegate_->CancelInvoke(this, GlicInvokeError::kCancelled);
   }
 }
 
@@ -1258,13 +1278,12 @@ void GlicInstanceImpl::OnExperimentalTriggeringSessionChanged(bool active) {
   }
 }
 
-// Returns the WebContents to render offscreen: the WebUI contents in webview
-// mode, or the guest contents that hosts the web client in NoWebview mode.
-// TODO(b/534807813): Remove this helper once webview is deleted and have
-// callers use host_.web_client_contents() directly.
 content::WebContents* GlicInstanceImpl::GetOffscreenRenderingContents() const {
-  return service_->IsNoWebviewEnabled() ? host_.web_client_contents()
-                                        : host_.webui_contents();
+  return host_.web_client_contents();
+}
+
+content::Visibility GlicInstanceImpl::GetExpectedVisibility() const {
+  return host_.web_contents_visibility();
 }
 
 void GlicInstanceImpl::FetchZeroStateSuggestions(
@@ -1634,7 +1653,7 @@ void GlicInstanceImpl::MaybeShowHostUi(
   VLOG(2) << "Glic [InstanceImpl] MaybeShowHostUi, id=" << id_.value();
 
   host_.SetDelegate(delegate);
-  host_.NotifyWindowIntentToShow();
+  host_.ReloadIfNeeded();
 
   NotifyPanelWillOpen(invocation_source, prompt_suggestion, fre_override);
 }
@@ -1738,6 +1757,41 @@ void GlicInstanceImpl::MaybeDeactivateEmbedder(EmbedderKey key) {
         FROM_HERE, base::Milliseconds(30), this,
         &GlicInstanceImpl::MaybeActivateForegroundEmbedder);
   }
+}
+
+void GlicInstanceImpl::UpdateDaisyChainingSuppressionState(
+    mojom::InvocationSource invocation_source) {
+  // Daisy-chaining suppression state machine:
+  // - Showing via a source in `kDaisyChainingSuppressedInvocationSources` while
+  //   in `kDefault` enters `kSuppressed`.
+  // - Internal/implicit sources (`kUnsupported`, `kImplicitInvocationSources`)
+  //   and `kDaisyChainOnFollowLink` preserve the current state.
+  // - Any other explicit invocation (as well as panel interaction or prompt
+  //   submission) transitions monotonically to `kUnlocked`.
+  if (std::ranges::contains(kDaisyChainingSuppressedInvocationSources,
+                            invocation_source)) {
+    if (daisy_chaining_suppression_state_ ==
+        DaisyChainingSuppressionState::kDefault) {
+      daisy_chaining_suppression_state_ =
+          DaisyChainingSuppressionState::kSuppressed;
+    }
+  } else if (invocation_source != mojom::InvocationSource::kUnsupported &&
+             invocation_source !=
+                 mojom::InvocationSource::kDaisyChainOnFollowLink &&
+             !std::ranges::contains(kImplicitInvocationSources,
+                                    invocation_source)) {
+    // Unlock on explicit user invocations (preserving state for
+    // internal/implicit sources or daisy-chained shows).
+    daisy_chaining_suppression_state_ =
+        DaisyChainingSuppressionState::kUnlocked;
+  }
+}
+
+bool GlicInstanceImpl::ShouldSuppressDaisyChaining() const {
+  return daisy_chaining_suppression_state_ ==
+             DaisyChainingSuppressionState::kSuppressed &&
+         base::FeatureList::IsEnabled(
+             features::kGlicDisableDaisyChainingFromPromotionPage);
 }
 
 void GlicInstanceImpl::MaybeWarmZeroStateSuggestions(
@@ -1900,7 +1954,7 @@ void GlicInstanceImpl::MaybeInitializeHiddenClient(
     EnsureHostAwake();
   }
 
-  host_.NotifyWindowIntentToShow();
+  host_.ReloadIfNeeded();
   NotifyPanelWillOpen(invocation_source, std::nullopt, fre_override);
 }
 
@@ -1967,13 +2021,17 @@ void GlicInstanceImpl::ContextAccessIndicatorChanged(bool enabled) {
   }
 }
 
+void GlicInstanceImpl::PanelUserInteraction() {
+  daisy_chaining_suppression_state_ = DaisyChainingSuppressionState::kUnlocked;
+}
+
 void GlicInstanceImpl::OnEmbedderWindowActivationChanged(bool has_focus) {
   const bool embedder_had_focus = embedder_has_focus_;
   embedder_has_focus_ = has_focus;
   NotifyInstanceActivationChanged(embedder_has_focus_ || HasActiveWebTab());
   if (!embedder_had_focus && embedder_has_focus_ && !is_in_show_ &&
       HasActiveEmbedder()) {
-    host_.MaybeReloadOnReactivation();
+    host_.ReloadIfNeeded();
   }
 }
 
@@ -2184,6 +2242,20 @@ bool GlicInstanceImpl::IsHibernated() const {
   return !host_.IsAwake();
 }
 
+bool GlicInstanceImpl::IsEligibleForHibernation() const {
+  return !IsHibernated() && !IsActuating() &&
+         !HasActiveExperimentalTriggeringSession() && !IsShowing() &&
+         !IsInvoking();
+}
+
+bool GlicInstanceImpl::HibernateIfEligible() {
+  if (!IsEligibleForHibernation()) {
+    return false;
+  }
+  Hibernate();
+  return true;
+}
+
 void GlicInstanceImpl::EnsureHostAwake() {
   host_.Awaken();
 }
@@ -2192,8 +2264,19 @@ void GlicInstanceImpl::Hibernate() {
   VLOG(1) << "Glic [InstanceImpl] Hibernate, id=" << id_.value();
   DeactivateCurrentEmbedder();
   UpdateActivationState();
+  // Hibernating destroys `host_`'s contents while leaving `client_load_state()`
+  // at `kLoading`, so any in-flight invocation waiting on the host would
+  // otherwise remain stranded until `kTimeout` or `kTabClosed`.
+  if (coordinator_delegate_) {
+    coordinator_delegate_->CancelInvoke(this,
+                                        GlicInvokeError::kInstanceHibernated);
+  }
+  const bool was_awake = host_.IsAwake();
   host_.Hibernate();
-  instance_metrics_.OnWebClientCleared();
+  if (was_awake) {
+    instance_metrics_.OnWebClientCleared();
+    observers_.Notify(&GlicInstanceObserver::OnInstanceWebClientCleared, *this);
+  }
 }
 
 void GlicInstanceImpl::Shutdown() {

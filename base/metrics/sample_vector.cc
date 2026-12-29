@@ -122,15 +122,6 @@ SampleVectorBase::SampleVectorBase(uint64_t id,
   CHECK_GE(counts_size_, 1u);
 }
 
-SampleVectorBase::SampleVectorBase(uint64_t id,
-                                   std::unique_ptr<Metadata> meta,
-                                   const BucketRanges* bucket_ranges)
-    : HistogramSamples(id, std::move(meta)),
-      bucket_ranges_(bucket_ranges),
-      counts_size_(bucket_ranges_->bucket_count()) {
-  CHECK_GE(counts_size_, 1u);
-}
-
 SampleVectorBase::~SampleVectorBase() = default;
 
 void SampleVectorBase::Accumulate(Sample32 value, Count32 count) {
@@ -156,7 +147,9 @@ void SampleVectorBase::Accumulate(Sample32 value, Count32 count) {
     MountCountsStorageAndMoveSingleSample();
   }
 
-  // Handle the multi-sample case.
+  // Handle the multi-sample case. Update the bucket before `redundant_count` so
+  // `PersistentHistogramAllocator::HasUnloggedSamples()` sees completed
+  // accumulations (both are relaxed; final merges still use `GetNext()`).
   Count32 new_bucket_count =
       subtle::NoBarrier_AtomicIncrement(&counts_at(bucket_index), count);
   IncreaseSumAndCount(strict_cast<int64_t>(count) * value, count);
@@ -464,7 +457,7 @@ SampleVector::SampleVector(const BucketRanges* bucket_ranges)
     : SampleVector(0, bucket_ranges) {}
 
 SampleVector::SampleVector(uint64_t id, const BucketRanges* bucket_ranges)
-    : SampleVectorBase(id, std::make_unique<LocalMetadata>(), bucket_ranges) {}
+    : SampleVectorBase(id, &meta_owned_, bucket_ranges) {}
 
 SampleVector::~SampleVector() = default;
 

@@ -21,7 +21,6 @@
 #include "base/strings/stringprintf.h"
 #include "base/time/time.h"
 #include "base/types/expected.h"
-#include "chrome/browser/actor/actor_surface.h"
 #include "chrome/browser/actor/actor_tab_data.h"
 #include "chrome/browser/actor/actor_task.h"
 #include "chrome/browser/actor/tools/click_tool_request.h"
@@ -36,6 +35,7 @@
 #include "chrome/common/actor/actor_constants.h"
 #include "chrome/common/chrome_features.h"
 #include "components/actor/core/actor_features.h"
+#include "components/actor/core/actor_surface.h"
 #include "components/actor/core/aggregated_journal.h"
 #include "components/actor/core/journal_details_builder.h"
 #include "components/actor/public/mojom/actor_types.mojom.h"
@@ -202,6 +202,20 @@ void FileUploadTool::Validate(DeprecatedToolCallback callback) {
         MakeResult(mojom::ActionResultCode::kFileUploadEmptyFileList,
                    /*requires_page_stabilization=*/false,
                    "No files provided for file upload"));
+    return;
+  }
+
+  // Only files on the credentialed hosts, i.e. files the user uploaded to
+  // Gemini, may be uploaded.
+  if (base::FeatureList::IsEnabled(
+          kGlicActorFileUploadToolCredentialedHostsOnly) &&
+      !std::ranges::all_of(files_, &IsCredentialedHost,
+                           &FileUploadSource::url)) {
+    PostResponseTask(
+        std::move(callback),
+        MakeResult(mojom::ActionResultCode::kFileUploadUnauthorizedFile,
+                   /*requires_page_stabilization=*/false,
+                   "The file URL is not on an allowed host."));
     return;
   }
 
@@ -415,6 +429,8 @@ void FileUploadTool::StartDownloads() {
       resource_request->site_for_cookies =
           net::SiteForCookies::FromUrl(files_[i].url);
     } else {
+      // Only reachable when kGlicActorFileUploadToolCredentialedHostsOnly is
+      // disabled, as Validate() rejects files on any other host otherwise.
       resource_request->credentials_mode =
           network::mojom::CredentialsMode::kOmit;
     }

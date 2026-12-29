@@ -44,6 +44,7 @@
 #include "components/autofill/core/browser/integrators/actor/actor_form_filling_types.h"
 #include "components/tab_groups/tab_group_id.h"
 #include "components/tabs/public/tab_interface.h"
+#include "content/public/browser/visibility.h"
 #include "mojo/public/cpp/bindings/pending_remote.h"
 
 #if !BUILDFLAG(IS_ANDROID)
@@ -127,7 +128,8 @@ class GlicInstanceImpl : public GlicInstance,
         bool enabled) = 0;
 
     virtual bool IsInvoking(const GlicInstanceImpl* instance) const = 0;
-    virtual void CancelInvoke(GlicInstanceImpl* instance) = 0;
+    virtual void CancelInvoke(GlicInstanceImpl* instance,
+                              GlicInvokeError error) = 0;
     // Ends the in-flight invocations on `instance` that cannot proceed once
     // the panel is closed (show-only invocations while the client is still
     // loading, or any invocation still waiting on FRE completion in the panel)
@@ -136,13 +138,7 @@ class GlicInstanceImpl : public GlicInstance,
     virtual void CancelInvokesOnPanelClose(GlicInstanceImpl* instance,
                                            GlicInvokeError error) = 0;
 
-    // TODO(crbug.com/545714879): Remove OnInvoked, OnUserInputSubmitted,
-    // and OnFreOptInShown from InstanceCoordinatorDelegate when onboarding
-    // tracking is refactored into direct profile helpers.
-    virtual void OnInvoked(mojom::InvocationSource source,
-                           ukm::SourceId source_id) = 0;
-    virtual void OnUserInputSubmitted(ukm::SourceId source_id) = 0;
-    virtual void OnFreOptInShown(ukm::SourceId source_id) = 0;
+    virtual void OnInvoked(mojom::InvocationSource source) = 0;
     // Called when the user left one of this instance's panels. See
     // `GlicUiEmbedder::Delegate::OnUserLeftPanel()`.
     virtual void OnUserLeftPanel(BrowserWindowInterface& window) = 0;
@@ -205,6 +201,7 @@ class GlicInstanceImpl : public GlicInstance,
   base::Time GetLastActivationTimestamp() const override;
   base::TimeDelta GetTimeSinceLastActive() const override;
   base::TimeDelta GetTimeSinceLastPromptSubmission() const override;
+  bool IsEligibleForHibernation() const;
   void Hibernate();
   void Shutdown();
   void CloseInstanceAndShutdown();
@@ -251,6 +248,16 @@ class GlicInstanceImpl : public GlicInstance,
   void MaybeDaisyChainToTab(tabs::TabInterface* source_tab,
                             tabs::TabInterface* target_tab,
                             DaisyChainSource source);
+
+  // Updates daisy-chaining suppression state for `invocation_source` when
+  // showing or explicitly re-invoking this instance.
+  void UpdateDaisyChainingSuppressionState(
+      mojom::InvocationSource invocation_source);
+
+  // Returns true if this instance was opened by a daisy-chaining-suppressed
+  // invocation source and should suppress daisy chaining until the user
+  // interacts with the panel, submits a prompt, or explicitly invokes Glic.
+  bool ShouldSuppressDaisyChaining() const;
 
   // Closes the embedder identified by `key`.
   // NOTE: This method may result in the deletion of `this`.
@@ -355,6 +362,8 @@ class GlicInstanceImpl : public GlicInstance,
   void RegisterConversation(
       glic::mojom::ConversationInfoPtr info,
       mojom::WebClientHandler::RegisterConversationCallback callback) override;
+  void OnConversationStatusChanged(
+      mojom::ConversationStatusPtr status) override;
 
   void OnWebClientCleared() override;
   void PrepareForOpen() override;
@@ -375,6 +384,7 @@ class GlicInstanceImpl : public GlicInstance,
   void CreateGeminiEnterpriseHandler(
       mojo::PendingReceiver<mojom::GeminiEnterpriseHandler> receiver) override;
   GlicActuationLocalityTracker& actuation_locality_tracker() override;
+  bool HibernateIfEligible() override;
   // GlicUiEmbedder::Delegate:
 
   void OnEmbedderWindowActivationChanged(bool has_focus) override;
@@ -404,6 +414,7 @@ class GlicInstanceImpl : public GlicInstance,
   void WebUiStateChanged(mojom::WebUiState state) override;
   void ClientLoadErrorOccurred(ClientLoadErrorReason reason) override;
   void ContextAccessIndicatorChanged(bool enabled) override;
+  void PanelUserInteraction() override;
 
   // Returns true if `url` is a tutorial or marketing URL eligible to bypass
   // onboarding suppression and auto-peek during daisy chaining.
@@ -498,9 +509,8 @@ class GlicInstanceImpl : public GlicInstance,
   void UpdateLastActiveTime(EmbedderKey key);
   bool ShouldShowInactiveSidePanel(const SidePanelShowOptions& options) const;
 
-  // Idempotency helper: if the instance is hibernated
-  // (!host_.webui_contents()), creates the WebUI container. No-op if contents
-  // already exist.
+  // Idempotency helper: if the instance is hibernated (!host_.IsAwake()),
+  // creates the WebContents manager. No-op if contents already exist.
   void EnsureHostAwake();
 
   tabs::TabInterface* FindForegroundTabToActivate() const;
@@ -538,11 +548,9 @@ class GlicInstanceImpl : public GlicInstance,
 
   void OnActuatingChanged(bool actuating);
   void OnExperimentalTriggeringSessionChanged(bool active);
-  // Returns the WebContents to attach for offscreen rendering: the WebUI
-  // contents in webview mode, or the guest contents in NoWebview mode.
-  // TODO(b/534807813): Remove once webview is deleted; callers should use
-  // host_.web_client_contents() directly.
+  // GlicOffscreenRenderingController::Delegate:
   content::WebContents* GetOffscreenRenderingContents() const override;
+  content::Visibility GetExpectedVisibility() const override;
 
   using ConversationInfoChangedCallbackList =
       base::RepeatingCallbackList<void(const mojom::ConversationInfo&)>;
@@ -594,6 +602,14 @@ class GlicInstanceImpl : public GlicInstance,
       browser_collection_observation_{this};
   base::ScopedObservation<Host, Host::Observer> host_observation_{this};
   bool zss_warming_enabled_ = true;
+  enum class DaisyChainingSuppressionState {
+    kDefault,
+    kSuppressed,
+    kUnlocked,
+  };
+
+  DaisyChainingSuppressionState daisy_chaining_suppression_state_ =
+      DaisyChainingSuppressionState::kDefault;
 
   std::unique_ptr<GlicZeroStateSuggestionsManager>
       zero_state_suggestions_manager_;

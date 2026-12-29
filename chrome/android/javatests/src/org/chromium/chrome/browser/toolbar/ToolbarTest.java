@@ -5,7 +5,6 @@
 package org.chromium.chrome.browser.toolbar;
 
 import static androidx.test.espresso.Espresso.onView;
-import static androidx.test.espresso.action.ViewActions.click;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
 import static androidx.test.espresso.matcher.ViewMatchers.isDescendantOfA;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
@@ -20,7 +19,6 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-import static org.chromium.base.test.transit.ViewFinder.waitForView;
 import static org.chromium.chrome.browser.url_constants.UrlConstantResolver.getOriginalNativeNtpUrl;
 
 import android.content.ComponentCallbacks;
@@ -48,6 +46,7 @@ import org.mockito.junit.MockitoJUnit;
 import org.mockito.junit.MockitoRule;
 
 import org.chromium.base.ThreadUtils;
+import org.chromium.base.test.transit.Outcome;
 import org.chromium.base.test.util.Batch;
 import org.chromium.base.test.util.Criteria;
 import org.chromium.base.test.util.CriteriaHelper;
@@ -94,7 +93,6 @@ import org.chromium.chrome.test.transit.ntp.RegularNewTabPageStation;
 import org.chromium.chrome.test.transit.page.WebPageStation;
 import org.chromium.chrome.test.util.ChromeTabUtils;
 import org.chromium.chrome.test.util.MenuUtils;
-import org.chromium.chrome.test.util.NewTabPageTestUtils;
 import org.chromium.chrome.test.util.OmniboxTestUtils;
 import org.chromium.components.browser_ui.widget.scrim.ScrimManager;
 import org.chromium.components.embedder_support.util.UrlConstants;
@@ -347,11 +345,7 @@ public class ToolbarTest {
         boolean wantPrefocus = !KeyboardUtils.shouldShowImeWithHardwareKeyboard(mActivity);
 
         // Open a new tab from the tab switcher.
-        waitForView(withId(R.id.tab_switcher_button)).click();
-        onView(withId(R.id.toolbar_action_button)).check(matches(isDisplayed()));
-        onView(withId(R.id.toolbar_action_button)).perform(click());
-
-        LayoutTestUtils.waitForLayout(mActivity.getLayoutManager(), LayoutType.BROWSING);
+        mPage.openRegularTabSwitcher().openNewTab();
 
         // Verify that the omnibox is in the correct focus state when the NTP is loaded.
         CriteriaHelper.pollUiThread(
@@ -520,7 +514,13 @@ public class ToolbarTest {
                             mActivityTestRule.getActivityTab(), Matchers.is(incognitoNtpTab));
                 });
 
-        NewTabPageTestUtils.waitForNtpLoaded(incognitoNtpTab);
+        IncognitoNewTabPageStation incognitoNtp =
+                IncognitoNewTabPageStation.newBuilder()
+                        .withTabAlreadySelected(incognitoNtpTab)
+                        .build();
+        Outcome.hopOnAt(mActivity, incognitoNtp)
+                .withoutDefaultChild(incognitoNtp.getDefaultToolbar())
+                .await();
 
         verifyBottomControlsAccessibilityOrder(toolbarPhone, incognitoNtpTab.getView());
     }
@@ -550,7 +550,13 @@ public class ToolbarTest {
                     Criteria.checkThat(
                             mActivityTestRule.getActivityTab(), Matchers.is(incognitoNtpTab));
                 });
-        NewTabPageTestUtils.waitForNtpLoaded(incognitoNtpTab);
+        IncognitoNewTabPageStation incognitoNtp =
+                IncognitoNewTabPageStation.newBuilder()
+                        .withTabAlreadySelected(incognitoNtpTab)
+                        .build();
+        Outcome.hopOnAt(mActivity, incognitoNtp)
+                .withoutDefaultChild(incognitoNtp.getDefaultToolbar())
+                .await();
 
         ToolbarPhone toolbarPhone =
                 (ToolbarPhone) mActivity.getToolbarManager().getToolbarLayoutForTesting();
@@ -587,9 +593,13 @@ public class ToolbarTest {
         // 6. Exit the tab switcher.
         LayoutTestUtils.startShowingAndWaitForLayout(
                 mActivity.getLayoutManager(), LayoutType.BROWSING, false);
-        // TODO(crbug.com/428022848): Hop on with NewTabPageTestUtils once the NTP Stations handle
-        // bottom controls after exiting the Hub, where the toolbar view stays invisible.
-        ChromeTabUtils.waitForNtpLoaded(incognitoNtpTab);
+        IncognitoNewTabPageStation incognitoNtp =
+                IncognitoNewTabPageStation.newBuilder()
+                        .withTabAlreadySelected(incognitoNtpTab)
+                        .build();
+        Outcome.hopOnAt(mActivity, incognitoNtp)
+                .withoutDefaultChild(incognitoNtp.getDefaultToolbar())
+                .await();
 
         // 7. Verify accessibility order is restored.
         verifyBottomControlsAccessibilityOrder(toolbarPhone, incognitoNtpTab.getView());

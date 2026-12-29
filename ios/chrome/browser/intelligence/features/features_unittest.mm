@@ -23,17 +23,6 @@
 #import "testing/platform_test.h"
 #import "ui/base/device_form_factor.h"
 
-namespace {
-
-// Returns true when running on a form factor where Gemini Actor is unsupported
-// (tablet or iPhone Duo).
-bool IsUnsupportedGeminiActorFormFactor() {
-  return ui::GetDeviceFormFactor() == ui::DEVICE_FORM_FACTOR_TABLET ||
-         IsDuoDevice();
-}
-
-}  // namespace
-
 class ActorFeaturesTest : public PlatformTest {
  protected:
   base::test::TaskEnvironment task_environment_;
@@ -195,68 +184,6 @@ TEST_F(ActorFeaturesTest, IsGeminiLuminousEnabled_FeatureFlagDisabled) {
   EXPECT_FALSE(IsGeminiLuminousEnabled());
 }
 
-TEST_F(ActorFeaturesTest, GeminiFREExperimentVariants) {
-  // Enabled by default with Lightweight.
-  EXPECT_TRUE(IsGeminiFREExperimentEnabled());
-  EXPECT_FALSE(IsGeminiVisualRichFREEnabled());
-  EXPECT_TRUE(IsGeminiLightweightFREEnabled());
-
-  // Explicitly disabled.
-  {
-    base::test::ScopedFeatureList scoped_feature_list;
-    scoped_feature_list.InitAndDisableFeature(kGeminiFREExperiment);
-    EXPECT_FALSE(IsGeminiFREExperimentEnabled());
-    EXPECT_FALSE(IsGeminiVisualRichFREEnabled());
-    EXPECT_FALSE(IsGeminiLightweightFREEnabled());
-  }
-
-  // Enabled with no parameters defaults to Lightweight.
-  {
-    base::test::ScopedFeatureList scoped_feature_list;
-    scoped_feature_list.InitAndEnableFeature(kGeminiFREExperiment);
-    EXPECT_TRUE(IsGeminiFREExperimentEnabled());
-    EXPECT_FALSE(IsGeminiVisualRichFREEnabled());
-    EXPECT_TRUE(IsGeminiLightweightFREEnabled());
-  }
-
-  // Enabled with explicit "visual-rich" parameter.
-  {
-    base::test::ScopedFeatureList scoped_feature_list;
-    base::FieldTrialParams params;
-    params[kGeminiFREExperimentParam] = kGeminiFREExperimentParamVisualRich;
-    scoped_feature_list.InitAndEnableFeatureWithParameters(kGeminiFREExperiment,
-                                                           params);
-    EXPECT_TRUE(IsGeminiFREExperimentEnabled());
-    EXPECT_TRUE(IsGeminiVisualRichFREEnabled());
-    EXPECT_FALSE(IsGeminiLightweightFREEnabled());
-  }
-
-  // Enabled with "lightweight-convenience" parameter.
-  {
-    base::test::ScopedFeatureList scoped_feature_list;
-    base::FieldTrialParams params;
-    params[kGeminiFREExperimentParam] =
-        kGeminiFREExperimentParamLightweightConvenience;
-    scoped_feature_list.InitAndEnableFeatureWithParameters(kGeminiFREExperiment,
-                                                           params);
-    EXPECT_TRUE(IsGeminiFREExperimentEnabled());
-    EXPECT_FALSE(IsGeminiVisualRichFREEnabled());
-    EXPECT_TRUE(IsGeminiLightweightFREEnabled());
-  }
-
-  // Enabled with an unrecognized/legacy parameter defaults to Lightweight.
-  {
-    base::test::ScopedFeatureList scoped_feature_list;
-    base::FieldTrialParams params;
-    params[kGeminiFREExperimentParam] = "unknown-variant";
-    scoped_feature_list.InitAndEnableFeatureWithParameters(kGeminiFREExperiment,
-                                                           params);
-    EXPECT_TRUE(IsGeminiFREExperimentEnabled());
-    EXPECT_FALSE(IsGeminiVisualRichFREEnabled());
-    EXPECT_TRUE(IsGeminiLightweightFREEnabled());
-  }
-}
-
 TEST_F(ActorFeaturesTest, IsGeminiExperimentalGuidedOnboardingEnabled) {
   // Disabled by default.
   EXPECT_FALSE(IsGeminiExperimentalGuidedOnboardingEnabled());
@@ -300,11 +227,13 @@ TEST_F(ActorFeaturesTest, GeminiActorEnabledOnlyOnNonDuoPhone) {
   scoped_feature_list.InitWithFeatures(
       {kPageActionMenu, kActorTools, kGeminiActor}, {});
 
-  if (IsUnsupportedGeminiActorFormFactor()) {
-    EXPECT_FALSE(IsGeminiActorEnabled());
-  } else {
-    EXPECT_TRUE(IsGeminiActorEnabled());
-  }
+  // Spelled out rather than calling `IsGeminiActorFormFactorSupported()`, so
+  // that it is verified against an independent expectation.
+  const bool is_supported_form_factor =
+      ui::GetDeviceFormFactor() != ui::DEVICE_FORM_FACTOR_TABLET &&
+      !IsDuoDevice();
+  EXPECT_EQ(is_supported_form_factor, IsGeminiActorFormFactorSupported());
+  EXPECT_EQ(is_supported_form_factor, IsGeminiActorEnabled());
 }
 
 // Tests that Gemini Actor backgrounding follows the continued-processing flag
@@ -319,7 +248,7 @@ TEST_F(ActorFeaturesTest, TestGeminiActorBackgroundingEnabled) {
 
   const bool is_unsupported_environment =
       !base::ios::IsRunningOnIOS27OrLater() ||
-      IsUnsupportedGeminiActorFormFactor();
+      !IsGeminiActorFormFactorSupported();
   if (is_unsupported_environment) {
     EXPECT_FALSE(IsGeminiActorBackgroundingEnabled());
   } else {
@@ -367,7 +296,7 @@ TEST_F(ActorFeaturesTest,
 
   const bool is_unsupported_environment =
       !base::ios::IsRunningOnIOS27OrLater() ||
-      IsUnsupportedGeminiActorFormFactor();
+      !IsGeminiActorFormFactorSupported();
   if (is_unsupported_environment) {
     EXPECT_FALSE(base::FieldTrialList::IsTrialActive(
         page_action_menu_trial->trial_name()));
@@ -501,34 +430,33 @@ TEST_F(ActorFeaturesTest,
   EXPECT_FALSE(IsGeminiLiveEnabled());
 }
 
-// Tests that `IsActorBackgroundedSceneRenderingModeEnabled()` is false by
+// Tests that `IsActorSustainedPageModeEnabled()` is false by
 // default, even when `kActorTools` is enabled.
-TEST_F(ActorFeaturesTest, BackgroundedSceneRenderingModeDisabledByDefault) {
-  EXPECT_FALSE(IsActorBackgroundedSceneRenderingModeEnabled());
+TEST_F(ActorFeaturesTest, SustainedPageModeDisabledByDefault) {
+  EXPECT_FALSE(IsActorSustainedPageModeEnabled());
 
   base::test::ScopedFeatureList scoped_feature_list;
   scoped_feature_list.InitAndEnableFeature(kActorTools);
-  EXPECT_FALSE(IsActorBackgroundedSceneRenderingModeEnabled());
+  EXPECT_FALSE(IsActorSustainedPageModeEnabled());
 }
 
-// Tests that `IsActorBackgroundedSceneRenderingModeEnabled()` returns false
-// when `kActorBackgroundedSceneRenderingMode` is enabled without `kActorTools`.
-TEST_F(ActorFeaturesTest, BackgroundedSceneRenderingModeRequiresActorTools) {
+// Tests that `IsActorSustainedPageModeEnabled()` returns false
+// when `kActorSustainedPageMode` is enabled without `kActorTools`.
+TEST_F(ActorFeaturesTest, SustainedPageModeRequiresActorTools) {
   base::test::ScopedFeatureList scoped_feature_list;
-  scoped_feature_list.InitWithFeatures({kActorBackgroundedSceneRenderingMode},
+  scoped_feature_list.InitWithFeatures({kActorSustainedPageMode},
                                        {kActorTools});
-  EXPECT_FALSE(IsActorBackgroundedSceneRenderingModeEnabled());
+  EXPECT_FALSE(IsActorSustainedPageModeEnabled());
 }
 
-// Tests that `IsActorBackgroundedSceneRenderingModeEnabled()` returns true when
-// `kActorTools` and `kActorBackgroundedSceneRenderingMode` are enabled, even
+// Tests that `IsActorSustainedPageModeEnabled()` returns true when
+// `kActorTools` and `kActorSustainedPageMode` are enabled, even
 // when `kPageActionMenu`, `kGeminiActor`, and
 // `kEnableBackgroundContinuedProcessing` are disabled.
-TEST_F(ActorFeaturesTest,
-       BackgroundedSceneRenderingModeIgnoresProviderSpecificFlags) {
+TEST_F(ActorFeaturesTest, SustainedPageModeIgnoresProviderSpecificFlags) {
   base::test::ScopedFeatureList scoped_feature_list;
   scoped_feature_list.InitWithFeatures(
-      {kActorTools, kActorBackgroundedSceneRenderingMode},
+      {kActorTools, kActorSustainedPageMode},
       {kPageActionMenu, kGeminiActor, kEnableBackgroundContinuedProcessing});
-  EXPECT_TRUE(IsActorBackgroundedSceneRenderingModeEnabled());
+  EXPECT_TRUE(IsActorSustainedPageModeEnabled());
 }

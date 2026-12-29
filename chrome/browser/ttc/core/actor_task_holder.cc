@@ -6,16 +6,19 @@
 
 #include <optional>
 #include <string>
+#include <utility>
 
 #include "base/check.h"
+#include "base/memory/weak_ptr.h"
 #include "base/strings/string_number_conversions.h"
+#include "chrome/browser/actor/actor_flow_delegate.h"
 #include "chrome/browser/actor/actor_keyed_service.h"
 #include "chrome/browser/actor/actor_task.h"
+#include "chrome/browser/actor/actor_task_options.h"
 #include "chrome/browser/critical_actions/critical_action_factory.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ttc/core/session_controller_impl.h"
 #include "chrome/browser/ttc/core/session_journal_impl.h"
-#include "chrome/browser/ttc/core/ttc_actor_ui_state_manager.h"
 #include "chrome/browser/ttc/core/ttc_keyed_service.h"
 #include "components/actor/core/task_source_info.h"
 #include "components/critical_actions/core/browser/critical_action_service.h"
@@ -23,12 +26,14 @@
 namespace ttc {
 
 ActorTaskHolder::ActorTaskHolder(SessionControllerImpl& session_controller)
-    : session_controller_(session_controller) {
+    : session_controller_(session_controller),
+      task_delegate_(session_controller) {
   // Start the task up front so that the whole session is journaled under it.
   EnsureTaskCreated();
 }
 
 ActorTaskHolder::~ActorTaskHolder() {
+  task_delegate_.Reset();
   if (!task_id_.is_null()) {
     auto* actor_service = actor::ActorKeyedService::Get(GetProfile());
     CHECK(actor_service);
@@ -64,6 +69,7 @@ actor::TaskId ActorTaskHolder::EnsureTaskCreated() {
 
   actor::ActorTaskOptions options;
   options.delegate = task_delegate_.GetWeakPtr();
+  options.flow_delegate = flow_delegate_.GetWeakPtr();
   options.allowed_schemes =
       actor::ActorKeyedService::AllowedSchemes::kRequireHttpsOrHttpOrNtp;
   options.retain_tabs_after_act = false;

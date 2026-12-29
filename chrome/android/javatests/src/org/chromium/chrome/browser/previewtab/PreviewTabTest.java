@@ -4,7 +4,9 @@
 
 package org.chromium.chrome.browser.previewtab;
 
+import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewGroup.MarginLayoutParams;
 
 import androidx.test.filters.MediumTest;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -16,11 +18,13 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 
 import org.chromium.base.ThreadUtils;
+import org.chromium.base.test.transit.Triggers;
 import org.chromium.base.test.util.CallbackHelper;
 import org.chromium.base.test.util.CommandLineFlags;
 import org.chromium.base.test.util.CriteriaHelper;
 import org.chromium.base.test.util.DisabledTest;
 import org.chromium.base.test.util.Feature;
+import org.chromium.build.annotations.Nullable;
 import org.chromium.chrome.R;
 import org.chromium.chrome.browser.ChromeTabbedActivity;
 import org.chromium.chrome.browser.app.ChromeActivity;
@@ -40,11 +44,16 @@ import org.chromium.chrome.test.transit.ChromeTransitTestRules;
 import org.chromium.chrome.test.transit.FreshCtaTransitTestRule;
 import org.chromium.chrome.test.transit.page.WebPageStation;
 import org.chromium.chrome.test.util.browser.contextmenu.ContextMenuUtils;
+import org.chromium.components.browser_ui.bottomsheet.BottomSheetContent;
 import org.chromium.components.browser_ui.bottomsheet.BottomSheetController;
 import org.chromium.components.browser_ui.bottomsheet.BottomSheetController.SheetState;
 import org.chromium.components.browser_ui.bottomsheet.BottomSheetTestSupport;
 import org.chromium.content_public.browser.NavigationHandle;
 import org.chromium.content_public.browser.WebContents;
+import org.chromium.content_public.browser.test.transit.FrameInfoUpdatedCondition;
+import org.chromium.content_public.browser.test.transit.HtmlElement;
+import org.chromium.content_public.browser.test.transit.WebContentsHitTestDataCondition;
+import org.chromium.content_public.browser.test.transit.WebPage;
 import org.chromium.content_public.browser.test.util.DOMUtils;
 import org.chromium.content_public.browser.test.util.JavaScriptUtils;
 import org.chromium.content_public.common.ContentSwitches;
@@ -72,7 +81,26 @@ public class PreviewTabTest {
             "/chrome/test/data/android/previewtab/preview_tab.html";
     private static final String PREVIEW_TAB_DOM_ID = "previewTab";
     private static final String NEAR_BOTTOM_DOM_ID = "nearBottom";
-    private static final String ANOTHER_PAGE_DOM_ID = "anotherPage";
+
+    private static class PreviewTabPage extends WebPage {
+        public final HtmlElement anotherPageLink = declareHtmlElement("#anotherPage");
+
+        PreviewTabPage(Supplier<@Nullable WebContents> webContentsSupplier) {
+            super(webContentsSupplier);
+            // Unlike a WebPage hosted in WebPageStation, a standalone WebPage has no host Station
+            // waiting for frame info or hit-test data before clickTo() dispatches input.
+            declareEnterCondition(new FrameInfoUpdatedCondition(this::getWebContents));
+            declareEnterCondition(new WebContentsHitTestDataCondition(this::getWebContents));
+        }
+    }
+
+    private static class AnotherPreviewTabPage extends WebPage {
+        public final HtmlElement lipsum = declareHtmlElement("#lipsum");
+
+        AnotherPreviewTabPage(Supplier<@Nullable WebContents> webContentsSupplier) {
+            super(webContentsSupplier);
+        }
+    }
 
     private EphemeralTabCoordinator mEphemeralTabCoordinator;
     private BottomSheetTestSupport mSheetTestSupport;
@@ -83,11 +111,9 @@ public class PreviewTabTest {
         public final CallbackHelper onToolbarCreatedCallback = new CallbackHelper();
         public final CallbackHelper onNavigationStartedCallback = new CallbackHelper();
         public final CallbackHelper onTitleSetCallback = new CallbackHelper();
-        public ViewGroup mToolbarView;
 
         @Override
         public void onToolbarCreated(ViewGroup toolbarView) {
-            mToolbarView = toolbarView;
             onToolbarCreatedCallback.notifyCalled();
         }
 
@@ -138,6 +164,18 @@ public class PreviewTabTest {
         Assert.assertFalse(
                 "The Preview Tab should have closed but did not indicate closed",
                 mEphemeralTabCoordinator.isOpened());
+    }
+
+    private void closePreviewTab(WebPage page) {
+        page.runOnUiThreadTo(
+                        () -> {
+                            mEphemeralTabCoordinator.close();
+                            mSheetTestSupport.endAllAnimations();
+                        })
+                .exitState();
+        Assert.assertFalse(
+                "The Preview Tab should have closed but did not indicate closed",
+                ThreadUtils.runOnUiThreadBlocking(mEphemeralTabCoordinator::isOpened));
     }
 
     private void openUrlInPreviewTab(String url) throws Exception {
@@ -283,44 +321,67 @@ public class PreviewTabTest {
         Assert.assertFalse("Contextual Search should be active", csManager.isSuppressed());
     }
 
+    private @Nullable WebContents getCommittedPreviewTabWebContents() {
+        return ThreadUtils.runOnUiThreadBlocking(
+                () -> {
+                    WebContents wc = mEphemeralTabCoordinator.getWebContentsForTesting();
+                    // Wait for the initial navigation to commit so DisplayedCondition does not
+                    // initialize a renderer or run JS on the initial empty document.
+                    if (wc == null || wc.isDestroyed() || wc.getLastCommittedUrl().isEmpty()) {
+                        return null;
+                    }
+                    return wc;
+                });
+    }
+
     /** Test that the observer methods are being notified on events. */
     @Test
     @MediumTest
     @Feature({"PreviewTab"})
-    @DisabledTest(message = "https://crbug.com/40890672")
     public void testObserverMethods() throws TimeoutException {
         ThreadUtils.runOnUiThreadBlocking(
                 () -> mEphemeralTabCoordinator.addObserver(mEphemeralTabObserver));
 
         // Open Preview Tab.
-        ThreadUtils.runOnUiThreadBlocking(
-                () ->
-                        mEphemeralTabCoordinator.requestOpenSheet(
-                                new GURL(mActivityTestRule.getTestServer().getURL(PREVIEW_TAB)),
-                                null,
-                                "PreviewTab",
-                                mActivityTestRule.getProfile(false),
-                                /* canPromoteToNewTab= */ true,
-                                /* shouldHaveContextMenu= */ true,
-                                /* initiatorOrigin= */ null,
-                                /* additionalNavigationParams= */ null,
-                                () -> {}));
-        endAnimations();
+        PreviewTabPage previewPage =
+                Triggers.runOnUiThreadTo(
+                                () -> {
+                                    mEphemeralTabCoordinator.requestOpenSheet(
+                                            new GURL(
+                                                    mActivityTestRule
+                                                            .getTestServer()
+                                                            .getURL(PREVIEW_TAB)),
+                                            null,
+                                            "PreviewTab",
+                                            mActivityTestRule.getProfile(false),
+                                            /* canPromoteToNewTab= */ true,
+                                            /* shouldHaveContextMenu= */ true,
+                                            /* initiatorOrigin= */ null,
+                                            /* additionalNavigationParams= */ null,
+                                            () -> {});
+                                    mSheetTestSupport.endAllAnimations();
+                                })
+                        .enterState(new PreviewTabPage(this::getCommittedPreviewTabWebContents));
 
         mEphemeralTabObserver.onToolbarCreatedCallback.waitForCallback(0, 1);
         mEphemeralTabObserver.onNavigationStartedCallback.waitForCallback(0, 1);
         mEphemeralTabObserver.onTitleSetCallback.waitForCallback(0, 1);
 
         // Navigate to another page in preview tab.
-        DOMUtils.clickNode(
-                mEphemeralTabCoordinator.getWebContentsForTesting(), ANOTHER_PAGE_DOM_ID);
+        AnotherPreviewTabPage anotherPage =
+                previewPage
+                        .anotherPageLink
+                        .clickTo()
+                        .exitStateAnd()
+                        .enterState(
+                                new AnotherPreviewTabPage(this::getCommittedPreviewTabWebContents));
         endAnimations();
 
         mEphemeralTabObserver.onNavigationStartedCallback.waitForCallback(1, 1);
         mEphemeralTabObserver.onTitleSetCallback.waitForCallback(1, 1);
         Assert.assertEquals(1, mEphemeralTabObserver.onToolbarCreatedCallback.getCallCount());
 
-        closePreviewTab();
+        closePreviewTab(anotherPage);
     }
 
     /**
@@ -352,14 +413,15 @@ public class PreviewTabTest {
         closePreviewTab();
     }
 
-    /** Test that the drag handlebar is focusable, clickable, and expands/collapses the sheet. */
+    /**
+     * Test that the built-in drag handlebar is visible, focusable, clickable, offsets the sheet
+     * containers, clamps constrained content height without clipping ThinWebView, and handles
+     * clicks.
+     */
     @Test
     @MediumTest
     @Feature({"PreviewTab"})
     public void testDragHandlebarFocusAndClick() throws Throwable {
-        ThreadUtils.runOnUiThreadBlocking(
-                () -> mEphemeralTabCoordinator.addObserver(mEphemeralTabObserver));
-
         // Open Preview Tab.
         ThreadUtils.runOnUiThreadBlocking(
                 () ->
@@ -374,17 +436,6 @@ public class PreviewTabTest {
                                 /* additionalNavigationParams= */ null,
                                 () -> {}));
         endAnimations();
-        mEphemeralTabObserver.onToolbarCreatedCallback.waitForCallback(0, 1);
-
-        ViewGroup toolbar = mEphemeralTabObserver.mToolbarView;
-        Assert.assertNotNull("Toolbar should not be null", toolbar);
-
-        android.view.View dragHandlebar = toolbar.findViewById(R.id.drag_handlebar);
-        Assert.assertNotNull("Drag handlebar should not be null", dragHandlebar);
-
-        // Verify focusability and clickability for keyboard/accessibility users
-        Assert.assertTrue("Drag handlebar should be focusable", dragHandlebar.isFocusable());
-        Assert.assertTrue("Drag handlebar should be clickable", dragHandlebar.isClickable());
 
         BottomSheetController controller =
                 mActivityTestRule
@@ -392,15 +443,100 @@ public class PreviewTabTest {
                         .getRootUiCoordinatorForTesting()
                         .getBottomSheetController();
 
-        // Ephemeral Tab opens directly in FULL state as it does not support PEEK/HALF
+        // Ephemeral Tab opens directly in FULL state as it does not support PEEK/HALF.
         CriteriaHelper.pollUiThread(
-                () -> controller.getSheetState() == SheetState.FULL,
-                "Preview Tab did not reach FULL state");
+                () -> {
+                    BottomSheetContent content = controller.getCurrentSheetContent();
+                    return controller.getSheetState() == SheetState.FULL
+                            && content != null
+                            && content.getContentView().getPaddingTop() > 0;
+                },
+                "Preview Tab did not reach FULL state with toolbar padding applied");
 
-        // Perform click on drag handlebar on the UI thread.
+        View handlebar =
+                ThreadUtils.runOnUiThreadBlocking(
+                        () -> {
+                            BottomSheetContent content = controller.getCurrentSheetContent();
+                            Assert.assertNotNull("Sheet content should not be null", content);
+                            Assert.assertTrue(
+                                    "Sheet content should enable built-in handlebar",
+                                    content.showHandlebar());
+
+                            View bottomSheet =
+                                    mActivityTestRule.getActivity().findViewById(R.id.bottom_sheet);
+                            View builtInHandlebar = bottomSheet.findViewById(R.id.handlebar);
+                            Assert.assertNotNull(
+                                    "Built-in handlebar should not be null", builtInHandlebar);
+                            Assert.assertEquals(
+                                    "Built-in handlebar should be visible",
+                                    View.VISIBLE,
+                                    builtInHandlebar.getVisibility());
+                            int handlebarHeight = builtInHandlebar.getMeasuredHeight();
+                            Assert.assertTrue(
+                                    "Built-in handlebar height should be positive",
+                                    handlebarHeight > 0);
+
+                            View contentContainer =
+                                    bottomSheet.findViewById(R.id.bottom_sheet_content);
+                            MarginLayoutParams contentParams =
+                                    (MarginLayoutParams) contentContainer.getLayoutParams();
+                            Assert.assertEquals(
+                                    "Content container top margin should match handlebar height",
+                                    handlebarHeight,
+                                    contentParams.topMargin);
+
+                            View toolbarContainer =
+                                    bottomSheet.findViewById(R.id.bottom_sheet_toolbar_container);
+                            MarginLayoutParams toolbarParams =
+                                    (MarginLayoutParams) toolbarContainer.getLayoutParams();
+                            Assert.assertEquals(
+                                    "Toolbar container top margin should match handlebar height",
+                                    handlebarHeight,
+                                    toolbarParams.topMargin);
+
+                            // Verify focusability and clickability for keyboard users.
+                            Assert.assertTrue(
+                                    "Built-in handlebar should be focusable",
+                                    builtInHandlebar.isFocusable());
+                            Assert.assertTrue(
+                                    "Built-in handlebar should be clickable",
+                                    builtInHandlebar.isClickable());
+
+                            // Verify constrained AT_MOST measurement shrinks ThinWebView to fit
+                            // instead of clipping its bottom.
+                            ViewGroup contentView = (ViewGroup) content.getContentView();
+                            int widthSpec =
+                                    View.MeasureSpec.makeMeasureSpec(
+                                            contentView.getWidth(), View.MeasureSpec.EXACTLY);
+                            int originalHeight = contentView.getMeasuredHeight();
+                            int toolbarPadding = contentView.getPaddingTop();
+                            int constrainedHeight = originalHeight - 50;
+                            Assert.assertTrue(
+                                    "Constrained height should exceed toolbar padding",
+                                    constrainedHeight > toolbarPadding);
+                            contentView.measure(
+                                    widthSpec,
+                                    View.MeasureSpec.makeMeasureSpec(
+                                            constrainedHeight, View.MeasureSpec.AT_MOST));
+                            Assert.assertEquals(
+                                    "Content view should clamp to AT_MOST bound",
+                                    constrainedHeight,
+                                    contentView.getMeasuredHeight());
+                            Assert.assertEquals(
+                                    "ThinWebView should shrink to fit within clamped content view",
+                                    constrainedHeight - toolbarPadding,
+                                    contentView.getChildAt(0).getMeasuredHeight());
+                            contentView.measure(
+                                    widthSpec,
+                                    View.MeasureSpec.makeMeasureSpec(
+                                            originalHeight, View.MeasureSpec.EXACTLY));
+                            return builtInHandlebar;
+                        });
+
+        // Perform click on the built-in handlebar on the UI thread.
         // It should be actionable (no crash) and remain in FULL state since collapse is not
         // supported.
-        ThreadUtils.runOnUiThreadBlocking(() -> dragHandlebar.performClick());
+        ThreadUtils.runOnUiThreadBlocking(() -> handlebar.performClick());
         endAnimations();
         CriteriaHelper.pollUiThread(
                 () -> controller.getSheetState() == SheetState.FULL,

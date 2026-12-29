@@ -191,17 +191,12 @@ public abstract class BaseSuggestionViewProcessor implements SuggestionProcessor
             return;
         }
 
-        // The dot only marks the suggestion, so it isn't a button. It shows next to the remove
-        // button and when the suggestion can't be refined, and taps on it open the suggestion. It
-        // keeps its own accent color instead of the icon tint.
-        boolean showDot = suggestion.getActionIconType() == ActionIconType.DOT;
-        if (showDot) {
-            model.set(
-                    BaseSuggestionViewProperties.END_ICON,
-                    OmniboxDrawableState.forSmallIcon(
-                            mUiContext.resourceProvider,
-                            R.drawable.ic_action_dot_24dp,
-                            /* allowTint= */ false));
+        // The dot and the navigation arrow only mark the suggestion, so they aren't buttons. They
+        // show next to the remove button and when the suggestion can't be refined, and taps on them
+        // open the suggestion.
+        OmniboxDrawableState endIcon = actionIconTypeToEndIcon(suggestion.getActionIconType());
+        if (endIcon != null) {
+            model.set(BaseSuggestionViewProperties.END_ICON, endIcon);
         }
 
         if (mShouldShowRemoveButton) {
@@ -224,8 +219,8 @@ public abstract class BaseSuggestionViewProcessor implements SuggestionProcessor
             return;
         }
 
-        // The dot replaces the refine button.
-        if (showDot || !suggestion.isRefineable()) return;
+        // The end icon replaces the refine button.
+        if (endIcon != null || !suggestion.isRefineable()) return;
 
         String iconString =
                 mUiContext.resourceProvider.getString(
@@ -252,6 +247,28 @@ public abstract class BaseSuggestionViewProcessor implements SuggestionProcessor
     }
 
     /**
+     * Returns the icon to show at the end of the suggestion for the given action icon type, or null
+     * if the type has none.
+     */
+    private @Nullable OmniboxDrawableState actionIconTypeToEndIcon(
+            @ActionIconType int actionIconType) {
+        return switch (actionIconType) {
+            // The dot keeps its own accent color instead of the icon tint.
+            case ActionIconType.DOT ->
+                    OmniboxDrawableState.forSmallIcon(
+                            mUiContext.resourceProvider,
+                            R.drawable.ic_action_dot_24dp,
+                            /* allowTint= */ false);
+            case ActionIconType.NAVIGATION_ARROW ->
+                    OmniboxDrawableState.forSmallIcon(
+                            mUiContext.resourceProvider,
+                            R.drawable.outline_chevron_right_24dp,
+                            /* allowTint= */ true);
+            default -> null;
+        };
+    }
+
+    /**
      * Returns the icon state for the remove suggestion button. Wraps the standard close button icon
      * in a LayerDrawable to scale it as needed while keeping it centered within the button view.
      */
@@ -261,7 +278,8 @@ public abstract class BaseSuggestionViewProcessor implements SuggestionProcessor
             int sizePx =
                     mUiContext.resourceProvider.getDimen(
                             R.dimen.omnibox_suggestion_remove_button_icon_size);
-            Drawable baseIcon = mUiContext.resourceProvider.getDrawable(R.drawable.btn_close);
+            Drawable baseIcon =
+                    mUiContext.resourceProvider.getDrawable(R.drawable.material_ic_close_24dp);
             LayerDrawable drawable = new LayerDrawable(new Drawable[] {baseIcon});
             drawable.setLayerGravity(0, Gravity.CENTER);
             drawable.setLayerWidth(0, sizePx);

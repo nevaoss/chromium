@@ -1247,6 +1247,9 @@ void RenderFrameDevToolsAgentHost::UpdateResourceLoaderFactories() {
 std::optional<network::CrossOriginEmbedderPolicy>
 RenderFrameDevToolsAgentHost::cross_origin_embedder_policy(
     const std::string& id) {
+  if (!frame_host_) {
+    return std::nullopt;
+  }
   FrameTreeNode* frame_tree_node =
       protocol::FrameTreeNodeFromDevToolsFrameToken(
           frame_host_->frame_tree_node(), id);
@@ -1260,6 +1263,9 @@ RenderFrameDevToolsAgentHost::cross_origin_embedder_policy(
 std::optional<network::CrossOriginOpenerPolicy>
 RenderFrameDevToolsAgentHost::cross_origin_opener_policy(
     const std::string& id) {
+  if (!frame_host_) {
+    return std::nullopt;
+  }
   FrameTreeNode* frame_tree_node =
       protocol::FrameTreeNodeFromDevToolsFrameToken(
           frame_host_->frame_tree_node(), id);
@@ -1272,6 +1278,9 @@ RenderFrameDevToolsAgentHost::cross_origin_opener_policy(
 
 std::optional<std::vector<network::mojom::ContentSecurityPolicyHeader>>
 RenderFrameDevToolsAgentHost::content_security_policy(const std::string& id) {
+  if (!frame_host_) {
+    return std::nullopt;
+  }
   FrameTreeNode* frame_tree_node =
       protocol::FrameTreeNodeFromDevToolsFrameToken(
           frame_host_->frame_tree_node(), id);

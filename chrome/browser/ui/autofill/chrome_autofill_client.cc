@@ -31,7 +31,6 @@
 #include "chrome/browser/account_settings/account_setting_service_factory.h"
 #include "chrome/browser/actor/actor_critical_action_logger.h"
 #include "chrome/browser/actor/actor_keyed_service.h"
-#include "chrome/browser/actor/actor_surface_handle.h"
 #include "chrome/browser/actor/actor_task.h"
 #include "chrome/browser/affiliations/affiliation_service_factory.h"
 #include "chrome/browser/autofill/address_normalizer_factory.h"
@@ -106,6 +105,7 @@
 #include "chrome/common/url_constants.h"
 #include "chrome/common/webui_url_constants.h"
 #include "components/account_settings/account_setting_service.h"
+#include "components/actor/core/actor_surface_handle.h"
 #include "components/application_locale_storage/application_locale_storage.h"
 #include "components/autofill/content/browser/content_autofill_driver.h"
 #include "components/autofill/content/browser/content_autofill_driver_factory.h"
@@ -1858,6 +1858,9 @@ void ChromeAutofillClient::ShowAutofillAiAttributionVerification(
             web_contents());
   }
   autofill_ai_attribution_verification_sheet_bridge_->RequestShowContent(
+      l10n_util::GetStringFUTF16(
+          IDS_AUTOFILL_AI_ATTRIBUTION_VERIFICATION_SHEET_TITLE,
+          entity.type().GetNameForI18n()),
       EntityAttributeUpdateDetails::GetUpdatedAttributesDetails(
           entity, /*old_entity=*/std::nullopt, GetAppLocale()),
       std::move(decision_cb));
@@ -1918,10 +1921,8 @@ void ChromeAutofillClient::OnActorTaskStateChange(actor::ActorTask& task) {
           .conversation_id = task.source_info().id.value_or(""),
           .task_id = task_id,
           .is_under_user_control = task.IsUnderUserControl(),
-          .critical_action_logger_supports_task_source =
-              actor::ActorCriticalActionLogger::IsTaskSourceSupported(
-                  task.source_info().type),
-          .skip_history_recording = task.skip_history_recording(),
+          .should_log_critical_actions =
+              actor::ActorCriticalActionLogger::ShouldLogForTask(task),
       });
 
   // If the task was just created, known forms should be reparsed to ensure that

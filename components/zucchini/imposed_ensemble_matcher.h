@@ -34,7 +34,7 @@ class ImposedMatchParser {
 
   ImposedMatchParser();
   ImposedMatchParser(const ImposedMatchParser&) = delete;
-  const ImposedMatchParser& operator=(const ImposedMatchParser&) = delete;
+  ImposedMatchParser& operator=(const ImposedMatchParser&) = delete;
   ~ImposedMatchParser();
 
   // Parses |imposed_matches| and writes the results to member variables.
@@ -45,7 +45,7 @@ class ImposedMatchParser {
   Status Parse(std::string imposed_matches,
                ConstBufferView old_image,
                ConstBufferView new_image,
-               ElementDetector&& detector);
+               const ElementDetector& detector);
 
   size_t num_identical() const { return num_identical_; }
   std::vector<ElementMatch>* mutable_matches() { return &matches_; }
@@ -67,8 +67,7 @@ class ImposedEnsembleMatcher : public EnsembleMatcher {
   // Validation is performed in RunMatch().
   explicit ImposedEnsembleMatcher(const std::string& imposed_matches);
   ImposedEnsembleMatcher(const ImposedEnsembleMatcher&) = delete;
-  const ImposedEnsembleMatcher& operator=(const ImposedEnsembleMatcher&) =
-      delete;
+  ImposedEnsembleMatcher& operator=(const ImposedEnsembleMatcher&) = delete;
   ~ImposedEnsembleMatcher() override;
 
   // EnsembleMatcher:

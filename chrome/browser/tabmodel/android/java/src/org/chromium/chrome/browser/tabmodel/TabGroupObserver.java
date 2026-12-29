@@ -6,7 +6,6 @@ package org.chromium.chrome.browser.tabmodel;
 
 import androidx.annotation.IntDef;
 
-import org.chromium.base.Token;
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.chrome.browser.tab.Tab;
 import org.chromium.components.tab_groups.TabGroupColorId;
@@ -124,7 +123,7 @@ public interface TabGroupObserver {
      * @param tabGroupId The tab group id.
      * @param newColor The new color.
      */
-    default void didChangeTabGroupColor(Token tabGroupId, @TabGroupColorId int newColor) {}
+    default void didChangeTabGroupColor(TabGroupId tabGroupId, @TabGroupColorId int newColor) {}
 
     /**
      * This method is called when a tab group is collapsed or expanded on the tab strip.
@@ -134,7 +133,7 @@ public interface TabGroupObserver {
      * @param animate Whether the collapse or expand should be animated.
      */
     default void didChangeTabGroupCollapsed(
-            Token tabGroupId, boolean isCollapsed, boolean animate) {}
+            TabGroupId tabGroupId, boolean isCollapsed, boolean animate) {}
 
     /**
      * This method is called after a tab group's visual data (title, color, or collapsed state) is
@@ -142,7 +141,7 @@ public interface TabGroupObserver {
      *
      * @param tabGroupId The tab group ID.
      */
-    default void onTabGroupVisualsChanged(Token tabGroupId) {}
+    default void onTabGroupVisualsChanged(TabGroupId tabGroupId) {}
 
     /**
      * Called when a tab group is about to be removed from the tab model (e.g. as a result of
@@ -150,7 +149,7 @@ public interface TabGroupObserver {
      *
      * @param tabGroupId The tab group id being removed.
      */
-    default void onTabGroupRemoving(Token tabGroupId) {}
+    default void onTabGroupRemoving(TabGroupId tabGroupId) {}
 
     /**
      * Called when a tab group is removed from the tab model. This could be the result of merging
@@ -160,7 +159,7 @@ public interface TabGroupObserver {
      * @param removalReason The {@link DidRemoveTabGroupReason} for the group being removed.
      */
     default void didRemoveTabGroup(
-            Token oldTabGroupId, @DidRemoveTabGroupReason int removalReason) {}
+            TabGroupId oldTabGroupId, @DidRemoveTabGroupReason int removalReason) {}
 
     /**
      * Called when a tab group closure starts.
@@ -168,5 +167,5 @@ public interface TabGroupObserver {
      * @param tabGroupId The tab group id.
      * @param isHiding Whether the tab group is set to hide.
      */
-    default void willCloseTabGroup(Token tabGroupId, boolean isHiding) {}
+    default void willCloseTabGroup(TabGroupId tabGroupId, boolean isHiding) {}
 }

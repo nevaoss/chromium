@@ -16,6 +16,7 @@
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/run_until.h"
 #include "base/test/scoped_feature_list.h"
+#include "build/build_config.h"
 #include "chrome/browser/autocomplete/aim_eligibility_service_factory.h"
 #include "chrome/browser/autocomplete/chrome_autocomplete_provider_client.h"
 #include "chrome/browser/contextual_search/contextual_search_service_factory.h"
@@ -65,6 +66,7 @@
 #include "components/contextual_tasks/public/mock_contextual_tasks_service.h"
 #include "components/keyed_service/content/browser_context_dependency_manager.h"
 #include "components/lens/lens_features.h"
+#include "components/lens/lens_overlay_dismissal_source.h"
 #include "components/lens/lens_overlay_invocation_source.h"
 #include "components/lens/lens_overlay_permission_utils.h"
 #include "components/omnibox/browser/aim_eligibility_service_features.h"
@@ -78,6 +80,7 @@
 #include "components/sessions/content/session_tab_helper.h"
 #include "components/sessions/core/session_id.h"
 #include "components/signin/public/identity_manager/identity_manager.h"
+#include "components/ukm/test_ukm_recorder.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/web_contents_observer.h"
@@ -89,6 +92,7 @@
 #include "net/test/embedded_test_server/http_request.h"
 #include "net/test/embedded_test_server/http_response.h"
 #include "pdf/buildflags.h"
+#include "services/metrics/public/cpp/ukm_builders.h"
 #include "third_party/lens_server_proto/lens_overlay_contextual_inputs.pb.h"
 #include "third_party/lens_server_proto/lens_overlay_server.pb.h"
 #include "third_party/skia/include/core/SkBitmap.h"
@@ -1201,6 +1205,55 @@ IN_PROC_BROWSER_TEST_F(
   EXPECT_TRUE(controller->IsShowingUI());
 }
 
+IN_PROC_BROWSER_TEST_F(
+    ContextualTasksLensInteractionBrowserTest,
+    OmniboxContextualSuggestionRecordsInvocationResultedInSearch) {
+  base::HistogramTester histogram_tester;
+  ukm::TestAutoSetUkmRecorder test_ukm_recorder;
+  WaitForPaint();
+
+  auto* controller = GetLensSearchController();
+  ASSERT_TRUE(controller);
+  ASSERT_TRUE(controller->IsOff());
+
+  // Issue a headless contextual text query via Omnibox contextual suggestion.
+  controller->IssueContextualSearchRequest(
+      lens::LensOverlayInvocationSource::kOmniboxContextualSuggestion,
+      GURL("https://www.google.com/search?q=test+query"),
+      omnibox::AutocompleteMatchType::kSearchSuggest,
+      /*is_zero_prefix_suggestion=*/true,
+      /*grant_session_permission=*/true);
+
+  // Wait for the side panel to open and the posted CloseLensSync task to end
+  // the Lens session and record end-of-session metrics.
+  ASSERT_TRUE(
+      base::test::RunUntil([&]() { return IsContextualTasksSidePanelOpen(); }));
+  ASSERT_TRUE(base::test::RunUntil([&]() { return controller->IsOff(); }));
+
+  histogram_tester.ExpectUniqueSample(
+      "Lens.Overlay.Dismissed",
+      lens::LensOverlayDismissalSource::kContextualTasksQuerySubmitted, 1);
+  histogram_tester.ExpectUniqueSample("Lens.Overlay.InvocationResultedInSearch",
+                                      true, 1);
+  histogram_tester.ExpectUniqueSample(
+      "Lens.Overlay.ByInvocationSource.OmniboxContextualSuggestion."
+      "InvocationResultedInSearch",
+      true, 1);
+  histogram_tester.ExpectTotalCount("Lens.Overlay.TimeToFirstInteraction", 0);
+
+  auto entries = test_ukm_recorder.GetEntriesByName(
+      ukm::builders::Lens_Overlay_SessionEnd::kEntryName);
+  ASSERT_EQ(1u, entries.size());
+  test_ukm_recorder.ExpectEntryMetric(
+      entries[0], ukm::builders::Lens_Overlay_SessionEnd::kInvocationSourceName,
+      static_cast<int64_t>(
+          lens::LensOverlayInvocationSource::kOmniboxContextualSuggestion));
+  test_ukm_recorder.ExpectEntryMetric(
+      entries[0],
+      ukm::builders::Lens_Overlay_SessionEnd::kInvocationResultedInSearchName,
+      true);
+}
+
 #if BUILDFLAG(IS_CHROMEOS)
 #define MAYBE_SubsequentRegionSelectionLoadsNewResult \
   DISABLED_SubsequentRegionSelectionLoadsNewResult
@@ -1267,9 +1320,20 @@ class ContextualTasksLensInteractionWebUiComposeboxBrowserTest
   }
 };
 
+// This test turns off the rearchitecture flags, so the Contextual Tasks WebUI
+// runs its legacy composebox app. On Linux ASan that page takes 12-35 seconds
+// to load and the test takes 40-90 seconds, so it hits the 90 second test
+// launcher timeout.
+#if BUILDFLAG(IS_LINUX) && defined(ADDRESS_SANITIZER)
+#define MAYBE_SubsequentRegionSelectionFromComposeboxAddsVisualSelection \
+  DISABLED_SubsequentRegionSelectionFromComposeboxAddsVisualSelection
+#else
+#define MAYBE_SubsequentRegionSelectionFromComposeboxAddsVisualSelection \
+  SubsequentRegionSelectionFromComposeboxAddsVisualSelection
+#endif
 IN_PROC_BROWSER_TEST_F(
     ContextualTasksLensInteractionWebUiComposeboxBrowserTest,
-    SubsequentRegionSelectionFromComposeboxAddsVisualSelection) {
+    MAYBE_SubsequentRegionSelectionFromComposeboxAddsVisualSelection) {
   // Wait for the page to be painted to prevent flakiness when screenshotting.
   WaitForPaint();
 

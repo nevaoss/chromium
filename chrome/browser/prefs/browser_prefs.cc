@@ -424,7 +424,6 @@
 #include "chrome/browser/ash/net/ash_proxy_monitor.h"
 #include "chrome/browser/ash/net/network_throttling_observer.h"
 #include "chrome/browser/ash/net/secure_dns_manager.h"
-#include "chrome/browser/ash/net/system_client_cert_network_observer.h"
 #include "chrome/browser/ash/net/system_proxy_manager.h"
 #include "chrome/browser/ash/performance/doze_mode_power_status_scheduler.h"
 #include "chrome/browser/ash/platform_keys/key_permissions/key_permissions_manager_impl.h"
@@ -500,6 +499,7 @@
 #include "chromeos/ash/components/report/report_controller.h"
 #include "chromeos/ash/components/settings/device_settings_cache.h"
 #include "chromeos/ash/components/system/scheduler_configuration_manager_base.h"
+#include "chromeos/ash/components/system_client_cert/system_client_cert_network_observer.h"
 #include "chromeos/ash/components/timezone/timezone_resolver.h"
 #include "chromeos/ash/experiences/arc/arc_prefs.h"
 #include "chromeos/ash/experiences/policy/restriction_schedule/post_logout_notification_controller.h"
@@ -1268,6 +1268,23 @@ constexpr char kFeedOnDeviceUserActionsCollector[] =
 constexpr char kNtpToolChipsVisible[] = "NewTabPage.ToolChipsVisible";
 #endif  // BUILDFLAG(ENABLE_WEBUI_NTP)
 
+// Deprecated 12/2026.
+constexpr char kNtpPromoPrefDisabled[] = "in_product_help.ntp_promos.disabled";
+
+// Deprecated 12/2026.
+constexpr char kContextualCueingUcbContextualSearchImpressions[] =
+    "contextual_cueing.ucb.contextualsearch.impressions";
+constexpr char kContextualCueingUcbContextualSearchClicks[] =
+    "contextual_cueing.ucb.contextualsearch.clicks";
+constexpr char kContextualCueingUcbContextualSearchDismissals[] =
+    "contextual_cueing.ucb.contextualsearch.dismissals";
+
+#if BUILDFLAG(IS_CHROMEOS)
+// Deprecated 12/2026.
+constexpr char kPrintingOAuth2AuthorizationServers[] =
+    "printing.oauth2_authorization_servers";
+#endif  // BUILDFLAG(IS_CHROMEOS)
+
 // Register local state used only for migration (clearing or moving to a new
 // key).
 void RegisterLocalStatePrefsForMigration(PrefRegistrySimple* registry) {
@@ -1369,6 +1386,11 @@ void RegisterLocalStatePrefsForMigration(PrefRegistrySimple* registry) {
   registry->RegisterDictionaryPref(kUmaCellDataUse);
   registry->RegisterDictionaryPref(kUserCellDataUse);
 #endif  // BUILDFLAG(IS_ANDROID)
+
+#if BUILDFLAG(IS_CHROMEOS)
+  // Deprecated 12/2026.
+  registry->RegisterDictionaryPref(kPrintingOAuth2AuthorizationServers);
+#endif  // BUILDFLAG(IS_CHROMEOS)
 }
 
 // Register prefs used only for migration (clearing or moving to a new key).
@@ -1846,6 +1868,16 @@ void RegisterProfilePrefsForMigration(
   // Deprecated 12/2026.
   registry->RegisterBooleanPref(kNtpToolChipsVisible, true);
 #endif  // BUILDFLAG(ENABLE_WEBUI_NTP)
+
+  // Deprecated 12/2026.
+  registry->RegisterBooleanPref(kNtpPromoPrefDisabled, false);
+
+  // Deprecated 12/2026.
+  registry->RegisterIntegerPref(kContextualCueingUcbContextualSearchImpressions,
+                                0);
+  registry->RegisterIntegerPref(kContextualCueingUcbContextualSearchClicks, 0);
+  registry->RegisterIntegerPref(kContextualCueingUcbContextualSearchDismissals,
+                                0);
 }
 
 }  // namespace
@@ -1894,7 +1926,6 @@ void RegisterLocalState(PrefRegistrySimple* registry) {
   language::GeoLanguageProvider::RegisterLocalStatePrefs(registry);
   language::UlpLanguageCodeLocator::RegisterLocalStatePrefs(registry);
   memory::EnterpriseMemoryLimitPrefObserver::RegisterPrefs(registry);
-  metrics::RegisterDemographicsLocalStatePrefs(registry);
   metrics::TabStatsTracker::RegisterPrefs(registry);
   network_time::NetworkTimeTracker::RegisterPrefs(registry);
   omnibox::RegisterLocalStatePrefs(registry);
@@ -2266,6 +2297,7 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry,
   permissions::RegisterProfilePrefs(registry);
   content_settings::RegisterMediaCaptureProfilePrefs(registry);
   PlatformNotificationServiceImpl::RegisterProfilePrefs(registry);
+  policy::BrowserPolicyConnector::RegisterProfilePrefs(registry);
   policy::URLBlocklistManager::RegisterProfilePrefs(registry);
   PolicyUI::RegisterProfilePrefs(registry);
   PrefProxyConfigTrackerImpl::RegisterProfilePrefs(registry);
@@ -2297,6 +2329,7 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry,
   // official Dictation shortcuts are finalized.
   registry->RegisterStringPref(prefs::kVoiceTypingPressAndHoldHotkey,
                                "Ctrl+Shift+Alt+D");
+  registry->RegisterBooleanPref(prefs::kVoiceTypingOnDeviceEnabled, false);
 
 #if !BUILDFLAG(IS_ANDROID)
   indigo::prefs::RegisterProfilePrefs(registry);
@@ -2906,6 +2939,9 @@ void MigrateObsoleteLocalStatePrefs(PrefService* local_state) {
     local_state->ClearPref(ash::prefs::kDnsOverHttpsSalt);
     local_state->ClearPref(ash::prefs::kDnsOverHttpsTemplatesWithIdentifiers);
   }
+
+  // Added 12/2026.
+  local_state->ClearPref(kPrintingOAuth2AuthorizationServers);
 #endif  // BUILDFLAG(IS_CHROMEOS)
 
   // Please don't delete the following line. It is used by PRESUBMIT.py.
@@ -3407,6 +3443,14 @@ void MigrateObsoleteProfilePrefs(PrefService* profile_prefs,
   // Added 12/2026.
   profile_prefs->ClearPref(kNtpToolChipsVisible);
 #endif  // BUILDFLAG(ENABLE_WEBUI_NTP)
+
+  // Added 12/2026.
+  profile_prefs->ClearPref(kNtpPromoPrefDisabled);
+
+  // Added 12/2026.
+  profile_prefs->ClearPref(kContextualCueingUcbContextualSearchImpressions);
+  profile_prefs->ClearPref(kContextualCueingUcbContextualSearchClicks);
+  profile_prefs->ClearPref(kContextualCueingUcbContextualSearchDismissals);
 
   // Please don't delete the following line. It is used by PRESUBMIT.py.
   // END_MIGRATE_OBSOLETE_PROFILE_PREFS

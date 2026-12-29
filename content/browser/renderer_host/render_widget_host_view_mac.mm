@@ -897,8 +897,11 @@ void RenderWidgetHostViewMac::OnTextSelectionChanged(
   if (!selection)
     return;
 
-  ns_view_->SetTextSelection(selection->text(), selection->offset(),
-                             selection->range());
+  // Omit masked password text so AppKit and app shims never receive it,
+  // while keeping the offset and range intact.
+  ns_view_->SetTextSelection(
+      selection->is_masked() ? std::u16string() : selection->text(),
+      selection->offset(), selection->range());
 }
 
 void RenderWidgetHostViewMac::OnGestureEvent(
@@ -993,6 +996,9 @@ void RenderWidgetHostViewMac::ShutdownAndDisconnect() {
   }
 
   // Destroy the local and remote bridges to the NSView.
+  if (cursor_manager_) {
+    cursor_manager_->ViewBeingDestroyed(this);
+  }
   ns_view_ = nullptr;
   in_process_ns_view_bridge_.reset();
   remote_ns_view_client_receiver_.reset();
@@ -1152,7 +1158,9 @@ void RenderWidgetHostViewMac::GetPageTextForSpeech(SpeechCallback callback) {
 void RenderWidgetHostViewMac::SpeakSelection() {
   const TextInputManager::TextSelection* selection = GetTextSelection();
   if (selection && !selection->selected_text().empty()) {
-    ui::TextServicesContextMenu::SpeakText(selection->selected_text());
+    if (!selection->is_masked()) {
+      ui::TextServicesContextMenu::SpeakText(selection->selected_text());
+    }
     return;
   }
 
@@ -2090,8 +2098,12 @@ void RenderWidgetHostViewMac::OnBoundsInWindowChanged(
     view_bounds_in_window_dip_.set_size(view_bounds_in_window_dip.size());
   }
 
-  if (view_size_changed)
+  if (view_size_changed) {
     UpdateScreenInfo();
+    if (cursor_manager_ && !destroy_pending()) {
+      cursor_manager_->RefreshCursor();
+    }
+  }
 }
 
 void RenderWidgetHostViewMac::OnWindowFrameInScreenChanged(
@@ -2179,6 +2191,12 @@ void RenderWidgetHostViewMac::RouteOrProcessMouseEvent(
     host()->GetInputEventRouter()->RouteMouseEvent(this, &web_event,
                                                    latency_info);
   } else {
+    if (!IsPointerLocked() && GetRootView() == this) {
+      if (input::CursorManager* cursor_manager = GetCursorManager();
+          cursor_manager && !cursor_manager->HasViewUnderCursorOverride()) {
+        cursor_manager->UpdateCursorPositionForMouseEvent(web_event);
+      }
+    }
     ProcessMouseEvent(web_event, latency_info);
   }
 
@@ -2757,10 +2775,8 @@ void RenderWidgetHostViewMac::OnGotStringForDictionaryOverlay(
     ui::mojom::AttributedStringPtr attributed_string,
     const gfx::Point& baseline_point_in_layout_space) {
   if (!attributed_string || attributed_string->string.empty()) {
-    // The PDF plugin does not support getting the attributed string for a
-    // range. Until it does, use NSPerformService(), which opens Dictionary.app.
-    // TODO(shuchen): Support GetStringFromRange() for PDF.
-    // https://crbug.com/152438
+    // The renderer has no attributed string for the point or the range. Use
+    // NSPerformService(), which opens Dictionary.app.
     // This often just opens a blank dictionary, not the definition of |string|.
     // https://crbug.com/830047
     // This path will be taken, inappropriately, when a lookup gesture was
@@ -2768,6 +2784,9 @@ void RenderWidgetHostViewMac::OnGotStringForDictionaryOverlay(
     // selected.
     // https://crbug.com/830906
     if (auto* selection = GetTextSelection()) {
+      if (selection->is_masked()) {
+        return;
+      }
       const std::u16string& selected_text = selection->selected_text();
       NSString* ns_selected_text = base::SysUTF16ToNSString(selected_text);
       if ([ns_selected_text length] == 0)

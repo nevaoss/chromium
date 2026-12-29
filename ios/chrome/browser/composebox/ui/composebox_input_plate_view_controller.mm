@@ -776,12 +776,16 @@ UIImage* SendButtonImage(BOOL highlighted,
   // Attachments can change without the tool changing, e.g. when an image is
   // attached in regular search.
   BOOL hasAttachmentsChanged = (_state.hasAttachments != state.hasAttachments);
+  // A tool's hint depends on where its query goes, which can change without
+  // the tool changing.
+  BOOL fulfillmentChanged = (_state.willFulfillInAIM != state.willFulfillInAIM);
   BOOL uiConfigChanged = (_state.uiConfig != state.uiConfig);
 
   _state = state;
 
   // Trigger updates conditionally
-  if (activeToolChanged || hasAttachmentsChanged || uiConfigChanged) {
+  if (activeToolChanged || hasAttachmentsChanged || fulfillmentChanged ||
+      uiConfigChanged) {
     [self updatePlaceholderText];
   }
 
@@ -2107,7 +2111,7 @@ UIImage* SendButtonImage(BOOL highlighted,
   config.attributedTitle =
       [[NSAttributedString alloc] initWithString:title
                                       attributes:@{NSFontAttributeName : font}];
-  config.image = [_state.uiConfig iconForTool:ComposeboxMode::kPTM];
+  config.image = [_state.uiConfig chipIconForTool:ComposeboxMode::kPTM];
   NSDirectionalEdgeInsets insets = kModeIndicatorButtonInsets;
   if (hasTitle) {
     insets.trailing += kXButtonWidthInButton;

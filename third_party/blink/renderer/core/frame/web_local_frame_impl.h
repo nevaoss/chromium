@@ -285,6 +285,8 @@ class CORE_EXPORT WebLocalFrameImpl final
   void RemoveSpellingMarkers() override;
   void RemoveSpellingMarkersUnderWords(
       const std::vector<WebString>& words) override;
+  void RemoveSpellingMarkersIf(
+      base::FunctionRef<bool(const WebString& marker_text)> matches) override;
   WebContentSettingsClient* GetContentSettingsClient() const override;
   void SetContentSettingsClient(WebContentSettingsClient*) override;
   const mojom::RendererContentSettingsPtr& GetContentSettings() const override;
@@ -379,7 +381,6 @@ class CORE_EXPORT WebLocalFrameImpl final
 #if BUILDFLAG(IS_WIN)
   WebFontFamilyNames GetWebFontFamilyNames() const override;
 #endif
-  void SetTargetToCurrentHistoryItem(const WebString& target) override;
   void UpdateCurrentHistoryItem() override;
   PageState CurrentHistoryItemToPageState() override;
   WebHistoryItem GetCurrentHistoryItem() const override;
@@ -454,6 +455,7 @@ class CORE_EXPORT WebLocalFrameImpl final
       WebFrame* previous_sibling,
       FrameInsertType,
       const AtomicString& name,
+      const String& unique_name,
       WindowAgentFactory*,
       WebFrame* opener,
       const DocumentToken& document_token,
@@ -565,6 +567,10 @@ class CORE_EXPORT WebLocalFrameImpl final
 
   FindInPage* GetFindInPage() const { return find_in_page_.Get(); }
 
+  bool HasCurrentHistoryItem() const {
+    return current_history_item_ != nullptr;
+  }
+
   TextFinder* GetTextFinder() const;
   // Returns the text finder object if it already exists.
   // Otherwise creates it and then returns.
@@ -653,9 +659,6 @@ class CORE_EXPORT WebLocalFrameImpl final
                                bool discard_duplicates) override;
 
   void AddInspectorIssueImpl(mojom::blink::InspectorIssueCode code) override;
-  void AddUserReidentificationIssueImpl(
-      std::optional<std::string> devtools_request_id,
-      const WebURL& affected_request_url) override;
   void AddGenericIssueImpl(mojom::blink::GenericIssueErrorType error_type,
                            int violating_node_id) override;
   void AddGenericIssueImpl(mojom::blink::GenericIssueErrorType error_type,
@@ -712,6 +715,8 @@ class CORE_EXPORT WebLocalFrameImpl final
       WebFrame* previous_sibling,
       FrameInsertType,
       const AtomicString& name,
+      const String& unique_name,
+      bool freeze_unique_name,
       WindowAgentFactory*,
       WebFrame* opener,
       const DocumentToken& document_token,
@@ -722,9 +727,8 @@ class CORE_EXPORT WebLocalFrameImpl final
       const StorageKey& storage_key,
       ukm::SourceId document_ukm_source_id,
       const KURL& creator_base_url,
-      network::mojom::blink::WebSandboxFlags sandbox_flags =
-          network::mojom::blink::WebSandboxFlags::kNone,
-      std::unique_ptr<base::UnguessableToken> sandbox_origin_token = nullptr);
+      network::mojom::blink::WebSandboxFlags sandbox_flags,
+      std::unique_ptr<base::UnguessableToken> sandbox_origin_token);
 
   // This function converts mojom::BackForwardCacheNotRestoredReasonsPtr to
   // mojom::blink::BackForwardCacheNotRestoredReasonsPtr.

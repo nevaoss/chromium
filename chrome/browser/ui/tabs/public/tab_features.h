@@ -192,10 +192,6 @@ class ContextualCueingController;
 class ContextualCueingWebContentsObserver;
 }  // namespace contextual_cueing
 
-namespace contextual_search {
-class ContextualSearchCueTabState;
-}  // namespace contextual_search
-
 namespace contextual_tasks {
 class ContextualTasksTabNavigationObserver;
 class ContextualTasksTabVisitTracker;
@@ -325,12 +321,6 @@ class CollaborationMessagingTabData;
 namespace tasks {
 class TaskTabHelper;
 }  // namespace tasks
-
-#if !BUILDFLAG(IS_ANDROID)
-namespace record_replay {
-class RecordReplayClient;
-}  // namespace record_replay
-#endif
 
 namespace lens {
 class GoogleSearchSuggestionTool;
@@ -621,10 +611,6 @@ class TabFeatures {
   // Per-tab eligibility state for the glic contextual cue.
   std::unique_ptr<glic::GlicCueTabState> glic_cue_tab_state_;
 
-  // Per-tab eligibility state for the contextual search contextual cue.
-  std::unique_ptr<contextual_search::ContextualSearchCueTabState>
-      contextual_search_cue_tab_state_;
-
   std::unique_ptr<memory_saver::MemorySaverChipController>
       memory_saver_chip_controller_;
 
@@ -718,10 +704,6 @@ class TabFeatures {
       ask_before_http_dialog_controller_;
 
   std::unique_ptr<actor::ActorSurfaceTabHelper> actor_surface_tab_helper_;
-
-#if !BUILDFLAG(IS_ANDROID)
-  std::unique_ptr<record_replay::RecordReplayClient> record_replay_client_;
-#endif
 
   std::unique_ptr<lens::TabContextualizationController>
       tab_contextualization_controller_;

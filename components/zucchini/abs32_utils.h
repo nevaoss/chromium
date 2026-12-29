@@ -24,6 +24,7 @@ class AbsoluteAddress {
  public:
   AbsoluteAddress(Bitness bitness, uint64_t image_base);
   AbsoluteAddress(AbsoluteAddress&&);
+  AbsoluteAddress& operator=(AbsoluteAddress&&) = delete;
   ~AbsoluteAddress();
 
   // Attempts to translate |rva| to an abs32 address. On success, assigns
@@ -69,11 +70,12 @@ class Abs32RvaExtractorWin32 {
   // Requires |lo| <= |hi|, and they must not straddle a reference body (with
   // length |addr.width()|) in |abs32_locations|.
   Abs32RvaExtractorWin32(ConstBufferView image,
-                         AbsoluteAddress&& addr,
+                         AbsoluteAddress addr,
                          const std::deque<offset_t>& abs32_locations,
                          offset_t lo,
                          offset_t hi);
   Abs32RvaExtractorWin32(Abs32RvaExtractorWin32&&);
+  Abs32RvaExtractorWin32& operator=(Abs32RvaExtractorWin32&&) = delete;
   ~Abs32RvaExtractorWin32();
 
   // Visits given abs32 locations, rejects invalid locations and non-existent
@@ -91,10 +93,10 @@ class Abs32RvaExtractorWin32 {
 // |abs32_rva_extractor_|.
 class Abs32ReaderWin32 : public ReferenceReader {
  public:
-  Abs32ReaderWin32(Abs32RvaExtractorWin32&& abs32_rva_extractor,
+  Abs32ReaderWin32(Abs32RvaExtractorWin32 abs32_rva_extractor,
                    const AddressTranslator& translator);
   Abs32ReaderWin32(const Abs32ReaderWin32&) = delete;
-  const Abs32ReaderWin32& operator=(const Abs32ReaderWin32&) = delete;
+  Abs32ReaderWin32& operator=(const Abs32ReaderWin32&) = delete;
   ~Abs32ReaderWin32() override;
 
   // ReferenceReader:
@@ -110,10 +112,10 @@ class Abs32ReaderWin32 : public ReferenceReader {
 class Abs32WriterWin32 : public ReferenceWriter {
  public:
   Abs32WriterWin32(MutableBufferView image,
-                   AbsoluteAddress&& addr,
+                   AbsoluteAddress addr,
                    const AddressTranslator& translator);
   Abs32WriterWin32(const Abs32WriterWin32&) = delete;
-  const Abs32WriterWin32& operator=(const Abs32WriterWin32&) = delete;
+  Abs32WriterWin32& operator=(const Abs32WriterWin32&) = delete;
   ~Abs32WriterWin32() override;
 
   // ReferenceWriter:
@@ -128,7 +130,7 @@ class Abs32WriterWin32 : public ReferenceWriter {
 // Given a list of abs32 |locations|, removes all elements whose targets cannot
 // be translated. Returns the number of elements removed.
 size_t RemoveUntranslatableAbs32(ConstBufferView image,
-                                 AbsoluteAddress&& addr,
+                                 AbsoluteAddress addr,
                                  const AddressTranslator& translator,
                                  std::deque<offset_t>* locations);
 

@@ -13,7 +13,7 @@ import("//neva/neva.gni")
 declare_args() {
   # Controls whether Chromium uses the legacy TFLite checkout or the new LiteRT
   # code.
-  use_litert_tflite = false
+  use_litert_tflite = true
 
   # This enables building TFLite with XNNPACK.
   # TODO(neva): Please remove is_webos flag when webOS supports this.

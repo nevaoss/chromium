@@ -7,6 +7,8 @@ package org.chromium.chrome.test.transit.page;
 import static androidx.test.espresso.matcher.ViewMatchers.withContentDescription;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 
+import static org.hamcrest.Matchers.is;
+
 import static org.chromium.base.test.transit.ViewSpec.viewSpec;
 import static org.chromium.chrome.browser.url_constants.UrlConstantResolver.getOriginalNativeNtpUrl;
 import static org.chromium.chrome.browser.url_constants.UrlConstantResolver.getOriginalNtpUrl;
@@ -19,6 +21,7 @@ import android.view.View;
 import com.google.errorprone.annotations.CheckReturnValue;
 
 import org.chromium.base.DeviceInfo;
+import org.chromium.base.TriStateUtils;
 import org.chromium.base.test.transit.Condition;
 import org.chromium.base.test.transit.Outcome;
 import org.chromium.base.test.transit.SimpleConditions;
@@ -40,6 +43,7 @@ import org.chromium.chrome.browser.tab.Tab;
 import org.chromium.chrome.browser.tab.TabLaunchType;
 import org.chromium.chrome.browser.tab.TabSelectionType;
 import org.chromium.chrome.browser.tabmodel.TabClosingSource;
+import org.chromium.chrome.browser.tabmodel.TabModel;
 import org.chromium.chrome.browser.tabmodel.TabModelUtils;
 import org.chromium.chrome.browser.url_constants.UrlOverrideUtils;
 import org.chromium.chrome.test.transit.ChromeTriggers;
@@ -54,6 +58,7 @@ import org.chromium.chrome.test.transit.omnibox.OmniboxFacility;
 import org.chromium.chrome.test.transit.signin.SignedOutAccountMenuFacility;
 import org.chromium.chrome.test.transit.tab_search.TabSearchOverlayFacility;
 import org.chromium.chrome.test.transit.tab_strip.TabStripFacility;
+import org.chromium.chrome.test.transit.tabmodel.TabAddedCondition;
 import org.chromium.chrome.test.transit.tabmodel.TabClosingCondition;
 import org.chromium.chrome.test.transit.toolbar.ToolbarFacility;
 import org.chromium.chrome.test.transit.vertical_tabs.VerticalTabsFacility;
@@ -88,12 +93,21 @@ public class CtaPageStation extends BasePageStation<ChromeTabbedActivity> {
 
     /** Use the CtaPageStation's subclass |newBuilder()|. */
     protected CtaPageStation(Config config) {
+        this(config, new ToolbarFacility());
+    }
+
+    /**
+     * Use the CtaPageStation's subclass |newBuilder()|.
+     *
+     * @param defaultToolbar the ToolbarFacility entered by default with this Station.
+     */
+    protected CtaPageStation(Config config, ToolbarFacility defaultToolbar) {
         super(ChromeTabbedActivity.class, config);
 
         declareEnterCondition(
                 new LayoutTypeVisibleCondition(mActivityElement, LayoutType.BROWSING));
 
-        mToolbar = declareDefaultChild(new ToolbarFacility());
+        mToolbar = declareDefaultChild(defaultToolbar);
     }
 
     /** Returns the ACTIVE toolbar of this Station. */
@@ -187,14 +201,14 @@ public class CtaPageStation extends BasePageStation<ChromeTabbedActivity> {
         return expectTabStrip().openTabSearchOverlay();
     }
 
-    /** Opens the Tab Search overlay via keyboard shortcut (Alt+Shift+A). */
+    /** Opens the Tab Search overlay via keyboard shortcut (Ctrl+Shift+A). */
     public TabSearchOverlayFacility<CtaPageStation> openTabSearchOverlayViaShortcut() {
         assert ChromeFeatureList.sTabSearchForDesktop.isEnabled();
         return runOnUiThreadTo(
                         () -> {
                             ChromeTabbedActivity activity = getActivity();
                             long now = SystemClock.uptimeMillis();
-                            int metaState = KeyEvent.META_ALT_ON | KeyEvent.META_SHIFT_ON;
+                            int metaState = KeyEvent.META_CTRL_ON | KeyEvent.META_SHIFT_ON;
                             activity.dispatchKeyEvent(
                                     new KeyEvent(
                                             now,
@@ -227,6 +241,16 @@ public class CtaPageStation extends BasePageStation<ChromeTabbedActivity> {
         assert !mIsIncognito || !IncognitoUtils.shouldOpenIncognitoAsWindow()
                 : "Regular tabs can only be opened in regular (non-incognito) windows.";
         return ChromeTriggers.invokeCustomMenuActionTo(R.id.new_tab_menu_id, this);
+    }
+
+    /**
+     * Shortcut to open the native NTP in a new tab programmatically, even with the WebUI NTP
+     * override.
+     */
+    public RegularNewTabPageStation openNativeNtpInNewTabFast() {
+        assert !mIsIncognito : "Opens the regular native NTP, so start from a regular tab.";
+        return openFakeLink(
+                getOriginalNativeNtpUrl(), RegularNewTabPageStation.newNativeNtpBuilder());
     }
 
     /**
@@ -359,6 +383,45 @@ public class CtaPageStation extends BasePageStation<ChromeTabbedActivity> {
                 .andWaitFor(new TabClosingCondition(tabModelElement));
     }
 
+    /** Outcome: a new background tab is added to this TabModel and loads |expectedUrl|. */
+    public Outcome<Tab> backgroundTabLoaded(String expectedUrl) {
+        return backgroundTabLoaded(getTabModel(), expectedUrl);
+    }
+
+    /**
+     * Outcome: a new tab is added to |tabModel| and loads |expectedUrl|.
+     *
+     * <p>Doesn't need an active Station, e.g. for a window behind another one (not RESUMED).
+     */
+    public static Outcome<Tab> backgroundTabLoaded(TabModel tabModel, String expectedUrl) {
+        TabAddedCondition tabAdded = new TabAddedCondition(1, () -> tabModel);
+        return Outcome.waitFor(
+                        tabAdded,
+                        new PageLoadedCondition(
+                                tabAdded, TriStateUtils.from(tabModel.isOffTheRecord())),
+                        new PageUrlCondition(is(expectedUrl), tabAdded))
+                .returning(tabAdded);
+    }
+
+    /**
+     * Another existing tab is selected and restores its Omnibox input, so the Omnibox is focused.
+     * |pageBuilder| should expect the Omnibox focused, e.g. with an {@link OmniboxFacility}.
+     */
+    public <T extends CtaPageStation> Outcome<T> tabSelectedWithOmniboxFocused(
+            Builder<T> pageBuilder) {
+        return withOmniboxFocused(
+                pageBuilder.withIncognito(mIsIncognito).inSelectedTab(), getActivity());
+    }
+
+    /**
+     * |page| is reached with the Omnibox focused. Phones hide the toolbar buttons while focused, so
+     * {@link #getDefaultToolbar()} is skipped there.
+     */
+    protected static <T extends CtaPageStation> Outcome<T> withOmniboxFocused(
+            Outcome<T> page, ChromeTabbedActivity activity) {
+        return activity.isTablet() ? page : page.withoutDefaultChild(p -> p.getDefaultToolbar());
+    }
+
     /**
      * Closes the current tab programmatically, without undo, and arrives at the tab selected next
      * in the same TabModel.
@@ -413,6 +476,15 @@ public class CtaPageStation extends BasePageStation<ChromeTabbedActivity> {
                         ? getOriginalNtpUrl()
                         : getOriginalNativeNtpUrl();
         return loadPageProgrammatically(ntpUrl, RegularNewTabPageStation.newBuilder());
+    }
+
+    /**
+     * Loads the native NTP in the same tab and waits to transition, even with the WebUI NTP
+     * override.
+     */
+    public RegularNewTabPageStation loadNativeNtp() {
+        return loadPageProgrammatically(
+                getOriginalNativeNtpUrl(), RegularNewTabPageStation.newNativeNtpBuilder());
     }
 
     public WebPageStation loadAboutBlank() {

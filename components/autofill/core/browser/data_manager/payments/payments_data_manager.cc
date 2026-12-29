@@ -43,6 +43,7 @@
 #include "components/autofill/core/browser/data_model/payments/credit_card_cloud_token_data.h"
 #include "components/autofill/core/browser/data_model/payments/ewallet.h"
 #include "components/autofill/core/browser/data_model/payments/payment_instrument.h"
+#include "components/autofill/core/browser/foundations/autofill_client.h"
 #include "components/autofill/core/browser/geo/autofill_country.h"
 #include "components/autofill/core/browser/integrators/optimization_guide/autofill_optimization_guide_decider.h"
 #include "components/autofill/core/browser/metrics/autofill_metrics.h"
@@ -79,6 +80,7 @@
 #include "components/sync/service/sync_user_settings.h"
 #include "components/webdata/common/web_data_results.h"
 #include "components/webdata/common/web_data_service_base.h"
+#include "url/gurl.h"
 #include "url/origin.h"
 
 #if BUILDFLAG(IS_ANDROID)
@@ -928,7 +930,7 @@ PaymentsDataManager::GetCreditCardCloudTokenData() const {
 
 std::vector<const AutofillOfferData*> PaymentsDataManager::GetAutofillOffers()
     const {
-  if (!IsAutofillWalletImportEnabled() || !IsAutofillPaymentMethodsEnabled()) {
+  if (!IsAutofillWalletImportEnabled() || !IsAutofillOffersEnabled()) {
     return {};
   }
   return base::ToVector<const AutofillOfferData*>(
@@ -961,6 +963,19 @@ PaymentsDataManager::GetActiveAutofillPromoCodeOffers() const {
 }
 
 std::vector<const AutofillOfferData*>
+PaymentsDataManager::GetAutofillOffersForSettings() const {
+  if (!base::FeatureList::IsEnabled(
+          features::kAutofillEnableWalletDirectOffers)) {
+    return {};
+  }
+  // All offers stored on the client are returned, including expired ones and
+  // ones that can't be used for filling, e.g. because of the locale or country,
+  // so that users can see all of them.
+  return base::ToVector<const AutofillOfferData*>(
+      autofill_offer_data_, &std::unique_ptr<AutofillOfferData>::get);
+}
+
+std::vector<const AutofillOfferData*>
 PaymentsDataManager::GetActiveAutofillPromoCodeOffersForOrigin(
     GURL origin) const {
   std::vector<const AutofillOfferData*> promo_code_offers_for_origin =
@@ -969,6 +984,15 @@ PaymentsDataManager::GetActiveAutofillPromoCodeOffersForOrigin(
                 [&origin](const AutofillOfferData* offer) {
                   return !offer->IsEligibleForOrigin(origin);
                 });
+  // `GetAutofillOffers()` only checks global policy rules, so check
+  // site-specific ones for `origin` here.
+  if (!promo_code_offers_for_origin.empty() && pref_service_ &&
+      AutofillPolicyService::IsAutofillTypeBlockedByPolicyFromPref(
+          *pref_service_, origin,
+          AutofillPolicyService::
+              GetOffersAndLoyaltyCardsPolicyDataCategory())) {
+    return {};
+  }
   return promo_code_offers_for_origin;
 }
 
@@ -1066,6 +1090,16 @@ void PaymentsDataManager::SetPrefService(PrefService* pref_service) {
       prefs::kAutofillBnplEnabled,
       base::BindRepeating(&PaymentsDataManager::OnBnplEnabledPrefChange,
                           base::Unretained(this)));
+  // `GetAutofillOffers()` depends on this pref, so observers must be notified
+  // when it changes.
+  pref_registrar_.Add(prefs::kAutofillOffersAndLoyaltyCardsEnabled,
+                      base::BindRepeating(&PaymentsDataManager::NotifyObservers,
+                                          base::Unretained(this)));
+  // The `AutofillSettings` policy can block payments data and offers, so
+  // observers must be notified when it changes.
+  pref_registrar_.Add(prefs::kAutofillTypesBlocked,
+                      base::BindRepeating(&PaymentsDataManager::NotifyObservers,
+                                          base::Unretained(this)));
 }
 
 bool PaymentsDataManager::IsAutofillBnplPrefEnabled() const {
@@ -1145,6 +1179,17 @@ bool PaymentsDataManager::IsAutofillPaymentMethodsEnabled() const {
   return !AutofillPolicyService::IsAutofillTypeBlockedByPolicyFromPref(
       *pref_service_, GURL(),
       AutofillClient::AutofillPolicyDataCategory::kPayments);
+}
+
+bool PaymentsDataManager::IsAutofillOffersEnabled() const {
+  const AutofillClient::AutofillPolicyDataCategory category =
+      AutofillPolicyService::GetOffersAndLoyaltyCardsPolicyDataCategory();
+  if (category == AutofillClient::AutofillPolicyDataCategory::kPayments) {
+    return IsAutofillPaymentMethodsEnabled();
+  }
+  return pref_service_ &&
+         !AutofillPolicyService::IsAutofillTypeBlockedByPolicyFromPref(
+             *pref_service_, GURL(), category);
 }
 
 bool PaymentsDataManager::IsAutofillHasSeenIbanPrefEnabled() const {

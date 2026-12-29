@@ -282,6 +282,8 @@ CONTENT_EXPORT BASE_DECLARE_FEATURE(
     kDefaultToMainFrameFocusWhenNoSubframeFocused);
 
 CONTENT_EXPORT BASE_DECLARE_FEATURE(kEnforceUserActivationForBeforeUnload);
+
+CONTENT_EXPORT BASE_DECLARE_FEATURE(kMhtmlDataOnlySchemeSpecificFactories);
 }  // namespace features
 
 namespace webauthn {
@@ -1056,6 +1058,10 @@ class CONTENT_EXPORT RenderFrameHostImpl
 
   // Allows overriding the last committed origin in tests.
   void SetLastCommittedOriginForTesting(const url::Origin& origin);
+
+  // Returns whether this frame's last committed origin (tuple or opaque with
+  // `has_potentially_trustworthy_unique_origin_`) is potentially trustworthy.
+  bool IsLastCommittedOriginPotentiallyTrustworthy() const;
 
   // Get HTML data for this RenderFrame by serializing contents on the renderer
   // side and replacing all links to both same-site and cross-site resources
@@ -2478,6 +2484,8 @@ class CONTENT_EXPORT RenderFrameHostImpl
       blink::mojom::FrameOwnerPropertiesPtr frame_owner_properties) override;
   void DidChangeOpener(
       const std::optional<blink::LocalFrameToken>& opener_frame) override;
+  void DidChangeName(const std::string& name,
+                     const std::string& unique_name) override;
   void DidChangeIframeAttributes(
       const blink::FrameToken& child_frame_token,
       blink::mojom::IframeAttributesPtr attributes) override;
@@ -2667,6 +2675,9 @@ class CONTENT_EXPORT RenderFrameHostImpl
   // early post-crash CommitPending() call.
   void OnCommittedSpeculativeBeforeNavigationCommit() {
     committed_speculative_rfh_before_navigation_commit_ = true;
+  }
+  bool committed_speculative_rfh_before_navigation_commit() const {
+    return committed_speculative_rfh_before_navigation_commit_;
   }
 
   // Returns the child frame if |child_frame_routing_id| is an immediate child
@@ -3574,8 +3585,6 @@ class CONTENT_EXPORT RenderFrameHostImpl
                                   net::CertStatus cert_status) override;
   void ResourceLoadComplete(
       blink::mojom::ResourceLoadInfoPtr resource_load_info) override;
-  void DidChangeName(const std::string& name,
-                     const std::string& unique_name) override;
   void DidInferColorScheme(
       blink::mojom::PreferredColorScheme color_scheme) override;
   void UpdateState(const blink::PageState& state) override;
@@ -3856,7 +3865,8 @@ class CONTENT_EXPORT RenderFrameHostImpl
   // Update this frame's last committed origin. This will also update the origin
   // and the "has_potentially_trustworthy_unique_origin" bit in the
   // FrameReplicationState.
-  void SetLastCommittedOrigin(const url::Origin& origin);
+  void SetLastCommittedOrigin(const url::Origin& origin,
+                              bool is_potentially_trustworthy_unique_origin);
 
   // Stores a snapshot of the inherited base URL from the initiator's
   // FrameLoadRequest, if this document inherited one (e.g., about:srcdoc).
@@ -4573,6 +4583,15 @@ class CONTENT_EXPORT RenderFrameHostImpl
 
   // Track this frame's last committed origin.
   url::Origin last_committed_origin_;
+
+  // Tracks whether `last_committed_origin_` is an opaque origin that is still
+  // considered potentially trustworthy (matching
+  // `FrameReplicationState::has_potentially_trustworthy_unique_origin`). Stored
+  // on RenderFrameHostImpl so that page activations (prerender activation and
+  // BackForwardCache restore) preserve this document's own bit even when the
+  // primary FrameTreeNode's BrowsingContextState was overwritten by another
+  // document.
+  bool has_potentially_trustworthy_unique_origin_ = false;
 
   // Tracks the id of the navigation that created the document. It is updated
   // after receiving DidCommitNavigation IPC. Same-document navigation are not

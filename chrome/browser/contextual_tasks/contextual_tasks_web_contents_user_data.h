@@ -191,6 +191,14 @@ class ContextualTasksWebContentsUserData
   // `std::nullopt` if none applies.
   std::optional<std::string> GetSyncedThreadTitle() const;
 
+  // Returns the synced thread title matching `thread_id`, or `std::nullopt` if
+  // none matches. When `allow_untagged` is true, also returns a title received
+  // without an `mtid` (e.g., an initial query fallback before the first
+  // response assigns `mtid`).
+  std::optional<std::string> GetSyncedThreadTitleForThread(
+      std::string_view thread_id,
+      bool allow_untagged = false) const;
+
   void RegisterExtensionFrame(const void* handler_id);
   void UpdateExtensionFrameBound(
       const void* handler_id,
@@ -244,6 +252,8 @@ class ContextualTasksWebContentsUserData
           error_type) override;
 
   // ContextualTasksService::Observer:
+  void OnTaskUpdated(const ContextualTask& task,
+                     ContextualTasksService::TriggerSource source) override;
   void OnTaskDisassociatedFromTab(const base::Uuid& task_id,
                                   SessionID tab_id) override;
   void OnWillBeDestroyed() override;
@@ -418,6 +428,7 @@ class ContextualTasksWebContentsUserData
   void SendInjectChromeInput(InjectedInputType type, bool is_active);
   void SendMountContextLibrary();
   void UpdateContextLibraryInputState();
+  void UpdateContextLibraryState(int32_t tab_count);
   void SubscribeToInputStateModel(
       base::WeakPtr<contextual_search::InputStateModel> model);
   void OnInputStateChanged(const omnibox::InputState& state);
@@ -489,7 +500,7 @@ class ContextualTasksWebContentsUserData
   // Returns true if `CONTEXT_LIBRARY` should be mounted in the AIM input plate
   // (either because the session has tabs to show or Smart Tab Sharing is
   // active).
-  bool ShouldMountContextLibrary();
+  bool ShouldMountContextLibrary(int32_t tab_count);
   // Returns true if any open tab in the browser window is eligible to be shown
   // in the tab picker, or if the session already has tabs that the tab picker
   // lists so that they can be deselected.
@@ -508,7 +519,10 @@ class ContextualTasksWebContentsUserData
     tabs::TabHandle handle;
   };
   std::optional<ImplicitTab> implicit_tab_;
-  bool is_adding_implicit_tab_ = false;
+  // Suppresses synchronous `OnTabContextUpdated()` dispatches during
+  // multi-step tab context mutations so callers emit a single update once the
+  // mutation completes.
+  bool defer_tab_context_updates_ = false;
   base::flat_set<GURL> dismissed_implicit_urls_;
   bool preserve_prestaged_context_ = false;
   bool has_unsubmitted_query_ = false;

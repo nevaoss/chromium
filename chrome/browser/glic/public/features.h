@@ -11,6 +11,7 @@
 #include "base/feature_list.h"
 #include "base/metrics/field_trial_params.h"
 #include "build/build_config.h"
+#include "chrome/browser/glic/host/glic_features.mojom-features.h"
 
 // Don't add a flag here if it decides whether a feature is available for some
 // providers only. Instead:
@@ -42,7 +43,7 @@ BASE_DECLARE_FEATURE(kGlicOrphanedReattachment);
 BASE_DECLARE_FEATURE(kGlicInvoke);
 
 BASE_DECLARE_FEATURE(kGlicSelectionOverlayPrompt);
-BASE_DECLARE_FEATURE(kGlicSelectionOverlayPromptBox);
+using glic::mojom::features::kGlicSelectionOverlayPromptBox;
 BASE_DECLARE_FEATURE(kGlicSelectionOverlayDogfoodFeedback);
 BASE_DECLARE_FEATURE_PARAM(std::string,
                            kGlicSelectionOverlayDogfoodFeedbackUrl);
@@ -205,6 +206,11 @@ BASE_DECLARE_FEATURE(kGeicProviderChangePrompt);
 // `kGeic`.
 BASE_DECLARE_FEATURE(kGeicProviderSwitchNotice);
 
+// When the machine-level `GeminiEnterpriseUrl` policy is unset at startup,
+// resets the profile's assistant selection (Gemini or Gemini Enterprise), so a
+// returning policy is treated as new. Requires `kGeic`.
+BASE_DECLARE_FEATURE(kGeicResetAssistantSelectionOnPolicyRemoval);
+
 // Keeps the Gemini Enterprise (GEiC) entry point visible, in an error state,
 // for profiles that completed the GEiC FRE (`geic.completed_fre`) but fail a
 // Glic requirement. GEiC counterpart of
@@ -219,7 +225,6 @@ BASE_DECLARE_FEATURE(kGlicWebPasteEligibilityCheck);
 BASE_DECLARE_FEATURE(kGlicCrossProfileTransfer);
 
 BASE_DECLARE_FEATURE(kGlicTabGroups);
-BASE_DECLARE_FEATURE(kGlicSparkSettingsAccessibleLabels);
 
 BASE_DECLARE_FEATURE(kGlicStructuredYieldMetadata);
 
@@ -230,7 +235,6 @@ BASE_DECLARE_FEATURE(kGlicDisableHfcr);
 // When enabled, appends the primary account email as the authuser query
 // parameter to the guest URL when NoWebview is enabled.
 BASE_DECLARE_FEATURE(kGlicSetAuthUser);
-BASE_DECLARE_FEATURE(kGlicDisconnectedWebview);
 BASE_DECLARE_FEATURE(kGlicGuestInitialSize);
 
 BASE_DECLARE_FEATURE(kGlicShakeTrigger);
@@ -241,6 +245,10 @@ extern const base::FeatureParam<bool> kGlicShakeTriggerShouldTrigger;
 extern const base::FeatureParam<bool> kGlicShakeTriggerShouldCount;
 
 BASE_DECLARE_FEATURE(kGlicAndroidTablet);
+
+// Enables the camera permission toggle in Glic settings on Android. When off,
+// the camera setting is hidden and not enforced.
+BASE_DECLARE_FEATURE(kGlicCameraSetting);
 
 // Enables voice input for Gemini in Chrome, including the microphone permission
 // toggle in Glic settings.
@@ -334,8 +342,15 @@ BASE_DECLARE_FEATURE(kGlicAskGeminiWayfinding);
 BASE_DECLARE_FEATURE(kGlicExperimentalTriggeringKeepInstanceOnUnbind);
 
 BASE_DECLARE_FEATURE(kGlicConversationSharing);
+#if BUILDFLAG(IS_ANDROID)
 extern const base::FeatureParam<std::string>
     kGlicConversationSharingCaptureUrls;
+#endif  // BUILDFLAG(IS_ANDROID)
+
+// Disables daisy-chaining from a side panel auto-opened by the promotion page
+// until the user interacts with the panel, submits a prompt, or explicitly
+// invokes Glic.
+BASE_DECLARE_FEATURE(kGlicDisableDaisyChainingFromPromotionPage);
 
 #if BUILDFLAG(IS_ANDROID)
 BASE_DECLARE_FEATURE(kGlicExperimentalTriggeringBackgroundOptInNotification);

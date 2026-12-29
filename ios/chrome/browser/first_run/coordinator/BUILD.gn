@@ -34,8 +34,8 @@ source_set("coordinator") {
     "//ios/chrome/browser/first_run/live_activity/model",
     "//ios/chrome/browser/first_run/live_activity/public:features",
     "//ios/chrome/browser/first_run/model",
+    "//ios/chrome/browser/first_run/model:deferred_first_run_util",
     "//ios/chrome/browser/first_run/public:constants",
-    "//ios/chrome/browser/first_run/public:features",
     "//ios/chrome/browser/first_run/public:screen_delegate",
     "//ios/chrome/browser/first_run/public:utils",
     "//ios/chrome/browser/first_run/resources",
@@ -56,13 +56,14 @@ source_set("coordinator") {
     "//ios/chrome/browser/shared/model/url:constants",
     "//ios/chrome/browser/shared/model/web_state_list",
     "//ios/chrome/browser/shared/public/commands",
-    "//ios/chrome/browser/shared/public/features",
     "//ios/chrome/browser/shared/public/features:system_flags",
     "//ios/chrome/browser/shared/ui/elements",
     "//ios/chrome/browser/shared/ui/elements:elements_internal",
     "//ios/chrome/browser/shared/ui/util",
     "//ios/chrome/browser/shared/ui/util:terms_util",
     "//ios/chrome/browser/signin/model",
+    "//ios/chrome/browser/signin/model:authentication_service_factory",
+    "//ios/chrome/browser/sync/model",
     "//ios/public/provider/chrome/browser/signin:choice_api",
     "//ui/base",
     "//ui/gfx",
@@ -83,11 +84,19 @@ source_set("unit_tests") {
     ":first_run_provider",
     "//base",
     "//base/test:test_support",
+    "//components/feature_engagement/public",
+    "//components/feature_engagement/test:test_support",
     "//components/policy/core/common:test_support",
     "//components/prefs",
     "//components/prefs:test_support",
     "//components/regional_capabilities:test_support",
     "//components/search_engines",
+    "//components/signin/public/base",
+    "//components/startup_metric_utils",
+    "//components/sync:test_support",
+    "//ios/chrome/browser/default_browser/model:test_support",
+    "//ios/chrome/browser/default_browser/model:utils",
+    "//ios/chrome/browser/feature_engagement/model",
     "//ios/chrome/browser/first_run/model",
     "//ios/chrome/browser/first_run/public:features",
     "//ios/chrome/browser/intelligence/features",
@@ -106,6 +115,7 @@ source_set("unit_tests") {
     "//ios/chrome/browser/shared/public/commands",
     "//ios/chrome/browser/shared/public/features",
     "//ios/chrome/browser/signin/model",
+    "//ios/chrome/browser/signin/model:authentication_service",
     "//ios/chrome/browser/signin/model:authentication_service_factory",
     "//ios/chrome/browser/signin/model:fake_system_identity",
     "//ios/chrome/browser/signin/model:fake_system_identity_manager",
@@ -134,6 +144,7 @@ source_set("first_run_provider") {
     "//components/sync/base:features",
     "//ios/chrome/app:tests_hook",
     "//ios/chrome/browser/first_run/model",
+    "//ios/chrome/browser/first_run/model:deferred_first_run_util",
     "//ios/chrome/browser/first_run/omnibox_position/ui",
     "//ios/chrome/browser/first_run/public:features",
     "//ios/chrome/browser/policy/model",
@@ -151,5 +162,19 @@ source_set("first_run_provider") {
     "//ios/chrome/browser/shared/public/features",
     "//ios/chrome/browser/signin/model",
     "//ios/public/provider/chrome/browser/signin:choice_api",
+  ]
+}
+
+source_set("deferred_first_run_promo") {
+  sources = [
+    "deferred_first_run_promo_display_handler.h",
+    "deferred_first_run_promo_display_handler.mm",
+  ]
+  public_deps = [ "//ios/chrome/browser/promos_manager/coordinator:promos" ]
+  deps = [
+    "//base",
+    "//components/feature_engagement/public:feature_constants",
+    "//ios/chrome/browser/promos_manager/model:constants",
+    "//ios/chrome/browser/promos_manager/model:types",
   ]
 }

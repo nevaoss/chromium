@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -249,16 +250,6 @@ class ReadAnythingAppModel {
   bool reset_draw_timer() const { return reset_draw_timer_; }
   void set_reset_draw_timer(bool value) { reset_draw_timer_ = value; }
 
-  const ui::AXNodeID& last_expanded_node_id() const {
-    return last_expanded_node_id_;
-  }
-  void set_last_expanded_node_id(const ui::AXNodeID& last_expanded_node_id) {
-    last_expanded_node_id_ = last_expanded_node_id;
-  }
-  void reset_last_expanded_node_id() {
-    set_last_expanded_node_id(ui::kInvalidAXNodeID);
-  }
-
   bool redraw_required() const { return redraw_required_; }
   void reset_redraw_required() { redraw_required_ = false; }
 
@@ -391,8 +382,6 @@ class ReadAnythingAppModel {
             distillation_state_ ==
                 read_anything::mojom::ReadAnythingDistillationState::
                     kDistillationWithContent);
-
-    return false;
   }
 
   bool readability_distillation_complete_for_current_tree() const {
@@ -804,13 +793,13 @@ class ReadAnythingAppModel {
   // if the web content's root AXTree has no distillable content.
   void AllowChildTreeForActiveTree(bool use_child_tree);
 
-  bool SelectionNodesContainedInDistilledContent() const;
-
-  read_anything::mojom::ReadAnythingPresentationState web_ui_owner() const {
+  std::optional<read_anything::mojom::ReadAnythingWebUiOwner> web_ui_owner()
+      const {
     return web_ui_owner_;
   }
   void set_web_ui_owner(
-      read_anything::mojom::ReadAnythingPresentationState web_ui_owner) {
+      std::optional<read_anything::mojom::ReadAnythingWebUiOwner>
+          web_ui_owner) {
     web_ui_owner_ = web_ui_owner;
   }
 
@@ -978,7 +967,6 @@ class ReadAnythingAppModel {
   std::string base_language_code_ = "en";
 
   bool redraw_required_ = false;
-  ui::AXNodeID last_expanded_node_id_ = ui::kInvalidAXNodeID;
 
   // Cached set of fonts that support `base_language_code_`, updated whenever
   // that is changed.
@@ -1119,17 +1107,15 @@ class ReadAnythingAppModel {
   // Whether an early selection attempt has been logged for the current page.
   bool has_logged_early_selection_ = false;
 
-  // Tracks who owns the Reading Mode WebUI, not whether Reading Mode is shown
+  // Tracks who owns the Reading Mode WebUI, or std::nullopt before the first
+  // lifecycle message arrives. Does not track whether Reading Mode is shown
   // (see is_shown_).
-  read_anything::mojom::ReadAnythingPresentationState web_ui_owner_ =
-      read_anything::mojom::ReadAnythingPresentationState::kUndefined;
+  std::optional<read_anything::mojom::ReadAnythingWebUiOwner> web_ui_owner_;
   read_anything::mojom::ReadAnythingDistillationState distillation_state_ =
       read_anything::mojom::ReadAnythingDistillationState::kNotAttempted;
 
   // List of observers of model state changes.
   base::ObserverList<ModelObserver, /*check_empty=*/true> observers_;
-
-  base::WeakPtrFactory<ReadAnythingAppModel> weak_ptr_factory_{this};
 };
 
 #endif  // CHROME_RENDERER_ACCESSIBILITY_READ_ANYTHING_READ_ANYTHING_APP_MODEL_H_

@@ -62,6 +62,7 @@ REPLACEMENTS = {
     'libXNVCtrl': 'third_party/angle/src/third_party/libxnvctrl/BUILD.gn',
     'libxslt': 'third_party/libxslt/BUILD.gn',
     'libyuv': 'third_party/libyuv/BUILD.gn',
+    'minizip': 'third_party/minizip/BUILD.gn',
     'openh264': 'third_party/openh264/BUILD.gn',
     'opus': 'third_party/opus/BUILD.gn',
     're2': 'third_party/re2/BUILD.gn',

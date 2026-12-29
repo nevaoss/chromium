@@ -1231,6 +1231,7 @@ chromium-metrics-reviews@google.com.
   <int value="257" label="WebDownload.isExplicitDownload"/>
   <int value="258" label="WebDownload.isForMainFrame"/>
   <int value="259" label="WebDownload.hasGesture"/>
+  <int value="260" label="Page.getCanonicalUrl"/>
 <!-- LINT.ThenChange(/android_webview/support_library/java/src/org/chromium/support_lib_glue/SupportLibWebViewChromiumFactory.java:ApiCall) -->
 
 </enum>
@@ -1794,6 +1795,17 @@ chromium-metrics-reviews@google.com.
 </enum>
 
 <!-- LINT.ThenChange(//chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/GroupWindowState.java:GroupWindowState) -->
+
+<!-- LINT.IfChange(HandoffFormExtractionOutcome) -->
+
+<enum name="HandoffFormExtractionOutcome">
+  <int value="0" label="Populatable"/>
+  <int value="1" label="Empty form data"/>
+  <int value="2" label="URL mismatch"/>
+  <int value="3" label="Exceeds max payload size"/>
+</enum>
+
+<!-- LINT.ThenChange(//chrome/browser/android/handoff/handoff_bridge.h:HandoffFormExtractionOutcome) -->
 
 <!-- LINT.IfChange(HandoffScrollAttachmentStatus) -->
 

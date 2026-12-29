@@ -157,15 +157,22 @@ constexpr NSUInteger kMaxColumnActionCount = 3;
 @implementation ActuationInterventionAction
 
 - (instancetype)initWithIdentifier:(InterventionActionIdentifier)identifier
-                             title:(NSString*)title {
+                             title:(NSString*)title
+                              icon:(UIImage*)icon {
   CHECK(title);
 
   self = [super init];
   if (self) {
     _identifier = identifier;
     _title = [title copy];
+    _icon = icon;
   }
   return self;
+}
+
+- (instancetype)initWithIdentifier:(InterventionActionIdentifier)identifier
+                             title:(NSString*)title {
+  return [self initWithIdentifier:identifier title:title icon:nil];
 }
 
 @end
@@ -260,14 +267,26 @@ constexpr NSUInteger kMaxColumnActionCount = 3;
 
 - (instancetype)initWithTitle:(NSString*)title
                      subtitle:(NSString*)subtitle
-                  primaryItem:(IntelligenceHeaderItem*)primaryItem {
+                  primaryItem:(IntelligenceHeaderItem*)primaryItem
+               secondaryItems:
+                   (NSArray<IntelligenceHeaderItem*>*)secondaryItems {
   self = [super init];
   if (self) {
     _title = [title copy];
     _subtitle = [subtitle copy];
     _primaryItem = primaryItem;
+    _secondaryItems = [secondaryItems copy];
   }
   return self;
+}
+
+- (instancetype)initWithTitle:(NSString*)title
+                     subtitle:(NSString*)subtitle
+                  primaryItem:(IntelligenceHeaderItem*)primaryItem {
+  return [self initWithTitle:title
+                    subtitle:subtitle
+                 primaryItem:primaryItem
+              secondaryItems:nil];
 }
 
 @end

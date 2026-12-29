@@ -7,23 +7,32 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <utility>
 
-#include "base/callback_list.h"
 #include "base/check.h"
+#include "base/check_deref.h"
 #include "base/check_op.h"
 #include "base/containers/span.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
+#include "base/location.h"
+#include "base/memory/raw_ptr.h"
+#include "base/memory/raw_ref.h"
+#include "base/memory/scoped_refptr.h"
+#include "base/memory/weak_ptr.h"
 #include "base/notreached.h"
 #include "base/process/kill.h"
 #include "base/run_loop.h"
+#include "base/scoped_observation.h"
 #include "base/strings/strcat.h"
+#include "base/task/single_thread_task_runner.h"
+#include "base/task/task_runner.h"
 #include "base/test/bind.h"
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/scoped_feature_list.h"
-#include "base/types/expected.h"
+#include "base/time/time.h"
 #include "build/build_config.h"
 #include "chrome/browser/glic/gemini_enterprise/geic_guest_url.h"
 #include "chrome/browser/glic/glic_enums.h"
@@ -37,10 +46,9 @@
 #include "chrome/browser/glic/public/features.h"
 #include "chrome/browser/glic/public/glic_enabling.h"
 #include "chrome/browser/glic/public/glic_keyed_service_factory.h"
-#include "chrome/browser/glic/public/glic_provider.h"
-#include "chrome/browser/glic/public/glic_provider_latch_factory.h"
 #include "chrome/browser/glic/public/glic_provider_spec.h"
 #include "chrome/browser/glic/service/metrics/glic_instance_metrics.h"
+#include "chrome/browser/glic/test_support/fake_web_contents_manager.h"
 #include "chrome/browser/glic/test_support/mock_glic_instance.h"
 #include "chrome/browser/glic/test_support/mock_glic_keyed_service.h"
 #include "chrome/browser/signin/identity_manager_factory.h"
@@ -48,27 +56,36 @@
 #include "chrome/test/base/chrome_render_view_host_test_harness.h"
 #include "chrome/test/base/testing_browser_process.h"
 #include "chrome/test/base/testing_profile_manager.h"
-#include "components/keyed_service/content/browser_context_dependency_manager.h"
+#include "components/input/native_web_keyboard_event.h"
 #include "components/metrics/profile_metrics_service.h"
 #include "components/skills/public/skill.h"
 #include "content/public/browser/browser_context.h"
+#include "content/public/browser/browser_thread.h"
+#include "content/public/browser/keyboard_event_processing_result.h"
 #include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/navigation_throttle.h"
 #include "content/public/browser/navigation_throttle_registry.h"
 #include "content/public/browser/render_frame_host.h"
+#include "content/public/browser/render_widget_host.h"
 #include "content/public/browser/web_contents.h"
+#include "content/public/browser/web_contents_delegate.h"
 #include "content/public/browser/web_contents_observer.h"
 #include "content/public/test/mock_render_process_host.h"
 #include "content/public/test/navigation_simulator.h"
 #include "content/public/test/test_navigation_throttle.h"
 #include "content/public/test/test_navigation_throttle_inserter.h"
+#include "content/public/test/test_renderer_host.h"
 #include "mojo/public/cpp/bindings/pending_receiver.h"
 #include "mojo/public/cpp/bindings/pending_remote.h"
+#include "mojo/public/cpp/bindings/remote.h"
 #include "mojo/public/cpp/system/data_pipe.h"
 #include "net/base/net_errors.h"
 #include "net/http/http_response_headers.h"
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
+#include "third_party/blink/public/common/input/web_input_event.h"
+#include "third_party/blink/public/common/input/web_mouse_event.h"
+#include "ui/events/keycodes/keyboard_codes.h"
 #include "url/gurl.h"
 
 #if BUILDFLAG(IS_CHROMEOS)
@@ -182,16 +199,17 @@ class GlicWebClientManagerGeicNavigationTest
     : public GlicWebClientManagerHostTest {
  public:
   void SetUp() override {
+    // Configure GEiC through `features::kGeic` rather than overriding only the
+    // latch so the live resolved provider matches the latched provider and
+    // `GlicEnabling::GetPendingProviderChange()` stays `kNone`.
     scoped_feature_list_.InitWithFeaturesAndParameters(
-        {{features::kGlicCSPConfig,
+        {{features::kGeic,
+          {{features::kGeicGuestURL.name,
+            std::string(ConfiguredGuestUrlSpec())}}},
+         {features::kGlicCSPConfig,
           {{features::kGlicAllowedOriginsOverride.name, ""},
            {features::kGlicApiAllowedOrigins.name, ""}}}},
         {});
-    create_services_subscription_ =
-        BrowserContextDependencyManager::GetInstance()
-            ->RegisterCreateServicesCallbackForTesting(base::BindRepeating(
-                &GlicWebClientManagerGeicNavigationTest::OnCreateServices,
-                base::Unretained(this)));
     GlicWebClientManagerHostTest::SetUp();
   }
 
@@ -201,18 +219,7 @@ class GlicWebClientManagerGeicNavigationTest
   }
 
  private:
-  void OnCreateServices(content::BrowserContext* context) {
-    base::expected<geic::GeicGuestUrl, geic::GuestUrlError> guest_url =
-        geic::GeicGuestUrl::FromSwitch(ConfiguredGuestUrlSpec(),
-                                       /*allow_any_http_url=*/true);
-    CHECK(guest_url.has_value()) << ConfiguredGuestUrlSpec();
-    GlicProviderLatchFactory::SetProviderForTesting(
-        context, GlicProvider::kGeminiEnterprise,
-        {.guest_url = *std::move(guest_url)});
-  }
-
   base::test::ScopedFeatureList scoped_feature_list_;
-  base::CallbackListSubscription create_services_subscription_;
 };
 
 class GlicWebClientManagerGeicGeminiAgentNavigationTest
@@ -327,6 +334,8 @@ class FakeHostInstanceDelegate : public Host::InstanceDelegate {
       glic::mojom::ConversationInfoPtr info,
       mojom::WebClientHandler::RegisterConversationCallback callback) override {
   }
+  void OnConversationStatusChanged(
+      mojom::ConversationStatusPtr status) override {}
   void OnWebClientCleared() override {}
   void PrepareForOpen() override {}
   void OnUserInputSubmitted(mojom::WebClientMode mode,
@@ -341,7 +350,13 @@ class FakeHostInstanceDelegate : public Host::InstanceDelegate {
   }
   GlicSkillsManager& skills_manager() override { return skills_manager_; }
   std::unique_ptr<GlicWebContentsManager> CreateWebContentsManager() override {
-    return nullptr;
+    if (!guest_contents_) {
+      return nullptr;
+    }
+    return std::make_unique<FakeWebContentsManager>(guest_contents_);
+  }
+  void set_guest_contents(content::WebContents* guest_contents) {
+    guest_contents_ = guest_contents;
   }
   GlicExperimentalTriggeringManager* GetExperimentalTriggeringManager()
       override {
@@ -350,8 +365,10 @@ class FakeHostInstanceDelegate : public Host::InstanceDelegate {
   GlicActuationLocalityTracker& actuation_locality_tracker() override {
     NOTREACHED();
   }
+  bool HibernateIfEligible() override { return false; }
 
  private:
+  raw_ptr<content::WebContents> guest_contents_ = nullptr;
   metrics::ProfileMetricsService profile_metrics_service_;
   GlicInstanceMetrics instance_metrics_;
   FakeGlicSkillsManager skills_manager_;
@@ -380,6 +397,16 @@ class TestGlicHost {
     manager.WebClientInitialized();
   }
 
+  GlicWebClientManager& AwakenWithGuestContents(
+      content::WebContents* guest_contents) {
+    instance_delegate_.set_guest_contents(guest_contents);
+    host_.Awaken();
+    auto* manager = host_.GetWebClientManagerForTesting();
+    CHECK(manager);
+    manager->AttachGuestContents(guest_contents);
+    return *manager;
+  }
+
  private:
   testing::NiceMock<MockGlicInstance> instance_;
   FakeHostInstanceDelegate instance_delegate_;
@@ -393,63 +420,39 @@ TEST(GlicWebClientManagerTest, ReasonForGuestProcessGoneMapsTerminationStatus) {
   EXPECT_EQ(GlicWebClientManager::ReasonForGuestProcessGone(
                 base::TERMINATION_STATUS_PROCESS_CRASHED),
             ClientLoadErrorReason::kGuestProcessCrashed);
-  EXPECT_EQ(GlicWebClientManager::MojoReasonForGuestProcessGone(
-                base::TERMINATION_STATUS_PROCESS_CRASHED),
-            mojom::ClientLoadErrorReason::kGuestProcessCrashed);
   EXPECT_EQ(GlicWebClientManager::ReasonForGuestProcessGone(
                 base::TERMINATION_STATUS_PROCESS_WAS_KILLED),
             ClientLoadErrorReason::kGuestProcessKilled);
-  EXPECT_EQ(GlicWebClientManager::MojoReasonForGuestProcessGone(
-                base::TERMINATION_STATUS_PROCESS_WAS_KILLED),
-            mojom::ClientLoadErrorReason::kGuestProcessKilled);
   EXPECT_EQ(GlicWebClientManager::ReasonForGuestProcessGone(
                 base::TERMINATION_STATUS_OOM),
             ClientLoadErrorReason::kGuestProcessOom);
-  EXPECT_EQ(GlicWebClientManager::MojoReasonForGuestProcessGone(
-                base::TERMINATION_STATUS_OOM),
-            mojom::ClientLoadErrorReason::kGuestProcessOom);
   EXPECT_EQ(GlicWebClientManager::ReasonForGuestProcessGone(
                 base::TERMINATION_STATUS_EVICTED_FOR_MEMORY),
             ClientLoadErrorReason::kGuestProcessOom);
-  EXPECT_EQ(GlicWebClientManager::MojoReasonForGuestProcessGone(
-                base::TERMINATION_STATUS_EVICTED_FOR_MEMORY),
-            mojom::ClientLoadErrorReason::kGuestProcessOom);
 #if BUILDFLAG(IS_CHROMEOS)
   EXPECT_EQ(GlicWebClientManager::ReasonForGuestProcessGone(
                 base::TERMINATION_STATUS_PROCESS_WAS_KILLED_BY_OOM),
             ClientLoadErrorReason::kGuestProcessOom);
-  EXPECT_EQ(GlicWebClientManager::MojoReasonForGuestProcessGone(
-                base::TERMINATION_STATUS_PROCESS_WAS_KILLED_BY_OOM),
-            mojom::ClientLoadErrorReason::kGuestProcessOom);
 #endif
 #if BUILDFLAG(IS_ANDROID)
   EXPECT_EQ(GlicWebClientManager::ReasonForGuestProcessGone(
                 base::TERMINATION_STATUS_OOM_PROTECTED),
             ClientLoadErrorReason::kGuestProcessGone);
-  EXPECT_EQ(GlicWebClientManager::MojoReasonForGuestProcessGone(
-                base::TERMINATION_STATUS_OOM_PROTECTED),
-            mojom::ClientLoadErrorReason::kGuestProcessGone);
 #endif
   EXPECT_EQ(GlicWebClientManager::ReasonForGuestProcessGone(
                 base::TERMINATION_STATUS_LAUNCH_FAILED),
             ClientLoadErrorReason::kGuestProcessLaunchFailed);
-  EXPECT_EQ(GlicWebClientManager::MojoReasonForGuestProcessGone(
-                base::TERMINATION_STATUS_LAUNCH_FAILED),
-            mojom::ClientLoadErrorReason::kGuestProcessLaunchFailed);
 #if BUILDFLAG(IS_WIN)
   EXPECT_EQ(GlicWebClientManager::ReasonForGuestProcessGone(
                 base::TERMINATION_STATUS_INTEGRITY_FAILURE),
             ClientLoadErrorReason::kGuestProcessIntegrityFailure);
-  EXPECT_EQ(GlicWebClientManager::MojoReasonForGuestProcessGone(
-                base::TERMINATION_STATUS_INTEGRITY_FAILURE),
-            mojom::ClientLoadErrorReason::kGuestProcessIntegrityFailure);
 #endif
   EXPECT_EQ(GlicWebClientManager::ReasonForGuestProcessGone(
                 base::TERMINATION_STATUS_NORMAL_TERMINATION),
             ClientLoadErrorReason::kGuestProcessGone);
-  EXPECT_EQ(GlicWebClientManager::MojoReasonForGuestProcessGone(
+  EXPECT_EQ(GlicWebClientManager::ReasonForGuestProcessGone(
                 base::TERMINATION_STATUS_ABNORMAL_TERMINATION),
-            mojom::ClientLoadErrorReason::kGuestProcessGone);
+            ClientLoadErrorReason::kGuestProcessGone);
 }
 
 TEST_F(GlicWebClientManagerNavigationTest,
@@ -1171,6 +1174,454 @@ TEST_F(GlicWebClientManagerGeicNavigationTest,
   histogram_tester.ExpectTotalCount("Geic.GuestClient", 1);
   commit_and_block(3, mojom::GuestPageType::kSignInRequired);
   histogram_tester.ExpectTotalCount("Geic.GuestClient", 1);
+}
+
+TEST_F(GlicWebClientManagerHostTest,
+       DidGetUserInteractionNotifiesHostObservers) {
+  class GuestInteractionObserver : public Host::Observer {
+   public:
+    explicit GuestInteractionObserver(Host* host) {
+      observation_.Observe(host);
+    }
+
+    void PanelUserInteraction() override { ++interaction_count_; }
+    int interaction_count() const { return interaction_count_; }
+
+   private:
+    int interaction_count_ = 0;
+    base::ScopedObservation<Host, Host::Observer> observation_{this};
+  };
+
+  TestGlicHost test_host(profile());
+  GuestInteractionObserver observer(test_host.host());
+
+  content::NavigationSimulator::NavigateAndCommitFromBrowser(
+      web_contents(), GURL("https://gemini.google.com/app"));
+  content::RenderFrameHostTester::For(web_contents()->GetPrimaryMainFrame())
+      ->InitializeRenderFrameIfNeeded();
+  // Flush post-navigation paint-holding so ForwardMouseEvent() dispatches
+  // immediately in unit tests without a real compositor frame.
+  web_contents()->WasHidden();
+  web_contents()->WasShown();
+
+  GlicWebClientManager manager;
+  manager.AttachGuestContents(web_contents());
+
+  content::RenderWidgetHost* rwh =
+      web_contents()->GetPrimaryMainFrame()->GetRenderWidgetHost();
+  ASSERT_NE(nullptr, rwh);
+
+  blink::WebMouseEvent mouse_down(blink::WebInputEvent::Type::kMouseDown,
+                                  blink::WebInputEvent::kNoModifiers,
+                                  base::TimeTicks::Now());
+  mouse_down.button = blink::WebMouseEvent::Button::kLeft;
+  mouse_down.SetPositionInWidget(1, 1);
+  mouse_down.click_count = 1;
+
+  // User interaction before AttachToHost() is ignored safely.
+  rwh->ForwardMouseEvent(mouse_down);
+  EXPECT_EQ(observer.interaction_count(), 0);
+
+  manager.AttachToHost(test_host.host());
+
+  // Non-interaction mouse movement does not notify host observers.
+  blink::WebMouseEvent mouse_move(blink::WebInputEvent::Type::kMouseMove,
+                                  blink::WebInputEvent::kNoModifiers,
+                                  base::TimeTicks::Now());
+  mouse_move.SetPositionInWidget(2, 2);
+  rwh->ForwardMouseEvent(mouse_move);
+  EXPECT_EQ(observer.interaction_count(), 0);
+
+  // Direct user interaction notifies host observers.
+  rwh->ForwardMouseEvent(mouse_down);
+  EXPECT_EQ(observer.interaction_count(), 1);
+
+  class ScopedShortcutWebContentsDelegate
+      : public content::WebContentsDelegate {
+   public:
+    // `web_contents` must be non-null and outlive this object.
+    explicit ScopedShortcutWebContentsDelegate(
+        content::WebContents* web_contents)
+        : web_contents_(CHECK_DEREF(web_contents)),
+          previous_delegate_(web_contents_->GetDelegate()) {
+      web_contents_->SetDelegate(this);
+    }
+    ~ScopedShortcutWebContentsDelegate() override {
+      web_contents_->SetDelegate(previous_delegate_);
+    }
+
+    void set_mark_as_shortcut(bool value) { mark_as_shortcut_ = value; }
+
+    content::KeyboardEventProcessingResult PreHandleKeyboardEvent(
+        content::WebContents* source,
+        const input::NativeWebKeyboardEvent& event) override {
+      return mark_as_shortcut_
+                 ? content::KeyboardEventProcessingResult::
+                       NOT_HANDLED_IS_SHORTCUT
+                 : content::KeyboardEventProcessingResult::NOT_HANDLED;
+    }
+
+   private:
+    const raw_ref<content::WebContents> web_contents_;
+    raw_ptr<content::WebContentsDelegate> previous_delegate_;
+    bool mark_as_shortcut_ = false;
+  };
+
+  ScopedShortcutWebContentsDelegate shortcut_delegate(web_contents());
+  auto send_key = [&](ui::KeyboardCode key_code, int modifiers,
+                      bool is_browser_shortcut = false) {
+    shortcut_delegate.set_mark_as_shortcut(is_browser_shortcut);
+    input::NativeWebKeyboardEvent key_event(
+        blink::WebInputEvent::Type::kRawKeyDown, modifiers,
+        base::TimeTicks::Now());
+    key_event.windows_key_code = key_code;
+    rwh->ForwardKeyboardEvent(key_event);
+  };
+
+  // Bare modifier keys, focus/dismissal keys, and browser shortcut chords do
+  // not count as direct panel interaction.
+  send_key(ui::VKEY_CONTROL, blink::WebInputEvent::kControlKey);
+  send_key(ui::VKEY_MENU, blink::WebInputEvent::kAltKey);
+  send_key(ui::VKEY_LWIN, blink::WebInputEvent::kMetaKey);
+  send_key(ui::VKEY_SHIFT, blink::WebInputEvent::kShiftKey);
+  send_key(ui::VKEY_ALTGR, blink::WebInputEvent::kAltGrKey);
+  send_key(ui::VKEY_ESCAPE, blink::WebInputEvent::kNoModifiers);
+  send_key(ui::VKEY_TAB, blink::WebInputEvent::kNoModifiers);
+  send_key(ui::VKEY_F6, blink::WebInputEvent::kNoModifiers);
+  send_key(ui::VKEY_T, blink::WebInputEvent::kControlKey);
+  send_key(ui::VKEY_T, blink::WebInputEvent::kMetaKey);
+  send_key(ui::VKEY_V,
+           blink::WebInputEvent::kControlKey | blink::WebInputEvent::kAltKey);
+#if BUILDFLAG(IS_MAC)
+  send_key(ui::VKEY_V, blink::WebInputEvent::kControlKey);
+  send_key(ui::VKEY_V,
+           blink::WebInputEvent::kMetaKey | blink::WebInputEvent::kAltKey);
+#else
+  send_key(ui::VKEY_A, blink::WebInputEvent::kAltKey);
+  send_key(ui::VKEY_V, blink::WebInputEvent::kMetaKey);
+#endif
+  send_key(ui::VKEY_A, blink::WebInputEvent::kNoModifiers,
+           /*is_browser_shortcut=*/true);
+  EXPECT_EQ(observer.interaction_count(), 1);
+
+  // Regular character input and AltGr / macOS Option character input notify
+  // host observers.
+  send_key(ui::VKEY_A, blink::WebInputEvent::kNoModifiers);
+  EXPECT_EQ(observer.interaction_count(), 2);
+
+  send_key(ui::VKEY_E,
+           blink::WebInputEvent::kAltKey | blink::WebInputEvent::kAltGrKey);
+  EXPECT_EQ(observer.interaction_count(), 3);
+
+  int expected_count = 3;
+#if BUILDFLAG(IS_MAC)
+  // On macOS, Option maps strictly to kAltKey and is used for composed text
+  // (e.g. Option+3) and word editing (e.g. Option+Backspace).
+  send_key(ui::VKEY_3, blink::WebInputEvent::kAltKey);
+  EXPECT_EQ(observer.interaction_count(), ++expected_count);
+
+  send_key(ui::VKEY_BACK, blink::WebInputEvent::kAltKey);
+  EXPECT_EQ(observer.interaction_count(), ++expected_count);
+#endif
+
+  // Keyboard paste shortcuts notify host observers, even when marked as a
+  // browser shortcut (e.g. Cmd+V / IDC_PASTE on macOS).
+#if BUILDFLAG(IS_MAC)
+  constexpr int kPasteModifier = blink::WebInputEvent::kMetaKey;
+#else
+  constexpr int kPasteModifier = blink::WebInputEvent::kControlKey;
+#endif
+  send_key(ui::VKEY_V, kPasteModifier, /*is_browser_shortcut=*/false);
+  EXPECT_EQ(observer.interaction_count(), ++expected_count);
+
+  send_key(ui::VKEY_V, kPasteModifier, /*is_browser_shortcut=*/true);
+  EXPECT_EQ(observer.interaction_count(), ++expected_count);
+
+  send_key(ui::VKEY_V, kPasteModifier | blink::WebInputEvent::kShiftKey,
+           /*is_browser_shortcut=*/true);
+  EXPECT_EQ(observer.interaction_count(), ++expected_count);
+
+#if BUILDFLAG(IS_MAC)
+  send_key(ui::VKEY_V,
+           blink::WebInputEvent::kMetaKey | blink::WebInputEvent::kAltKey |
+               blink::WebInputEvent::kShiftKey,
+           /*is_browser_shortcut=*/true);
+  EXPECT_EQ(observer.interaction_count(), ++expected_count);
+#endif
+
+  send_key(ui::VKEY_PASTE, blink::WebInputEvent::kNoModifiers,
+           /*is_browser_shortcut=*/true);
+  EXPECT_EQ(observer.interaction_count(), ++expected_count);
+}
+
+namespace {
+
+void PostAfterTwoIoHops(base::OnceClosure callback) {
+  auto post_to_ui =
+      base::BindOnce(base::IgnoreResult(&base::TaskRunner::PostTask),
+                     base::SingleThreadTaskRunner::GetCurrentDefault(),
+                     FROM_HERE, std::move(callback));
+  scoped_refptr<base::SingleThreadTaskRunner> io_runner =
+      content::GetIOThreadTaskRunner({});
+  io_runner->PostTask(
+      FROM_HERE, base::BindOnce(base::IgnoreResult(&base::TaskRunner::PostTask),
+                                io_runner, FROM_HERE, std::move(post_to_ui)));
+}
+
+void FlushTwoIoHops() {
+  base::RunLoop flush_loop;
+  PostAfterTwoIoHops(flush_loop.QuitClosure());
+  flush_loop.Run();
+}
+
+class RecordingWebClientManagerDelegate
+    : public GlicWebClientManager::Delegate {
+ public:
+  void OnWebClientStateChanged(mojom::WebClientState state) override {
+    states_.push_back(state);
+    if (state == mojom::WebClientState::kUninitialized &&
+        on_uninitialized_state_) {
+      std::move(on_uninitialized_state_).Run();
+    } else if (state == mojom::WebClientState::kError && on_error_state_) {
+      std::move(on_error_state_).Run();
+    }
+  }
+
+  void OnGuestProcessGone(base::TerminationStatus status) override {
+    process_gone_statuses_.push_back(status);
+    if (on_process_gone_) {
+      std::move(on_process_gone_).Run();
+    }
+  }
+
+  void SetOnUninitializedState(base::OnceClosure callback) {
+    on_uninitialized_state_ = std::move(callback);
+  }
+
+  void SetOnErrorState(base::OnceClosure callback) {
+    on_error_state_ = std::move(callback);
+  }
+
+  void SetOnProcessGone(base::OnceClosure callback) {
+    on_process_gone_ = std::move(callback);
+  }
+
+  const std::vector<mojom::WebClientState>& states() const { return states_; }
+  const std::vector<base::TerminationStatus>& process_gone_statuses() const {
+    return process_gone_statuses_;
+  }
+
+ private:
+  std::vector<mojom::WebClientState> states_;
+  std::vector<base::TerminationStatus> process_gone_statuses_;
+  base::OnceClosure on_uninitialized_state_;
+  base::OnceClosure on_error_state_;
+  base::OnceClosure on_process_gone_;
+};
+
+struct InitializedDisconnectSetup {
+  InitializedDisconnectSetup(Profile* profile,
+                             content::WebContents* web_contents)
+      : test_host(profile) {
+    GlicWebClientManager& client_manager =
+        test_host.AwakenWithGuestContents(web_contents);
+    client_manager.SetDelegate(&delegate);
+    content::NavigationSimulator::NavigateAndCommitFromBrowser(
+        web_contents, GURL("https://gemini.google.com/"));
+    client_manager.CreateWebClient(handler_remote.BindNewPipeAndPassReceiver());
+    handler_remote->WebClientInitialized();
+    handler_remote.FlushForTesting();
+  }
+
+  Host* host() { return test_host.host(); }
+  GlicWebClientManager& manager() {
+    return CHECK_DEREF(test_host.host()->GetWebClientManagerForTesting());
+  }
+
+  void DisconnectAndWaitForUninitialized() {
+    base::RunLoop uninitialized_loop;
+    delegate.SetOnUninitializedState(uninitialized_loop.QuitClosure());
+    handler_remote.reset();
+    uninitialized_loop.Run();
+  }
+
+  RecordingWebClientManagerDelegate delegate;
+  TestGlicHost test_host;
+  mojo::Remote<mojom::WebClientHandler> handler_remote;
+};
+
+}  // namespace
+
+TEST_F(GlicWebClientManagerConsumerNavigationTest,
+       DisconnectBeforeRenderProcessGoneDoesNotReportClientError) {
+  base::HistogramTester histogram_tester;
+  InitializedDisconnectSetup setup(profile(), web_contents());
+
+  ASSERT_TRUE(setup.host()->IsWebClientConnected());
+  ASSERT_EQ(setup.host()->client_load_state(), ClientLoadState::kReady);
+  ASSERT_THAT(setup.delegate.states(),
+              testing::ElementsAre(mojom::WebClientState::kResponsive));
+
+  // Mirror the real renderer-crash race: the unassociated Mojo pipe disconnects
+  // on the UI thread first, while `NodeLink` teardown on IO queues
+  // `IPC::ChannelProxy::OnPipeError()` on IO (two IO hops) before posting
+  // `PrimaryMainFrameRenderProcessGone` back to the UI thread.
+  base::RunLoop uninitialized_loop;
+  base::RunLoop process_gone_loop;
+  setup.delegate.SetOnProcessGone(process_gone_loop.QuitClosure());
+
+  bool saw_uninitialized_before_crash = false;
+  setup.delegate.SetOnUninitializedState(base::BindLambdaForTesting([&]() {
+    saw_uninitialized_before_crash = true;
+    EXPECT_THAT(setup.delegate.process_gone_statuses(), testing::IsEmpty());
+    EXPECT_THAT(setup.delegate.states(),
+                testing::ElementsAre(mojom::WebClientState::kResponsive,
+                                     mojom::WebClientState::kUninitialized));
+    EXPECT_FALSE(setup.host()->IsWebClientConnected());
+    EXPECT_EQ(setup.manager().web_client_access(), nullptr);
+    histogram_tester.ExpectBucketCount(
+        "Glic.Host.WebClientLifecycleEvent",
+        GlicWebClientLifecycleEvent::kDisconnectedOnProcessGone, 0);
+    histogram_tester.ExpectBucketCount(
+        "Glic.Host.WebClientLifecycleEvent",
+        GlicWebClientLifecycleEvent::kDisconnectedAfterInitialization, 0);
+
+    // Schedule the crash from inside the `kUninitialized` notification so it is
+    // strictly ordered after `OnDisconnected()` and before `manager`'s deferred
+    // `kError` notification (which is posted after `ClearWebClient()`).
+    PostAfterTwoIoHops(base::BindOnce(
+        [](base::WeakPtr<content::WebContents> contents) {
+          ASSERT_TRUE(contents);
+          static_cast<content::MockRenderProcessHost*>(
+              contents->GetPrimaryMainFrame()->GetProcess())
+              ->SimulateCrash();
+        },
+        web_contents()->GetWeakPtr()));
+    uninitialized_loop.Quit();
+  }));
+
+  setup.handler_remote.reset();
+  uninitialized_loop.Run();
+
+  // After `OnWebClientStateChanged(kUninitialized)` finishes notifying both
+  // `delegate` and `host`, `Host` has left `kReady` before the crash arrives.
+  EXPECT_TRUE(saw_uninitialized_before_crash);
+  EXPECT_THAT(setup.delegate.process_gone_statuses(), testing::IsEmpty());
+  EXPECT_FALSE(setup.host()->IsWebClientConnected());
+  EXPECT_EQ(setup.host()->client_load_state(), ClientLoadState::kLoading);
+
+  process_gone_loop.Run();
+
+  // Flush the two IO-thread hops back to the UI thread so any uncancelled
+  // deferred disconnect callback would have executed.
+  FlushTwoIoHops();
+
+  EXPECT_TRUE(saw_uninitialized_before_crash);
+  EXPECT_THAT(setup.delegate.process_gone_statuses(),
+              testing::ElementsAre(base::TERMINATION_STATUS_PROCESS_CRASHED));
+  EXPECT_THAT(setup.delegate.states(),
+              testing::ElementsAre(mojom::WebClientState::kResponsive,
+                                   mojom::WebClientState::kUninitialized));
+  histogram_tester.ExpectBucketCount(
+      "Glic.Host.WebClientLifecycleEvent",
+      GlicWebClientLifecycleEvent::kDisconnectedOnProcessGone, 1);
+  histogram_tester.ExpectBucketCount(
+      "Glic.Host.WebClientLifecycleEvent",
+      GlicWebClientLifecycleEvent::kDisconnectedAfterInitialization, 0);
+  histogram_tester.ExpectBucketCount(
+      "Glic.Host.WebClientLifecycleEvent",
+      GlicWebClientLifecycleEvent::kDisconnectedBeforeInitialization, 0);
+}
+
+TEST_F(GlicWebClientManagerConsumerNavigationTest,
+       DisconnectWithoutRenderProcessGoneReportsClientError) {
+  base::HistogramTester histogram_tester;
+  InitializedDisconnectSetup setup(profile(), web_contents());
+
+  base::RunLoop error_loop;
+  setup.delegate.SetOnErrorState(error_loop.QuitClosure());
+  setup.handler_remote.reset();
+  error_loop.Run();
+
+  EXPECT_EQ(setup.manager().web_client_state(),
+            mojom::WebClientState::kUninitialized);
+  EXPECT_FALSE(setup.host()->IsWebClientConnected());
+  EXPECT_THAT(setup.delegate.process_gone_statuses(), testing::IsEmpty());
+  EXPECT_THAT(setup.delegate.states(),
+              testing::ElementsAre(mojom::WebClientState::kResponsive,
+                                   mojom::WebClientState::kUninitialized,
+                                   mojom::WebClientState::kError));
+  histogram_tester.ExpectBucketCount(
+      "Glic.Host.WebClientLifecycleEvent",
+      GlicWebClientLifecycleEvent::kDisconnectedAfterInitialization, 1);
+  histogram_tester.ExpectBucketCount(
+      "Glic.Host.WebClientLifecycleEvent",
+      GlicWebClientLifecycleEvent::kDisconnectedOnProcessGone, 0);
+}
+
+TEST_F(GlicWebClientManagerConsumerNavigationTest,
+       DisconnectBeforeNavigationCancelsDeferredClientError) {
+  base::HistogramTester histogram_tester;
+  InitializedDisconnectSetup setup(profile(), web_contents());
+
+  setup.DisconnectAndWaitForUninitialized();
+
+  content::NavigationSimulator::NavigateAndCommitFromBrowser(
+      web_contents(), GURL("https://gemini.google.com/app"));
+  FlushTwoIoHops();
+
+  EXPECT_THAT(setup.delegate.states(),
+              testing::ElementsAre(mojom::WebClientState::kResponsive,
+                                   mojom::WebClientState::kUninitialized));
+  histogram_tester.ExpectBucketCount(
+      "Glic.Host.WebClientLifecycleEvent",
+      GlicWebClientLifecycleEvent::kDisconnectedOnNavigation, 1);
+  histogram_tester.ExpectBucketCount(
+      "Glic.Host.WebClientLifecycleEvent",
+      GlicWebClientLifecycleEvent::kDisconnectedAfterInitialization, 0);
+}
+
+TEST_F(GlicWebClientManagerConsumerNavigationTest,
+       DisconnectBeforeNewClientCancelsDeferredClientError) {
+  base::HistogramTester histogram_tester;
+  InitializedDisconnectSetup setup(profile(), web_contents());
+
+  setup.DisconnectAndWaitForUninitialized();
+
+  mojo::Remote<mojom::WebClientHandler> replacement_remote;
+  setup.manager().CreateWebClient(
+      replacement_remote.BindNewPipeAndPassReceiver());
+  replacement_remote->WebClientInitialized();
+  replacement_remote.FlushForTesting();
+  FlushTwoIoHops();
+
+  EXPECT_TRUE(setup.host()->IsWebClientConnected());
+  EXPECT_THAT(setup.delegate.states(),
+              testing::ElementsAre(mojom::WebClientState::kResponsive,
+                                   mojom::WebClientState::kUninitialized,
+                                   mojom::WebClientState::kResponsive));
+  histogram_tester.ExpectBucketCount(
+      "Glic.Host.WebClientLifecycleEvent",
+      GlicWebClientLifecycleEvent::kDisconnectedAfterInitialization, 1);
+}
+
+TEST_F(GlicWebClientManagerConsumerNavigationTest,
+       DisconnectObserverHibernatingHostDoesNotCrash) {
+  InitializedDisconnectSetup setup(profile(), web_contents());
+
+  base::RunLoop hibernated_loop;
+  setup.delegate.SetOnUninitializedState(base::BindLambdaForTesting([&]() {
+    setup.host()->Hibernate();
+    hibernated_loop.Quit();
+  }));
+  setup.handler_remote.reset();
+  hibernated_loop.Run();
+  FlushTwoIoHops();
+
+  EXPECT_EQ(setup.host()->GetWebClientManagerForTesting(), nullptr);
+  EXPECT_THAT(setup.delegate.states(),
+              testing::ElementsAre(mojom::WebClientState::kResponsive,
+                                   mojom::WebClientState::kUninitialized));
 }
 
 }  // namespace glic

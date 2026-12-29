@@ -47,6 +47,12 @@ inline constexpr size_t kMaxPRFInputSize = 256;
 // TODO(nsatragno): add a link to the spec once it's published.
 inline constexpr size_t kLargeBlobKeyLength = 32;
 
+// Maximum uncompressed size in bytes of a large blob read from an
+// authenticator. Matches GPM's maximum uncompressed large blob size (1 MiB) to
+// accommodate blobs stored in GPM or written by non-Chromium clients while
+// bounding browser-side decompression.
+inline constexpr size_t kMaxLargeBlobReadSize = 1024 * 1024;
+
 // Max length for the user handle:
 // https://www.w3.org/TR/webauthn/#user-handle
 inline constexpr size_t kUserHandleMaxLength = 64;
@@ -297,12 +303,14 @@ enum class CoseKeyTypes : int {
 // https://tools.ietf.org/html/rfc8152#section-13.1
 enum class CoseCurves : int {
   kP256 = 1,
+  kP384 = 2,
   kEd25519 = 6,
 };
 
 enum class CoseAlgorithmIdentifier : int {
   kEs256 = -7,
   kEdDSA = -8,
+  kEs384 = -35,
   kMlDsa44 = -48,
   kMlDsa65 = -49,
   kMlDsa87 = -50,

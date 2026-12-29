@@ -5,6 +5,7 @@
 #include "content/browser/devtools/protocol/page_handler.h"
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <optional>
 #include <sstream>
@@ -26,11 +27,14 @@
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/task/single_thread_task_runner.h"
+#include "base/task/task_traits.h"
 #include "base/task/thread_pool.h"
 #include "base/threading/thread_restrictions.h"
 #include "base/timer/timer.h"
 #include "base/trace_event/trace_event.h"
+#include "base/types/expected.h"
 #include "base/types/optional_ref.h"
+#include "base/unguessable_token.h"
 #include "components/back_forward_cache/disabled_reason_id.h"
 #include "content/browser/back_forward_cache/back_forward_cache_can_store_document_result.h"
 #include "content/browser/back_forward_cache/back_forward_cache_disable.h"
@@ -39,10 +43,12 @@
 #include "content/browser/devtools/devtools_manager.h"
 #include "content/browser/devtools/devtools_session.h"
 #include "content/browser/devtools/protocol/browser_handler.h"
+#include "content/browser/devtools/protocol/devtools_file_chooser_helper.h"
 #include "content/browser/devtools/protocol/devtools_mhtml_helper.h"
 #include "content/browser/devtools/protocol/emulation_handler.h"
 #include "content/browser/devtools/protocol/handler_helpers.h"
 #include "content/browser/devtools/protocol/media_recorder.h"
+#include "content/browser/devtools/protocol/pending_file_chooser.h"
 #include "content/browser/manifest/manifest_manager_host.h"
 #include "content/browser/media/capture/web_contents_video_capture_device.h"
 #include "content/browser/renderer_host/frame_tree.h"
@@ -56,6 +62,7 @@
 #include "content/browser/web_contents/web_contents_view.h"
 #include "content/public/browser/browser_context.h"
 #include "content/public/browser/browser_thread.h"
+#include "content/public/browser/devtools_agent_host_client.h"
 #include "content/public/browser/file_select_listener.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_entry.h"
@@ -100,6 +107,8 @@ namespace {
 
 constexpr const char* kMhtml = "mhtml";
 constexpr int kDefaultScreenshotQuality = 80;
+constexpr int kMaxScreenshotDimension = 128 * 1024;
+constexpr int64_t kMaxScreenshotArea = 16384LL * 16384LL;
 constexpr char kCommandIsOnlyAvailableAtTopTarget[] =
     "Command can only be executed on top-level targets";
 constexpr char kErrorNotAttached[] = "Not attached to a page";
@@ -111,28 +120,28 @@ using BitmapEncoder =
 
 std::optional<std::vector<uint8_t>> EncodeBitmapAsPngSlow(
     const SkBitmap& bitmap) {
-  TRACE_EVENT0("devtools", "EncodeBitmapAsPngSlow");
+  TRACE_EVENT("devtools", "EncodeBitmapAsPngSlow");
   return gfx::PNGCodec::EncodeBGRASkBitmap(bitmap,
                                            /*discard_transparency=*/false);
 }
 
 std::optional<std::vector<uint8_t>> EncodeBitmapAsPngFast(
     const SkBitmap& bitmap) {
-  TRACE_EVENT0("devtools", "EncodeBitmapAsPngFast");
+  TRACE_EVENT("devtools", "EncodeBitmapAsPngFast");
   return gfx::PNGCodec::FastEncodeBGRASkBitmap(bitmap,
                                                /*discard_transparency=*/false);
 }
 
 std::optional<std::vector<uint8_t>> EncodeBitmapAsJpeg(int quality,
                                                        const SkBitmap& bitmap) {
-  TRACE_EVENT0("devtools", "EncodeBitmapAsJpeg");
+  TRACE_EVENT("devtools", "EncodeBitmapAsJpeg");
   return gfx::JPEGCodec::Encode(bitmap, quality);
 }
 
 std::optional<std::vector<uint8_t>> EncodeBitmapAsWebp(int quality,
                                                        int method,
                                                        const SkBitmap& bitmap) {
-  TRACE_EVENT0("devtools", "EncodeBitmapAsWebp");
+  TRACE_EVENT("devtools", "EncodeBitmapAsWebp");
   return gfx::WebpCodec::Encode(bitmap, quality, method);
 }
 
@@ -163,6 +172,17 @@ GetEncoder(const std::string& format, int quality, bool optimize_for_speed) {
     return base::BindRepeating(&EncodeBitmapAsWebp, quality, method);
   }
   return protocol::Response::InvalidParams("Invalid image format");
+}
+
+void ScreenshotEncoded(
+    std::unique_ptr<PageHandler::CaptureScreenshotCallback> callback,
+    std::optional<std::vector<uint8_t>> encoded_bitmap) {
+  if (encoded_bitmap) {
+    callback->sendSuccess(
+        Binary::fromVector(std::move(encoded_bitmap).value()));
+    return;
+  }
+  callback->sendFailure(Response::ServerError("Unable to encode screenshot"));
 }
 
 // Returns the time at which |frame| was expected to be displayed, which the
@@ -427,18 +447,18 @@ void GotManifest(std::optional<std::string> manifest_id,
           base::UTF16ToUTF8(input_share_target.params.title.value()));
     }
     if (input_share_target.params.text) {
-      share_target.SetTitle(
+      share_target.SetText(
           base::UTF16ToUTF8(input_share_target.params.text.value()));
     }
     if (input_share_target.params.url) {
-      share_target.SetTitle(
+      share_target.SetUrl(
           base::UTF16ToUTF8(input_share_target.params.url.value()));
     }
     manifest.SetShareTarget(
         share_target
             .SetAction(input_share_target.action.possibly_invalid_spec())
             .SetMethod(base::ToString(input_share_target.method))
-            .SetEnctype(base::ToString(input_share_target.action))
+            .SetEnctype(base::ToString(input_share_target.enctype))
             .Build());
   }
   if (!input_manifest->related_applications().empty()) {
@@ -593,6 +613,8 @@ void PageHandler::SetRenderer(int process_host_id,
     return;
   }
 
+  pending_file_chooser_.reset();
+
   RenderWidgetHostImpl* widget_host =
       host_ ? host_->GetRenderWidgetHost() : nullptr;
   if (widget_host && observation_.IsObservingSource(widget_host)) {
@@ -703,7 +725,7 @@ void PageHandler::DidCloseJavaScriptDialog(
 
 Response PageHandler::Enable(
     std::optional<bool> enable_file_chooser_opened_event) {
-  if (!enabled_ && !host_->GetParentOrOuterDocument() &&
+  if (!enabled_ && host_ && !host_->GetParentOrOuterDocument() &&
       host_->frame_tree_node() &&
       host_->frame_tree_node()->navigation_request()) {
     // If the Page domain was not enabled, the page is the top level frame, and
@@ -760,6 +782,8 @@ Response PageHandler::Disable() {
   }
   pending_downloads_.clear();
   navigate_callbacks_.clear();
+  file_chooser_interception_mode_ = FileChooserInterceptionMode::kDisabled;
+  pending_file_chooser_.reset();
   SetPrerenderingAllowed(true);
 
   return Response::FallThrough();
@@ -1156,6 +1180,18 @@ void PageHandler::Navigate(const std::string& url,
     return;
   }
 
+  // Frames of inactive pages, for example pages in the back-forward cache,
+  // are not part of any frame tree that a navigation controller can navigate.
+  // Prerendered pages have their own navigation controller.
+  RenderFrameHostImpl* target_frame_host =
+      frame_tree_node->current_frame_host();
+  if (!target_frame_host->IsActive() &&
+      target_frame_host->GetLifecycleState() !=
+          RenderFrameHost::LifecycleState::kPrerendering) {
+    callback->sendFailure(Response::ServerError(kErrorInactivePage));
+    return;
+  }
+
   network::mojom::ReferrerPolicy policy =
       network::mojom::ReferrerPolicy::kDefault;
   if (referrer_policy.has_value()) {
@@ -1165,6 +1201,16 @@ void PageHandler::Navigate(const std::string& url,
       return;
     }
     policy = parsed_policy.value();
+  }
+
+  // Main frames must commit with a main frame transition, otherwise the
+  // renderer and the browser reject the commit. Subframe navigations get their
+  // transition type from the renderer, so the requested type is irrelevant.
+  if (frame_tree_node->IsMainFrame() && !frame_tree_node->IsFencedFrameRoot() &&
+      !ui::PageTransitionIsMainFrame(type)) {
+    callback->sendFailure(Response::InvalidParams(
+        "Subframe transitionType cannot be used for a main frame"));
+    return;
   }
 
   NavigationController::LoadURLParams params(gurl);
@@ -1457,15 +1503,6 @@ void PageHandler::CaptureFullPageScreenshot(
     std::optional<bool> optimize_for_speed,
     std::unique_ptr<CaptureScreenshotCallback> callback,
     const gfx::Size& full_page_size) {
-  // check width and height for validity
-  // max_size is needed to respect the limit of 16K of the headless mode
-  const int kMaxDimension = 128 * 1024;
-  if (full_page_size.width() >= kMaxDimension ||
-      full_page_size.height() >= kMaxDimension) {
-    callback->sendFailure(Response::ServerError("Page is too large."));
-    return;
-  }
-
   auto clip = Page::Viewport::Create()
                   .SetX(0)
                   .SetY(0)
@@ -1473,9 +1510,10 @@ void PageHandler::CaptureFullPageScreenshot(
                   .SetHeight(full_page_size.height())
                   .SetScale(1)
                   .Build();
-  CaptureScreenshot(std::move(format), std::move(quality), std::move(clip),
-                    /*from_surface=*/true, /*capture_beyond_viewport=*/true,
-                    std::move(optimize_for_speed), std::move(callback));
+  CaptureScreenshotImpl(std::move(format), std::move(quality), std::move(clip),
+                        /*from_surface=*/true, /*capture_beyond_viewport=*/true,
+                        std::move(optimize_for_speed), std::move(callback),
+                        /*is_full_page=*/true);
 }
 
 void PageHandler::CaptureScreenshot(
@@ -1486,6 +1524,22 @@ void PageHandler::CaptureScreenshot(
     std::optional<bool> capture_beyond_viewport,
     std::optional<bool> optimize_for_speed,
     std::unique_ptr<CaptureScreenshotCallback> callback) {
+  CaptureScreenshotImpl(std::move(format), std::move(quality), std::move(clip),
+                        std::move(from_surface),
+                        std::move(capture_beyond_viewport),
+                        std::move(optimize_for_speed), std::move(callback),
+                        /*is_full_page=*/false);
+}
+
+void PageHandler::CaptureScreenshotImpl(
+    std::optional<std::string> format,
+    std::optional<int> quality,
+    std::unique_ptr<Page::Viewport> clip,
+    std::optional<bool> from_surface,
+    std::optional<bool> capture_beyond_viewport,
+    std::optional<bool> optimize_for_speed,
+    std::unique_ptr<CaptureScreenshotCallback> callback,
+    bool is_full_page) {
   if (!host_ || !host_->GetRenderWidgetHost() ||
       !host_->GetRenderWidgetHost()->GetView()) {
     callback->sendFailure(Response::InternalError());
@@ -1506,7 +1560,20 @@ void PageHandler::CaptureScreenshot(
         std::move(callback)));
     return;
   }
+  auto screenshot_too_large_error = [is_full_page]() {
+    return is_full_page ? Response::ServerError("Page is too large.")
+                        : Response::InvalidParams(
+                              "Screenshot clip dimensions are too large");
+  };
   if (clip) {
+    if (!std::isfinite(static_cast<float>(clip->GetX())) ||
+        !std::isfinite(static_cast<float>(clip->GetY())) ||
+        !std::isfinite(clip->GetWidth()) || !std::isfinite(clip->GetHeight()) ||
+        !std::isfinite(static_cast<float>(clip->GetScale()))) {
+      callback->sendFailure(
+          Response::InvalidParams("Clip parameters must be finite"));
+      return;
+    }
     if (clip->GetWidth() == 0) {
       callback->sendFailure(
           Response::ServerError("Cannot take screenshot with 0 width."));
@@ -1515,6 +1582,17 @@ void PageHandler::CaptureScreenshot(
     if (clip->GetHeight() == 0) {
       callback->sendFailure(
           Response::ServerError("Cannot take screenshot with 0 height."));
+      return;
+    }
+    if (clip->GetWidth() < 0 || clip->GetHeight() < 0 ||
+        clip->GetScale() <= 0) {
+      callback->sendFailure(Response::InvalidParams(
+          "Clip width, height, and scale must be positive"));
+      return;
+    }
+    if (is_full_page && (clip->GetWidth() >= kMaxScreenshotDimension ||
+                         clip->GetHeight() >= kMaxScreenshotDimension)) {
+      callback->sendFailure(screenshot_too_large_error());
       return;
     }
   }
@@ -1527,6 +1605,125 @@ void PageHandler::CaptureScreenshot(
   if (std::holds_alternative<Response>(encoder)) {
     callback->sendFailure(std::get<Response>(encoder));
     return;
+  }
+
+  // Validate scaled screenshot and view sizes before mutating emulation state
+  // or requesting a snapshot.
+  const bool capture_from_surface = from_surface.value_or(true);
+  bool emulation_enabled = false;
+  blink::DeviceEmulationParams original_emulation_params;
+  blink::DeviceEmulationParams modified_params;
+  gfx::Size original_view_size;
+  gfx::Size emulated_view_size;
+  double dpfactor = 1;
+  float widget_host_device_scale_factor = widget_host->GetDeviceScaleFactor();
+  gfx::Size requested_view_size;
+  gfx::Size requested_image_size;
+
+  if (capture_from_surface) {
+    emulation_enabled = emulation_handler_->device_emulation_enabled();
+    original_emulation_params = emulation_handler_->GetDeviceEmulationParams();
+    modified_params = original_emulation_params;
+    original_view_size = emulation_enabled || clip
+                             ? widget_host->GetView()->GetViewBounds().size()
+                             : gfx::Size();
+    emulated_view_size = modified_params.view_size;
+
+    if (emulation_enabled) {
+      // When emulating, emulate again and scale to make resulting image match
+      // physical DP resolution. If view_size is not overridden, use actual view
+      // size.
+      float original_scale = original_emulation_params.scale > 0
+                                 ? original_emulation_params.scale
+                                 : 1;
+      if (!modified_params.view_size.width()) {
+        emulated_view_size.set_width(
+            base::ClampCeil(original_view_size.width() / original_scale));
+      }
+      if (!modified_params.view_size.height()) {
+        emulated_view_size.set_height(
+            base::ClampCeil(original_view_size.height() / original_scale));
+      }
+      if (emulated_view_size.width() > kMaxViewportDimension ||
+          emulated_view_size.height() > kMaxViewportDimension) {
+        callback->sendFailure(Response::ServerError("Page is too large."));
+        return;
+      }
+
+      dpfactor = modified_params.device_scale_factor
+                     ? modified_params.device_scale_factor /
+                           widget_host_device_scale_factor
+                     : 1;
+      // When clip is specified, we scale viewport via clip, otherwise we use
+      // scale.
+      modified_params.scale = clip ? 1 : dpfactor;
+      modified_params.view_size = emulated_view_size;
+    } else if (clip) {
+      // When not emulating, still need to emulate the page size.
+      modified_params.view_size = original_view_size;
+      modified_params.screen_size = gfx::Size();
+      modified_params.device_scale_factor = 0;
+      modified_params.scale = 1;
+    }
+
+    if (clip) {
+      const double view_scale = dpfactor * clip->GetScale();
+      const double image_scale = widget_host_device_scale_factor * view_scale;
+      const double scaled_view_width = clip->GetWidth() * view_scale;
+      const double scaled_view_height = clip->GetHeight() * view_scale;
+      const double scaled_image_width = clip->GetWidth() * image_scale;
+      const double scaled_image_height = clip->GetHeight() * image_scale;
+      if (!std::isfinite(static_cast<float>(view_scale)) ||
+          !std::isfinite(static_cast<float>(clip->GetX() *
+                                            widget_host_device_scale_factor)) ||
+          !std::isfinite(static_cast<float>(clip->GetY() *
+                                            widget_host_device_scale_factor)) ||
+          !std::isfinite(scaled_view_width) ||
+          !std::isfinite(scaled_view_height) ||
+          !std::isfinite(scaled_image_width) ||
+          !std::isfinite(scaled_image_height) ||
+          scaled_view_width >= kMaxScreenshotDimension ||
+          scaled_view_height >= kMaxScreenshotDimension ||
+          scaled_image_width >= kMaxScreenshotDimension ||
+          scaled_image_height >= kMaxScreenshotDimension) {
+        callback->sendFailure(screenshot_too_large_error());
+        return;
+      }
+
+      requested_view_size = gfx::Size(base::ClampCeil(scaled_view_width),
+                                      base::ClampCeil(scaled_view_height));
+      auto round_clip_dimension = [image_scale](double dimension) {
+        if (!(dimension > 0 && image_scale > 0)) {
+          return 0;
+        }
+        return std::max(1, base::ClampRound(dimension * image_scale));
+      };
+      requested_image_size = gfx::Size(round_clip_dimension(clip->GetWidth()),
+                                       round_clip_dimension(clip->GetHeight()));
+      if (requested_image_size.width() >= kMaxScreenshotDimension ||
+          requested_image_size.height() >= kMaxScreenshotDimension ||
+          static_cast<int64_t>(requested_image_size.width()) *
+                  requested_image_size.height() >
+              kMaxScreenshotArea) {
+        callback->sendFailure(screenshot_too_large_error());
+        return;
+      }
+    } else if (emulation_enabled) {
+      requested_view_size =
+          gfx::ScaleToFlooredSize(emulated_view_size, dpfactor);
+      requested_image_size = gfx::ScaleToRoundedSize(
+          emulated_view_size, widget_host_device_scale_factor * dpfactor);
+      if (requested_view_size.width() >= kMaxScreenshotDimension ||
+          requested_view_size.height() >= kMaxScreenshotDimension ||
+          requested_image_size.width() >= kMaxScreenshotDimension ||
+          requested_image_size.height() >= kMaxScreenshotDimension ||
+          static_cast<int64_t>(requested_image_size.width()) *
+                  requested_image_size.height() >
+              kMaxScreenshotArea) {
+        callback->sendFailure(Response::ServerError("Page is too large."));
+        return;
+      }
+    }
   }
 
   base::ScopedClosureRunner capturer_handle;
@@ -1543,7 +1740,7 @@ void PageHandler::CaptureScreenshot(
       std::move(callback));
 
   // We don't support clip/emulation when capturing from window, bail out.
-  if (!from_surface.value_or(true)) {
+  if (!capture_from_surface) {
     if (!is_trusted_) {
       pending_request->callback->sendFailure(
           Response::ServerError("Only screenshots from surface are allowed."));
@@ -1558,53 +1755,8 @@ void PageHandler::CaptureScreenshot(
 
   // Welcome to the neural net of capturing screenshot while emulating device
   // metrics!
-  bool emulation_enabled = emulation_handler_->device_emulation_enabled();
-  pending_request->original_emulation_params =
-      emulation_handler_->GetDeviceEmulationParams();
-  const blink::DeviceEmulationParams& original_params =
-      pending_request->original_emulation_params;
-  blink::DeviceEmulationParams modified_params = original_params;
-
-  // Capture original view size if we know we are going to destroy it. We use
-  // it in ScreenshotCaptured to restore.
-  const gfx::Size original_view_size =
-      emulation_enabled || clip ? widget_host->GetView()->GetViewBounds().size()
-                                : gfx::Size();
+  pending_request->original_emulation_params = original_emulation_params;
   pending_request->original_view_size = original_view_size;
-  gfx::Size emulated_view_size = modified_params.view_size;
-
-  double dpfactor = 1;
-  float widget_host_device_scale_factor = widget_host->GetDeviceScaleFactor();
-  if (emulation_enabled) {
-    // When emulating, emulate again and scale to make resulting image match
-    // physical DP resolution. If view_size is not overriden, use actual view
-    // size.
-    float original_scale =
-        original_params.scale > 0 ? original_params.scale : 1;
-    if (!modified_params.view_size.width()) {
-      emulated_view_size.set_width(
-          ceil(original_view_size.width() / original_scale));
-    }
-    if (!modified_params.view_size.height()) {
-      emulated_view_size.set_height(
-          ceil(original_view_size.height() / original_scale));
-    }
-
-    dpfactor = modified_params.device_scale_factor
-                   ? modified_params.device_scale_factor /
-                         widget_host_device_scale_factor
-                   : 1;
-    // When clip is specified, we scale viewport via clip, otherwise we use
-    // scale.
-    modified_params.scale = clip ? 1 : dpfactor;
-    modified_params.view_size = emulated_view_size;
-  } else if (clip) {
-    // When not emulating, still need to emulate the page size.
-    modified_params.view_size = original_view_size;
-    modified_params.screen_size = gfx::Size();
-    modified_params.device_scale_factor = 0;
-    modified_params.scale = 1;
-  }
 
   // Set up viewport in renderer.
   if (clip) {
@@ -1642,39 +1794,9 @@ void PageHandler::CaptureScreenshot(
   emulation_handler_->SetDeviceEmulationParams(modified_params);
 
   // Set view size for the screenshot right after emulating.
-  if (clip) {
-    double scale = dpfactor * clip->GetScale();
-    // Round the temporary view outward so resizable platforms provide enough
-    // source pixels after the widget's device scale factor is applied. This
-    // prevents double rounding from leaving the source too small.
-    widget_host->GetView()->SetSize(
-        gfx::Size(base::ClampCeil(clip->GetWidth() * scale),
-                  base::ClampCeil(clip->GetHeight() * scale)));
-  } else if (emulation_enabled) {
-    widget_host->GetView()->SetSize(
-        gfx::ScaleToFlooredSize(emulated_view_size, dpfactor));
-  }
-  if (emulation_enabled || clip) {
-    double scale = widget_host_device_scale_factor * dpfactor;
-    if (clip) {
-      scale *= clip->GetScale();
-      // CDP clip dimensions are double-precision DIPs. Preserve their
-      // fractions until conversion to the integral physical bitmap size. A
-      // positive dimension must remain nonempty because an empty requested
-      // size means that no cropping is needed in ScreenshotCaptured().
-      auto round_clip_dimension = [scale](double dimension) {
-        if (!(dimension > 0 && scale > 0)) {
-          return 0;
-        }
-        return std::max(1, base::ClampRound(dimension * scale));
-      };
-      pending_request->requested_image_size =
-          gfx::Size(round_clip_dimension(clip->GetWidth()),
-                    round_clip_dimension(clip->GetHeight()));
-    } else {
-      pending_request->requested_image_size =
-          gfx::ScaleToRoundedSize(emulated_view_size, scale);
-    }
+  if (clip || emulation_enabled) {
+    widget_host->GetView()->SetSize(requested_view_size);
+    pending_request->requested_image_size = requested_image_size;
   }
 
   // TODO(crbug.com/377715191): this should check RenderWidgetHostViewBase
@@ -1786,14 +1908,15 @@ void PageHandler::StartScreenRecording(
     return;
   }
   // Invalid sizes or frame rates would fail checks in the capture device and
-  // the encoder.
+  // the encoder. VideoCaptureParams::SuggestConstraints() rounds odd dimensions
+  // down to even numbers, so dimensions below 2 would yield 0x0 constraints.
   const int width = max_width.value_or(800);
   const int height = max_height.value_or(600);
-  if (width <= 0 || height <= 0 || width > media::limits::kMaxDimension ||
+  if (width < 2 || height < 2 || width > media::limits::kMaxDimension ||
       height > media::limits::kMaxDimension ||
       static_cast<int64_t>(width) * height > media::limits::kMaxCanvas) {
     callback->sendFailure(Response::InvalidParams(
-        base::StrCat({"maxWidth and maxHeight must be between 1 and ",
+        base::StrCat({"maxWidth and maxHeight must be between 2 and ",
                       base::NumberToString(media::limits::kMaxDimension),
                       ", and their product at most ",
                       base::NumberToString(media::limits::kMaxCanvas)})));
@@ -2018,6 +2141,215 @@ Response PageHandler::HandleJavaScriptDialog(
   return Response::Success();
 }
 
+Response PageHandler::SetInterceptFileChooserDialog(
+    bool enabled,
+    std::optional<bool> cancel,
+    std::optional<std::string> mode) {
+  if (cancel.has_value() && mode.has_value()) {
+    return Response::InvalidParams("Cannot specify both 'cancel' and 'mode'");
+  }
+
+  std::optional<FileChooserInterceptionMode> browser_mode;
+  if (mode.has_value()) {
+    if (*mode == Page::SetInterceptFileChooserDialog::ModeEnum::Handle) {
+      browser_mode = FileChooserInterceptionMode::kWaitForResponse;
+    } else if (*mode == Page::SetInterceptFileChooserDialog::ModeEnum::Cancel) {
+      browser_mode = FileChooserInterceptionMode::kCancel;
+    } else {
+      return Response::InvalidParams(
+          "Invalid mode: must be 'handle' or 'cancel'");
+    }
+  }
+
+  FileChooserInterceptionMode interception_mode =
+      FileChooserInterceptionMode::kDisabled;
+  if (enabled) {
+    if (browser_mode.has_value()) {
+      if (*browser_mode == FileChooserInterceptionMode::kWaitForResponse &&
+          (!session()->GetClient()->MayReadLocalFiles() ||
+           !session()->GetClient()->MayWriteLocalFiles())) {
+        return Response::ServerError("Not allowed");
+      }
+      interception_mode = *browser_mode;
+    } else {
+      interception_mode = FileChooserInterceptionMode::kLegacy;
+    }
+  }
+
+  if (interception_mode != FileChooserInterceptionMode::kDisabled &&
+      session() && session()->GetAgentHost()) {
+    auto* agent_host =
+        static_cast<DevToolsAgentHostImpl*>(session()->GetAgentHost());
+    const bool wants_browser_mode =
+        interception_mode != FileChooserInterceptionMode::kLegacy;
+    for (PageHandler* other : PageHandler::ForAgentHost(agent_host)) {
+      if (other == this) {
+        continue;
+      }
+      if (wants_browser_mode && other->file_chooser_interception_mode_ ==
+                                    FileChooserInterceptionMode::kLegacy) {
+        return Response::ServerError(
+            "File chooser interception is already enabled without mode in "
+            "another session");
+      }
+      if (!wants_browser_mode && other->IsInterceptingFileChooserInBrowser()) {
+        return Response::ServerError(
+            "File chooser interception is already enabled with mode in "
+            "another session");
+      }
+    }
+  }
+
+  file_chooser_interception_mode_ = interception_mode;
+  if (interception_mode != FileChooserInterceptionMode::kWaitForResponse) {
+    pending_file_chooser_.reset();
+  }
+  return Response::FallThrough();
+}
+
+Response PageHandler::HandleFileChooser(
+    const std::string& request_id,
+    const std::string& action,
+    std::unique_ptr<protocol::Array<std::string>> paths) {
+  if (!session()->GetClient()->MayReadLocalFiles() ||
+      !session()->GetClient()->MayWriteLocalFiles()) {
+    return Response::ServerError("Not allowed");
+  }
+
+  std::optional<std::vector<base::FilePath>> file_paths;
+  if (action == Page::HandleFileChooser::ActionEnum::Accept) {
+    if (!paths || paths->empty()) {
+      return Response::InvalidParams(
+          "Paths must be provided and non-empty when action is 'accept'");
+    }
+    file_paths.emplace();
+    file_paths->reserve(paths->size());
+    for (const std::string& path_str : *paths) {
+      base::expected<base::FilePath, std::string> parsed =
+          ParseDevToolsFileChooserPath(path_str);
+      if (!parsed.has_value()) {
+        return Response::InvalidParams(parsed.error());
+      }
+      file_paths->push_back(std::move(parsed).value());
+    }
+  } else if (action != Page::HandleFileChooser::ActionEnum::Cancel) {
+    return Response::InvalidParams(
+        "Invalid action: must be 'accept' or 'cancel'");
+  }
+
+  if (!pending_file_chooser_ || !pending_file_chooser_->is_pending()) {
+    pending_file_chooser_.reset();
+    return Response::InvalidParams("No file chooser dialog is open");
+  }
+  if (pending_file_chooser_->request_id() != request_id) {
+    return Response::InvalidParams("Invalid file chooser requestId");
+  }
+
+  scoped_refptr<PendingFileChooser> pending = std::move(pending_file_chooser_);
+  FileChooserCallback callback = pending->TakeCallback();
+  const ui::SelectFileDialog::Type type = pending->type();
+  pending.reset();
+
+  if (!file_paths.has_value()) {
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(std::move(callback), std::nullopt));
+    return Response::Success();
+  }
+
+  ValidateDevToolsFileChooserPaths(type, std::move(*file_paths),
+                                   std::move(callback));
+  return Response::Success();
+}
+
+bool PageHandler::IsInterceptingFileChooserInBrowser() const {
+  return file_chooser_interception_mode_ ==
+             FileChooserInterceptionMode::kWaitForResponse ||
+         file_chooser_interception_mode_ ==
+             FileChooserInterceptionMode::kCancel;
+}
+
+// static
+base::OnceClosure PageHandler::InterceptFileChooser(
+    const std::vector<PageHandler*>& handlers,
+    RenderFrameHostImpl* render_frame_host,
+    ui::SelectFileDialog::Type type,
+    FileChooserCallback callback) {
+  CHECK(!handlers.empty());
+
+  const std::string frame_id =
+      render_frame_host->devtools_frame_token().ToString();
+  const std::string mode =
+      type == ui::SelectFileDialog::SELECT_OPEN_MULTI_FILE
+          ? Page::FileChooserOpened::ModeEnum::SelectMultiple
+          : Page::FileChooserOpened::ModeEnum::SelectSingle;
+  std::optional<std::string> dialog_type;
+  switch (type) {
+    case ui::SelectFileDialog::SELECT_OPEN_FILE:
+    case ui::SelectFileDialog::SELECT_OPEN_MULTI_FILE:
+      dialog_type = Page::FileChooserOpened::TypeEnum::OpenFile;
+      break;
+    case ui::SelectFileDialog::SELECT_SAVEAS_FILE:
+      dialog_type = Page::FileChooserOpened::TypeEnum::SaveFile;
+      break;
+    case ui::SelectFileDialog::SELECT_FOLDER:
+    case ui::SelectFileDialog::SELECT_UPLOAD_FOLDER:
+    case ui::SelectFileDialog::SELECT_EXISTING_FOLDER:
+      dialog_type = Page::FileChooserOpened::TypeEnum::Directory;
+      break;
+    case ui::SelectFileDialog::SELECT_NONE:
+      break;
+  }
+
+  const bool cancel = std::ranges::any_of(handlers, [](PageHandler* handler) {
+    return handler->file_chooser_interception_mode_ ==
+           FileChooserInterceptionMode::kCancel;
+  });
+
+  std::vector<base::WeakPtr<PageHandler>> weak_handlers;
+  weak_handlers.reserve(handlers.size());
+  for (PageHandler* handler : handlers) {
+    CHECK(handler->IsInterceptingFileChooserInBrowser());
+    weak_handlers.push_back(handler->weak_factory_.GetWeakPtr());
+  }
+
+  std::optional<std::string> request_id;
+  scoped_refptr<PendingFileChooser> pending;
+  base::OnceClosure cancel_closure;
+  base::OnceClosure deferred_cancel;
+  if (cancel) {
+    deferred_cancel = base::BindOnce(std::move(callback), std::nullopt);
+  } else {
+    request_id = base::UnguessableToken::Create().ToString();
+    pending = base::MakeRefCounted<PendingFileChooser>(
+        *request_id, *render_frame_host, type, std::move(callback));
+    cancel_closure = pending->GetCancelClosure();
+  }
+
+  std::vector<scoped_refptr<PendingFileChooser>> previous_choosers;
+  previous_choosers.reserve(handlers.size());
+  for (PageHandler* handler : handlers) {
+    previous_choosers.push_back(
+        std::exchange(handler->pending_file_chooser_, pending));
+  }
+  // Drop references to any earlier pending choosers after all handlers have
+  // updated `pending_file_chooser_`, so synchronous cancellation cannot
+  // invalidate `handlers`.
+  previous_choosers.clear();
+
+  if (deferred_cancel) {
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, std::move(deferred_cancel));
+  }
+
+  for (const base::WeakPtr<PageHandler>& handler : weak_handlers) {
+    if (handler) {
+      handler->frontend_->FileChooserOpened(frame_id, mode, std::nullopt,
+                                            dialog_type, request_id);
+    }
+  }
+  return cancel_closure;
+}
+
 Response PageHandler::BringToFront() {
   // Not using AssureTopLevelActiveFrame here because
   // we allow bringing WebContents to front that might have ongoing
@@ -2221,27 +2553,27 @@ void PageHandler::ScreenshotCaptured(
     return;
   }
 
-  std::optional<std::vector<uint8_t>> encoded_bitmap;
-  const SkBitmap& bitmap = *image.ToSkBitmap();
-
+  SkBitmap bitmap = image.AsBitmap();
+  gfx::Size crop_size;
   if (!request->requested_image_size.IsEmpty() &&
       (image.Width() != request->requested_image_size.width() ||
        image.Height() != request->requested_image_size.height())) {
-    SkBitmap cropped = SkBitmapOperations::CreateTiledBitmap(
-        bitmap, 0, 0, request->requested_image_size.width(),
-        request->requested_image_size.height());
-    encoded_bitmap = request->encoder.Run(cropped);
-  } else {
-    encoded_bitmap = request->encoder.Run(bitmap);
+    crop_size = request->requested_image_size;
   }
 
-  if (encoded_bitmap) {
-    request->callback->sendSuccess(
-        Binary::fromVector(std::move(encoded_bitmap).value()));
-    return;
-  }
-  request->callback->sendFailure(
-      Response::ServerError("Unable to encode screenshot"));
+  base::ThreadPool::PostTaskAndReplyWithResult(
+      FROM_HERE, {base::TaskPriority::USER_VISIBLE},
+      base::BindOnce(
+          [](SkBitmap bitmap, gfx::Size crop_size,
+             BitmapEncoder encoder) -> std::optional<std::vector<uint8_t>> {
+            if (!crop_size.IsEmpty()) {
+              bitmap = SkBitmapOperations::CreateTiledBitmap(
+                  bitmap, 0, 0, crop_size.width(), crop_size.height());
+            }
+            return encoder.Run(bitmap);
+          },
+          std::move(bitmap), crop_size, std::move(request->encoder)),
+      base::BindOnce(&ScreenshotEncoded, std::move(request->callback)));
 }
 
 Response PageHandler::StopLoading() {

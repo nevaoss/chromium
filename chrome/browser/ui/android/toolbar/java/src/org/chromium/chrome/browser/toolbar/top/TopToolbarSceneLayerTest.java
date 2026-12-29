@@ -18,6 +18,7 @@ import static org.mockito.Mockito.when;
 import android.content.Context;
 import android.graphics.Color;
 
+import org.jni_zero.JniRawPtr;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
@@ -37,7 +38,6 @@ import org.chromium.base.test.util.Features.DisableFeatures;
 import org.chromium.base.test.util.Features.EnableFeatures;
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
-import org.chromium.chrome.R;
 import org.chromium.chrome.browser.browser_controls.BrowserControlsVisibilityManager;
 import org.chromium.chrome.browser.flags.ChromeFeatureList;
 import org.chromium.chrome.browser.layouts.CompositorModelChangeProcessor;
@@ -48,6 +48,7 @@ import org.chromium.chrome.browser.layouts.scene_layer.SceneLayerJni;
 import org.chromium.chrome.browser.tab.Tab;
 import org.chromium.chrome.browser.tab.TabObserver;
 import org.chromium.chrome.browser.theme.ToolbarThemeColorProvider;
+import org.chromium.chrome.browser.toolbar.R;
 import org.chromium.chrome.browser.toolbar.ToolbarProgressBar;
 import org.chromium.ui.modelutil.PropertyKey;
 import org.chromium.ui.modelutil.PropertyModel;
@@ -98,7 +99,7 @@ public class TopToolbarSceneLayerTest {
                         invocation -> {
                             mSceneLayer = invocation.getArgument(0);
                             mSceneLayer.setNativePtr(1L);
-                            return 1L;
+                            return JniRawPtr.createForTesting(1L);
                         });
         doAnswer(
                         invocation -> {
@@ -129,7 +130,9 @@ public class TopToolbarSceneLayerTest {
                                     model, view, binder, mFrameRequestSupplier, () -> {}, true);
                         });
         mTabSupplier.set(mTab);
-        mProgressBar = new ToolbarProgressBar(mContext, Robolectric.buildAttributeSet().build());
+        mProgressBar =
+                new ToolbarProgressBar(
+                        mContext, Robolectric.getAttributeSetFromXml(R.xml.empty_attribute_set));
     }
 
     @Test
@@ -240,7 +243,7 @@ public class TopToolbarSceneLayerTest {
     private void verifyUpdateToolbarLayerCount(int expectedCount) {
         verify(mTopToolbarSceneLayerNatives, times(expectedCount))
                 .updateToolbarLayer(
-                        anyLong(),
+                        any(),
                         any(),
                         anyInt(),
                         anyInt(),
@@ -258,7 +261,7 @@ public class TopToolbarSceneLayerTest {
     private void verifyUpdateProgressBarCount(int expectedCount) {
         verify(mTopToolbarSceneLayerNatives, times(expectedCount))
                 .updateProgressBar(
-                        anyLong(),
+                        any(),
                         anyInt(),
                         anyInt(),
                         anyInt(),

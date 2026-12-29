@@ -6,10 +6,19 @@
 #define CHROME_BROWSER_ACTOR_ACTOR_FLOW_DELEGATE_H_
 
 #include "base/memory/weak_ptr.h"
+#include "components/actor/core/task_id.h"
+#include "components/tabs/public/tab_interface.h"
 
 namespace actor {
 
-// Decides which browser UI a task shows. Shows none by default.
+// Which browser UI an actor task shows. Shows browser UI by default.
+struct ActorTaskUiOptions {
+  // Whether browser UI tied to the task is shown.
+  bool show_browser_ui = true;
+};
+
+// Handles flow-specific browser UI behavior for a task. Shows browser UI by
+// default.
 class ActorFlowDelegate {
  public:
   ActorFlowDelegate();
@@ -17,27 +26,30 @@ class ActorFlowDelegate {
   ActorFlowDelegate& operator=(const ActorFlowDelegate&) = delete;
   virtual ~ActorFlowDelegate();
 
-  // Whether browser UI tied to the task is shown. Must return the same value
-  // for the lifetime of a task.
-  virtual bool ShouldShowBrowserUi() const;
+  // Returns which UI to show for a task. Read once when the task is created.
+  virtual ActorTaskUiOptions GetUiOptions() const;
+
+  // Called asynchronously after a tab is added to the task or a headless
+  // surface is promoted to a tab.
+  virtual void OnTabAddedToTask(TaskId task_id, tabs::TabHandle tab_handle);
 
   // Returns a weak pointer to this delegate. Implementations vend it from a
   // WeakPtrFactory declared as their last member.
   virtual base::WeakPtr<ActorFlowDelegate> GetWeakPtr() = 0;
 };
 
-// Shows all browser UI for a task.
-class BrowserUiActorFlowDelegate final : public ActorFlowDelegate {
+// Disables all browser UI for a task.
+class DisabledUiActorFlowDelegate final : public ActorFlowDelegate {
  public:
-  BrowserUiActorFlowDelegate();
-  ~BrowserUiActorFlowDelegate() override;
+  DisabledUiActorFlowDelegate();
+  ~DisabledUiActorFlowDelegate() override;
 
   // ActorFlowDelegate:
-  bool ShouldShowBrowserUi() const override;
+  ActorTaskUiOptions GetUiOptions() const override;
   base::WeakPtr<ActorFlowDelegate> GetWeakPtr() override;
 
  private:
-  base::WeakPtrFactory<BrowserUiActorFlowDelegate> weak_ptr_factory_{this};
+  base::WeakPtrFactory<DisabledUiActorFlowDelegate> weak_ptr_factory_{this};
 };
 
 }  // namespace actor

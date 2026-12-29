@@ -428,7 +428,7 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="BootTime.Kernel.{Type}" units="ms" expires_after="2027-04-07">
+<histogram name="BootTime.Kernel.{Type}" units="ms" expires_after="2027-06-06">
   <owner>takayas@google.com</owner>
   <owner>uekawa@google.com</owner>
   <summary>
@@ -561,7 +561,7 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="BootTime.Total2.{Type}" units="ms" expires_after="2027-04-07">
+<histogram name="BootTime.Total2.{Type}" units="ms" expires_after="2027-06-06">
   <owner>takayas@google.com</owner>
   <owner>uekawa@google.com</owner>
   <summary>
@@ -601,13 +601,13 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="BrotliFilter.CompressionPercent" units="%"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>eustas@chromium.org</owner>
   <summary>Compressed/Decompressed size ratio.</summary>
 </histogram>
 
 <histogram name="BrotliFilter.ErrorCode{BrotliFilterEncoding}"
-    enum="BrotliFilterErrorCode" expires_after="2027-04-05">
+    enum="BrotliFilterErrorCode" expires_after="2027-06-06">
   <owner>veluca@google.com</owner>
   <owner>miketaylr@google.com</owner>
   <owner>marcobartoli@microsoft.com</owner>
@@ -627,7 +627,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="BrotliFilter.Status{BrotliFilterEncoding}"
-    enum="BrotliFilterDecodingStatus" expires_after="2027-04-05">
+    enum="BrotliFilterDecodingStatus" expires_after="2027-06-06">
   <owner>veluca@google.com</owner>
   <owner>miketaylr@google.com</owner>
   <owner>marcobartoli@microsoft.com</owner>
@@ -750,7 +750,20 @@ chromium-metrics-reviews@google.com.
   <summary>
     Counts the different reasons/ways the platform runtime component got
     installed: either on startup due to being missing, or on startup due to
-    being stale, or via the background updater process.
+    being stale, or on startup because only the copy bundled with the Chrome
+    installer was available, or via the background updater process.
+  </summary>
+</histogram>
+
+<histogram name="ComponentUpdater.PlatformRuntime.LoadedFromPreinstall"
+    enum="Boolean" expires_after="2027-05-09">
+  <owner>quarz@chromium.org</owner>
+  <owner>src/chrome/browser/component_updater/OWNERS</owner>
+  <summary>
+    Records, each time the platform runtime component is ready and its library
+    is found, whether the library is the copy bundled with the Chrome installer
+    (true) or one installed by the component updater (false). Recorded on
+    Windows, at startup and after each component update.
   </summary>
 </histogram>
 
@@ -2613,7 +2626,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Hwsec.Attestation.Status{AttestationOps}"
-    enum="HwsecAttestationOpsStatus" expires_after="2027-04-04">
+    enum="HwsecAttestationOpsStatus" expires_after="2027-06-06">
   <owner>chingkang@chromium.org</owner>
   <owner>cros-hwsec-userland-eng+uma@google.com</owner>
   <summary>
@@ -2862,7 +2875,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="LoadingPredictor.PredictorDatabaseFileSize" units="KiB"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>yoichio@chromium.org</owner>
   <owner>chrome-loading@chromium.org</owner>
   <component>1457018</component>
@@ -3124,7 +3137,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Mojo.Ipcz.BufferPoolAllocateBlockFailureSize2"
-    enum="IpczBlockAllocationSize" expires_after="2027-04-04">
+    enum="IpczBlockAllocationSize" expires_after="2027-06-06">
   <owner>pasko@chromium.org</owner>
   <owner>nafisabedin@google.com</owner>
   <summary>
@@ -3137,7 +3150,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Mojo.Ipcz.BufferPoolAllocateBlockResult" enum="BooleanSuccess"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>pasko@chromium.org</owner>
   <owner>nafisabedin@google.com</owner>
   <summary>
@@ -3148,7 +3161,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Mojo.Ipcz.BufferPoolAllocateBlockSuccessSize2"
-    enum="IpczBlockAllocationSize" expires_after="2027-04-04">
+    enum="IpczBlockAllocationSize" expires_after="2027-06-06">
   <owner>pasko@chromium.org</owner>
   <owner>nafisabedin@google.com</owner>
   <summary>
@@ -3315,7 +3328,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="NQE.IsPrivateHost.CacheHit" enum="BooleanCacheHit"
-    expires_after="2027-04-01">
+    expires_after="2027-06-06">
   <owner>bashi@chromium.org</owner>
   <owner>blink-network-stack@google.com</owner>
   <summary>
@@ -3326,7 +3339,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="NQE.IsPrivateHost.Duration" units="ms"
-    expires_after="2027-04-01">
+    expires_after="2027-06-06">
   <owner>bashi@chromium.org</owner>
   <owner>blink-network-stack@google.com</owner>
   <summary>
@@ -3540,7 +3553,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="OriginTrials.PersistentOriginTrial.LevelDbLoadTime" units="ms"
-    expires_after="2027-04-01">
+    expires_after="2027-06-06">
   <owner>pbirk@chromium.org</owner>
   <owner>src/components/origin_trials/OWNERS</owner>
   <summary>
@@ -3849,7 +3862,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="PLT.iOS.BrowserInitiatedPageLoadTime2" units="ms"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>michaeldo@chromium.org</owner>
   <owner>bling-fundamentals@google.com</owner>
   <summary>
@@ -3895,7 +3908,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="PLT.iOS.RendererInitiatedPageLoadTime2" units="ms"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>michaeldo@chromium.org</owner>
   <owner>bling-fundamentals@google.com</owner>
   <summary>
@@ -4367,7 +4380,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="SB2.RemoteCall.CanCheckUrl.{CheckType}"
-    enum="BooleanCanCheckUrl" expires_after="2027-04-04">
+    enum="BooleanCanCheckUrl" expires_after="2027-06-06">
 <!-- Note to owner: This histogram can be renewed 1 full year if it is still
 useful for Chirp alerts (go/crca-alerts). -->
 
@@ -4804,7 +4817,7 @@ useful for Chirp alerts (go/crca-alerts). -->
 </histogram>
 
 <histogram name="SignedExchange.LoadResult2" enum="SignedExchangeLoadResult"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>ksakamoto@chromium.org</owner>
   <owner>webpackage-dev@chromium.org</owner>
   <summary>
@@ -5601,7 +5614,7 @@ should be kept until we use this API.  -->
 </histogram>
 
 <histogram name="Tracing.Init.InitTracing" units="ms"
-    expires_after="2027-04-01">
+    expires_after="2027-06-06">
   <owner>pbirk@chromium.org</owner>
   <owner>webview-team@google.com</owner>
   <owner>chrometto-team@google.com</owner>
@@ -5614,7 +5627,7 @@ should be kept until we use this API.  -->
 </histogram>
 
 <histogram name="Tracing.Init.Perfetto.Initialize" units="ms"
-    expires_after="2027-04-01">
+    expires_after="2027-06-06">
   <owner>pbirk@chromium.org</owner>
   <owner>webview-team@google.com</owner>
   <owner>chrometto-team@google.com</owner>
@@ -6161,7 +6174,7 @@ regressions. -->
 </histogram>
 
 <histogram name="WebFont.BlankTextShownTime" units="ms"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>kenjibaheux@chromium.org</owner>
   <owner>ksakamoto@chromium.org</owner>
   <summary>
@@ -6185,7 +6198,7 @@ regressions. -->
 </histogram>
 
 <histogram name="WebFont.DownloadTime.LoadError" units="ms"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>kenjibaheux@chromium.org</owner>
   <owner>ksakamoto@chromium.org</owner>
   <summary>
@@ -6195,7 +6208,7 @@ regressions. -->
 </histogram>
 
 <histogram name="WebFont.HadBlankText" enum="BooleanHadBlankText"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>kenjibaheux@chromium.org</owner>
   <owner>ksakamoto@chromium.org</owner>
   <summary>

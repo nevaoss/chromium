@@ -300,14 +300,17 @@ to monitor/debug fetching OAuth2 Token issues. -->
                  during the fetch. Recorded once when the token service fetch
                  completes."/>
     <variant name="EndToEnd"
-        summary="From the creation of the AccessTokenFetcher until the result
-                 is returned to the client, including any wait for a token in
-                 AccessTokenFetcher::Mode::kWaitUntilRefreshTokenAvailable
-                 (excludes waiting inside PrimaryAccountAccessTokenFetcher,
-                 which creates AccessTokenFetcher in kImmediate mode only
-                 once credentials are available). Includes requests served
-                 from the cache. Recorded when the fetcher returns its
-                 result."/>
+        summary="From when the client requests an access token until the
+                 result is returned. Includes all stages of the fetch (some
+                 of which are optional and can be skipped): waiting for
+                 refresh tokens to load, cache lookups, token service and
+                 platform/network requests, DBSC challenge signing, retry
+                 backoff delays, and waiting for a signed-out user to sign
+                 in. Because this includes waiting for user sign-in, values
+                 can be very large (up to the 3-minute overflow bucket).
+                 Recorded when the fetch completes. Before M161, this
+                 duration excluded the time spent waiting for a valid refresh
+                 token in PrimaryAccountAccessTokenFetcher."/>
     <variant name="Network"
         summary="The cumulative latency of all HTTP token requests to Gaia
                  (IssueToken or GetToken) across all retry attempts of a
@@ -318,14 +321,16 @@ to monitor/debug fetching OAuth2 Token issues. -->
                  excluded). Recorded once when the token service fetch
                  completes."/>
     <variant name="RefreshTokenWait"
-        summary="From the creation of the AccessTokenFetcher until the access
-                 token request is started (0ms if the refresh token was
-                 available or in kImmediate mode). Only captures waits in
-                 AccessTokenFetcher::Mode::kWaitUntilRefreshTokenAvailable.
-                 PrimaryAccountAccessTokenFetcher waits for credentials
-                 before creating AccessTokenFetcher in kImmediate mode, so
-                 its wait time is not included. Recorded when the fetcher
-                 returns its result."/>
+        summary="Time spent waiting for credentials to become available
+                 before the access token request can start (0ms if
+                 credentials were already available or the caller requested
+                 an immediate fetch). Includes both waiting for refresh
+                 tokens to load and waiting for a signed-out user to sign in;
+                 because of user sign-in waits, values can be very large (up
+                 to the 3-minute overflow bucket). Recorded when the fetch
+                 completes. Before M161, this duration excluded the time
+                 spent waiting for a valid refresh token in
+                 PrimaryAccountAccessTokenFetcher."/>
     <variant name="Request"
         summary="From the start of the access token request until the result
                  is returned to the client, excluding any wait for a refresh
@@ -441,7 +446,7 @@ to monitor/debug fetching OAuth2 Token issues. -->
 
 <histogram
     name="Signin.AccountCapabilities.GetFromSystemLibraryDuration{Caller}"
-    units="ms" expires_after="2027-04-04">
+    units="ms" expires_after="2027-06-06">
   <owner>fernandex@google.com</owner>
   <owner>msarda@chromium.org</owner>
   <owner>triploblastic@chromium.org</owner>
@@ -546,7 +551,7 @@ to monitor/debug fetching OAuth2 Token issues. -->
 </histogram>
 
 <histogram name="Signin.AccountCapabilities.{Priority}.FetchResult"
-    enum="AccountCapabilitiesFetchResult" expires_after="2027-04-04">
+    enum="AccountCapabilitiesFetchResult" expires_after="2027-06-06">
   <owner>alexilin@chromium.org</owner>
   <owner>msarda@chromium.org</owner>
   <owner>chrome-signin-team@google.com</owner>
@@ -566,7 +571,7 @@ to monitor/debug fetching OAuth2 Token issues. -->
 </histogram>
 
 <histogram name="Signin.AccountConsistencyPromoAction"
-    enum="AccountConsistencyPromoAction" expires_after="2027-04-04">
+    enum="AccountConsistencyPromoAction" expires_after="2027-06-06">
   <owner>bsazonov@chromium.org</owner>
   <owner>chrome-signin-team@google.com</owner>
   <summary>
@@ -576,7 +581,7 @@ to monitor/debug fetching OAuth2 Token issues. -->
 </histogram>
 
 <histogram name="Signin.AccountConsistencyPromoAction.{PromoEvent}"
-    enum="SigninAccessPoint" expires_after="2027-04-04">
+    enum="SigninAccessPoint" expires_after="2027-06-06">
   <owner>bsazonov@chromium.org</owner>
   <owner>chrome-signin-team@google.com</owner>
   <summary>
@@ -953,7 +958,7 @@ to monitor/debug fetching OAuth2 Token issues. -->
 </histogram>
 
 <histogram name="Signin.AccountReconcilorState.OnGaiaResponse"
-    enum="SigninAccountReconcilorState" expires_after="2027-04-01">
+    enum="SigninAccountReconcilorState" expires_after="2027-06-06">
   <owner>jlebel@chromium.org</owner>
   <owner>chrome-signin-team@google.com</owner>
   <summary>
@@ -1082,7 +1087,7 @@ prefs when the profile is loaded.  -->
 </histogram>
 
 <histogram name="Signin.AddAccountToDevice.HostedDomainFetchDuration.{Status}"
-    units="ms" expires_after="2027-04-01">
+    units="ms" expires_after="2027-06-06">
   <owner>jlebel@chromium.org</owner>
   <owner>chrome-signin-mobile-team@google.com</owner>
   <summary>
@@ -1276,7 +1281,7 @@ prefs when the profile is loaded.  -->
 
 <histogram
     name="Signin.Android.SystemAccountManagerAccessTokenLatency.{Result}"
-    units="ms" expires_after="2027-04-01">
+    units="ms" expires_after="2027-06-06">
   <owner>samarchehade@google.com</owner>
   <owner>chrome-signin-mobile-team@google.com</owner>
   <summary>
@@ -1886,7 +1891,7 @@ prefs when the profile is loaded.  -->
 
 <histogram
     name="Signin.ChromeOS.IsEstimateNewSignInUsersWithFinchAvailablePopulationEnabled"
-    enum="Boolean" expires_after="2027-04-04">
+    enum="Boolean" expires_after="2027-06-06">
   <owner>mmrashad@google.com</owner>
   <owner>src/components/sync/OWNERS</owner>
   <summary>
@@ -2645,7 +2650,7 @@ prefs when the profile is loaded.  -->
 </histogram>
 
 <histogram name="Signin.GetAccountsBackoffRetries" units="retries"
-    expires_after="2027-04-01">
+    expires_after="2027-06-06">
   <owner>samarchehade@google.com</owner>
   <owner>chrome-signin-mobile-team@google.com</owner>
   <summary>
@@ -2751,7 +2756,7 @@ prefs when the profile is loaded.  -->
 </histogram>
 
 <histogram name="Signin.HistorySyncOptIn.{OptInFlowEvent}"
-    enum="SigninAccessPoint" expires_after="2027-04-04">
+    enum="SigninAccessPoint" expires_after="2027-06-06">
   <owner>myuu@google.com</owner>
   <owner>bsazonov@chromium.org</owner>
   <owner>jlebel@chromium.org</owner>
@@ -2795,7 +2800,7 @@ prefs when the profile is loaded.  -->
 </histogram>
 
 <histogram name="Signin.HybridPasskey.InlineQrEngagement"
-    enum="WebAuthenticationHybridPasskeyEngagement" expires_after="2027-04-01">
+    enum="WebAuthenticationHybridPasskeyEngagement" expires_after="2027-06-06">
   <owner>msalama@google.com</owner>
   <owner>chrome-signin-team@google.com</owner>
   <summary>
@@ -2816,7 +2821,7 @@ prefs when the profile is loaded.  -->
 </histogram>
 
 <histogram name="Signin.HybridPasskey.Outcome"
-    enum="WebAuthenticationHybridPasskeyOutcome" expires_after="2027-04-01">
+    enum="WebAuthenticationHybridPasskeyOutcome" expires_after="2027-06-06">
   <owner>msalama@google.com</owner>
   <owner>chrome-signin-team@google.com</owner>
   <summary>
@@ -3315,7 +3320,7 @@ prefs when the profile is loaded.  -->
 </histogram>
 
 <histogram name="Signin.IOSChangeProfileReason" enum="IOSChangeProfileReason"
-    expires_after="2027-04-01">
+    expires_after="2027-06-06">
   <owner>jlebel@chromium.org</owner>
   <owner>treib@chromium.org</owner>
   <owner>chrome-signin-mobile-team@google.com</owner>
@@ -3532,7 +3537,7 @@ the browser and content area. -->
 </histogram>
 
 <histogram name="Signin.LoadedIdentities.Count" units="identities"
-    expires_after="2027-04-01">
+    expires_after="2027-06-06">
   <owner>jlebel@chromium.org</owner>
   <owner>msarda@chromium.org</owner>
   <owner>chrome-signin-team@google.com</owner>
@@ -3572,7 +3577,7 @@ the browser and content area. -->
 </histogram>
 
 <histogram name="Signin.LoadedIdentities.IdentityWithAuthErrorCount"
-    units="identities" expires_after="2027-04-01">
+    units="identities" expires_after="2027-06-06">
   <owner>jlebel@chromium.org</owner>
   <owner>msarda@chromium.org</owner>
   <owner>chrome-signin-team@google.com</owner>
@@ -3596,7 +3601,7 @@ the browser and content area. -->
 </histogram>
 
 <histogram name="Signin.MagiChrome.HybridTransportSupported2"
-    enum="BooleanSupported" expires_after="2027-04-01">
+    enum="BooleanSupported" expires_after="2027-06-06">
   <owner>msalama@google.com</owner>
   <owner>chrome-signin-team@google.com</owner>
   <summary>
@@ -3749,7 +3754,7 @@ the browser and content area. -->
 
 <histogram
     name="Signin.OAuth2MintToken.{BindingState}FetchAuthError{TokenBindingAssertionValue}"
-    enum="GoogleServiceAuthError" expires_after="2027-04-04">
+    enum="GoogleServiceAuthError" expires_after="2027-06-06">
   <owner>alexilin@chromium.org</owner>
   <owner>droger@chromium.org</owner>
   <owner>chrome-signin-team@google.com</owner>
@@ -4149,7 +4154,7 @@ Google accounts.-->
 </histogram>
 
 <histogram name="Signin.RefreshTokensLoaded.Duration" units="ms"
-    expires_after="2027-04-03">
+    expires_after="2027-06-06">
   <owner>ahijazi@chromium.org</owner>
   <owner>alexilin@chromium.org</owner>
   <owner>bsazonov@chromium.org</owner>
@@ -4415,6 +4420,35 @@ OAuth Multilogin call. -->
   </token>
 </histogram>
 
+<histogram name="Signin.SignIn.AccountSwitch{Profile}" enum="SigninAccessPoint"
+    expires_after="2027-04-20">
+  <owner>bsazonov@chromium.org</owner>
+  <owner>chrome-signin-team@google.com</owner>
+  <summary>
+    Records that the user signed in to Chrome as part of an in-profile account
+    switch (while a batch of primary account changes is in progress), and logs
+    the original access point associated with this event. iOS only.
+
+    {Profile}
+  </summary>
+  <token key="Profile" variants="ProfileIndex"/>
+</histogram>
+
+<histogram name="Signin.SignIn.Completed2{Profile}" enum="SigninAccessPoint"
+    expires_after="2027-04-20">
+  <owner>bsazonov@chromium.org</owner>
+  <owner>chrome-signin-team@google.com</owner>
+  <summary>
+    Records that the user signed in to Chrome, and logs the original access
+    point associated with this event. Same as Signin.SignIn.Completed, except
+    that on iOS it is not recorded when signing in as part of an in-profile
+    account switch (which records Signin.SignIn.AccountSwitch instead).
+
+    {Profile}
+  </summary>
+  <token key="Profile" variants="ProfileIndex"/>
+</histogram>
+
 <histogram name="Signin.SignIn.Completed{Profile}" enum="SigninAccessPoint"
     expires_after="never">
 <!-- expires-never: guiding metric (internal: go/chrome-browser-guiding-metrics) -->
@@ -4438,7 +4472,7 @@ OAuth Multilogin call. -->
 </histogram>
 
 <histogram name="Signin.SignIn.Offered{AccountState}" enum="SigninAccessPoint"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>bsazonov@chromium.org</owner>
   <owner>dgn@chromium.org</owner>
   <owner>chrome-signin-team@google.com</owner>
@@ -4459,7 +4493,7 @@ OAuth Multilogin call. -->
 </histogram>
 
 <histogram name="Signin.SignIn.Started{Profile}" enum="SigninAccessPoint"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>bsazonov@chromium.org</owner>
   <owner>dgn@chromium.org</owner>
   <owner>chrome-signin-team@google.com</owner>
@@ -4548,7 +4582,7 @@ OAuth Multilogin call. -->
 </histogram>
 
 <histogram name="Signin.SigninCompletedAccessPoint{SigninAccountStatus}"
-    enum="SigninAccessPoint" expires_after="2027-04-04">
+    enum="SigninAccessPoint" expires_after="2027-06-06">
   <owner>msarda@chromium.org</owner>
   <owner>bsazonov@chromium.org</owner>
   <owner>droger@chromium.org</owner>
@@ -4771,7 +4805,7 @@ OAuth Multilogin call. -->
 </histogram>
 
 <histogram name="Signin.SigninStartedAccessPoint{SigninAccountStatus}"
-    enum="SigninAccessPoint" expires_after="2027-04-04">
+    enum="SigninAccessPoint" expires_after="2027-06-06">
   <owner>msarda@chromium.org</owner>
   <owner>bsazonov@chromium.org</owner>
   <owner>droger@chromium.org</owner>
@@ -4790,6 +4824,35 @@ OAuth Multilogin call. -->
   </token>
 </histogram>
 
+<histogram name="Signin.SignOut.AccountSwitch{Profile}"
+    enum="SigninSignoutProfile" expires_after="2027-04-20">
+  <owner>bsazonov@chromium.org</owner>
+  <owner>chrome-signin-team@google.com</owner>
+  <summary>
+    Records that the user signed out of Chrome as part of an in-profile account
+    switch (while a batch of primary account changes is in progress), and logs
+    the signout source associated with this event. iOS only.
+
+    {Profile}
+  </summary>
+  <token key="Profile" variants="ProfileIndex"/>
+</histogram>
+
+<histogram name="Signin.SignOut.Completed2{Profile}"
+    enum="SigninSignoutProfile" expires_after="2027-04-20">
+  <owner>bsazonov@chromium.org</owner>
+  <owner>chrome-signin-team@google.com</owner>
+  <summary>
+    Records that the user signed out of Chrome, and logs the signout source
+    associated with this event. Same as Signin.SignOut.Completed, except that on
+    iOS it is not recorded when signing out as part of an in-profile account
+    switch (which records Signin.SignOut.AccountSwitch instead).
+
+    {Profile}
+  </summary>
+  <token key="Profile" variants="ProfileIndex"/>
+</histogram>
+
 <histogram name="Signin.SignOut.Completed{Profile}" enum="SigninSignoutProfile"
     expires_after="never">
 <!-- expires-never: guiding metric (internal: go/chrome-browser-guiding-metrics) -->
@@ -4801,9 +4864,9 @@ OAuth Multilogin call. -->
   <owner>chrome-ds@google.com</owner>
   <improvement direction="LOWER_IS_BETTER"/>
   <summary>
-    Records that the user signed out of Chrome, and logs the original access
-    point associated with this event. Note that turning off Sync almost always
-    signs the user out, in which case both this histogram and
+    Records that the user signed out of Chrome, and logs the signout source
+    associated with this event. Note that turning off Sync almost always signs
+    the user out, in which case both this histogram and
     Signin.SyncTurnOff.Completed are recorded.
 
     This histogram is of special interest to the chrome-ds@. Do not change its
@@ -4812,18 +4875,6 @@ OAuth Multilogin call. -->
     {Profile}
   </summary>
   <token key="Profile" variants="ProfileIndex"/>
-</histogram>
-
-<histogram name="Signin.SignoutAndClearDataFromManagedAccount"
-    enum="BooleanSignoutFromManagedAccount" expires_after="2026-10-04">
-  <owner>esalma@google.com</owner>
-  <owner>chrome-signin-team@google.com</owner>
-  <summary>
-    Logs whether a managed user using an unmanaged browser chooses to proceed
-    with signout or not, after a warning dialog about data clearing is shown.
-
-    Note: iOS only.
-  </summary>
 </histogram>
 
 <histogram name="Signin.SignoutProfile" enum="SigninSignoutProfile"
@@ -4937,7 +4988,7 @@ kept as long as profile signout is possible -->
 
 <histogram
     name="Signin.SSOIdentityListRequest.Duration{SigninSSOIdentityListRequestDurationCacheState}"
-    units="ms" expires_after="2027-04-04">
+    units="ms" expires_after="2027-06-06">
   <owner>jlebel@chromium.org</owner>
   <owner>chrome-signin-team@google.com</owner>
   <summary>

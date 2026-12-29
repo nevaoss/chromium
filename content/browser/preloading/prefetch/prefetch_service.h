@@ -61,16 +61,6 @@ enum class PrefetchRedirectResult {
   kMaxValue = kFailedInsufficientReferrerPolicy,
 };
 
-// These values are persisted to logs. Entries should not be renumbered and
-// numeric values should never be reused.
-enum class PrefetchRedirectNetworkContextTransition {
-  kDefaultToDefault = 0,
-  kDefaultToIsolated = 1,
-  kIsolatedToDefault = 2,
-  kIsolatedToIsolated = 3,
-  kMaxValue = kIsolatedToIsolated,
-};
-
 // Manages all prefetches within a single BrowserContext. Responsible for
 // checking the eligibility of the prefetch, making the network request for the
 // prefetch, and provide prefetched resources to URL loader interceptor when
@@ -331,10 +321,13 @@ class CONTENT_EXPORT PrefetchService : public PrefetchContainerObserver {
       std::unique_ptr<const PrefetchRequest> prefetch_request,
       std::unique_ptr<PrePrefetchContainer> pre_prefetch_container);
 
-  // Forces to create `PrefetchContainer` via the off-the-main-thread code path
-  // for testing.
-  base::WeakPtr<PrefetchContainer>
-  CreatePrefetchContainerFromPrePrefetchForTesting(
+  static bool ShouldForceOffTheMainThreadForTesting(
+      const PrefetchRequest& prefetch_request,
+      const PrePrefetchContainer* pre_prefetch_container);
+
+  // Forces to start a preprefetch via the off-the-main-thread code path for
+  // testing. Returns null for failure.
+  std::unique_ptr<PrePrefetchContainer> PostStartPrePrefetchAndWaitForTesting(
       std::unique_ptr<const PrefetchRequest> prefetch_request);
 
   // The prefetch is reset after
@@ -372,7 +365,6 @@ class CONTENT_EXPORT PrefetchService : public PrefetchContainerObserver {
   void OnDeterminedHead(const PrefetchContainer& prefetch_container) override;
   void OnPrefetchCompletedOrFailed(
       const PrefetchContainer& prefetch_container) override;
-  void OnPrefetchStale(const PrefetchContainer& prefetch_container) override;
 
   // When `prefetch_status_on_destruction` has a value, it's set as the final
   // `PrefetchStatus` of `prefetch_container` for metrics.

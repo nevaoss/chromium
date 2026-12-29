@@ -498,6 +498,20 @@ TEST_F(VideoOverlayWindowViewsTest, UpdateNaturalSizeDoesNotMoveWindow) {
   EXPECT_EQ(gfx::Rect(100, 100, 600, 300), overlay_window().GetBounds());
 }
 
+// Regression test for crbug.com/576771786 and crbug.com/586834982.
+TEST_F(VideoOverlayWindowViewsTest, IgnoreEmptyNaturalSize) {
+  overlay_window().UpdateNaturalSize({400, 200});
+  overlay_window().ShowInactive();
+  const gfx::Rect initial_bounds = overlay_window().GetBounds();
+
+  overlay_window().UpdateNaturalSize({0, 0});
+  overlay_window().UpdateNaturalSize({0, 200});
+  overlay_window().UpdateNaturalSize({400, 0});
+
+  EXPECT_EQ(gfx::Size(400, 200), overlay_window().GetNaturalSize());
+  EXPECT_EQ(initial_bounds, overlay_window().GetBounds());
+}
+
 // Tests that the OverlayWindowFrameView does not accept events so they can
 // propagate to the overlay.
 TEST_F(VideoOverlayWindowViewsTest, HitTestFrameView) {
@@ -1593,7 +1607,13 @@ TEST_F(VideoOverlayWindowViewsTest, InitialTitleAndScrimVisibility) {
   EXPECT_TRUE(overlay_window().AreTitleAndScrimVisibleForTesting());
 }
 
-TEST_F(VideoOverlayWindowViewsTest, TitleAndScrimHideAfterTimer) {
+// TODO(crbug.com/594372111): Re-enable once flakiness on Windows is fixed.
+#if BUILDFLAG(IS_WIN)
+#define MAYBE_TitleAndScrimHideAfterTimer DISABLED_TitleAndScrimHideAfterTimer
+#else
+#define MAYBE_TitleAndScrimHideAfterTimer TitleAndScrimHideAfterTimer
+#endif
+TEST_F(VideoOverlayWindowViewsTest, MAYBE_TitleAndScrimHideAfterTimer) {
   overlay_window().ShowInactive();
   WaitForLayout();
 

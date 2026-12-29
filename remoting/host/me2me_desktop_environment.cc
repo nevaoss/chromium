@@ -14,7 +14,6 @@
 #include "base/memory/ptr_util.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/weak_ptr.h"
-#include "base/notimplemented.h"
 #include "base/task/single_thread_task_runner.h"
 #include "build/build_config.h"
 #include "remoting/host/action_executor.h"
@@ -127,6 +126,11 @@ std::string Me2MeDesktopEnvironment::GetCapabilities() const {
     capabilities += protocol::kMicrophoneRemotingCapability;
   }
 
+  if (HostWindow::IsCaptureExclusionSupported()) {
+    capabilities += " ";
+    capabilities += protocol::kPrivacyOverlayCapability;
+  }
+
 #if BUILDFLAG(IS_LINUX) && defined(REMOTING_USE_X11)
   capabilities += " ";
   capabilities += protocol::kMultiStreamCapability;
@@ -229,32 +233,25 @@ bool Me2MeDesktopEnvironment::InitializeSecurity(
         client_session_control);
 
     // Create the disconnect window or privacy overlay.
-#if BUILDFLAG(IS_WIN)
+#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC)
     if (desktop_environment_options().enable_privacy_overlay() &&
-        base::win::GetVersion() >= base::win::Version::WIN10_20H1) {
+        HostWindow::IsCaptureExclusionSupported()) {
       disconnect_window_ = HostWindow::CreatePrivacyOverlay(
           interaction_strategy().CreateLocalInputMonitor());
     } else {
       if (desktop_environment_options().enable_privacy_overlay()) {
-        LOG(WARNING) << "Privacy overlay requires Windows 10 version 2004 "
-                        "(Build 19041) or later; falling back to standard "
-                        "disconnect window.";
+        // The client can detect this case because the host does not advertise
+        // `protocol::kPrivacyOverlayCapability`.
+        LOG(WARNING) << "Privacy overlay is not supported on this host; "
+                        "falling back to standard disconnect window.";
       }
       disconnect_window_ = HostWindow::CreateAutoHidingDisconnectWindow(
           interaction_strategy().CreateLocalInputMonitor());
     }
-#elif BUILDFLAG(IS_MAC)
-    if (desktop_environment_options().enable_privacy_overlay()) {
-      disconnect_window_ = HostWindow::CreatePrivacyOverlay(
-          interaction_strategy().CreateLocalInputMonitor());
-    } else {
-      disconnect_window_ = HostWindow::CreateAutoHidingDisconnectWindow(
-          interaction_strategy().CreateLocalInputMonitor());
-    }
 #else
-    if (desktop_environment_options().enable_privacy_overlay()) {
-      NOTIMPLEMENTED();
-    }
+    // The privacy overlay is only implemented on Windows and macOS. Linux and
+    // ChromeOS do not reach this branch because they show no in-session UI,
+    // and they do not advertise `protocol::kPrivacyOverlayCapability`.
     disconnect_window_ = HostWindow::CreateDisconnectWindow();
 #endif
     disconnect_window_ = std::make_unique<HostWindowProxy>(

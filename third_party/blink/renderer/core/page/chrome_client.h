@@ -222,19 +222,6 @@ class CORE_EXPORT ChromeClient : public GarbageCollected<ChromeClient> {
   // local main frames.
   virtual void BeginLifecycleUpdates(LocalFrame& main_frame) = 0;
 
-  // Notifies clients immediately before the compositor commit state is
-  // snapshotted, while compositor animation state can still be updated.
-  struct CORE_EXPORT CommitObserver : public GarbageCollectedMixin {
-    virtual void WillSnapshotCommitState() {}
-
-   protected:
-    virtual ~CommitObserver() = default;
-  };
-
-  virtual void RegisterForCommitObservation(CommitObserver*) = 0;
-  virtual void UnregisterFromCommitObservation(CommitObserver*) = 0;
-
-  virtual void WillSnapshotCommitState() = 0;
   virtual void RequestFrameWithoutVSyncFromRoot(LocalFrame& frame) {}
 
   virtual bool StartDeferringCommits(LocalFrame& main_frame,
@@ -438,7 +425,7 @@ class CORE_EXPORT ChromeClient : public GarbageCollected<ChromeClient> {
 
   virtual void OpenTextDataListChooser(HTMLInputElement&) = 0;
 
-  virtual void OpenFileChooser(LocalFrame*, scoped_refptr<FileChooser>) = 0;
+  virtual void OpenFileChooser(LocalFrame*, FileChooser*) = 0;
 
   // Pass nullptr as the cc::Layer to detach the root layer.
   // This sets the cc::Layer for the LocalFrame's WebWidget, if it has

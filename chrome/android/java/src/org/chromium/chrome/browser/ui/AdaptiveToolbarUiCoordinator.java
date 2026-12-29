@@ -163,8 +163,9 @@ public class AdaptiveToolbarUiCoordinator {
         ReaderModeToolbarButtonController readerModeToolbarButtonController =
                 new ReaderModeToolbarButtonController(
                         mContext,
-                        mActivityTabProvider,
+                        mActivityTabProvider.asObservable(),
                         mModalDialogManagerSupplier.get(),
+                        profileSupplier,
                         readerModeIphControllerSupplier);
         ReadAloudToolbarButtonController readAloudButtonController =
                 new ReadAloudToolbarButtonController(

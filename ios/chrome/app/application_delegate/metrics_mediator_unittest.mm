@@ -6,10 +6,12 @@
 
 #import <Foundation/Foundation.h>
 
+#import <limits>
 #import <optional>
 #import <string>
 
 #import "base/metrics/histogram_functions.h"
+#import "base/metrics/statistics_recorder.h"
 #import "base/scoped_environment_variable_override.h"
 #import "base/strings/strcat.h"
 #import "base/test/metrics/histogram_tester.h"
@@ -51,16 +53,22 @@
 - (void)setMetricsEnabled:(BOOL)enabled;
 - (void)setAppGroupMetricsEnabled:(BOOL)enabled;
 - (void)updateMetricsPrefsOnPermissionChange:(BOOL)enabled;
+- (void)updateMetricsServicesPermissions;
 @end
 
 // Mock class for testing MetricsMediator.
 @interface MetricsMediatorMock : MetricsMediator
 @property(nonatomic) NSInteger reportingValue;
+// Records, in order, the calls made when the metrics permission changes:
+// @"prefs" for -updateMetricsPrefsOnPermissionChange: and @"services" for
+// -updateMetricsServicesPermissions.
+@property(nonatomic, readonly) NSMutableArray<NSString*>* permissionChangeCalls;
 - (void)reset;
 @end
 
 @implementation MetricsMediatorMock
 @synthesize reportingValue = _reportingValue;
+@synthesize permissionChangeCalls = _permissionChangeCalls;
 
 - (void)reset {
   _reportingValue = -1;
@@ -76,6 +84,16 @@
 - (void)setAppGroupMetricsEnabled:(BOOL)enabled {
 }
 - (void)updateMetricsPrefsOnPermissionChange:(BOOL)enabled {
+  [self.permissionChangeCalls addObject:@"prefs"];
+}
+- (void)updateMetricsServicesPermissions {
+  [self.permissionChangeCalls addObject:@"services"];
+}
+- (NSMutableArray<NSString*>*)permissionChangeCalls {
+  if (!_permissionChangeCalls) {
+    _permissionChangeCalls = [NSMutableArray array];
+  }
+  return _permissionChangeCalls;
 }
 
 @end
@@ -216,6 +234,61 @@ TEST_F(MetricsMediatorTest, BrowserAssistedLoginTypeHistogramRecorded) {
   EXPECT_EQ([sharedDefaults integerForKey:keyBucket], 0);
 
   [sharedDefaults removeObjectForKey:keyBucket];
+}
+
+// Tests that large counts stored in shared `NSUserDefaults` are emitted in O(1)
+// via `AddCount()` without looping and saturate to `INT_MAX`.
+TEST_F(MetricsMediatorTest, WidgetHistogramLargeCountsSaturateWithoutLooping) {
+  auto statistics_recorder =
+      base::StatisticsRecorder::CreateTemporaryForTesting();
+  base::HistogramTester tester;
+  NSUserDefaults* sharedDefaults = app_group::GetGroupUserDefaults();
+
+  NSString* intMaxHistogram = @"Test.LargeCountIntMax";
+  NSString* intMaxKey = app_group::HistogramCountKey(intMaxHistogram, 1);
+  [sharedDefaults setInteger:std::numeric_limits<int>::max() forKey:intMaxKey];
+
+  NSString* nsIntegerMaxHistogram = @"Test.LargeCountNSIntegerMax";
+  NSString* nsIntegerMaxKey =
+      app_group::HistogramCountKey(nsIntegerMaxHistogram, 2);
+  [sharedDefaults setInteger:NSIntegerMax forKey:nsIntegerMaxKey];
+
+  metrics_mediator::RecordWidgetUsage({
+      {intMaxHistogram, 3},
+      {nsIntegerMaxHistogram, 3},
+  });
+
+  tester.ExpectUniqueSample("Test.LargeCountIntMax", 1,
+                            std::numeric_limits<int>::max());
+  tester.ExpectUniqueSample("Test.LargeCountNSIntegerMax", 2,
+                            std::numeric_limits<int>::max());
+  EXPECT_EQ([sharedDefaults integerForKey:intMaxKey], 0);
+  EXPECT_EQ([sharedDefaults integerForKey:nsIntegerMaxKey], 0);
+
+  [sharedDefaults removeObjectForKey:intMaxKey];
+  [sharedDefaults removeObjectForKey:nsIntegerMaxKey];
+}
+
+// Tests that negative counts stored in shared `NSUserDefaults` are cleared
+// without recording histogram samples or crashing.
+TEST_F(MetricsMediatorTest, WidgetHistogramNegativeCountsIgnoredAndCleared) {
+  base::HistogramTester tester;
+  NSUserDefaults* sharedDefaults = app_group::GetGroupUserDefaults();
+
+  NSString* histogram = @"Test.NegativeCount";
+  NSString* keyBucket0 = app_group::HistogramCountKey(histogram, 0);
+  NSString* keyBucket1 = app_group::HistogramCountKey(histogram, 1);
+  [sharedDefaults setInteger:-5 forKey:keyBucket0];
+  [sharedDefaults setInteger:NSIntegerMin forKey:keyBucket1];
+
+  metrics_mediator::RecordWidgetUsage({{histogram, 2}});
+
+  tester.ExpectTotalCount("Test.NegativeCount", 0);
+  EXPECT_EQ([sharedDefaults integerForKey:keyBucket0], 0);
+  EXPECT_EQ([sharedDefaults integerForKey:keyBucket1], 0);
+
+  [sharedDefaults removeObjectForKey:keyBucket0];
+  [sharedDefaults removeObjectForKey:keyBucket1];
 }
 
 #pragma mark - logLaunchMetrics tests.
@@ -1078,6 +1151,30 @@ TEST_F(MetricsMediatorDeferralTest,
   MetricsMediatorMock* mediator = [[MetricsMediatorMock alloc] init];
   [mediator updateMetricsStateBasedOnPrefsUserTriggered:NO];
   EXPECT_OCMOCK_VERIFY(subscriber_mock);
+
+  [subscriber_mock stopMocking];
+}
+
+class MetricsMediatorPermissionsTest : public PlatformTest {
+ private:
+  base::test::TaskEnvironment task_environment_;
+};
+
+// Test that a user triggered update updates the metrics prefs and then asks
+// MetricsServicesManager to update its permissions, in that order, and that
+// other updates do neither.
+TEST_F(MetricsMediatorPermissionsTest,
+       UpdatesPrefsThenMetricsServicesOnlyWhenUserTriggered) {
+  id subscriber_mock = OCMClassMock([MetricKitSubscriber class]);
+  OCMStub([subscriber_mock sharedInstance]).andReturn(subscriber_mock);
+
+  MetricsMediatorMock* mediator = [[MetricsMediatorMock alloc] init];
+  [mediator updateMetricsStateBasedOnPrefsUserTriggered:NO];
+  EXPECT_EQ(0u, mediator.permissionChangeCalls.count);
+
+  [mediator updateMetricsStateBasedOnPrefsUserTriggered:YES];
+  NSArray<NSString*>* expected_calls = @[ @"prefs", @"services" ];
+  EXPECT_TRUE([mediator.permissionChangeCalls isEqualToArray:expected_calls]);
 
   [subscriber_mock stopMocking];
 }

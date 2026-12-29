@@ -31,6 +31,7 @@ suite('NewTabPageModulesModulesV2Test', () => {
     document.body.innerHTML = window.trustedTypes!.emptyHTML;
     loadTimeData.overrideValues({
       enableThreadsRail: false,
+      widgetPlatformEnabled: false,
       modulesMaxColumnCount: MAX_COLUMN_COUNT,
       multipleLoadedModulesMaxModuleInstanceCount: NO_MAX_INSTANCE_COUNT,
     });
@@ -1355,5 +1356,201 @@ suite('NewTabPageModulesModulesV2Test', () => {
         assertNotStyle(fooModule, 'display', 'none');
       });
     });
+  });
+
+  suite('WidgetPlatform', () => {
+    setup(() => {
+      loadTimeData.overrideValues({
+        waitToLoadModules: false,
+      });
+    });
+
+    test('renders default container when flag is disabled', async () => {
+      // Arrange.
+      loadTimeData.overrideValues({
+        widgetPlatformEnabled: false,
+      });
+      const fooDescriptor = new ModuleDescriptor('foo', initNullModule);
+      const barDescriptor = new ModuleDescriptor('bar', initNullModule);
+
+      // Act.
+      const modulesElement =
+          await createModulesElementFromDescriptors(
+              /*enabledDescriptors=*/[fooDescriptor, barDescriptor]) as
+          ModulesElement;
+      await microtasksFinished();
+
+      // Assert.
+      const container = modulesElement.shadowRoot.querySelector('#container');
+      assertTrue(!!container);
+      assertFalse(
+          !!modulesElement.shadowRoot.querySelector('ntp-widget-platform'));
+      assertEquals(2, container.querySelectorAll('ntp-module-wrapper').length);
+    });
+
+    test(
+        'swaps container for ntp-widget-platform when flag is enabled',
+        async () => {
+          // Arrange.
+          loadTimeData.overrideValues({
+            widgetPlatformEnabled: true,
+          });
+          const fooDescriptor = new ModuleDescriptor('foo', initNullModule);
+          const barDescriptor = new ModuleDescriptor('bar', initNullModule);
+
+          // Act.
+          const modulesElement =
+              await createModulesElementFromDescriptors(
+                  /*enabledDescriptors=*/[fooDescriptor, barDescriptor]) as
+              ModulesElement;
+          await microtasksFinished();
+
+          // Assert.
+          assertFalse(!!modulesElement.shadowRoot.querySelector('#container'));
+          const grid =
+              modulesElement.shadowRoot.querySelector('ntp-widget-platform');
+          assertTrue(!!grid);
+          assertEquals(2, grid.moduleInstances.length);
+          const items = Array.from(
+              grid.shadowRoot.querySelectorAll<HTMLElement>('.grid-item'));
+          assertDeepEquals(
+              ['foo', 'bar'], items.map(item => item.dataset['moduleId']));
+        });
+
+    test('disables module through ntp-widget-platform', async () => {
+      // Arrange.
+      loadTimeData.overrideValues({
+        widgetPlatformEnabled: true,
+      });
+      const fooDescriptor = new ModuleDescriptor('foo', initNullModule);
+      const modulesElement =
+          await createModulesElementFromDescriptors(
+              /*enabledDescriptors=*/[fooDescriptor]) as ModulesElement;
+      await microtasksFinished();
+      const grid =
+          modulesElement.shadowRoot.querySelector('ntp-widget-platform');
+      assertTrue(!!grid);
+      const wrapper = grid.shadowRoot.querySelector('ntp-module-wrapper');
+      assertTrue(!!wrapper);
+
+      // Act.
+      wrapper.module!.element.dispatchEvent(new CustomEvent('disable-module', {
+        bubbles: true,
+        composed: true,
+        detail: {message: 'Foo'},
+      }));
+
+      // Assert.
+      assertDeepEquals(
+          [['foo'], /*disabled=*/ true, /*is_user_action=*/ true],
+          handler.getArgs('setModulesDisabled')[0]);
+    });
+
+    test('reorders moduleInstances on widget-order-changed', async () => {
+      // Arrange.
+      loadTimeData.overrideValues({
+        widgetPlatformEnabled: true,
+      });
+      const fooDescriptor = new ModuleDescriptor('foo', initNullModule);
+      const barDescriptor = new ModuleDescriptor('bar', initNullModule);
+      const modulesElement =
+          await createModulesElementFromDescriptors(
+              /*enabledDescriptors=*/[fooDescriptor, barDescriptor]) as
+          ModulesElement;
+      await microtasksFinished();
+      const grid =
+          modulesElement.shadowRoot.querySelector('ntp-widget-platform');
+      assertTrue(!!grid);
+
+      // Act.
+      grid.fire('widget-order-changed', {moduleIds: ['bar', 'foo']});
+      await microtasksFinished();
+
+      // Assert.
+      assertDeepEquals(
+          ['bar', 'foo'],
+          grid.moduleInstances.map(instance => instance.descriptor.id));
+      const items = Array.from(
+          grid.shadowRoot.querySelectorAll<HTMLElement>('.grid-item'));
+      assertDeepEquals(
+          ['bar', 'foo'], items.map(item => item.dataset['moduleId']));
+    });
+  });
+
+  suite('TrailingSlot', () => {
+    setup(() => {
+      loadTimeData.overrideValues({
+        waitToLoadModules: false,
+        widgetPlatformEnabled: true,
+      });
+    });
+
+    test(
+        'slotted element forwards into ntp-widget-platform at wide width ' +
+            'when no modules are shown',
+        async () => {
+          handler.setResultFor('getModulesIdNames', {data: []});
+          const modulesElement =
+              await createModulesElement([], true, SAMPLE_SCREEN_WIDTH);
+
+          const slotted = createElement();
+          modulesElement.appendChild(slotted);
+          await microtasksFinished();
+
+          assertFalse(modulesElement.modulesShownToUser);
+          assertEquals(WIDE_WIDTH.name, slotted.getAttribute('format'));
+          assertEquals('span 3', slotted.style.gridColumn);
+          assertEquals(952, slotted.clientWidth);
+        });
+
+    test(
+        'slotted element shares row with one module and removing it leaves ' +
+            'module unchanged',
+        async () => {
+          const fooDescriptor = new ModuleDescriptor('foo', initNullModule);
+          const moduleElement = createElement();
+          handler.setResultFor('getModulesIdNames', {
+            data: [{id: fooDescriptor.id, name: fooDescriptor.id}],
+          });
+          const modulesElement = await createModulesElement(
+              [{descriptor: fooDescriptor, elements: [moduleElement]}], true,
+              SAMPLE_SCREEN_WIDTH);
+
+          const slotted = createElement();
+          modulesElement.appendChild(slotted);
+          await microtasksFinished();
+
+          // SAMPLE_SCREEN_WIDTH (1080) - 96 = 984 -> breakpointCols = 3 ->
+          // 1 module takes 1 track (312px) and slotted spans remaining 2 cols:
+          // 2 * 312 + 8 = 632px.
+          assertTrue(modulesElement.modulesShownToUser);
+          assertEquals(NARROW_WIDTH.name, moduleElement.getAttribute('format'));
+          assertEquals(NARROW_WIDTH.value, moduleElement.clientWidth);
+          assertEquals(WIDE_WIDTH.name, slotted.getAttribute('format'));
+          assertEquals('span 2', slotted.style.gridColumn);
+          assertEquals(632, slotted.clientWidth);
+
+          slotted.remove();
+          await microtasksFinished();
+
+          assertFalse(slotted.isConnected);
+          assertEquals(NARROW_WIDTH.name, moduleElement.getAttribute('format'));
+          assertEquals(NARROW_WIDTH.value, moduleElement.clientWidth);
+        });
+
+    test(
+        'does not render trailing slot when widgetPlatformEnabled is false',
+        async () => {
+          loadTimeData.overrideValues({
+            widgetPlatformEnabled: false,
+          });
+          handler.setResultFor('getModulesIdNames', {data: []});
+          const modulesElement =
+              await createModulesElement([], true, SAMPLE_SCREEN_WIDTH);
+
+          assertTrue(!!modulesElement.shadowRoot.querySelector('#container'));
+          assertFalse(
+              !!modulesElement.shadowRoot.querySelector('#trailingSlot'));
+        });
   });
 });

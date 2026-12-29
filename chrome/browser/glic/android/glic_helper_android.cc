@@ -4,12 +4,15 @@
 
 #include "chrome/browser/glic/android/glic_helper_android.h"
 
+#include <cstdint>
 #include <optional>
+#include <utility>
 
 #include "base/android/callback_android.h"
 #include "base/android/jni_android.h"
 #include "base/auto_reset.h"
 #include "base/check_is_test.h"
+#include "base/functional/bind.h"
 #include "base/functional/callback.h"
 #include "ui/android/window_android.h"
 
@@ -21,6 +24,7 @@ namespace glic {
 namespace {
 
 constexpr char kRecordAudioPermission[] = "android.permission.RECORD_AUDIO";
+constexpr char kCameraPermission[] = "android.permission.CAMERA";
 
 std::optional<bool> g_window_visible_override_for_testing;
 
@@ -83,6 +87,55 @@ void MicPermissionUi::ShowMicDisabledSnackbar(
   if (window_android && window_android->GetJavaObject()) {
     Java_GlicHelper_showMicDisabledSnackbar(jni_zero::AttachCurrentThread(),
                                             window_android->GetJavaObject());
+  }
+}
+
+void MicPermissionUi::ShowCameraPermissionDialog(
+    ui::WindowAndroid* window_android,
+    base::OnceCallback<void(CameraDialogResult)> callback) {
+  if (window_android && window_android->GetJavaObject()) {
+    Java_GlicHelper_showCameraPermissionDialog(
+        jni_zero::AttachCurrentThread(), window_android->GetJavaObject(),
+        base::BindOnce(
+            [](base::OnceCallback<void(CameraDialogResult)> callback,
+               int32_t result) {
+              std::move(callback).Run(static_cast<CameraDialogResult>(result));
+            },
+            std::move(callback)));
+  } else {
+    std::move(callback).Run(CameraDialogResult::kDismissed);
+  }
+}
+
+bool MicPermissionUi::HasCameraOsPermission(ui::WindowAndroid* window_android) {
+  return window_android && window_android->HasPermission(kCameraPermission);
+}
+
+bool MicPermissionUi::CanRequestCameraOsPermission(
+    ui::WindowAndroid* window_android) {
+  return window_android &&
+         window_android->CanRequestPermission(kCameraPermission);
+}
+
+void MicPermissionUi::RequestCameraOsPermission(
+    ui::WindowAndroid* window_android,
+    base::OnceCallback<void(bool)> callback) {
+  if (window_android && window_android->GetJavaObject()) {
+    Java_GlicHelper_requestCameraOsPermission(jni_zero::AttachCurrentThread(),
+                                              window_android->GetJavaObject(),
+                                              std::move(callback));
+  } else {
+    std::move(callback).Run(false);
+  }
+}
+
+void MicPermissionUi::ShowCameraDisabledSnackbar(
+    ui::WindowAndroid* window_android,
+    bool open_glic_settings) {
+  if (window_android && window_android->GetJavaObject()) {
+    Java_GlicHelper_showCameraDisabledSnackbar(jni_zero::AttachCurrentThread(),
+                                               window_android->GetJavaObject(),
+                                               open_glic_settings);
   }
 }
 

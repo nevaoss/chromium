@@ -7,6 +7,7 @@ import("//third_party/jni_zero/jni_zero.gni")
 
 android_library("java") {
   sources = [
+    "java/src/org/chromium/chrome/browser/ttc/TtcAudioPipeWriter.java",
     "java/src/org/chromium/chrome/browser/ttc/TtcFreDialog.java",
     "java/src/org/chromium/chrome/browser/ttc/TtcKeyedService.java",
     "java/src/org/chromium/chrome/browser/ttc/TtcKeyedServiceFactory.java",
@@ -17,6 +18,7 @@ android_library("java") {
     "java/src/org/chromium/chrome/browser/ttc/TtcSessionViewBinder.java",
     "java/src/org/chromium/chrome/browser/ttc/TtcSessionWindowTracker.java",
     "java/src/org/chromium/chrome/browser/ttc/TtcShortcutHandler.java",
+    "java/src/org/chromium/chrome/browser/ttc/TtcSpeechRecognizer.java",
     "java/src/org/chromium/chrome/browser/ttc/TtcVoicePlateView.java",
     "java/src/org/chromium/chrome/browser/ttc/TtcVoicePlateViewBinder.java",
     "java/src/org/chromium/chrome/browser/ttc/TtcWaveformView.java",
@@ -68,6 +70,8 @@ android_library("entry_point_java") {
 
 android_resources("java_resources") {
   sources = [
+    "java/res/color/ttc_voice_plate_mute_background_color.xml",
+    "java/res/color/ttc_voice_plate_mute_icon_color.xml",
     "java/res/drawable/ttc_keycap_background.xml",
     "java/res/drawable/ttc_session_pill_background.xml",
     "java/res/drawable/ttc_voice_plate_pause_background.xml",
@@ -129,10 +133,12 @@ android_library("settings_java") {
 
 robolectric_library("junit") {
   sources = [
+    "java/src/org/chromium/chrome/browser/ttc/TtcAudioPipeWriterTest.java",
     "java/src/org/chromium/chrome/browser/ttc/TtcKeyedServiceTest.java",
     "java/src/org/chromium/chrome/browser/ttc/TtcSessionCoordinatorTest.java",
     "java/src/org/chromium/chrome/browser/ttc/TtcSessionMediatorTest.java",
     "java/src/org/chromium/chrome/browser/ttc/TtcSessionWindowTrackerTest.java",
+    "java/src/org/chromium/chrome/browser/ttc/TtcSpeechRecognizerTest.java",
     "java/src/org/chromium/chrome/browser/ttc/TtcVoicePlateViewTest.java",
     "java/src/org/chromium/chrome/browser/ttc/TtcWaveformViewTest.java",
     "java/src/org/chromium/chrome/browser/ttc/settings/TtcSettingsUnitTest.java",
@@ -188,6 +194,7 @@ generate_jni("jni_headers") {
     "java/src/org/chromium/chrome/browser/ttc/TtcKeyedService.java",
     "java/src/org/chromium/chrome/browser/ttc/TtcKeyedServiceFactory.java",
     "java/src/org/chromium/chrome/browser/ttc/TtcShortcutHandler.java",
+    "java/src/org/chromium/chrome/browser/ttc/TtcSpeechRecognizer.java",
   ]
 }
 
@@ -200,6 +207,8 @@ generate_jni("settings_jni_headers") {
 
 source_set("android") {
   sources = [
+    "android_speech_source.cc",
+    "android_speech_source.h",
     "session_view_android.cc",
     "session_view_android.h",
     "ttc_keyed_service_android.cc",
@@ -218,9 +227,27 @@ source_set("android") {
     "//chrome/browser/ttc/core:shortcut",
     "//components/prefs",
     "//components/ttc/app/public",
+    "//media",
     "//ui/android",
     "//ui/base",
     "//ui/events",
+  ]
+}
+
+source_set("browser_tests") {
+  testonly = true
+  defines = [ "HAS_OUT_OF_PROC_TEST_RUNNER" ]
+  sources = [ "android_speech_source_browsertest.cc" ]
+  data = [ "//media/test/data/speech_16b_stereo_48kHz.raw" ]
+  deps = [
+    ":android",
+    "//base",
+    "//base/test:test_support",
+    "//chrome/browser/ttc/core",
+    "//chrome/test:test_support",
+    "//content/test:test_support",
+    "//media",
+    "//testing/gtest",
   ]
 }
 

@@ -95,17 +95,9 @@ void LaunchpadPageHandler::GetTasks(GetTasksCallback callback) {
     return;
   }
 
-  const launchpad::TasksGenerationMetadata metadata =
-      service->GetGenerationMetadata();
-  service->GetAllTasks(base::BindOnce(
-      [](GetTasksCallback callback, launchpad::TasksGenerationMetadata metadata,
-         std::vector<launchpad::LaunchpadTask> tasks) {
-        std::move(callback).Run(std::move(tasks), std::move(metadata));
-      },
-      mojo::WrapCallbackWithDefaultInvokeIfNotRun(
-          std::move(callback), std::vector<launchpad::LaunchpadTask>(),
-          metadata),
-      metadata));
+  service->GetAllTasksWithMetadata(mojo::WrapCallbackWithDefaultInvokeIfNotRun(
+      std::move(callback), std::vector<launchpad::LaunchpadTask>(),
+      launchpad::TasksGenerationMetadata()));
 }
 
 void LaunchpadPageHandler::GenerateTasks(GenerateTasksCallback callback) {
@@ -122,6 +114,27 @@ void LaunchpadPageHandler::GenerateTasks(GenerateTasksCallback callback) {
         std::move(callback).Run(tasks.has_value());
       },
       mojo::WrapCallbackWithDefaultInvokeIfNotRun(std::move(callback), false)));
+}
+
+void LaunchpadPageHandler::UpdateTaskStatus(
+    const std::string& task_id,
+    launchpad::LaunchpadTask::Status status,
+    UpdateTaskStatusCallback callback) {
+  if (task_id.empty()) {
+    std::move(callback).Run(false);
+    return;
+  }
+
+  launchpad::LaunchpadService* service =
+      LaunchpadServiceFactory::GetForProfile(&profile_.get());
+  if (!service) {
+    std::move(callback).Run(false);
+    return;
+  }
+
+  service->UpdateTaskStatus(
+      task_id, status,
+      mojo::WrapCallbackWithDefaultInvokeIfNotRun(std::move(callback), false));
 }
 
 void LaunchpadPageHandler::RunTask(const std::string& prompt,

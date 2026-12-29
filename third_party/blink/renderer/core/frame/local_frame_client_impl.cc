@@ -1047,13 +1047,6 @@ RemotePlaybackClient* LocalFrameClientImpl::CreateRemotePlaybackClient(
       html_media_element);
 }
 
-void LocalFrameClientImpl::DidChangeName(const String& name) {
-  if (!web_frame_->Client()) {
-    return;
-  }
-  web_frame_->Client()->DidChangeName(name);
-}
-
 std::unique_ptr<WebServiceWorkerProvider>
 LocalFrameClientImpl::CreateServiceWorkerProvider() {
   if (!web_frame_->Client()) {

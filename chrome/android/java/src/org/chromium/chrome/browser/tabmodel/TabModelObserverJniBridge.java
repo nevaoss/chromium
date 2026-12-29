@@ -13,7 +13,6 @@ import org.jni_zero.JniType;
 import org.jni_zero.JniTypeToken;
 import org.jni_zero.NativeMethods;
 
-import org.chromium.base.Token;
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
 import org.chromium.chrome.browser.tab.Tab;
@@ -235,6 +234,17 @@ class TabModelObserverJniBridge implements TabModelObserver, TabGroupObserver {
                 .onSplitTabRemoved(mNativeTabModelObserverJniBridge, splitId, tabs);
     }
 
+    @Override
+    public final void onSplitTabVisualsChanged(
+            SplitTabId splitId,
+            SplitTabVisualData oldVisualData,
+            SplitTabVisualData newVisualData) {
+        assert mNativeTabModelObserverJniBridge != null;
+        TabModelObserverJniBridgeJni.get()
+                .onSplitTabVisualsChanged(
+                        mNativeTabModelObserverJniBridge, splitId, oldVisualData, newVisualData);
+    }
+
     // TabGroupObserver implementation.
 
     @Override
@@ -245,7 +255,7 @@ class TabModelObserverJniBridge implements TabModelObserver, TabGroupObserver {
     }
 
     @Override
-    public final void onTabGroupRemoving(Token tabGroupId) {
+    public final void onTabGroupRemoving(TabGroupId tabGroupId) {
         assert mNativeTabModelObserverJniBridge != null;
         TabModelObserverJniBridgeJni.get()
                 .onTabGroupRemoving(mNativeTabModelObserverJniBridge, tabGroupId);
@@ -260,7 +270,7 @@ class TabModelObserverJniBridge implements TabModelObserver, TabGroupObserver {
     }
 
     @Override
-    public final void onTabGroupVisualsChanged(Token tabGroupId) {
+    public final void onTabGroupVisualsChanged(TabGroupId tabGroupId) {
         assert mNativeTabModelObserverJniBridge != null;
         TabModelObserverJniBridgeJni.get()
                 .onTabGroupVisualsChanged(mNativeTabModelObserverJniBridge, tabGroupId);
@@ -376,7 +386,7 @@ class TabModelObserverJniBridge implements TabModelObserver, TabGroupObserver {
 
         void onTabGroupRemoving(
                 JniPtr<NativeTabModelObserverJniBridge> self,
-                @JniType("base::Token") Token groupId);
+                @JniType("tab_groups::TabGroupId") TabGroupId groupId);
 
         void onTabGroupMoved(
                 JniPtr<NativeTabModelObserverJniBridge> self,
@@ -384,7 +394,7 @@ class TabModelObserverJniBridge implements TabModelObserver, TabGroupObserver {
 
         void onTabGroupVisualsChanged(
                 JniPtr<NativeTabModelObserverJniBridge> self,
-                @JniType("base::Token") Token groupId);
+                @JniType("tab_groups::TabGroupId") TabGroupId groupId);
 
         void onSplitTabAdded(
                 JniPtr<NativeTabModelObserverJniBridge> self,
@@ -396,6 +406,12 @@ class TabModelObserverJniBridge implements TabModelObserver, TabGroupObserver {
                 JniPtr<NativeTabModelObserverJniBridge> self,
                 @JniType("split_tabs::SplitTabId") SplitTabId splitId,
                 @JniType("std::vector<tabs::TabInterface*>") List<Tab> tabs);
+
+        void onSplitTabVisualsChanged(
+                JniPtr<NativeTabModelObserverJniBridge> self,
+                @JniType("split_tabs::SplitTabId") SplitTabId splitId,
+                @JniType("split_tabs::SplitTabVisualData") SplitTabVisualData oldVisualData,
+                @JniType("split_tabs::SplitTabVisualData") SplitTabVisualData newVisualData);
 
         void onWillActiveStateChange(
                 JniPtr<NativeTabModelObserverJniBridge> self,

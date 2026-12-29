@@ -2241,7 +2241,9 @@ TEST_F(IntegrationTest, NoCheckWhenSuppressed) {
   base::DictValue dict_policies;
   dict_policies.Set("updatessuppressedstarthour", (now.hour - 1 + 24) % 24);
   dict_policies.Set("updatessuppressedstartmin", 0);
-  dict_policies.Set("updatessuppresseddurationmin", 120);
+  // Cover at least two hours past `now` so the suppression window stays active
+  // even if the test starts near the end of an hour or crosses a DST jump.
+  dict_policies.Set("updatessuppresseddurationmin", 240);
   ExpectInstallEvent(test_server, kUpdaterAppId);
   ASSERT_NO_FATAL_FAILURE(Install());
   ASSERT_NO_FATAL_FAILURE(SetDictPolicies(dict_policies));
@@ -2291,6 +2293,7 @@ TEST_F(IntegrationTest, InstallUpdaterAndTwoApps) {
   ASSERT_NO_FATAL_FAILURE(InstallUpdaterAndApp(
       kAppId, /*is_silent_install=*/true,
       base::StrCat({"appguid=", kAppId, "&ap=foo&usagestats=1"})));
+  ASSERT_TRUE(WaitForUpdaterExit());
   // The download is skipped because the CRX was cached when installing the
   // first app.
   ASSERT_NO_FATAL_FAILURE(ExpectInstallSequence(
@@ -6376,6 +6379,8 @@ struct IntegrationInstallerResultsTestCase {
   const std::string custom_app_response;
   const std::optional<bool> always_launch_cmd;
   const std::optional<std::string> tag;
+  // The exit code of the install, if it isn't `error_code`.
+  const std::optional<int> expected_exit_code;
 };
 
 class IntegrationInstallerResultsTest
@@ -6386,6 +6391,9 @@ class IntegrationInstallerResultsTest
   const TestUpdaterVersion& GetSetup() const { return std::get<0>(GetParam()); }
   const IntegrationInstallerResultsTestCase& GetTestCase() const {
     return std::get<1>(GetParam());
+  }
+  int GetExpectedExitCode() const {
+    return GetTestCase().expected_exit_code.value_or(GetTestCase().error_code);
   }
 
  protected:
@@ -6616,6 +6624,11 @@ INSTANTIATE_TEST_SUITE_P(
                     GetLocalizedStringF(IDS_TEXT_RESTART_COMPUTER_BASE, L"")),
                 {},
                 {},
+                /*always_launch_cmd=*/{},
+                /*tag=*/{},
+                // `ERROR_SUCCESS_REBOOT_REQUIRED` counts as a successful
+                // install.
+                /*expected_exit_code=*/kErrorOk,
             },
 
             // Interactive install via the command line,
@@ -6636,17 +6649,21 @@ INSTANTIATE_TEST_SUITE_P(
             },
 
             // Interactive install via the command line,
-            // `update_client::ProtocolError::OS_NOT_SUPPORTED` error.
+            // `update_client::ProtocolError::OS_NOT_SUPPORTED` error, which
+            // exits with `GOOPDATE_E_OS_NOT_SUPPORTED`.
             {
                 true,
                 "INSTALLER_RESULT=0",
-                UpdateService::ErrorCategory::kInstall,
+                UpdateService::ErrorCategory::kUpdateCheck,
                 std::to_underlying(
                     update_client::ProtocolError::OS_NOT_SUPPORTED),
                 base::WideToUTF8(GetLocalizedString(IDS_OS_NOT_SUPPORTED_BASE)),
                 {},
                 base::StrCat({"{\"appid\":\"", IntegrationTestMsi::kMsiAppId,
                               "\",\"status\":\"error-osnotsupported\"}"}),
+                /*always_launch_cmd=*/{},
+                /*tag=*/{},
+                /*expected_exit_code=*/GOOPDATE_E_OS_NOT_SUPPORTED,
             },
 
             // Interactive install via the command line,
@@ -6744,7 +6761,7 @@ TEST_P(IntegrationInstallerResultsTest, TestCases) {
                              GetTestCase().installer_text, always_launch_cmd,
                              /*verify_app_logo_loaded=*/false,
                              /*wait_for_the_installer=*/true,
-                             /*expected_exit_code=*/GetTestCase().error_code));
+                             /*expected_exit_code=*/GetExpectedExitCode()));
     ASSERT_TRUE(WaitForUpdaterExit());
   } else {
     std::optional<int64_t> crx_file_size;
@@ -6872,7 +6889,7 @@ TEST_P(IntegrationInstallerResultsTest, RunMockOfflineMetaInstall) {
       /*arguments=*/GetTestCase().command_line_args,
       /*is_silent_install=*/!GetTestCase().interactive_install,
       /*platform=*/"win", GetTestCase().installer_text, always_launch_cmd,
-      /*expected_exit_code=*/GetTestCase().error_code);
+      /*expected_exit_code=*/GetExpectedExitCode());
 
   if (expect_success) {
     ExpectAppInstalled(kMsiAppId, kMsiInitialVersion);

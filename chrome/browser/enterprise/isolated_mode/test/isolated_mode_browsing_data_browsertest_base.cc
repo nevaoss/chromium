@@ -21,6 +21,7 @@
 #include "base/files/file_path.h"
 #include "base/files/file_util.h"
 #include "base/files/scoped_temp_dir.h"
+#include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
 #include "base/location.h"
 #include "base/memory/raw_ref.h"
@@ -54,6 +55,7 @@
 #include "net/dns/mock_host_resolver.h"
 #include "net/test/embedded_test_server/default_handlers.h"
 #include "net/test/embedded_test_server/embedded_test_server.h"
+#include "net/test/embedded_test_server/http_request.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "third_party/leveldatabase/leveldb_chrome.h"
 #include "third_party/leveldatabase/src/db/filename.h"
@@ -211,6 +213,21 @@ void CheckDirectoryForCanaries(const base::FilePath& root,
 
 }  // namespace
 
+HttpsRequestHandler::HttpsRequestHandler() = default;
+
+HttpsRequestHandler::~HttpsRequestHandler() = default;
+
+// static
+std::string HttpsRequestHandler::GetHeaderValue(
+    const net::test_server::HttpRequest& request,
+    std::string_view header_name) {
+  auto it = request.headers.find(header_name);
+  if (it == request.headers.end()) {
+    return std::string();
+  }
+  return std::string(base::TrimWhitespaceASCII(it->second, base::TRIM_ALL));
+}
+
 IsolatedModeBrowsingDataBrowserTestBase::
     IsolatedModeBrowsingDataBrowserTestBase() {
   feature_list_.InitWithFeatures(
@@ -226,6 +243,15 @@ void IsolatedModeBrowsingDataBrowserTestBase::SetUp() {
     https_server_.SetCertHostnames(std::move(cert_hostnames));
   }
   net::test_server::RegisterDefaultHandlers(&https_server_);
+  request_handler_ = CreateHttpsRequestHandler();
+  if (request_handler_) {
+    // Safe because `request_handler_` is never reset and outlives
+    // `https_server_`, whose destructor shuts down and joins its IO thread
+    // first.
+    https_server_.RegisterRequestHandler(
+        base::BindRepeating(&HttpsRequestHandler::HandleRequest,
+                            base::Unretained(request_handler_.get())));
+  }
   ASSERT_TRUE(https_server_.InitializeAndListen());
 
   InProcessBrowserTest::SetUp();
@@ -283,6 +309,11 @@ IsolatedModeBrowsingDataBrowserTestBase::GetActiveWebContents(
 std::vector<std::string>
 IsolatedModeBrowsingDataBrowserTestBase::GetHttpsCertHostnames() const {
   return {};
+}
+
+std::unique_ptr<HttpsRequestHandler>
+IsolatedModeBrowsingDataBrowserTestBase::CreateHttpsRequestHandler() {
+  return nullptr;
 }
 
 BrowserWindowInterface*

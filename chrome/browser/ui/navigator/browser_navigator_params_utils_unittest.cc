@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -240,7 +241,8 @@ TEST_F(BrowserNavigatorParamsUtilsTest,
   content::OpenURLParams open_url_params(
       GURL(kUrl3), content::Referrer(), WindowOpenDisposition::kCurrentTab,
       ui::PAGE_TRANSITION_TYPED, /*is_renderer_initiated=*/false);
-  auto upfront_ui_data = std::make_unique<ChromeNavigationUIData>();
+  auto upfront_ui_data = std::make_unique<ChromeNavigationUIData>(
+      /*navigation_initiator=*/std::nullopt);
   upfront_ui_data->set_bookmark_id(kBookmarkId);
   upfront_ui_data->set_is_using_https_as_default_scheme(true);
   upfront_ui_data->set_force_no_https_upgrade(true);
@@ -294,7 +296,8 @@ TEST_F(BrowserNavigatorParamsUtilsTest,
   constexpr int64_t kOverlayBookmarkId = 456;
 
   NavigateParams overlay_params = NavigateParamsForTest(GURL(kUrl3));
-  auto bookmark_only = std::make_unique<ChromeNavigationUIData>();
+  auto bookmark_only = std::make_unique<ChromeNavigationUIData>(
+      /*navigation_initiator=*/std::nullopt);
   bookmark_only->set_bookmark_id(kOverlayBookmarkId);
   overlay_params.navigation_ui_data = std::move(bookmark_only);
   overlay_params.is_using_https_as_default_scheme = true;
@@ -318,14 +321,15 @@ TEST_F(BrowserNavigatorParamsUtilsTest,
 
 // Verifies re-issued main-frame navigations carrying an explicit primary main
 // frame `FrameTreeNodeId` and `MaybeCreateForRedispatchedNavigation()` output
-// (as produced by `OpenURLParams::FromNavigationHandle()`) forward allowlisted
+// (as produced by `OpenURLParams::FromNavigationHandle()`) forward carried
 // fields through `FillNavigateParamsFromOpenURLParams()` and
 // `LoadURLParamsFromNavigateParams()`.
 TEST_F(BrowserNavigatorParamsUtilsTest,
        ForwardsClonedNavigationUIDataOnPrimaryMainFrameFallback) {
   constexpr int64_t kBookmarkId = 123;
 
-  auto original_ui_data = std::make_unique<ChromeNavigationUIData>();
+  auto original_ui_data = std::make_unique<ChromeNavigationUIData>(
+      /*navigation_initiator=*/std::nullopt);
   original_ui_data->set_bookmark_id(kBookmarkId);
   original_ui_data->set_is_using_https_as_default_scheme(true);
   original_ui_data->set_navigation_initiated_from_sync(true);
@@ -390,6 +394,142 @@ TEST_F(BrowserNavigatorParamsUtilsTest,
   params.remove_extra_headers_on_cross_origin_redirect = true;
   EXPECT_TRUE(LoadURLParamsFromNavigateParams(&params)
                   .remove_extra_headers_on_cross_origin_redirect);
+}
+
+// Verifies `NavigateParams::TargetsPrimaryMainFrameOf()` and
+// `LoadURLParamsFromNavigateParams()` across `frame_tree_node_id` and
+// `frame_name` combinations, matching
+// `NavigationControllerImpl::GetTargetFrameTreeNodeForNavigation()`.
+TEST_F(BrowserNavigatorParamsUtilsTest, TargetsPrimaryMainFrameOf) {
+  content::WebContents::CreateParams create_params(profile());
+  create_params.main_frame_name = "main_frame";
+  std::unique_ptr<content::WebContents> named_contents(
+      content::WebContentsTester::CreateTestWebContents(create_params));
+  content::WebContentsTester::For(named_contents.get())
+      ->NavigateAndCommit(GURL(kUrl1));
+
+  content::RenderFrameHost* primary_main_frame =
+      named_contents->GetPrimaryMainFrame();
+  ASSERT_EQ("main_frame", primary_main_frame->GetFrameName());
+  content::RenderFrameHost* subframe =
+      content::RenderFrameHostTester::For(primary_main_frame)
+          ->AppendChild("subframe");
+  ASSERT_NE(nullptr, subframe);
+  content::RenderFrameHost* grandchild =
+      content::RenderFrameHostTester::For(subframe)->AppendChild("grandchild");
+  ASSERT_NE(nullptr, grandchild);
+  // A subframe sharing the primary main frame's name: `FrameTree::FindByName()`
+  // visits the root first, so `frame_name = "main_frame"` still resolves to the
+  // primary main frame.
+  content::RenderFrameHost* shadow_subframe =
+      content::RenderFrameHostTester::For(primary_main_frame)
+          ->AppendChild("main_frame");
+  ASSERT_NE(nullptr, shadow_subframe);
+
+  // Inner frame tree (attached inner `WebContents`): `FrameTree::FindByName()`
+  // only searches the primary `FrameTree`, so frame names inside an inner
+  // `WebContents` do not match.
+  content::WebContents::CreateParams inner_create_params(profile());
+  inner_create_params.main_frame_name = "inner_main";
+  std::unique_ptr<content::WebContents> inner_contents(
+      content::WebContentsTester::CreateTestWebContents(inner_create_params));
+  content::WebContentsTester::For(inner_contents.get())
+      ->NavigateAndCommit(GURL(kUrl2));
+  content::RenderFrameHost* inner_main_frame =
+      inner_contents->GetPrimaryMainFrame();
+  ASSERT_EQ("inner_main", inner_main_frame->GetFrameName());
+  content::RenderFrameHost* inner_child =
+      content::RenderFrameHostTester::For(inner_main_frame)
+          ->AppendChild("inner_child");
+  ASSERT_NE(nullptr, inner_child);
+  content::RenderFrameHost* inner_host =
+      content::RenderFrameHostTester::For(primary_main_frame)
+          ->AppendChild("inner_host");
+  ASSERT_NE(nullptr, inner_host);
+  named_contents->AttachInnerWebContents(std::move(inner_contents), inner_host,
+                                         /*is_full_page=*/false);
+  ASSERT_NE(primary_main_frame, inner_child->GetMainFrame());
+
+  // 1. Default (null `frame_tree_node_id`, empty `frame_name`) -> primary main
+  //    frame.
+  {
+    auto params = NavigateParamsForTest(GURL(kUrl3));
+    EXPECT_TRUE(params.TargetsPrimaryMainFrameOf(*named_contents));
+  }
+
+  // 2. Explicit primary main frame `frame_tree_node_id` takes precedence even
+  //    if `frame_name` matches a subframe.
+  {
+    auto params = NavigateParamsForTest(GURL(kUrl3));
+    params.frame_tree_node_id = primary_main_frame->GetFrameTreeNodeId();
+    params.frame_name = "subframe";
+    EXPECT_TRUE(params.TargetsPrimaryMainFrameOf(*named_contents));
+  }
+
+  // 3. Explicit subframe `frame_tree_node_id` -> subframe.
+  {
+    auto params = NavigateParamsForTest(GURL(kUrl3));
+    params.frame_tree_node_id = subframe->GetFrameTreeNodeId();
+    EXPECT_FALSE(params.TargetsPrimaryMainFrameOf(*named_contents));
+  }
+
+  // 4. Null `frame_tree_node_id` with `frame_name` matching a direct or nested
+  //    subframe -> subframe (and `navigation_ui_data` is left unset).
+  {
+    auto params = NavigateParamsForTest(GURL(kUrl3));
+    params.frame_name = "subframe";
+    EXPECT_FALSE(params.TargetsPrimaryMainFrameOf(*named_contents));
+    EXPECT_EQ(nullptr,
+              LoadURLParamsFromNavigateParams(named_contents.get(), &params)
+                  .navigation_ui_data);
+  }
+  {
+    auto params = NavigateParamsForTest(GURL(kUrl3));
+    params.frame_name = "grandchild";
+    EXPECT_FALSE(params.TargetsPrimaryMainFrameOf(*named_contents));
+    EXPECT_EQ(nullptr,
+              LoadURLParamsFromNavigateParams(named_contents.get(), &params)
+                  .navigation_ui_data);
+  }
+
+  // 5. Null `frame_tree_node_id` with `frame_name` matching the primary main
+  //    frame (even when a subframe shares the same name) -> primary main frame.
+  {
+    auto params = NavigateParamsForTest(GURL(kUrl3));
+    params.frame_name = "main_frame";
+    EXPECT_TRUE(params.TargetsPrimaryMainFrameOf(*named_contents));
+    EXPECT_NE(nullptr,
+              LoadURLParamsFromNavigateParams(named_contents.get(), &params)
+                  .navigation_ui_data);
+  }
+
+  // 6. Null `frame_tree_node_id` with `frame_name` matching no frame in the
+  //    primary `FrameTree` (or only inside an inner `WebContents`) -> falls
+  //    back to primary main frame.
+  {
+    auto params = NavigateParamsForTest(GURL(kUrl3));
+    params.frame_name = "nonexistent_frame";
+    EXPECT_TRUE(params.TargetsPrimaryMainFrameOf(*named_contents));
+    EXPECT_NE(nullptr,
+              LoadURLParamsFromNavigateParams(named_contents.get(), &params)
+                  .navigation_ui_data);
+  }
+  {
+    auto params = NavigateParamsForTest(GURL(kUrl3));
+    params.frame_name = "inner_main";
+    EXPECT_TRUE(params.TargetsPrimaryMainFrameOf(*named_contents));
+    EXPECT_NE(nullptr,
+              LoadURLParamsFromNavigateParams(named_contents.get(), &params)
+                  .navigation_ui_data);
+  }
+  {
+    auto params = NavigateParamsForTest(GURL(kUrl3));
+    params.frame_name = "inner_child";
+    EXPECT_TRUE(params.TargetsPrimaryMainFrameOf(*named_contents));
+    EXPECT_NE(nullptr,
+              LoadURLParamsFromNavigateParams(named_contents.get(), &params)
+                  .navigation_ui_data);
+  }
 }
 
 #if BUILDFLAG(IS_ANDROID)

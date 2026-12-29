@@ -32,6 +32,7 @@
 
 #include <limits>
 #include <memory>
+#include <ranges>
 
 #include "base/check.h"
 #include "base/check_is_test.h"
@@ -69,7 +70,6 @@
 #include "third_party/blink/renderer/core/workers/worker_classic_script_loader.h"
 #include "third_party/blink/renderer/core/workers/worker_clients.h"
 #include "third_party/blink/renderer/core/workers/worker_module_tree_client.h"
-#include "third_party/blink/renderer/platform/back_forward_cache_buffer_limit_tracker.h"
 #include "third_party/blink/renderer/platform/bindings/exception_state.h"
 #include "third_party/blink/renderer/platform/bindings/script_state.h"
 #include "third_party/blink/renderer/platform/bindings/source_location.h"
@@ -135,6 +135,8 @@ DedicatedWorkerGlobalScope::ParseCreationParams(
       creation_params->direct_sockets_force_enabled_in_parent;
   parsed_creation_params.creator_document_policy =
       std::move(creation_params->creator_document_policy);
+  parsed_creation_params.worker_permissions_policy_header =
+      std::move(creation_params->worker_permissions_policy_header);
   parsed_creation_params.dedicated_worker_script_initiator_url =
       std::move(creation_params->dedicated_worker_script_initiator_url);
 
@@ -216,6 +218,13 @@ DedicatedWorkerGlobalScope::DedicatedWorkerGlobalScope(
 
   dedicated_worker_host_.Bind(std::move(dedicated_worker_host),
                               GetTaskRunner(TaskType::kInternalDefault));
+  if (RuntimeEnabledFeatures::PermissionsPolicyForDedicatedWorkersEnabled() &&
+      dedicated_worker_host_.is_bound()) {
+    dedicated_worker_host_->SetPermissionsPolicyHeader(
+        Vector<network::ParsedPermissionsPolicyDeclaration>(
+            std::views::as_rvalue(
+                parsed_creation_params.worker_permissions_policy_header)));
+  }
   back_forward_cache_controller_host_.Bind(
       std::move(back_forward_cache_controller_host),
       GetTaskRunner(TaskType::kInternalDefault));
@@ -224,10 +233,6 @@ DedicatedWorkerGlobalScope::DedicatedWorkerGlobalScope(
 DedicatedWorkerGlobalScope::~DedicatedWorkerGlobalScope() = default;
 
 void DedicatedWorkerGlobalScope::Dispose() {
-  BackForwardCacheBufferLimitTracker::Get()
-      .DidRemoveFrameOrWorkerFromBackForwardCache(
-          total_bytes_buffered_while_in_back_forward_cache_);
-  total_bytes_buffered_while_in_back_forward_cache_ = 0;
   WorkerGlobalScope::Dispose();
 }
 
@@ -576,26 +581,6 @@ void DedicatedWorkerGlobalScope::EvictFromBackForwardCache(
   CHECK(!source_location);
   back_forward_cache_controller_host_->EvictFromBackForwardCache(
       /*reason=*/std::move(reason), /*source=*/nullptr);
-}
-
-void DedicatedWorkerGlobalScope::DidBufferLoadWhileInBackForwardCache(
-    bool update_process_wide_count,
-    size_t num_bytes) {
-  total_bytes_buffered_while_in_back_forward_cache_ += num_bytes;
-  if (update_process_wide_count) {
-    BackForwardCacheBufferLimitTracker::Get().DidBufferBytes(num_bytes);
-  }
-}
-
-void DedicatedWorkerGlobalScope::SetIsInBackForwardCache(
-    bool is_in_back_forward_cache) {
-  WorkerGlobalScope::SetIsInBackForwardCache(is_in_back_forward_cache);
-  if (!is_in_back_forward_cache) {
-    BackForwardCacheBufferLimitTracker::Get()
-        .DidRemoveFrameOrWorkerFromBackForwardCache(
-            total_bytes_buffered_while_in_back_forward_cache_);
-    total_bytes_buffered_while_in_back_forward_cache_ = 0;
-  }
 }
 
 net::StorageAccessApiStatus

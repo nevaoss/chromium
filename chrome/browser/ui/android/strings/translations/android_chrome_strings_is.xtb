@@ -146,6 +146,7 @@ Til að skoða fleiri stillingar sem nota gögn til að bæta Chrome-upplifunina
 <translation id="1515901671075971249">Flýtileiðir flipaflettingar</translation>
 <translation id="1516966594427080024">Opna nýjan glugga í huliðsstillingu</translation>
 <translation id="152204906462707884">Eyddu vafraferlinum þínum á augabragði og hafðu meiri stjórn á persónuvernd þinni</translation>
+<translation id="1531038290222364269">Sýna flipa</translation>
 <translation id="153446405401665083">Ný útgáfa af Chrome er í boði</translation>
 <translation id="1537160738459068682">Opna einingar forritunarverkfæris</translation>
 <translation id="1540012742443808215">Veffangastika er efst eins og stendur</translation>
@@ -168,6 +169,7 @@ Aðeins einstaklingar sem eru með aðgangsorðið þitt geta lesið dulkóðuð
 <translation id="1600756129506222718"><ph name="TAB_TITLE" />, flipi í deilingu</translation>
 <translation id="1601378265092360672">Vafraferillinn þinn, fótspor og önnur vefsvæðagögn, myndir og skrár í skyndiminni og opnir flipar eru hluti af vafraferlinum</translation>
 <translation id="160275202205869636">Ef kveikt er á þessu verða gögn notuð og vistuð á Google-reikningnum þínum. Ef slökkt er á þessu verða gögn eingöngu vistuð í þessu tæki.</translation>
+<translation id="1620510694547887537">Myndavél</translation>
 <translation id="1628019612362412531">{NUM_SELECTED,plural, =1{Fjarlægja 1 valið atriði}one{Fjarlægja # valið atriði}other{Fjarlægja # valin atriði}}</translation>
 <translation id="1639239467298939599">Hleður</translation>
 <translation id="1641113438599504367">Örugg vefnotkun</translation>
@@ -579,6 +581,7 @@ Aðeins einstaklingar sem eru með aðgangsorðið þitt geta lesið dulkóðuð
 <translation id="3232754137068452469">Vefforrit</translation>
 <translation id="3236059992281584593">Ein mín. eftir</translation>
 <translation id="3237087289225714896">Hefðbundin forhleðsla:</translation>
+<translation id="3242123554343253302">Bæta við Chrome-prófíl</translation>
 <translation id="3243650379537999343">Teikna</translation>
 <translation id="3244271242291266297">MM</translation>
 <translation id="3245429137663807393">Ef þú deilir einnig Chrome notkunarskýrslum innihalda þær skýrslur vefslóðirnar sem þú opnar</translation>
@@ -769,6 +772,7 @@ Aðeins einstaklingar sem eru með aðgangsorðið þitt geta lesið dulkóðuð
 <translation id="4024768890073681126">Foreldri þitt stjórnar vafranum</translation>
 <translation id="4027569221211770437">Mappa: <ph name="FOLDER_TITLE" /></translation>
 <translation id="4034817413553209278">{HOURS,plural, =1{# klst.}one{# klst.}other{# klst.}}</translation>
+<translation id="4035877632587724847">Ekki leyfa</translation>
 <translation id="4042941173059740150">Haltu áfram á <ph name="SITE_ETLD_PLUS_ONE" /> með <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" /></translation>
 <translation id="4044708993631234325">Blað neðst</translation>
 <translation id="4045441967987592849">Opna aftur</translation>
@@ -1404,6 +1408,7 @@ Sum vefsvæði kunna til dæmis að bregðast við beiðninni með því að bir
 <translation id="6411219469806822692">Kemst ekki ofar. Prófaðu að byrja ofar á síðunni.</translation>
 <translation id="6412215853589222273"><ph name="TAB_TITLE" />, margvalinn flipi</translation>
 <translation id="641643625718530986">Prenta...</translation>
+<translation id="6421842534761702437">Veldu „Aðeins þegar þú smellir“ undir <ph name="EXTENSION_NAME" /> á þessari valmynd til að breyta því hvaða aðgang vefsvæði fær að gögnunum þínum.</translation>
 <translation id="6433501201775827830">Veldu leitarvélina þína</translation>
 <translation id="6434309073475700221">Fleygja</translation>
 <translation id="6435307030888827407">Vera áfram útskráð(ur)</translation>
@@ -2134,6 +2139,7 @@ Til að breyta þessari stillingu skaltu <ph name="BEGIN_LINK" />eyða Chrome-g�
 <translation id="9027728231343310283">Afturkalla <ph name="SITE" /></translation>
 <translation id="9035378196785279980">Flytja í\u2026</translation>
 <translation id="9038316201889095704">Slökkt er á „Finna á síðu“ þegar óvistaðar breytingar eru til staðar.</translation>
+<translation id="9038940927403120310">Opna eða loka á öllum skjánum</translation>
 <translation id="904146253922032365">Haltu inni til að sýna flipa lóðrétt</translation>
 <translation id="9042893549633094279">Persónuvernd og öryggi</translation>
 <translation id="9047347135558855162">Leitaðu í Chrome í einum grænum</translation>

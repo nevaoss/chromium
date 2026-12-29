@@ -224,6 +224,7 @@ source_set("unit_tests") {
   sources = [
     "activity_reporter_unittest.mm",
     "demographics_client_unittest.mm",
+    "histogram_bridge_unittest.mm",
     "incognito_usage_app_state_agent_unittest.mm",
     "ios_chrome_default_browser_metrics_provider_unittest.mm",
     "ios_chrome_metrics_service_accessor_unittest.mm",
@@ -242,6 +243,7 @@ source_set("unit_tests") {
     ":activity_reporter",
     ":constants",
     ":demographics_client",
+    ":histogram_bridge",
     ":model",
     ":tab_usage_recorder_service",
     "//base",
@@ -289,7 +291,6 @@ source_set("unit_tests") {
     "//ios/chrome/browser/shared/model/application_context",
     "//ios/chrome/browser/shared/model/browser",
     "//ios/chrome/browser/shared/model/browser/test:test_support",
-    "//ios/chrome/browser/shared/model/prefs:browser_prefs",
     "//ios/chrome/browser/shared/model/prefs:pref_names",
     "//ios/chrome/browser/shared/model/profile",
     "//ios/chrome/browser/shared/model/profile/test",

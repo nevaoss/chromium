@@ -2,7 +2,7 @@ Name: Breakpad, An open-source multi-platform crash reporting system
 Short Name: breakpad
 URL: https://chromium.googlesource.com/breakpad/breakpad
 Version: N/A
-Revision: 5dea89f681cba935933194d494461ea75d5df980
+Revision: f84221ebb0e1789ff6db2f51eaeb637c2b4e0aec
 Update Mechanism: Autoroll
 License: BSD-3-Clause, curl
 License File: LICENSE

@@ -13,7 +13,6 @@
 #include "base/time/time.h"
 #include "base/unguessable_token.h"
 #include "build/buildflag.h"
-#include "chrome/browser/actor/actor_surface_handle.h"
 #include "chrome/browser/actor/actor_surface_impl.h"
 #include "chrome/browser/actor/tools/autofill/attempt_form_filling/attempt_form_filling_tool_request.h"
 #include "chrome/browser/actor/tools/click_tool_request.h"
@@ -45,6 +44,7 @@
 #include "chrome/common/actor.mojom.h"
 #include "chrome/common/actor/action_result.h"
 #include "chrome/common/buildflags.h"
+#include "components/actor/core/actor_surface_handle.h"
 #include "components/actor/core/shared_types.h"
 #include "components/tabs/public/mock_tab_interface.h"
 #include "components/tabs/public/tab_interface.h"
@@ -146,9 +146,9 @@ TEST_F(ToolRequestTest, SubclassSurfaceConstructorsStoreTarget) {
       FileUploadToolRequest(actor_surface_handle_, target, /*files=*/{}));
   expect_targets_surface(
       FindAndHighlightToolRequest(actor_surface_handle_, "query"));
-  expect_targets_surface(GetPointerToolRequest(
-      actor_surface_handle_, /*locations=*/{}, GetPointerResultOptions(),
-      /*capture_timeout=*/base::Seconds(1)));
+  expect_targets_surface(
+      GetPointerToolRequest(actor_surface_handle_, /*locations=*/{},
+                            /*capture_timeout=*/base::Seconds(1)));
   expect_targets_surface(GetScreenshotToolRequest(actor_surface_handle_));
   expect_targets_surface(HistoryBackToolRequest(actor_surface_handle_));
   expect_targets_surface(HistoryForwardToolRequest(actor_surface_handle_));
@@ -227,11 +227,13 @@ TEST_F(ToolRequestTest, WaitRequestWithoutSurfaceSkipsUrlCheck) {
   EXPECT_FALSE(request.RequiresUrlCheckInCurrentTab());
 }
 
-TEST_F(ToolRequestTest, NavigateRequestInNewTabAllowsNullSurface) {
-  NavigateToolRequest request(ActorSurfaceHandle::Null(),
-                              GURL("https://example.com"),
-                              /*open_in_new_tab=*/true);
+TEST_F(ToolRequestTest, OpenUrlRequestInNewTabAllowsNullSurface) {
+  OpenUrlToolRequest request(ActorSurfaceHandle::Null(),
+                             GURL("https://example.com"),
+                             OpenUrlToolRequest::TargetTab::kNewBackgroundTab);
   EXPECT_TRUE(request.open_in_new_tab());
+  EXPECT_EQ(request.target_tab(),
+            OpenUrlToolRequest::TargetTab::kNewBackgroundTab);
   EXPECT_TRUE(request.GetActorSurfaceHandle().is_null());
   EXPECT_TRUE(request.GetActorSurfaceForValidation().is_null());
   EXPECT_FALSE(request.RequiresUrlCheckInCurrentTab());
@@ -258,7 +260,7 @@ TEST_F(ToolRequestTest, ActsOnWebContents) {
       actor_surface_handle_, GURL("https://example.com")));
   non_web_contents_tools.push_back(std::make_unique<OpenUrlToolRequest>(
       actor_surface_handle_, GURL("https://example.com"),
-      /*open_in_new_tab=*/false));
+      OpenUrlToolRequest::TargetTab::kExistingTab));
 #if !BUILDFLAG(SKIP_ANDROID_UNMIGRATED_ACTOR_FILES)
   non_web_contents_tools.push_back(
       std::make_unique<ActivateTabToolRequest>(actor_surface_handle_));

@@ -173,8 +173,8 @@ public class CustomTabIntentDataProvider extends BrowserServicesIntentDataProvid
             "org.chromium.chrome.browser.customtabs.EXTRA_ENABLE_EMBEDDED_MEDIA_EXPERIENCE";
 
     /** Indicates the type of UI Custom Tab should use. */
-    public static final String EXTRA_UI_TYPE =
-            "org.chromium.chrome.browser.customtabs.EXTRA_UI_TYPE";
+    // TODO(crbug.com/591010337): Use CustomTabsIntentUtils.EXTRA_UI_TYPE directly.
+    public static final String EXTRA_UI_TYPE = CustomTabsIntentUtils.EXTRA_UI_TYPE;
 
     public static final String EXTRA_TABBED_CCT_ALLOWED_BY_EMBEDDER =
             "androidx.browser.customtabs.extra.EXTRA_TABBED_CCT_ALLOWED_BY_EMBEDDER";
@@ -867,6 +867,8 @@ public class CustomTabIntentDataProvider extends BrowserServicesIntentDataProvid
 
         retrieveCustomButtons(context);
 
+        maybeAddTabSwitcherOption(context);
+
         int oibState = adjustOpenInBrowserOption();
         maybeAddOpenInBrowserOption(context, oibState);
         maybeAddShareOption(context);
@@ -1135,8 +1137,9 @@ public class CustomTabIntentDataProvider extends BrowserServicesIntentDataProvid
      *
      * <ul>
      *   <li>If {@link CustomTabsIntent#SHARE_STATE_ON} or {@link
-     *       CustomTabsIntent#SHARE_STATE_DEFAULT}, add to the top toolbar if empty, otherwise add
-     *       to the overflow menu if it is not customized.
+     *       CustomTabsIntent#SHARE_STATE_DEFAULT}, add to the top toolbar if empty (or only
+     *       containing the Tab Switcher button), otherwise add to the overflow menu if it is not
+     *       customized.
      *   <li>If {@link CustomTabsIntent#SHARE_STATE_OFF}, add to the overflow menu depending on
      *       {@code mDataHolder.mDefaultShareMenuItem} (from {@link
      *       CustomTabsIntent#EXTRA_DEFAULT_SHARE_MENU_ITEM}).
@@ -1177,7 +1180,10 @@ public class CustomTabIntentDataProvider extends BrowserServicesIntentDataProvid
         } else if (shareState == CustomTabsIntent.SHARE_STATE_ON) {
             return true;
         } else { // shareState == CustomTabsIntent.SHARE_STATE_DEFAULT
-            return mToolbarButtons.isEmpty();
+            return mToolbarButtons.isEmpty()
+                    || (mToolbarButtons.size() == 1
+                            && mToolbarButtons.get(0).getType()
+                                    == CustomButtonParams.ButtonType.CCT_TAB_SWITCHER_BUTTON);
         }
     }
 
@@ -1199,6 +1205,12 @@ public class CustomTabIntentDataProvider extends BrowserServicesIntentDataProvid
         }
 
         return openInBrowserState;
+    }
+
+    private void maybeAddTabSwitcherOption(Context context) {
+        if (isTabbedCctEnabled() && canAddMoreToolbarItems()) {
+            mToolbarButtons.add(CustomButtonParamsImpl.createTabSwitcherButton(context));
+        }
     }
 
     private void maybeAddOpenInBrowserOption(Context context, int oibState) {
@@ -2169,15 +2181,66 @@ public class CustomTabIntentDataProvider extends BrowserServicesIntentDataProvid
             return false;
         }
 
+        return isTabbedCctFeatureEnabled(
+                mDataHolder.mTabbedCctEnabledByEmbedder, mDataHolder.mTabbedCctAllowedByEmbedder);
+    }
+
+    private static boolean isTabbedCctFeatureEnabled(
+            boolean enabledByEmbedder, boolean allowedByEmbedder) {
         boolean isEnabledForEmbedderExperiment =
-                sTabbedCctIfEnabledByEmbedder.isEnabled()
-                        && mDataHolder.mTabbedCctEnabledByEmbedder;
-
+                sTabbedCctIfEnabledByEmbedder.isEnabled() && enabledByEmbedder;
         boolean isEnabledForChromeExperiment =
-                sTabbedCctIfAllowedByEmbedder.isEnabled()
-                        && mDataHolder.mTabbedCctAllowedByEmbedder;
-
+                sTabbedCctIfAllowedByEmbedder.isEnabled() && allowedByEmbedder;
         return isEnabledForEmbedderExperiment || isEnabledForChromeExperiment;
+    }
+
+    /**
+     * Returns whether {@code intent} will launch Tabbed CCT directly into the tab switcher, using
+     * the same feature and eligibility checks as {@link #shouldOpenTabSwitcherOnLaunch()}.
+     */
+    static boolean shouldOpenTabSwitcherOnLaunch(Intent intent, @Nullable SessionHolder session) {
+        if (!IntentUtils.safeGetBooleanExtra(intent, EXTRA_TABBED_CCT_OPEN_TAB_SWITCHER, false)) {
+            return false;
+        }
+        if (!isTabbedCctFeatureEnabled(
+                IntentUtils.safeGetBooleanExtra(
+                        intent, EXTRA_TABBED_CCT_ENABLED_BY_EMBEDDER, false),
+                IntentUtils.safeGetBooleanExtra(
+                        intent, EXTRA_TABBED_CCT_ALLOWED_BY_EMBEDDER, false))) {
+            return false;
+        }
+        if (IntentHandler.willLaunchIncognitoCustomTab(intent)
+                || AuthTabIntentDataProvider.isAuthTabIntent(intent)
+                || (session != null
+                        && IntentUtils.safeGetBooleanExtra(
+                                intent,
+                                TrustedWebUtils.EXTRA_LAUNCH_AS_TRUSTED_WEB_ACTIVITY,
+                                false))
+                || IntentUtils.safeGetBooleanExtra(
+                        intent, EXTRA_DISABLE_APP_TAB_RETENTION, false)) {
+            return false;
+        }
+
+        String packageName = getClientPackageNameFromSessionOrCallingActivity(intent, session);
+        String identitySharingPackage =
+                IntentUtils.safeGetStringExtra(intent, IntentHandler.EXTRA_LAUNCHED_FROM_PACKAGE);
+        if (TextUtils.isEmpty(packageName) && TextUtils.isEmpty(identitySharingPackage)) {
+            return false;
+        }
+
+        if (!DeviceInfo.isAutomotive()) {
+            int rawHeight = getInitialActivityHeightFromIntent(intent);
+            int rawWidth = getInitialActivityWidthFromIntent(intent);
+            if (rawHeight > 0 || rawWidth > 0) {
+                boolean isTrustedIntent = isTrustedCustomTab(intent, session);
+                if (getInitialActivityHeight(isTrustedIntent, rawHeight, packageName) > 0
+                        || getInitialActivityWidth(isTrustedIntent, rawWidth, packageName) > 0) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     @Override

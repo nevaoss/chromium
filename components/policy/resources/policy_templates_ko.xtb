@@ -398,15 +398,6 @@ DLP 관련 엔터프라이즈 정책 및 강제 설치된 확장 프로그램을
 <translation id="1272798957154751008">Chromad 기기를 클라우드 관리로 이전할 수 있도록 합니다.</translation>
 <translation id="1274997165432133392">쿠키 및 기타 사이트 데이터</translation>
 <translation id="1277411517984768103">사용자가 <ph name="BOREALIS_NAME" />를 실행하도록 허용</translation>
-<translation id="1281420319219324116">이 정책은 <ph name="PROVISION_MANAGED_CLIENT_CERTIFICATE_FOR_BROWSER_POLICY_NAME" />가 사용 설정되었을 때 프로비저닝되는 관리형 클라이언트 인증서를 구성합니다.
-
-<ph name="COMMON_NAME_SOURCE_FIELD" /> 필드는 다음과 같이 인증서의 주체 일반 이름(CN)의 소스를 지정합니다.
-
-- 설정하지 않거나 <ph name="DEVICE_ID_VALUE" />(으)로 설정하면 인증서의 주체 일반 이름이 관리 브라우저의 가상 기기 ID로 설정됩니다.
-
-- <ph name="COMPUTER_NAME_VALUE" />(으)로 설정하면 인증서의 주체 일반 이름이 머신의 호스트 이름으로 설정됩니다.
-
-<ph name="PROVISION_MANAGED_CLIENT_CERTIFICATE_FOR_BROWSER_POLICY_NAME" />를 설정하지 않거나 사용 중지하면 이 정책은 아무런 영향을 미치지 않습니다.</translation>
 <translation id="1285819498003746288">Event.path API를 사용할 수 없습니다.</translation>
 <translation id="1290722184971934486">정책을 <ph name="BLOCK_WINDOW_MANAGEMENT_POLICY_NAME" />(값 2) 정책으로 설정하면 기본적으로 창 관리 권한이 사이트에 부여되지 않도록 자동으로 거부됩니다. 이렇게 하면 사이트에서 기기 화면에 관한 정보를 본 다음, 해당 정보를 사용하여 창을 열고 배치하거나 특정 화면에서는 전체 화면을 요청하는 기능이 제한됩니다.
 
@@ -497,10 +488,6 @@ DLP 관련 엔터프라이즈 정책 및 강제 설치된 확장 프로그램을
 PromptInTab으로 설정하면, 사용자의 인증이 만료되는 즉시 Google 로그인 페이지가 새 탭으로 열립니다. 이는 <ph name="CHROME_SYNC_NAME" />를 사용하는 경우에만 발생합니다.</translation>
 <translation id="1384040387986918863">워터마크 텍스트의 채우기 불투명도로, 0(투명)에서 100(불투명) 사이입니다.</translation>
 <translation id="1384459581748403878">참고: <ph name="REFERENCE_URL" /></translation>
-<translation id="1384594066274112751">이 정책은 지정된 패턴 중 하나 이상과 일치하는 모든 URL(<ph name="URL_BLOCKLIST_POLICY_NAME" /> 필터 형식 사용)이 브라우저에 의해 삭제되지 않도록 합니다.
-      이는 메모리 압력 및 고효율 모드 삭제에 적용됩니다.
-      삭제된 페이지는 로드 취소되고 리소스가 완전히 회수됩니다. 연결된 탭은 탭 표시줄에 남아 있지만, 표시되도록 하면 전체 새로고침이 트리거됩니다.
-      </translation>
 <translation id="1386369130542976774">ChromeOS 기기를 사용할 수 없는 주간 간격 지정</translation>
 <translation id="138847842893090358">OS 업데이트 상태 보고</translation>
 <translation id="1389138080311956934">최대 수준으로 메모리 절약</translation>
@@ -704,11 +691,6 @@ https://support.google.com/chrome/a/?p=extended_updates_support 페이지를 참
 <translation id="1479427764273213107">정책을 설정하면 사용자가 웹 앱 내에서 직접 chrome.usb API를 통해 사용하기 위해 커널 드라이버에서 분리할 수 있는 USB 기기 목록을 정의합니다. 항목은 특정 하드웨어를 식별하는 USB 공급업체 식별자 및 제품 식별자의 쌍입니다.
 
       설정하지 않으면 분리할 수 있는 USB 기기 목록이 빈 상태로 설정됩니다.</translation>
-<translation id="1481508277421549404">정책을 True로 설정하면 기업 정책에 의해 설치된 확장 프로그램에서 Enterprise Hardware Platform API를 사용할 수 있습니다.
-
-      정책을 False로 설정하거나 설정하지 않으면 확장 프로그램에서 이 API를 사용할 수 없습니다.
-
-      참고: 이 정책은 행아웃 서비스 확장 프로그램과 같은 구성요소 확장 프로그램에도 적용됩니다.</translation>
 <translation id="148194404518916594">사용자가 터치하여 검색을 사용하도록 허용</translation>
 <translation id="1484190167468437592">모노 오디오 사용 중지</translation>
 <translation id="1484391060024155139">이 정책은 특정 규정 준수 체계에서 승인한 알고리즘에 대한 선호도를 반영하기 위해 <ph name="PRODUCT_NAME" />이 TLS 1.3에서 선호하는 암호화를 우선하도록 설정합니다.
@@ -797,6 +779,13 @@ https://support.google.com/chrome/a/?p=extended_updates_support 페이지를 참
       유효한 <ph name="URL_LABEL" /> 패턴에 관한 자세한 내용은 https://chromeenterprise.google/policies/url-patterns 페이지를 참고하세요. 와일드 카드(<ph name="WILDCARD_VALUE" />)를 사용할 수 있습니다.</translation>
 <translation id="1539343118617844331">학교</translation>
 <translation id="154021430160122148"><ph name="GEMINI_ENTERPRISE_PRODUCT_NAME" /> 웹 애플리케이션 URL 구성(베타)</translation>
+<translation id="1541482833074577368">이 정책은 M156에서 지원 중단되었으므로 <ph name="AUTOFILL_SETTINGS_POLICY_NAME" /> 정책을 대신 사용하세요.
+
+<ph name="AUTOFILL_CREDIT_CARD_ENABLED_POLICY_NAME" />을 사용 중지하는 현재 동작을 유지하려면 "url_pattern"을 "*"로 설정하고 "blocked_types"를 ["payments", "deals_and_rewards"]로 설정하여 <ph name="AUTOFILL_SETTINGS_POLICY_NAME" />을 구성하세요. 'deals_and_rewards'는 Chrome 161부터 지원됩니다. Chrome 157~160에서는 이 값을 무시하지만, Chrome 154~156에서는 이 값이 있으면 전체 정책을 거부하므로 해당 버전에서는 ["payments"]를 사용하세요.
+
+정책을 True로 설정하거나 설정하지 않으면 사용자가 UI에서 신용카드의 자동 완성 추천을 제어할 수 있습니다.
+
+정책을 False로 설정하면 자동 완성에서 신용카드 정보를 추천하거나 입력하지 않으며, 사용자가 웹 탐색 중 제출할 수 있는 추가 신용카드 정보를 저장하지도 않습니다.</translation>
 <translation id="1542491165152947087">사용자가 기기에서 <ph name="PRIVACY_SANDBOX_NAME" /> 광고 주제 설정을 사용 또는 사용 중지하도록 허용합니다.</translation>
 <translation id="1542958897137600427">클라이언트 인증서 프로비저닝 사용 설정</translation>
 <translation id="1550295162561011575">이 정책을 설정하면 관리자가 <ph name="PRODUCT_NAME" /> 기기에서 앱 실행을 위한 자동화를 구성할 수 있습니다. 이러한 앱은 사용자 로그인 시 실행되거나 사용자가 런처에서 함께 실행할 수 있습니다.</translation>
@@ -1435,15 +1424,6 @@ Manifest V2 확장 프로그램 지원이 중단되며 향후 모든 확장 프�
 해당 설정은 직접적인 상한값을 정의하지 않으며, 실제 상한값은 설정값의 2배가 됩니다(다만 실제 평균값은 앞서 언급했듯이 약 1.2배 수준입니다).
 
 이 기능은 기본적으로 모든 풀에서 사용 설정되어 있지만, 이 정책을 사용하면 프록시 풀에 한해 기능을 사용 중지할 수 있습니다.</translation>
-<translation id="1862891578460546154">이 정책은 <ph name="PROVISION_MANAGED_CLIENT_CERTIFICATE_FOR_USER_POLICY_NAME" />가 사용 설정되었을 때 프로비저닝되는 관리형 클라이언트 인증서를 구성합니다.
-
-<ph name="COMMON_NAME_SOURCE_FIELD" /> 필드는 다음과 같이 인증서의 주체 일반 이름(CN)의 소스를 지정합니다.
-
-- 설정하지 않거나 <ph name="PROFILE_ID_VALUE" />(으)로 설정하면 인증서의 주체 일반 이름이 브라우저 프로필 ID로 설정됩니다.
-
-- <ph name="COMPUTER_NAME_VALUE" />(으)로 설정하면 사용자가 기기 신호 공유에 동의했거나 관리 브라우저와 연결된 경우 인증서의 주체 일반 이름이 머신의 호스트 이름으로 설정됩니다. 그렇지 않으면 브라우저 프로필 ID(<ph name="PROFILE_ID_VALUE" />)로 대체됩니다. 참고: 이 속성을 <ph name="COMPUTER_NAME_VALUE" />(으)로 설정하면 프로필 범위 인증서에서 기기 수준 속성이 사용됩니다. 이 경우 머신 호스트 이름이 인증서에 포함되므로, 비관리 기기 또는 공유 기기에서 개인 정보 보호에 유의해야 합니다.
-
-<ph name="PROVISION_MANAGED_CLIENT_CERTIFICATE_FOR_USER_POLICY_NAME" />를 설정하지 않거나 사용 중지하면 이 정책은 아무런 영향을 미치지 않습니다.</translation>
 <translation id="1865417998205858223">주요 권한</translation>
 <translation id="1865867000796030567">정책을 사용으로 설정하면 지연 없이 자동 실행되는 키오스크 앱의 <ph name="REQUIRED_PLATFORM_VERSION" /> 매니페스트 키 값이 자동 업데이트 대상 버전 접두사로 사용됩니다.
 
@@ -3357,6 +3337,13 @@ false로 설정되면 기능에 액세스할 수 없습니다.</translation>
 
 이 정책은 향후 삭제될 예정입니다.</translation>
 <translation id="2989404644164421834">페이지 새로고침</translation>
+<translation id="2990959334161447095">정책을 사용 설정하면 로컬 네트워크에 있는 다른 기기에서 시작한 <ph name="PRODUCT_NAME" /> 세션에 미디어 재생 컨트롤 UI를 사용할 수 있습니다.
+
+      정책을 사용 중지하면 로컬 네트워크에 있는 다른 기기에서 시작한 <ph name="PRODUCT_NAME" /> 세션에 미디어 재생 컨트롤 UI를 사용할 수 없습니다.
+
+      정책을 설정하지 않으면 로컬 네트워크에 있는 다른 기기에서 시작한 <ph name="PRODUCT_NAME" /> 세션에 미디어 재생 컨트롤 UI를 기본적으로 사용할 수 있습니다. 단, <ph name="PRODUCT_OS_NAME" />의 기업 사용자의 경우 기본적으로 사용 중지됩니다.
+
+      <ph name="ENABLE_MEDIA_ROUTER_POLICY_NAME" /> 정책이 사용 중지되면 <ph name="PRODUCT_NAME" />의 모든 기능이 사용 중지되므로 이 정책 값이 어떠한 영향도 주지 않습니다.</translation>
 <translation id="299127280603727143">로컬 네트워크 액세스 설정과 관련된 정책 그룹입니다.  https://developer.chrome.com/blog/local-network-access를 참고하세요.</translation>
 <translation id="2994453006332740426">이 정책은 사용자가 브라우저를 통해 웹 앱을 설치할 수 있는지 제어합니다.
 이 정책을 사용 설정하거나 구성하지 않으면 사용자가 브라우저를 통해 웹 앱을 설치할 수 있습니다.
@@ -3632,6 +3619,15 @@ URL 목록에 <ph name="CHROME_ENTERPRISE_DEVICE_TRUST_CONNECTOR" />를 사용 �
 이 정책을 1로 설정하면 사용자가 연결되지 않았더라도 사용자 범위에서 <ph name="PROXY_OVERRIDE_RULES_POLICY_NAME" /> 및 <ph name="PROXY_PROVISIONING_DOMAINS_POLICY_NAME" /> 정책이 적용됩니다.</translation>
 <translation id="3152135410085709340">로컬 파일이 PDF 뷰어에서 사이트의 file:// URL에 액세스하도록 허용</translation>
 <translation id="3152425128389603870">통합 바탕화면을 기본적으로 허용하고 사용 설정합니다.</translation>
+<translation id="3159066598097162633">이 정책은 <ph name="PROVISION_MANAGED_CLIENT_CERTIFICATE_FOR_BROWSER_POLICY_NAME" />가 사용 설정되었을 때 프로비저닝되는 관리형 클라이언트 인증서를 구성합니다.
+
+<ph name="COMMON_NAME_SOURCE_FIELD" /> 필드는 다음과 같이 인증서의 주체 일반 이름(CN)의 소스를 지정합니다.
+
+- 설정하지 않거나 <ph name="DEVICE_ID_VALUE" />(으)로 설정하면 인증서의 주체 일반 이름이 관리 브라우저의 가상 기기 ID로 설정됩니다.
+
+- <ph name="COMPUTER_NAME_VALUE" />(으)로 설정하면 인증서의 주체 일반 이름이 머신의 호스트 이름으로 설정됩니다. <ph name="ANDROID_NAME" />에서 <ph name="COMPUTER_NAME_VALUE" />은(는) 기기 이름을 사용합니다(설정되지 않은 경우 하드웨어 모델로 대체되고, 사용할 수 없는 경우 <ph name="DEVICE_ID_VALUE" />(으)로 대체됨). <ph name="IOS_NAME" />에서 <ph name="COMPUTER_NAME_VALUE" />은(는) MDM 관리 앱 구성 <ph name="DEVICE_NAME_KEY" /> 키를 사용합니다(설정되지 않았거나 비어 있는 경우 <ph name="DEVICE_ID_VALUE" />(으)로 대체됨).
+
+<ph name="PROVISION_MANAGED_CLIENT_CERTIFICATE_FOR_BROWSER_POLICY_NAME" />를 설정하지 않거나 사용 중지하면 이 정책은 아무런 영향을 미치지 않습니다.</translation>
 <translation id="3159375329008977062">사용자가 UI를 통해 Crostini 컨테이너를 내보내고 가져올 수 있음</translation>
 <translation id="3163880369487075383">이 정책은 ClearCrossSiteCrossBrowsingContextGroupWindowName 변형이 사용 설정되어 있을 때 새 브라우징 컨텍스트 그룹이 생성되는 크로스 사이트 최상위 탐색에서 window.name을 삭제할 수 있는지 여부를 제어합니다.
 
@@ -3900,23 +3896,6 @@ Microsoft Outlook 카드에는 추가 관리자 구성이 필요합니다. Chrom
       정책이 설정되지 않은 경우 시스템 프록시 서비스를 사용할 수 없습니다.</translation>
 <translation id="3341649870321644698">포커스 사운드만 사용하여 집중 모드 사용 설정</translation>
 <translation id="334231891933432876">계정이 미승인 상태가 되는 즉시 사용자 로그아웃</translation>
-<translation id="3344546660724331957">신뢰도가 낮은 환경에서 기본 검색엔진 또는 새 탭 페이지 설정을 재정의하는 정책 설치 확장 프로그램(강제 설치 또는 권장)이 허용되는지 여부를 제어합니다.
-
-이 정책은 신뢰도가 낮은 환경(예: 도메인 또는 클라우드 관리 없이 로컬에서 정책이 구성되는 기기)에만 적용됩니다. 신뢰도가 높은 환경은 영향을 받지 않습니다.
-
-<ph name="MS_WIN_NAME" />의 경우 이 정책은 <ph name="MS_AD_NAME" /> 도메인에 연결되거나, <ph name="MS_AAD_NAME" />에 연결되거나, <ph name="CHROME_BROWSER_CLOUD_MANAGEMENT_NAME" />에 등록된 인스턴스에서 사용할 수 없습니다.
-
-<ph name="MAC_OS_NAME" />의 경우 이 정책은 MDM을 통해 관리되거나, MCX를 통해 도메인에 연결되거나, <ph name="CHROME_BROWSER_CLOUD_MANAGEMENT_NAME" />에 등록된 인스턴스에서 사용할 수 없습니다.
-
-이러한 신뢰도가 높은 인스턴스에서는 기본 검색엔진 또는 새 탭 페이지 설정을 재정의하는 정책 설치 확장 프로그램이 사용 설정된 상태로 유지됩니다.
-
-사용 설정하면 <ph name="PRODUCT_NAME" />에서 기본 검색엔진 또는 새 탭 페이지 설정을 재정의하는 정책 설치 확장 프로그램을 설치하고 신뢰도가 낮은 환경에서 사용 설정된 상태로 유지할 수 있습니다.
-
-사용 중지하거나 구성하지 않으면 <ph name="PRODUCT_NAME" />에서 기본 검색엔진 또는 새 탭 페이지 설정을 재정의하는 정책 설치 확장 프로그램이 신뢰도가 낮은 환경에 설치되지 않도록 하고, 이미 설치된 경우 삭제합니다.
-
-해당 확장 프로그램이 더 이상 이러한 설정을 재정의하지 않도록 업데이트되면 <ph name="PRODUCT_NAME" />에서 7일 이내에 자동으로 설치합니다.
-
-이 정책은 일시적인 조치이며 향후 버전에서 삭제될 예정입니다.</translation>
 <translation id="3345323903592385588">설치 프로그램에서 VM 구성이 표시되는 순서입니다. 여러 VM 구성이 지정되면 display_order 값이 가장 작은 구성이 목록 상단에 표시됩니다. 기본값은 0입니다.</translation>
 <translation id="3349823333182687926">정책을 설정하면 창과 탭 캡처 사용이 가능한 URL 패턴 목록을 설정할 수 있습니다.
 
@@ -4258,6 +4237,15 @@ false로 설정된 경우 기존 및 신규 Crostini 컨테이너에 대한 루�
 
 이는 지원 중단된 <ph name="WINDOW_PLACEMENT_ALLOWED_FOR_URLS_POLICY_NAME" /> 정책을 대체합니다.</translation>
 <translation id="3568762199045490351">시간 초과가 0ms인 자바스크립트 setTimeout()이 1ms로 클램프됩니다.</translation>
+<translation id="3571041729497998928">이 정책은 <ph name="PROVISION_MANAGED_CLIENT_CERTIFICATE_FOR_USER_POLICY_NAME" />가 사용 설정되었을 때 프로비저닝되는 관리형 클라이언트 인증서를 구성합니다.
+
+<ph name="COMMON_NAME_SOURCE_FIELD" /> 필드는 다음과 같이 인증서의 주체 일반 이름(CN)의 소스를 지정합니다.
+
+- 설정하지 않거나 <ph name="PROFILE_ID_VALUE" />(으)로 설정하면 인증서의 주체 일반 이름이 브라우저 프로필 ID로 설정됩니다.
+
+- <ph name="COMPUTER_NAME_VALUE" />(으)로 설정하면 사용자가 기기 신호 공유에 동의했거나 관리 브라우저와 연결된 경우 인증서의 주체 일반 이름이 머신의 호스트 이름으로 설정됩니다. 그렇지 않으면 브라우저 프로필 ID(<ph name="PROFILE_ID_VALUE" />)로 대체됩니다. <ph name="ANDROID_NAME" />에서 <ph name="COMPUTER_NAME_VALUE" />은(는) 허용되는 경우 기기 이름을 사용합니다(설정되지 않은 경우 하드웨어 모델로 대체되고, 사용할 수 없는 경우 <ph name="PROFILE_ID_VALUE" />(으)로 대체됨). <ph name="IOS_NAME" />에서 <ph name="COMPUTER_NAME_VALUE" />은(는) MDM 관리 앱 구성 <ph name="DEVICE_NAME_KEY" /> 키를 사용합니다(설정되지 않았거나 비어 있는 경우 <ph name="PROFILE_ID_VALUE" />(으)로 대체됨). 참고: 이 속성을 <ph name="COMPUTER_NAME_VALUE" />(으)로 설정하면 프로필 범위 인증서에서 기기 수준 속성이 사용됩니다. 이 경우 머신 호스트 이름(또는 <ph name="ANDROID_NAME" />의 기기 이름 또는 <ph name="IOS_NAME" />의 MDM 기기 이름)이 인증서에 포함되므로, 관리되지 않거나 공유된 기기에서는 개인 정보 보호에 유의해야 합니다.
+
+<ph name="PROVISION_MANAGED_CLIENT_CERTIFICATE_FOR_USER_POLICY_NAME" />를 설정하지 않거나 사용 중지하면 이 정책은 아무런 영향을 미치지 않습니다.</translation>
 <translation id="3574450691573438824">기기 시스템 로그 업로드 사용 안함</translation>
 <translation id="357461884473178606">모든 HTTP 인증 스킴을 허용하는 프록시 서버 목록</translation>
 <translation id="3575011234198230041">HTTP 인증</translation>
@@ -5262,6 +5250,9 @@ URL 패턴은 <ph name="DIRECT_SOCKETS_ALLOWED_FOR_URLS_POLICY_NAME" />와 충�
 도메인은 정규화된 도메인 이름(FQDN) 형식 또는 특수 와일드 카드 접두사 '*'를 사용하여 표시된 도메인 서픽스 형식이어야 합니다.
 
 형식이 잘못된 도메인은 무시됩니다.</translation>
+<translation id="4238444187386513363">정책을 'All'(0)로 설정하거나 설정하지 않으면 사용자가 인증서 관리자를 사용하여 사용자가 가져온 CA 인증서의 신뢰 설정 및 제약 조건을 가져오거나 삭제, 수정할 수 있습니다. 사용자는 내장(Chrome Root Store) 인증서의 신뢰 설정을 변경할 수 없습니다. 정책을 'None'(2)으로 설정하면 사용자는 CA 인증서를 볼 수만 있고 관리할 수는 없습니다.
+
+'UserOnly'(1) 옵션은 지원 중단되었으며 'All'(0)과 동일하게 작동합니다.</translation>
 <translation id="4238777612788632629">오래된 경우 빠르게 다시 실행</translation>
 <translation id="4239692047060622956">이 정책은 <ph name="PRODUCT_OS_NAME" /> 클립보드 기록 기능의 사용 설정 여부를 제어합니다.
 
@@ -5631,6 +5622,29 @@ Chrome Root Store를 공개 신뢰의 소스로 사용하는 내장된
 정책이 True(기본값)로 설정되면 새 동작이 사용 설정됩니다.
 
 정책이 False로 설정되면 이전 동작이 사용 설정됩니다.</translation>
+<translation id="4489261656264197196">이 정책을 설정하면 특정 URL 패턴에서 차단되는 자동 완성 데이터 유형을 지정할 수 있습니다.
+
+정책은 사전 목록으로 구성됩니다. 각 사전에는 다음이 포함되어야 합니다.
+* 'url_pattern': 기본 프레임의 콘텐츠 설정 URL 패턴(예: 'https://[*.]example.com')입니다.
+* 'blocked_types': 차단할 자동 완성 데이터의 카테고리를 나타내는 문자열 목록입니다.
+
+'blocked_types'에 지원되는 값은 다음과 같습니다.
+* 'contact_info': 연락처 정보 입력 및 저장을 차단합니다.
+* 'payments': 신용카드 및 결제 수단의 자동 입력 및 저장을 차단합니다.
+* 'identity_docs': 신분증(예: 여권, 운전면허증, 국가 신분증)의 자동 입력 및 저장을 차단합니다.
+* 'travel': 여행 정보(예: 항공편 예약, 차량 등록)의 자동 입력 및 저장을 차단합니다.
+* 'shopping': 쇼핑 정보(예: 온라인 주문, 배송)의 자동 입력 및 저장을 차단합니다.
+* "deals_and_rewards": Google 월렛 혜택(예: 프로모션 코드) 및 포인트 카드(Windows, macOS, Linux, ChromeOS의 Chrome 161 이상에서 지원되지만 Android 또는 iOS에서는 아직 지원되지 않음)의 자동 입력을 차단합니다.
+* 'all': 모든 자동 완성 데이터 유형의 자동 입력 및 저장을 차단합니다.
+
+사이트에서 데이터 유형이 차단되면 해당 사이트에서 추천 생성과 해당 유형의 새 데이터를 저장하고 가져오라는 메시지가 모두 사용 중지됩니다.
+
+URL이 목록의 여러 패턴 항목과 일치하면 일치하는 모든 항목의 차단된 유형이 결합(합집합 병합)됩니다. 목록의 잘못된 URL 패턴은 무시됩니다.
+
+이 정책을 설정하지 않으면 도메인별로 자동 완성 데이터 유형이 차단되지 않습니다.
+
+유효한 URL 패턴에 관한 자세한 내용은
+https://chromeenterprise.google/policies/url-patterns 페이지를 참고하세요. 와일드 카드*가 지원되며, 이 패턴은 스킴, 포트, 경로와 관계없이 모든 URL과 일치합니다.</translation>
 <translation id="4491607814095953976"><ph name="PRIVACY_SANDBOX_NAME" /> 광고 측정 설정을 사용 중지할 수 있는지 선택합니다.</translation>
 <translation id="4492287494009043413">화면 캡쳐 사용 중지</translation>
 <translation id="4494132853995232608">Wilco DTC</translation>
@@ -6836,6 +6850,13 @@ https://chromeenterprise.google/policies/url-patterns/ 페이지를 참고하세
 
 이 정책을 사용 중지하면 QR 코드 생성기 기능이 사용 중지됩니다.</translation>
 <translation id="5170018694841697392">Google 검색에서 세이프서치 사용 안함</translation>
+<translation id="5171392554778260359">이 정책을 통해 관리자는 <ph name="PRODUCT_NAME" />의 테마 색상을 구성할 수 있습니다. 입력 문자열은 '#RRGGBB' 형식의 유효한 16진수 색상이어야 합니다.
+
+      이 정책을 유효한 16진수 색상으로 설정하면 해당 색상을 기준으로 하는 테마가 자동으로 생성되어 브라우저에 적용됩니다. 이 정책에 의해 설정된 테마는 사용자가 변경할 수 없습니다.
+
+      정책을 설정하지 않으면 사용자가 원하는 대로 브라우저의 테마를 변경할 수 있습니다.
+
+      참고: Android에서는 재시작 후에만 정책이 브라우저에 적용됩니다.</translation>
 <translation id="5172109919208094208">이 정책은 사용자가 주소 표시줄에서 단축어를 사용하여 빠르게 검색할 수 있는 사이트 목록을 제공합니다. 사용자는 주소 표시줄에 단축어 또는 @shortcut(예: @work)을 입력한 다음 스페이스바 또는 Tab 키를 눌러 검색을 시작할 수 있습니다.
 
 각 사이트에는 <ph name="NAME_SITE_SEARCH_SETTINGS_FIELD" />, <ph name="SHORTCUT_SITE_SEARCH_SETTINGS_FIELD" />, <ph name="URL_SITE_SEARCH_SETTINGS_FIELD" /> 입력란이 필요합니다.
@@ -7359,6 +7380,7 @@ false로 설정되면 기능에 액세스할 수 없습니다.</translation>
 
       정책이 설정되지 않거나 비어 있으면 위의 모든 경우에 기본 자동 업데이트 만료 메시지가 사용자에게 표시됩니다.
       자동 업데이트 만료 메시지는 서식 없는 일반 텍스트여야 합니다. 마크업은 허용되지 않습니다.</translation>
+<translation id="5446194691429257819">사용자가 사용자 인증서를 관리하도록 허용(지원 중단됨)</translation>
 <translation id="544654037134815017">이 정책은 새 탭 페이지의 카드 표시 여부를 제어합니다. 카드는 사용자의 탐색 동작을 토대로 일반적인 사용자 여정을 실행하는 진입점을 표시합니다.
 
       정책이 사용으로 설정되어 있으면 이용 가능한 콘텐츠가 있는 경우 새 탭 페이지에 카드가 표시됩니다.
@@ -7539,28 +7561,6 @@ Microsoft SharePoint 및 OneDrive 카드에는 추가 관리자 구성이 필요
 
       이 정책은 지원 중단되었습니다. 대신 <ph name="PROMOTIONS_ENABLED_POLICY_NAME" /> 정책을 사용하세요.</translation>
 <translation id="5556607617517096419">Borealis</translation>
-<translation id="5556933299171172140">이 정책을 설정하면 특정 URL 패턴에서 차단되는 자동 완성 데이터 유형을 지정할 수 있습니다.
-
-정책은 사전 목록으로 구성됩니다. 각 사전에는 다음이 포함되어야 합니다.
-* 'url_pattern': 기본 프레임의 콘텐츠 설정 URL 패턴(예: 'https://[*.]example.com')입니다.
-* 'blocked_types': 차단할 자동 완성 데이터의 카테고리를 나타내는 문자열 목록입니다.
-
-'blocked_types'에 지원되는 값은 다음과 같습니다.
-* 'contact_info': 연락처 정보 입력 및 저장을 차단합니다.
-* 'payments': 신용카드 및 결제 수단의 자동 입력 및 저장을 차단합니다.
-* 'identity_docs': 신분증(예: 여권, 운전면허증, 국가 신분증)의 자동 입력 및 저장을 차단합니다.
-* 'travel': 여행 정보(예: 항공편 예약, 차량 등록)의 자동 입력 및 저장을 차단합니다.
-* 'shopping': 쇼핑 정보(예: 온라인 주문, 배송)의 자동 입력 및 저장을 차단합니다.
-* 'all': 모든 자동 완성 데이터 유형의 자동 입력 및 저장을 차단합니다.
-
-사이트에서 데이터 유형이 차단되면 해당 사이트에서 추천 생성과 해당 유형의 새 데이터를 저장하고 가져오라는 프롬프트가 모두 사용 중지됩니다.
-
-URL이 목록의 여러 패턴 항목과 일치하면 일치하는 모든 항목의 차단된 유형이 결합(합집합 병합)됩니다. 목록의 잘못된 URL 패턴은 무시됩니다.
-
-이 정책을 설정하지 않으면 도메인별로 자동 완성 데이터 유형이 차단되지 않습니다.
-
-유효한 URL 패턴에 관한 자세한 내용은
-https://chromeenterprise.google/policies/url-patterns 페이지를 참고하세요. 와일드 카드*가 지원되며, 이 패턴은 스킴, 포트, 경로와 관계없이 모든 URL과 일치합니다.</translation>
 <translation id="5557753512027261467"><ph name="GOOGLE_DRIVE_NAME" /> 옵션 표시.</translation>
 <translation id="5558394213067608844">Wilco 진단 및 텔레메트리 컨트롤러 사용 설정</translation>
 <translation id="5559079916187891399">이 정책은 Android 앱에 아무런 영향을 미치지 않습니다.</translation>
@@ -8868,25 +8868,6 @@ Origin-Agent-Cluster: 헤더가 설정되지 않았을 때 M111의 기본값은 
 <translation id="6383774771168138899"><ph name="MICROSOFT_ONE_DRIVE_NAME" /> 및 <ph name="MICROSOFT_365_NAME" />의 <ph name="CLOUD_UPLOAD_NAME" /> 흐름 구성</translation>
 <translation id="6384542789059421431">브라우저 측면 패널에 기본 검색엔진 결과 페이지 표시를 사용 설정합니다.</translation>
 <translation id="6389240462871677239">분리형 웹 앱 출처에서 제어된 프레임을 사용하도록 허용</translation>
-<translation id="6393598243777822017">이 정책은 <ph name="PRODUCT_NAME" /> 측면 패널 또는 탭을 통한 <ph name="GOOGLE_AI_MODE_PRODUCT_NAME" />의 스마트 탭 공유 기능을 제어합니다.
-
-이 정책은 웹의 <ph name="GOOGLE_AI_MODE_PRODUCT_NAME" />에는 영향을 미치지 않습니다. <ph name="PRODUCT_NAME" /> 이용 시 사용자가 정보를 공유하는 방식을 제어할 뿐입니다.
-
-0 = 사용자가 <ph name="GOOGLE_AI_MODE_PRODUCT_NAME" />에 페이지 또는 파일 콘텐츠를 공유할 수 있습니다.
-
-1 = 사용자가 <ph name="GOOGLE_AI_MODE_PRODUCT_NAME" />에 페이지 또는 파일 콘텐츠를 공유할 수 없습니다. 컨텍스트 공유의 진입점과 측면 패널이 사용 중지되거나 숨겨집니다.
-
-이 기능이 사용 중지되어 있으므로 <ph name="GOOGLE_SEARCH_PRODUCT_NAME" />이 사용자의 기본 검색엔진이 아닌 경우 이 정책은 무시됩니다.
-
-이 정책은 <ph name="AI_MODE_SETTINGS_POLICY_NAME" /> 정책과 별개입니다. <ph name="AI_MODE_SETTINGS_POLICY_NAME" /> 정책은 검색주소창 또는 NTP 검색창의 진입점만 제어하는 반면, 이 정책은 측면 패널 또는 탭을 통한 컨텍스트 공유를 제어합니다.
-
-이 정책은 <ph name="GEMINI_SETTINGS_POLICY_NAME" />에서 사용 중지할 수 있는 <ph name="GOOGLE_GEMINI_PRODUCT_NAME" /> 통합도 제어하지 않습니다.
-
-<ph name="SEARCH_CONTENT_SHARING_SETTINGS_POLICY_NAME" /> 정책이 사용 중지되면 이 정책은 무시됩니다.
-
-정책을 설정하지 않으면 <ph name="GEN_AI_DEFAULT_SETTINGS_POLICY_NAME" /> 정책에 따라 동작이 결정됩니다.
-
-생성형 AI 기능의 데이터 처리에 관한 자세한 내용은 https://support.google.com/chrome/a?p=generative_ai_settings 페이지를 참고하세요.</translation>
 <translation id="6394350458541421998">이 정책은 <ph name="PRODUCT_OS_NAME" /> 버전 29를 기준으로 지원 중단되었습니다. 대신 PresentationScreenDimDelayScale 정책을 사용해 주시기 바랍니다.</translation>
 <translation id="6397588391180665797">등록된 기기에서 사용자 네트워크 구성을 보고합니다.
 
@@ -10287,9 +10268,6 @@ EphemeralNetworkPolicies 기능이 기본적으로 사용 설정되면 이 정�
 설정하지 않거나, 사용자가 결정하도록 설정하거나, None으로 설정할 경우 사용자가 <ph name="OS_SETTINGS_URL" />에서 일반 컨트롤을 사용하여 자동 시간대 감지를 조정합니다.
 
 참고: 이 정책을 사용하여 시간대를 자동으로 확인하는 경우 <ph name="CROS_GLS_POLICY_NAME" /> 정책을 <ph name="GLS_ALLOWED" /> 또는 <ph name="GLS_ONLY_ALLOWED_FOR_SYSTEM" />로 설정해야 합니다.</translation>
-<translation id="7179187054027029272">정책을 True로 설정하거나 설정하지 않으면 적절한 권한이 있는 경우 앱 및 확장 프로그램에서 또는 사용자가 전체 화면 모드를 시작할 수 있습니다(웹 콘텐츠만 표시됨).
-
-      정책을 False로 설정하면 앱 및 확장 프로그램에서 또는 사용자가 전체 화면 모드를 시작할 수 없습니다.</translation>
 <translation id="7180529638251181928"><ph name="YOUTUBE_PRODUCT_NAME" />의 제한 모드 강제 안함</translation>
 <translation id="718126088895133062">이 정책은 이 기기의 <ph name="PLUGIN_VM_NAME" /> 라이선스 사용자 ID를 지정합니다.</translation>
 <translation id="7182622189057326705">공유 클립보드 기능이 Chrome에서 삭제되었으므로 이 정책은 지원 중단되었으며 아무런 영향을 미치지 않습니다.
@@ -11544,11 +11522,6 @@ https://chromeenterprise.google/policies/url-patterns를 참고하세요.
           정책 값은 밀리초로 지정되어야 합니다. 유휴 지연 시간보다 작거나 같게 값이 잘립니다.</translation>
 <translation id="7992613144342460685">사이트에 창 배치 권한 허용</translation>
 <translation id="7995610550667275367">스캔(버전 87부터 지원됨)</translation>
-<translation id="7997288303774758253">정책을 설정하면 기기 관리 서비스에서 사용자 정책 정보를 검색하는 시간(밀리초)을 지정할 수 있습니다. 유효한 값은 30분(1,800,000밀리초)에서 1일(86,400,000밀리초) 사이입니다. 이 범위에 포함되지 않는 모든 값은 각 경곗값으로 고정됩니다. 단, Android 및 iOS에서는 이 범위를 초과하는 값이 604,800,000(1주)으로 고정됩니다.
-
-      정책을 설정하지 않으면 기본값인 3시간이 사용되며, Android 및 iOS에서는 1일이 사용됩니다.
-
-      참고: 정책 변경 시 정책 알림이 강제로 새로고침을 실행하여 불필요하게 새로고침이 자주 이뤄집니다. 따라서 플랫폼에서 이러한 알림을 지원하는 경우 새로고침 지연이 24시간으로 설정됩니다. 기본값과 정책 값은 무시됩니다.</translation>
 <translation id="7999023147219236247">앱에 대한 권한 요청을 승인하기 위한 정책입니다. PERMISSION_POLICY_UNSPECIFIED: 정책이 지정되지 않았습니다. 어느 수준에서든지 권한에 지정된 정책이 없으면 기본적으로 'PROMPT' 동작이 사용됩니다. PROMPT: 사용자에게 권한을 부여하도록 요청합니다. GRANT: 자동으로 권한을 부여합니다. DENY: 자동으로 권한을 거부합니다.</translation>
 <translation id="7999336306414770162">기기 VPD 정보 보고 사용 중지</translation>
 <translation id="7999818120028621358">데이터 유출 방지 이벤트 보고 사용</translation>
@@ -12710,16 +12683,6 @@ False로 설정되면 관련 웹사이트 세트 기능이 사용 중지됩니�
 이 정책을 사용 설정하거나 설정하지 않으면 사용자가 툴바, 컨텍스트 메뉴, 확장 프로그램 관리 페이지(chrome://extensions)에서 요건을 충족하는 확장 프로그램을 검토하고 평가하기 위한 기본 진입점을 확인할 수 있습니다.
 
 정책을 사용 중지로 설정하면 모든 기본 리뷰 프롬프트 및 평점 링크가 표시되지 않으며 사용할 수 없게 됩니다.</translation>
-<translation id="8762128467207353085">원격 호스트의 탐색 세션에서 시작된 WebAuthn API
-요청을 실행할 수 있는 원격 데스크톱 클라이언트 앱의 출처 목록입니다.
-
-이 정책에 구성된 모든 출처는 일반적으로 주장할 수 없는
-신뢰 당사자 ID(RP ID)에 대한 WebAuthn 요청을 할 수 있습니다.
-
-유효한 HTTPS 출처만 허용되며 와일드 카드는 지원되지 않습니다.
-잘못된 항목은 무시됩니다.
-
-이 정책은 연결된 사용자에게만 적용됩니다.</translation>
 <translation id="8765401957266318536"><ph name="PRODUCT_OS_NAME" />에서 렌즈/갤러리 앱 통합 사용 설정</translation>
 <translation id="8766308369516978190">정책을 사용으로 설정하면 사용자가 웹에서 더 빠른 결제 및 비밀번호 변경 등을 위해 <ph name="ASSISTANT_PRODUCT_NAME" />를 사용할 수 있습니다. <ph name="ASSISTANT_PRODUCT_NAME" />를 사용하려면 추가 사용자 동의가 필요하며 정책이 사용 설정됨으로 설정되어 있더라도 사용자가 동의하는 경우에만 <ph name="ASSISTANT_PRODUCT_NAME" />가 실행됩니다.
 
@@ -13455,13 +13418,6 @@ HTTPS 우선 모드는 처음에는 엄격 또는 균형 모드로 설정되지�
       이 정책을 False로 설정하면 <ph name="DEVICE_USER_ALLOWLIST_POLICY_NAME" />에 있는 사용자만 로그인할 수 있습니다.
 
       정책을 True로 설정하거나 설정하지 않으면 모든 사용자가 로그인할 수 있습니다.</translation>
-<translation id="963342674988073839">이 정책은 M156에서 지원 중단되었으므로 <ph name="AUTOFILL_SETTINGS_POLICY_NAME" /> 정책을 대신 사용하세요.
-
-<ph name="AUTOFILL_CREDIT_CARD_ENABLED_POLICY_NAME" />을 사용 중지하는 현재 동작을 유지하려면 "url_pattern"을 "*"로 설정하고 "blocked_types"를 ["payments"]로 설정하여 <ph name="AUTOFILL_SETTINGS_POLICY_NAME" />을 구성하세요.
-
-정책을 True로 설정하거나 설정하지 않으면 사용자가 UI에서 신용카드의 자동 완성 추천을 제어할 수 있습니다.
-
-정책을 False로 설정하면 자동 완성에서 신용카드 정보를 추천하거나 입력하지 않으며, 사용자가 웹 탐색 중 제출할 수 있는 추가 신용카드 정보를 저장하지도 않습니다.</translation>
 <translation id="963375545567956229">이 정책은 지원 중단되었으며 M145부터는 영향을 미치지 않습니다. 세이프 브라우징 확장 보고가 <ph name="PRODUCT_NAME" />에서 삭제되었으므로 이 정책의 설정 방식과 관계없이 <ph name="PRODUCT_NAME" />에서 더 이상 이러한 보고서를 전송하지 않으며 해당 설정이 더 이상 사용자에게 표시되지 않습니다.
 
       <ph name="PRODUCT_NAME" />에서 세이프 브라우징 개선에 도움이 되는 추가 정보를 전송하도록 하려면 대신 <ph name="SAFE_BROWSING_PROTECTION_LEVEL_POLICY_NAME" /> 정책으로 향상된 보호 모드를 사용 설정하세요.

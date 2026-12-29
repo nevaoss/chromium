@@ -16,6 +16,7 @@
 
 namespace actor {
 
+class ActorFlowDelegate;
 class ActorTaskDelegate;
 
 // Options for creating an ActorTask.
@@ -33,6 +34,9 @@ struct ActorTaskOptions {
 
   // Optional delegate for handling user interventions and task events.
   base::WeakPtr<ActorTaskDelegate> delegate;
+
+  // Decides which UI the task shows. Uses default ActorTaskUiOptions if null.
+  base::WeakPtr<ActorFlowDelegate> flow_delegate;
 
   // Invocation source that first opened the Glic instance this task was
   // created from. std::nullopt for tasks not created via Glic.
@@ -62,6 +66,12 @@ struct ActorTaskOptions {
   // cancels the call. A surface added outside Act() stays until then. Only for
   // clients that do not read tab observations after acting.
   bool retain_tabs_after_act = true;
+
+  // Whether tools may interrupt the task to prompt the user to focus a tab
+  // (for example, to satisfy a device reauth prompt). Tasks without a UI
+  // capable of prompting for focus should set this to false so tools fail
+  // immediately instead of waiting indefinitely.
+  bool can_interrupt_for_focus = true;
 };
 
 }  // namespace actor

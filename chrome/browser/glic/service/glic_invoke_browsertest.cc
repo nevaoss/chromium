@@ -2,6 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -9,6 +10,7 @@
 #include "base/functional/bind.h"
 #include "base/functional/function_ref.h"
 #include "base/json/json_reader.h"
+#include "base/memory_coordinator/utils.h"
 #include "base/run_loop.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/test/bind.h"
@@ -23,7 +25,6 @@
 #include "build/android_buildflags.h"
 #include "build/build_config.h"
 #include "chrome/browser/actor/actor_keyed_service.h"
-#include "chrome/browser/actor/actor_surface_handle.h"
 #include "chrome/browser/actor/ui/actor_ui_state_manager.h"
 #include "chrome/browser/actor/ui/actor_ui_tab_controller_interface.h"
 #include "chrome/browser/actor/ui/states/tab_indicator_state.h"
@@ -31,6 +32,7 @@
 #include "chrome/browser/glic/glic_pref_names.h"
 #include "chrome/browser/glic/host/glic.mojom-shared.h"
 #include "chrome/browser/glic/host/glic.mojom.h"
+#include "chrome/browser/glic/host/glic_no_webview_contents_manager.h"
 #include "chrome/browser/glic/host/glic_web_contents_manager.h"
 #include "chrome/browser/glic/public/features.h"
 #include "chrome/browser/glic/public/glic_cui_tracker.h"
@@ -48,6 +50,7 @@
 #include "chrome/browser/glic/test_support/glic_browser_test.h"
 #include "chrome/browser/glic/test_support/glic_histogram_tester.h"
 #include "chrome/browser/glic/test_support/glic_test_util.h"
+#include "chrome/browser/glic/test_support/structured_metrics_test_util.h"
 #include "chrome/browser/tab_list/tab_list_interface.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/create_browser_window.h"
@@ -55,6 +58,7 @@
 #include "chrome/browser/ui/browser_window/public/profile_browser_collection.h"
 #include "chrome/common/chrome_features.h"
 #include "chrome/common/webui_url_constants.h"
+#include "components/actor/core/actor_surface_handle.h"
 #include "components/enterprise/data_controls/core/browser/prefs.h"
 #include "components/metrics/structured/buildflags/buildflags.h"
 #include "components/prefs/scoped_user_pref_update.h"
@@ -62,6 +66,7 @@
 #include "content/public/common/result_codes.h"
 #include "content/public/test/browser_test.h"
 #include "content/public/test/browser_test_utils.h"
+#include "content/public/test/memory_coordinator_browsertest_util.h"
 #include "content/public/test/no_renderer_crashes_assertion.h"
 #include "mojo/public/cpp/base/big_buffer.h"
 #include "testing/gmock/include/gmock/gmock.h"
@@ -87,8 +92,12 @@
 #endif
 
 #if BUILDFLAG(IS_ANDROID)
+#include "base/android/application_status_listener.h"
 #include "base/feature_list.h"
+#include "base/location.h"
 #include "base/metrics/field_trial.h"
+#include "base/task/sequenced_task_runner.h"
+#include "content/public/browser/visibility.h"
 #else
 #include <memory>
 
@@ -123,56 +132,20 @@ mojom::AdditionalContextPtr CreateMockAdditionalContext(
 }
 
 #if BUILDFLAG(STRUCTURED_METRICS_ENABLED)
-// Returns the value of `metric` on the single structured event named
-// `event_name` recorded so far, or nullopt if there is not exactly one such
-// event or it lacks the metric.
-std::optional<int> GetSingleStructuredMetric(
-    metrics::structured::TestStructuredMetricsRecorder& recorder,
-    std::string_view event_name,
-    std::string_view metric) {
-  const metrics::structured::Event* found = nullptr;
-  for (const auto& event : recorder.GetEvents()) {
-    if (event.event_name() != event_name) {
-      continue;
-    }
-    if (found) {
-      return std::nullopt;
-    }
-    found = &event;
-  }
-  if (!found) {
-    return std::nullopt;
-  }
-  auto it = found->metric_values().find(std::string(metric));
-  if (it == found->metric_values().end()) {
-    return std::nullopt;
-  }
-  // int metrics are stored as strings; enum metrics as ints.
-  const base::Value& value = it->second.value;
-  if (value.is_int()) {
-    return value.GetInt();
-  }
-  int result = 0;
-  if (value.is_string() && base::StringToInt(value.GetString(), &result)) {
-    return result;
-  }
-  return std::nullopt;
-}
-
-std::optional<int> GetInvokeStartedMetric(
+std::optional<int64_t> GetInvokeStartedMetric(
     metrics::structured::TestStructuredMetricsRecorder& recorder,
     std::string_view metric) {
-  return GetSingleStructuredMetric(
-      recorder,
+  return GetSingleEventIntMetric(
+      recorder.GetEvents(),
       metrics::structured::events::v2::glic::InvokeStarted().event_name(),
       metric);
 }
 
-std::optional<int> GetInvokeTerminatedMetric(
+std::optional<int64_t> GetInvokeTerminatedMetric(
     metrics::structured::TestStructuredMetricsRecorder& recorder,
     std::string_view metric) {
-  return GetSingleStructuredMetric(
-      recorder,
+  return GetSingleEventIntMetric(
+      recorder.GetEvents(),
       metrics::structured::events::v2::glic::InvokeTerminated().event_name(),
       metric);
 }
@@ -709,9 +682,16 @@ IN_PROC_BROWSER_TEST_F(GlicInvokeBrowserTest, InvokeWithAutoSubmitHidden) {
 #if BUILDFLAG(IS_ANDROID)
 namespace {
 
+void NotifyAndFlushApplicationState(base::android::ApplicationState state) {
+  base::android::ApplicationStatusListener::NotifyApplicationStateChange(state);
+  base::RunLoop run_loop;
+  base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE, run_loop.QuitClosure());
+  run_loop.Run();
+}
+
 // Invokes Glic with auto-submit on `tab` without showing the panel, and returns
-// the instance. The client stays in hidden initialization, so offscreen
-// rendering is active.
+// the instance. The client stays in hidden initialization.
 GlicInstanceImpl* InvokeHidden(GlicInstanceCoordinatorImpl& coordinator,
                                tabs::TabInterface& tab,
                                InvokeWithAutoSubmitPasskey passkey) {
@@ -784,6 +764,12 @@ class GlicInvokeOffscreenRenderingDisabledBrowserTest
         features::kGlicAndroidOffscreenRendering);
   }
 
+  void TearDownOnMainThread() override {
+    NotifyAndFlushApplicationState(
+        base::android::APPLICATION_STATE_HAS_RUNNING_ACTIVITIES);
+    GlicInvokeBrowserTest::TearDownOnMainThread();
+  }
+
  private:
   base::test::ScopedFeatureList scoped_feature_list_;
 };
@@ -808,6 +794,8 @@ IN_PROC_BROWSER_TEST_F(GlicInvokeOffscreenRenderingDisabledBrowserTest,
 
   GlicInstanceImpl* instance = coordinator().GetInstanceImplForTab(tab);
   ASSERT_TRUE(instance);
+  NotifyAndFlushApplicationState(
+      base::android::APPLICATION_STATE_HAS_STOPPED_ACTIVITIES);
   EXPECT_FALSE(instance->is_offscreen_rendering_active_for_testing());
   content::WebContents* contents = instance->host().web_client_contents();
   ASSERT_TRUE(contents);
@@ -821,13 +809,19 @@ class GlicInvokeOffscreenRenderingBrowserTest : public GlicInvokeBrowserTest {
         features::kGlicAndroidOffscreenRendering);
   }
 
+  void TearDownOnMainThread() override {
+    NotifyAndFlushApplicationState(
+        base::android::APPLICATION_STATE_HAS_RUNNING_ACTIVITIES);
+    GlicInvokeBrowserTest::TearDownOnMainThread();
+  }
+
  private:
   base::test::ScopedFeatureList scoped_feature_list_;
 };
 
-// The hidden invoke forces the contents visible while the client initializes,
-// so the displayed contents may be the loading overlay. Offscreen rendering
-// must target the guest WebContents that hosts the web client instead.
+// Offscreen rendering attaches to the guest WebContents only while Chrome is in
+// the background, and detaches (restoring the host's expected visibility) when
+// Chrome returns to the foreground or the panel is shown.
 IN_PROC_BROWSER_TEST_F(GlicInvokeOffscreenRenderingBrowserTest,
                        InvokeWithAutoSubmitHiddenAttachesToGuestContents) {
   tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
@@ -848,14 +842,71 @@ IN_PROC_BROWSER_TEST_F(GlicInvokeOffscreenRenderingBrowserTest,
 
   GlicInstanceImpl* instance = coordinator().GetInstanceImplForTab(tab);
   ASSERT_TRUE(instance);
-  EXPECT_TRUE(instance->is_offscreen_rendering_active_for_testing());
 
-  // The guest WebContents hosting the web client, rather than the displayed
-  // loading overlay, must be attached to the offscreen window.
+  // While Chrome is in the foreground, offscreen rendering must not attach.
+  EXPECT_FALSE(instance->is_offscreen_rendering_active_for_testing());
   content::WebContents* guest = instance->host().web_client_contents();
   ASSERT_TRUE(guest);
+  EXPECT_FALSE(guest->GetTopLevelNativeWindow());
+
+  // Moving Chrome to the background attaches the guest WebContents to the
+  // offscreen window.
+  base::android::ApplicationStatusListener::NotifyApplicationStateChange(
+      base::android::APPLICATION_STATE_HAS_STOPPED_ACTIVITIES);
+  ASSERT_OK(RunUntilEqual(
+      [&]() { return instance->is_offscreen_rendering_active_for_testing(); },
+      true));
   EXPECT_TRUE(guest->GetTopLevelNativeWindow());
 
+  // Returning Chrome to the foreground stops offscreen rendering and keeps
+  // visibility synchronized with `Host`'s expected visibility (still `VISIBLE`
+  // while hidden init override is active).
+  base::android::ApplicationStatusListener::NotifyApplicationStateChange(
+      base::android::APPLICATION_STATE_HAS_RUNNING_ACTIVITIES);
+  ASSERT_OK(RunUntilEqual(
+      [&]() { return instance->is_offscreen_rendering_active_for_testing(); },
+      false));
+  EXPECT_FALSE(guest->GetTopLevelNativeWindow());
+  EXPECT_EQ(guest->GetVisibility(), content::Visibility::VISIBLE);
+
+  // Clear `Host`'s visibility override in the foreground (as happens after
+  // hidden init completes while actuating), then enter background and return to
+  // foreground: offscreen rendering marks `guest` `VISIBLE` in the background
+  // and `Stop()` must restore `HIDDEN` visibility.
+  instance->host().SetWebContentsVisibilityOverride(std::nullopt);
+  EXPECT_EQ(instance->host().web_contents_visibility(),
+            content::Visibility::HIDDEN);
+  EXPECT_EQ(guest->GetVisibility(), content::Visibility::HIDDEN);
+  base::android::ApplicationStatusListener::NotifyApplicationStateChange(
+      base::android::APPLICATION_STATE_HAS_STOPPED_ACTIVITIES);
+  ASSERT_OK(RunUntilEqual(
+      [&]() { return instance->is_offscreen_rendering_active_for_testing(); },
+      true));
+  EXPECT_EQ(guest->GetVisibility(), content::Visibility::VISIBLE);
+  base::android::ApplicationStatusListener::NotifyApplicationStateChange(
+      base::android::APPLICATION_STATE_HAS_RUNNING_ACTIVITIES);
+  ASSERT_OK(RunUntilEqual(
+      [&]() { return instance->is_offscreen_rendering_active_for_testing(); },
+      false));
+  EXPECT_EQ(guest->GetVisibility(), content::Visibility::HIDDEN);
+
+  // Re-enter background while `Host`'s override is active, then clear the
+  // override while already attached: `UpdateState()` (triggered via
+  // `ContentsCreated()`) must re-apply `VISIBLE` on the attached `guest`.
+  instance->host().SetWebContentsVisibilityOverride(
+      content::Visibility::VISIBLE);
+  base::android::ApplicationStatusListener::NotifyApplicationStateChange(
+      base::android::APPLICATION_STATE_HAS_STOPPED_ACTIVITIES);
+  ASSERT_OK(RunUntilEqual(
+      [&]() { return instance->is_offscreen_rendering_active_for_testing(); },
+      true));
+  instance->host().SetWebContentsVisibilityOverride(std::nullopt);
+  EXPECT_EQ(guest->GetVisibility(), content::Visibility::HIDDEN);
+  instance->ContentsCreated();
+  EXPECT_TRUE(instance->is_offscreen_rendering_active_for_testing());
+  EXPECT_EQ(guest->GetVisibility(), content::Visibility::VISIBLE);
+
+  // Showing the panel stops offscreen rendering.
   instance->Show(ShowOptions::ForSidePanel(*tab));
   EXPECT_FALSE(instance->is_offscreen_rendering_active_for_testing());
   EXPECT_TRUE(instance->IsShowing());
@@ -866,6 +917,11 @@ IN_PROC_BROWSER_TEST_F(GlicInvokeOffscreenRenderingBrowserTest,
   tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
   GlicInstanceImpl* instance = InvokeHidden(coordinator(), *tab, GetPassKey());
   ASSERT_TRUE(instance);
+  base::android::ApplicationStatusListener::NotifyApplicationStateChange(
+      base::android::APPLICATION_STATE_HAS_STOPPED_ACTIVITIES);
+  ASSERT_OK(RunUntilEqual(
+      [&]() { return instance->is_offscreen_rendering_active_for_testing(); },
+      true));
   ExpectReloadMovesOffscreenRenderingToNewContents(*instance, *tab);
 }
 
@@ -874,6 +930,11 @@ IN_PROC_BROWSER_TEST_F(GlicInvokeOffscreenRenderingBrowserTest,
   tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
   GlicInstanceImpl* instance = InvokeHidden(coordinator(), *tab, GetPassKey());
   ASSERT_TRUE(instance);
+  base::android::ApplicationStatusListener::NotifyApplicationStateChange(
+      base::android::APPLICATION_STATE_HAS_STOPPED_ACTIVITIES);
+  ASSERT_OK(RunUntilEqual(
+      [&]() { return instance->is_offscreen_rendering_active_for_testing(); },
+      true));
   ExpectHibernateThenShowStopsOffscreenRendering(*instance, *tab);
 }
 #endif
@@ -1666,6 +1727,106 @@ IN_PROC_BROWSER_TEST_F(GlicInvokeSignedOutBrowserTest,
             ClientLoadErrorReason::kSignIn);
 }
 #endif  // !BUILDFLAG(IS_CHROMEOS)
+
+// Hibernating a backgrounded instance while a show-only invocation is still
+// waiting for the client to load must cancel the invocation immediately rather
+// than leaving it stranded in WaitForClientReadyTask until timeout or tab
+// close.
+IN_PROC_BROWSER_TEST_F(GlicInvokeNeverReadyClientBrowserTest,
+                       ShowOnlyInvokeEndsWithHibernatedOnMemoryPressure) {
+  tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
+  base::test::TestFuture<GlicInvokeError> error_future;
+  GlicInvokeOptions options(glic::Target(*tab),
+                            mojom::InvocationSource::kOsButton);
+  options.on_error = error_future.GetCallback();
+
+  coordinator().Invoke(std::move(options));
+  ASSERT_OK_AND_ASSIGN(GlicInstanceImpl * instance, WaitForGlicOpen(tab));
+
+  CreateAndActivateTab(GURL("about:blank"));
+  ASSERT_OK(WaitForGlicClose(instance));
+  // Open a second showing instance so total awake count exceeds the critical
+  // memory pressure floor (1) under `kGlicMaxAwakeInstances`.
+  ASSERT_OK(OpenGlicForActiveTab());
+
+  content::test::ScopedMemoryLimitOverride scoped_memory_limit_override(
+      GlicInstanceCoordinatorImpl::kMemoryConsumerName);
+  scoped_memory_limit_override.SetLimit(base::kCriticalMemoryPressureThreshold);
+  scoped_memory_limit_override.NotifyReleaseMemory();
+
+  EXPECT_TRUE(instance->IsHibernated());
+  EXPECT_EQ(error_future.Get(), GlicInvokeError::kInstanceHibernated);
+}
+
+// Firing the NoWebview unconnected hibernation timer while a show-only
+// invocation is waiting must hibernate via GlicInstanceImpl and cancel the
+// invocation rather than stranding WaitForClientReadyTask.
+IN_PROC_BROWSER_TEST_F(GlicInvokeNeverReadyClientBrowserTest,
+                       ShowOnlyInvokeEndsWithHibernatedOnHibernationTimer) {
+  tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
+  base::test::TestFuture<GlicInvokeError> error_future;
+  GlicInvokeOptions options(glic::Target(*tab),
+                            mojom::InvocationSource::kOsButton);
+  options.on_error = error_future.GetCallback();
+
+  coordinator().Invoke(std::move(options));
+  ASSERT_OK_AND_ASSIGN(GlicInstanceImpl * instance, WaitForGlicOpen(tab));
+
+  CreateAndActivateTab(GURL("about:blank"));
+  ASSERT_OK(WaitForGlicClose(instance));
+
+  auto* manager = static_cast<GlicNoWebviewContentsManager*>(
+      instance->host().contents_manager());
+  ASSERT_TRUE(manager);
+  ASSERT_TRUE(base::test::RunUntil([&]() {
+    return manager->unconnected_hibernation_timer_for_testing().IsRunning();
+  }));
+
+  manager->unconnected_hibernation_timer_for_testing().FireNow();
+  EXPECT_TRUE(instance->IsHibernated());
+  EXPECT_EQ(error_future.Get(), GlicInvokeError::kInstanceHibernated);
+}
+
+// Background hibernation (memory pressure or the unconnected hibernation timer)
+// must not hibernate an instance while a client-invoke handler is actively
+// running on it.
+IN_PROC_BROWSER_TEST_F(GlicInvokeNeverReadyClientBrowserTest,
+                       ClientInvokeNotHibernatedOnMemoryPressureOrTimer) {
+  tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
+  GlicInvokeOptions options(glic::Target(*tab),
+                            mojom::InvocationSource::kOsButton);
+  options.prompts = {"a prompt"};
+
+  coordinator().Invoke(std::move(options));
+  ASSERT_OK_AND_ASSIGN(GlicInstanceImpl * instance, WaitForGlicOpen(tab));
+
+  CreateAndActivateTab(GURL("about:blank"));
+  ASSERT_OK(WaitForGlicClose(instance));
+  ASSERT_TRUE(instance->IsInvoking());
+  // Open a second showing instance so total awake count exceeds the critical
+  // memory pressure floor (1) under `kGlicMaxAwakeInstances`.
+  ASSERT_OK(OpenGlicForActiveTab());
+
+  content::test::ScopedMemoryLimitOverride scoped_memory_limit_override(
+      GlicInstanceCoordinatorImpl::kMemoryConsumerName);
+  scoped_memory_limit_override.SetLimit(base::kCriticalMemoryPressureThreshold);
+  scoped_memory_limit_override.NotifyReleaseMemory();
+
+  EXPECT_FALSE(instance->IsHibernated());
+  EXPECT_TRUE(instance->IsInvoking());
+
+  auto* manager = static_cast<GlicNoWebviewContentsManager*>(
+      instance->host().contents_manager());
+  ASSERT_TRUE(manager);
+  ASSERT_TRUE(base::test::RunUntil([&]() {
+    return manager->unconnected_hibernation_timer_for_testing().IsRunning();
+  }));
+
+  manager->unconnected_hibernation_timer_for_testing().FireNow();
+  ASSERT_FALSE(instance->IsHibernated());
+  EXPECT_TRUE(manager->unconnected_hibernation_timer_for_testing().IsRunning());
+  EXPECT_TRUE(instance->IsInvoking());
+}
 
 IN_PROC_BROWSER_TEST_F(GlicInvokeBrowserTest, InvokeSuccess) {
   tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
@@ -3750,8 +3911,8 @@ IN_PROC_BROWSER_TEST_F(
 
   // Ensure the renderer has processed the invoke mojo IPC before we freeze it
   // by closing the tab.
-  EXPECT_EQ(true,
-            content::EvalJs(weak_instance->host().webui_contents(), "true"));
+  EXPECT_EQ(true, content::EvalJs(weak_instance->host().active_web_contents(),
+                                  "true"));
 
   // 3. Close the tab. This should NOT fail the invocation because actuation
   // started.
@@ -4015,7 +4176,7 @@ IN_PROC_BROWSER_TEST_F(GlicInvokeNeverReadyClientBrowserTest,
 // When the panel is hidden (`!instance->IsShowing()`), no sign-in UI is shown
 // to the user, so `ClientLoadErrorReason::kSignIn` must fail immediately with
 // `GlicInvokeError::kClientLoadError` instead of stalling for `timeout` via
-// `SignInBehavior::kWaits`.
+// `ClientReadyRequirement::kClientRequired`.
 IN_PROC_BROWSER_TEST_F(GlicInvokeBrowserTest,
                        HiddenInvokeFailsImmediatelyWhenClientNeedsSignIn) {
   InvalidateAccount(GetProfile());
@@ -4050,11 +4211,11 @@ IN_PROC_BROWSER_TEST_F(GlicInvokeBrowserTest,
                                       GlicInvokeError::kClientLoadError, 1);
 }
 
-// Show-only invocations (`SignInBehavior::kCompletes`) targeting an inactive
-// background tab leave the side panel hidden (`!instance->IsShowing()`), so
-// `ClientLoadErrorReason::kSignIn` must fail with `kClientLoadError` rather
-// than falsely completing without either a loaded client or a visible sign-in
-// panel.
+// Show-only invocations (`ClientReadyRequirement::kShowOnly`) targeting an
+// inactive background tab leave the side panel hidden
+// (`!instance->IsShowing()`), so `ClientLoadErrorReason::kSignIn` must fail
+// with `kClientLoadError` rather than falsely completing without either a
+// loaded client or a visible sign-in panel.
 IN_PROC_BROWSER_TEST_F(GlicInvokeBrowserTest,
                        InactiveTabShowOnlyInvokeFailsWhenClientNeedsSignIn) {
   InvalidateAccount(GetProfile());
@@ -4184,7 +4345,7 @@ IN_PROC_BROWSER_TEST_F(GlicInvokeBrowserTest,
 // The `Host` state-transition tests below exercise `SetClientLoadFailed()` and
 // `ClearClientLoadFailed()` directly on top of the failure
 // `DisconnectWebClient()` leaves behind, using `kReshowInactive` so showing an
-// already-open panel does not trigger `NotifyWindowIntentToShow` reload.
+// already-open panel does not trigger `ReloadIfNeeded` reload.
 
 // Withdrawing the failure (a reload, or the retry on show) also forgets its
 // cause: a later `kUnknown` failure is a plain load error, not a stale

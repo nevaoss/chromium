@@ -2,73 +2,106 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
+#include <algorithm>
 #include <memory>
 #include <numeric>
 #include <optional>
 #include <string>
 #include <tuple>
+#include <utility>
 #include <vector>
 
+#include "base/callback_list.h"
+#include "base/check.h"
+#include "base/containers/flat_set.h"
+#include "base/functional/bind.h"
+#include "base/functional/callback.h"
 #include "base/memory/weak_ptr.h"
 #include "base/run_loop.h"
 #include "base/strings/string_split.h"
+#include "base/strings/to_string.h"
 #include "base/test/bind.h"
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/run_until.h"
 #include "base/test/scoped_feature_list.h"
+#include "base/time/time.h"
+#include "base/values.h"
 #include "build/build_config.h"
+#include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/shortcuts/shortcut_icon_generator.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/test/test_browser_dialog.h"
 #include "chrome/browser/ui/views/web_apps/progress_delay.h"
-#include "chrome/browser/ui/views/web_apps/web_app_install_dialog_delegate.h"
 #include "chrome/browser/ui/views/web_apps/web_app_install_flow_dialog_delegate.h"
 #include "chrome/browser/ui/views/web_apps/web_app_install_options_view.h"
+#include "chrome/browser/ui/views/web_apps/web_app_views_utils.h"
 #include "chrome/browser/ui/web_applications/web_app_dialogs.h"
+#include "chrome/browser/web_applications/web_app_helpers.h"
 #include "chrome/browser/web_applications/web_app_install_info.h"
+#include "chrome/browser/web_applications/web_app_pref_guardrails.h"
 #include "chrome/browser/web_applications/web_app_screenshot_fetcher.h"
 #include "chrome/common/chrome_features.h"
+#include "chrome/common/pref_names.h"
 #include "chrome/common/url_constants.h"
 #include "chrome/grit/generated_resources.h"
+#include "chrome/test/base/in_process_browser_test.h"
 #include "chrome/test/base/ui_test_utils.h"
+#include "components/prefs/pref_service.h"
 #include "components/strings/grit/components_strings.h"
 #include "components/vector_icons/vector_icons.h"
+#include "components/webapps/browser/installable/installable_metrics.h"
 #include "components/webapps/browser/installable/ml_install_operation_tracker.h"
 #include "components/webapps/browser/installable/ml_installability_promoter.h"
+#include "components/webapps/common/web_app_id.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/test/browser_test.h"
 #include "content/public/test/browser_test_utils.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "third_party/skia/include/core/SkBitmap.h"
+#include "third_party/skia/include/core/SkColor.h"
 #include "ui/accessibility/ax_enums.mojom.h"
 #include "ui/base/interaction/element_tracker.h"
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/base/models/image_model.h"
+#include "ui/base/mojom/dialog_button.mojom.h"
+#include "ui/base/ui_base_types.h"
 #include "ui/color/color_id.h"
 #include "ui/events/event.h"
 #include "ui/events/event_constants.h"
 #include "ui/events/keycodes/keyboard_codes.h"
 #include "ui/events/types/event_type.h"
+#include "ui/gfx/canvas.h"
+#include "ui/gfx/geometry/insets.h"
+#include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/size.h"
+#include "ui/gfx/image/image_skia.h"
+#include "ui/gfx/range/range.h"
 #include "ui/views/accessibility/ax_update_notifier.h"
 #include "ui/views/accessibility/view_accessibility.h"
+#include "ui/views/bubble/bubble_dialog_delegate_view.h"
+#include "ui/views/bubble/bubble_frame_view.h"
 #include "ui/views/controls/button/button.h"
 #include "ui/views/controls/button/md_text_button.h"
+#include "ui/views/controls/image_view.h"
 #include "ui/views/controls/textfield/textfield.h"
 #include "ui/views/focus/focus_manager.h"
 #include "ui/views/interaction/element_tracker_views.h"
+#include "ui/views/layout/box_layout_view.h"
+#include "ui/views/layout/layout_provider.h"
 #include "ui/views/test/ax_event_counter.h"
 #include "ui/views/test/button_test_api.h"
 #include "ui/views/test/dialog_test.h"
 #include "ui/views/test/mock_activation_controller.h"
 #include "ui/views/test/widget_test.h"
+#include "ui/views/view.h"
 #include "ui/views/view_utils.h"
 #include "ui/views/widget/any_widget_observer.h"
 #include "ui/views/widget/widget.h"
 #include "ui/views/widget/widget_delegate.h"
 #include "ui/views/window/dialog_delegate.h"
 #include "url/gurl.h"
+#include "url/url_constants.h"
 
 namespace web_app {
 
@@ -109,11 +142,23 @@ class TestWebAppScreenshotFetcher : public WebAppScreenshotFetcher {
     SkBitmap bitmap;
     bitmap.allocN32Pixels(sizes_[index].width(), sizes_[index].height());
     bitmap.eraseColor(SK_ColorGREEN);
-    std::move(callback).Run(std::move(bitmap),
-                            std::u16string(u"Test Screenshot"));
+    base::OnceClosure deliver =
+        base::BindOnce(std::move(callback), std::move(bitmap),
+                       std::u16string(u"Test Screenshot"));
+    if (indices_to_skip_.contains(index)) {
+      delayed_callbacks_.AddUnsafe(std::move(deliver));
+      return;
+    }
+    std::move(deliver).Run();
   }
 
   const std::vector<gfx::Size>& GetScreenshotSizes() override { return sizes_; }
+
+  void set_indices_to_skip(base::flat_set<int> indices_to_skip) {
+    indices_to_skip_ = std::move(indices_to_skip);
+  }
+
+  void LoadDelayedScreenshots() { delayed_callbacks_.Notify(); }
 
   base::WeakPtr<WebAppScreenshotFetcher> GetWeakPtr() {
     return weak_ptr_factory_.GetWeakPtr();
@@ -122,6 +167,8 @@ class TestWebAppScreenshotFetcher : public WebAppScreenshotFetcher {
  private:
   std::vector<gfx::Size> sizes_ = {gfx::Size(400, 300), gfx::Size(400, 300),
                                    gfx::Size(400, 300)};
+  base::flat_set<int> indices_to_skip_;
+  base::OnceClosureList delayed_callbacks_;
   base::WeakPtrFactory<TestWebAppScreenshotFetcher> weak_ptr_factory_{this};
 };
 
@@ -133,10 +180,7 @@ class WebAppInstallDialogBrowserTest
       public testing::WithParamInterface<WebAppInstallDialogTestParams> {
  public:
   WebAppInstallDialogBrowserTest() {
-    // TODO(b/492657940): Remove this once the feature is launched.
-    feature_list_.InitWithFeatures(
-        {features::kWebAppInstallDialog, features::kWebAppInstallDialogWinPin},
-        {});
+    feature_list_.InitAndEnableFeature(features::kWebAppInstallDialogWinPin);
   }
   WebAppInstallDialogBrowserTest(const WebAppInstallDialogBrowserTest&) =
       delete;
@@ -890,5 +934,438 @@ INSTANTIATE_TEST_SUITE_P(
       std::string dialog_type = base::ToString(std::get<1>(info.param));
       return os_type + "_" + dialog_type;
     });
+
+class WebAppInstallDialogIllustrationTest
+    : public WebAppInstallDialogBrowserTest {};
+
+IN_PROC_BROWSER_TEST_P(WebAppInstallDialogIllustrationTest,
+                       IllustrationVerticalSpacing) {
+  ShowUi("Intro");
+  ASSERT_TRUE(widget_);
+  views::BubbleDialogDelegate* bubble_delegate =
+      widget_->widget_delegate()->AsBubbleDialogDelegate();
+  ASSERT_NE(bubble_delegate, nullptr);
+  views::BubbleFrameView* frame_view = bubble_delegate->GetBubbleFrameView();
+  ASSERT_NE(frame_view, nullptr);
+
+  if (GetDialogType() == InstallDialogType::kDetailed) {
+    EXPECT_EQ(frame_view->GetHeaderViewForTesting(), nullptr);
+  } else {
+    views::View* header_view = frame_view->GetHeaderViewForTesting();
+    ASSERT_NE(header_view, nullptr);
+    auto* header_image = views::AsViewClass<views::ImageView>(header_view);
+    ASSERT_NE(header_image, nullptr);
+
+    const gfx::ImageSkia illustration = header_image->GetImage();
+    ASSERT_FALSE(illustration.isNull());
+    EXPECT_EQ(illustration.size(), gfx::Size(248, 136));
+    const gfx::Rect image_bounds = header_image->GetImageBounds();
+    EXPECT_EQ(image_bounds.size(), illustration.size());
+
+    gfx::Canvas canvas(illustration.size(), /*image_scale=*/1.0f,
+                       /*is_opaque=*/false);
+    canvas.DrawImageInt(illustration, 0, 0);
+    const SkBitmap bitmap = canvas.GetBitmap();
+    int min_y = bitmap.height();
+    int max_y = -1;
+    for (int y = 0; y < bitmap.height(); ++y) {
+      for (int x = 0; x < bitmap.width(); ++x) {
+        if (SkColorGetA(bitmap.getColor(x, y)) > 0) {
+          min_y = std::min(min_y, y);
+          max_y = std::max(max_y, y);
+        }
+      }
+    }
+    ASSERT_LE(min_y, max_y);
+    // The illustration canvas includes 20dp of top padding (shifting the
+    // original artwork down from ~y=11 to ~y=31) while keeping bottom clearance
+    // so the shadow stroke is not clipped.
+    EXPECT_GE(min_y, 30);
+    EXPECT_GE(bitmap.height() - 1 - max_y, 6);
+
+    const gfx::Rect title_bounds = views::View::ConvertRectToTarget(
+        frame_view->title(), frame_view, frame_view->title()->GetLocalBounds());
+    const gfx::Rect header_image_bounds = views::View::ConvertRectToTarget(
+        header_image, frame_view, image_bounds);
+    const int top_visual_margin =
+        (header_image_bounds.y() - frame_view->GetContentsBounds().y()) + min_y;
+    const int bottom_visual_margin =
+        (bitmap.height() - 1 - max_y) +
+        (title_bounds.y() - header_image_bounds.bottom());
+    // UX spec places the original 120dp illustration box 20dp below the dialog
+    // top (20dp + 11dp internal top padding = 31dp) and 16dp above the title
+    // (7dp remaining transparent 1x rows below the shadow stroke in the
+    // 248x136 asset + `INSETS_DIALOG_TITLE.top()`).
+    const int expected_bottom_visual_margin =
+        views::LayoutProvider::Get()
+            ->GetInsetsMetric(views::INSETS_DIALOG_TITLE)
+            .top() +
+        7;
+    EXPECT_NEAR(top_visual_margin, 31, 1)
+        << "min_y=" << min_y << " max_y=" << max_y
+        << " top_visual_margin=" << top_visual_margin
+        << " bottom_visual_margin=" << bottom_visual_margin;
+    EXPECT_NEAR(bottom_visual_margin, expected_bottom_visual_margin, 1)
+        << "min_y=" << min_y << " max_y=" << max_y
+        << " top_visual_margin=" << top_visual_margin
+        << " bottom_visual_margin=" << bottom_visual_margin;
+  }
+
+  views::test::WidgetDestroyedWaiter destruction_waiter(widget_.get());
+  widget_->widget_delegate()->AsDialogDelegate()->CancelDialog();
+  destruction_waiter.Wait();
+}
+
+IN_PROC_BROWSER_TEST_P(WebAppInstallDialogIllustrationTest,
+                       CancelButtonUsesTonalStyle) {
+  ShowUi("Intro");
+  ASSERT_TRUE(widget_);
+  views::DialogDelegate* dialog_delegate =
+      widget_->widget_delegate()->AsDialogDelegate();
+  ASSERT_NE(dialog_delegate, nullptr);
+
+  EXPECT_EQ(dialog_delegate->GetDefaultDialogButton(),
+            static_cast<int>(ui::mojom::DialogButton::kCancel));
+  ASSERT_NE(dialog_delegate->GetCancelButton(), nullptr);
+  ASSERT_NE(dialog_delegate->GetOkButton(), nullptr);
+  EXPECT_EQ(dialog_delegate->GetCancelButton()->GetStyle(),
+            ui::ButtonStyle::kTonal);
+  EXPECT_EQ(dialog_delegate->GetOkButton()->GetStyle(),
+            ui::ButtonStyle::kTonal);
+
+  views::test::WidgetDestroyedWaiter destruction_waiter(widget_.get());
+  dialog_delegate->CancelDialog();
+  destruction_waiter.Wait();
+}
+
+// Illustration placement is independent of `InstallOsType`.
+INSTANTIATE_TEST_SUITE_P(
+    /* prefix */,
+    WebAppInstallDialogIllustrationTest,
+    testing::Combine(testing::Values(InstallOsType::kOther),
+                     testing::Values(InstallDialogType::kSimple,
+                                     InstallDialogType::kDetailed,
+                                     InstallDialogType::kDiy)),
+    [](const testing::TestParamInfo<WebAppInstallDialogTestParams>& info) {
+      return base::ToString(std::get<1>(info.param));
+    });
+
+namespace {
+
+class WebAppInstallDialogBehaviorTest : public InProcessBrowserTest {
+ protected:
+  views::Widget* ShowInstallDialog(
+      InstallDialogType dialog_type,
+      std::u16string title = u"Test App",
+      PwaInProductHelpState iph_state = PwaInProductHelpState::kNotShown,
+      GURL start_url = GURL("https://example.com"),
+      base::WeakPtr<WebAppScreenshotFetcher> screenshot_fetcher = nullptr) {
+    auto install_info =
+        WebAppInstallInfo::CreateWithStartUrlForTesting(start_url);
+    install_info->title = std::move(title);
+    SkBitmap icon = ::shortcuts::GenerateBitmap(kIconSize, u"A");
+    install_info->icon_bitmaps.any[kIconSize] = icon;
+    install_info->trusted_icon_bitmaps.any[kIconSize] = icon;
+    install_info->description = u"This is a test app";
+    install_info->is_diy_app = (dialog_type == InstallDialogType::kDiy);
+
+    views::NamedWidgetShownWaiter waiter(views::test::AnyWidgetTestPasskey{},
+                                         "WebAppInstallFlowDialog");
+    content::WebContents* web_contents =
+        browser()->GetTabStripModel()->GetActiveWebContents();
+    std::unique_ptr<webapps::MlInstallOperationTracker> install_tracker =
+        webapps::MLInstallabilityPromoter::FromWebContents(web_contents)
+            ->RegisterCurrentInstallForWebContents(
+                webapps::WebappInstallSource::MENU_BROWSER_TAB);
+
+    WebAppInstallFlowDialogDelegate::Show(
+        web_contents, std::move(install_info), std::move(install_tracker),
+        base::BindLambdaForTesting(
+            [this](bool accepted, std::unique_ptr<WebAppInstallInfo> info,
+                   WebAppInstallationAcceptanceResultCallback result_callback) {
+              dialog_accepted_ = accepted;
+              dialog_install_info_ = std::move(info);
+              install_result_callback_ = std::move(result_callback);
+            }),
+        iph_state, std::move(screenshot_fetcher),
+        /*show_initiating_origin=*/false, dialog_type, InstallOsType::kOther,
+        std::make_unique<ProgressDelay>(base::Seconds(0), /*steps=*/1),
+        std::nullopt, std::nullopt);
+
+    return waiter.WaitIfNeededAndGet();
+  }
+
+  std::optional<bool> dialog_accepted_;
+  std::unique_ptr<WebAppInstallInfo> dialog_install_info_;
+  WebAppInstallationAcceptanceResultCallback install_result_callback_;
+};
+
+class WebAppInstallDialogCarouselTest : public WebAppInstallDialogBehaviorTest {
+ protected:
+  enum class CarouselState {
+    kLoading = 0,
+    kScreenshot = 1,
+  };
+
+  views::Widget* ShowDetailedInstallDialog() {
+    return ShowInstallDialog(InstallDialogType::kDetailed, u"Test App",
+                             PwaInProductHelpState::kNotShown,
+                             GURL("https://example.com"),
+                             screenshot_fetcher_.GetWeakPtr());
+  }
+
+  std::vector<CarouselState> GetActualCarouselStateFromWidget(
+      views::Widget* widget) const {
+    std::vector<CarouselState> carousel_state;
+    views::View* image_container =
+        views::ElementTrackerViews::GetInstance()->GetUniqueView(
+            kDetailedInstallDialogImageContainer,
+            views::ElementTrackerViews::GetContextForWidget(widget));
+    CHECK(image_container);
+
+    for (views::View* view : image_container->children()) {
+      if (views::IsViewClass<views::BoxLayoutView>(view)) {
+        carousel_state.push_back(CarouselState::kLoading);
+        continue;
+      }
+      CHECK(views::IsViewClass<views::ImageView>(view));
+      carousel_state.push_back(CarouselState::kScreenshot);
+    }
+    return carousel_state;
+  }
+
+  TestWebAppScreenshotFetcher screenshot_fetcher_;
+};
+
+IN_PROC_BROWSER_TEST_F(WebAppInstallDialogCarouselTest, PendingScreenshots) {
+  screenshot_fetcher_.set_indices_to_skip({0, 1, 2});
+  views::Widget* widget = ShowDetailedInstallDialog();
+  ASSERT_NE(widget, nullptr);
+
+  EXPECT_EQ(GetActualCarouselStateFromWidget(widget),
+            std::vector<CarouselState>({CarouselState::kLoading,
+                                        CarouselState::kLoading,
+                                        CarouselState::kLoading}));
+}
+
+IN_PROC_BROWSER_TEST_F(WebAppInstallDialogCarouselTest, PartialScreenshots) {
+  screenshot_fetcher_.set_indices_to_skip({1});
+  views::Widget* widget = ShowDetailedInstallDialog();
+  ASSERT_NE(widget, nullptr);
+
+  EXPECT_EQ(GetActualCarouselStateFromWidget(widget),
+            std::vector<CarouselState>({CarouselState::kScreenshot,
+                                        CarouselState::kLoading,
+                                        CarouselState::kScreenshot}));
+}
+
+IN_PROC_BROWSER_TEST_F(WebAppInstallDialogCarouselTest,
+                       PendingScreenshotsDelay) {
+  screenshot_fetcher_.set_indices_to_skip({2});
+  views::Widget* widget = ShowDetailedInstallDialog();
+  ASSERT_NE(widget, nullptr);
+
+  EXPECT_EQ(GetActualCarouselStateFromWidget(widget),
+            std::vector<CarouselState>({CarouselState::kScreenshot,
+                                        CarouselState::kScreenshot,
+                                        CarouselState::kLoading}));
+
+  screenshot_fetcher_.LoadDelayedScreenshots();
+
+  EXPECT_EQ(GetActualCarouselStateFromWidget(widget),
+            std::vector<CarouselState>({CarouselState::kScreenshot,
+                                        CarouselState::kScreenshot,
+                                        CarouselState::kScreenshot}));
+}
+
+IN_PROC_BROWSER_TEST_F(WebAppInstallDialogBehaviorTest,
+                       CancelledDialogReportsIphIgnored) {
+  const GURL start_url("https://example2.com");
+  views::Widget* widget =
+      ShowInstallDialog(InstallDialogType::kSimple, u"Test App",
+                        PwaInProductHelpState::kShown, start_url);
+  ASSERT_NE(widget, nullptr);
+  EXPECT_FALSE(dialog_accepted_.has_value());
+
+  views::test::WidgetDestroyedWaiter destroyed_waiter(widget);
+  views::test::CancelDialog(widget);
+  destroyed_waiter.Wait();
+  EXPECT_EQ(dialog_accepted_, false);
+
+  PrefService* pref_service = browser()->GetProfile()->GetPrefs();
+  webapps::AppId app_id =
+      GenerateAppId(/*manifest_id_path=*/std::nullopt, start_url);
+  EXPECT_EQ(GetIntWebAppPref(pref_service, app_id,
+                             kIphPrefNames.not_accepted_count_name),
+            1);
+  EXPECT_TRUE(GetTimeWebAppPref(pref_service, app_id,
+                                kIphPrefNames.last_ignore_time_name)
+                  .has_value());
+  const base::DictValue& dict =
+      pref_service->GetDict(prefs::kWebAppsAppAgnosticIphState);
+  EXPECT_EQ(dict.FindInt(kIphPrefNames.not_accepted_count_name), 1);
+  EXPECT_TRUE(dict.contains(kIphPrefNames.last_ignore_time_name));
+}
+
+IN_PROC_BROWSER_TEST_F(WebAppInstallDialogBehaviorTest,
+                       AcceptDialogResetIphCounters) {
+  const GURL start_url("https://example2.com");
+  webapps::AppId app_id =
+      GenerateAppId(/*manifest_id_path=*/std::nullopt, start_url);
+  PrefService* pref_service = browser()->GetProfile()->GetPrefs();
+  WebAppPrefGuardrails::GetForDesktopInstallIph(pref_service)
+      .RecordIgnore(app_id, base::Time::Now());
+
+  views::Widget* widget =
+      ShowInstallDialog(InstallDialogType::kSimple, u"Test App",
+                        PwaInProductHelpState::kShown, start_url);
+  ASSERT_NE(widget, nullptr);
+  EXPECT_FALSE(dialog_accepted_.has_value());
+
+  widget->widget_delegate()->AsDialogDelegate()->AcceptDialog();
+  EXPECT_EQ(dialog_accepted_, true);
+
+  EXPECT_EQ(GetIntWebAppPref(pref_service, app_id,
+                             kIphPrefNames.not_accepted_count_name),
+            0);
+  EXPECT_EQ(pref_service->GetDict(prefs::kWebAppsAppAgnosticIphState)
+                .FindInt(kIphPrefNames.not_accepted_count_name),
+            0);
+
+  // Closing the dialog after acceptance (while on `kProgress`) must not record
+  // an ignore via `MeasureMetricsOnDialogClose()`.
+  views::test::WidgetDestroyedWaiter destroyed_waiter(widget);
+  widget->CloseWithReason(views::Widget::ClosedReason::kCloseButtonClicked);
+  destroyed_waiter.Wait();
+
+  EXPECT_EQ(GetIntWebAppPref(pref_service, app_id,
+                             kIphPrefNames.not_accepted_count_name),
+            0);
+  EXPECT_EQ(pref_service->GetDict(prefs::kWebAppsAppAgnosticIphState)
+                .FindInt(kIphPrefNames.not_accepted_count_name),
+            0);
+}
+
+IN_PROC_BROWSER_TEST_F(WebAppInstallDialogBehaviorTest,
+                       WidgetDestroyedOnNavigation) {
+  views::Widget* widget = ShowInstallDialog(InstallDialogType::kSimple);
+  ASSERT_NE(widget, nullptr);
+
+  base::HistogramTester histograms;
+  views::test::WidgetDestroyedWaiter destroy_waiter(widget);
+  ui_test_utils::NavigateToURLBlockUntilNavigationsComplete(
+      browser(), GURL(url::kAboutBlankURL), /*number_of_navigations=*/1);
+  destroy_waiter.Wait();
+
+  EXPECT_EQ(dialog_accepted_, false);
+  histograms.ExpectUniqueSample(
+      "WebApp.InstallConfirmation.CloseReason",
+      views::Widget::ClosedReason::kCloseButtonClicked, 1);
+  histograms.ExpectUniqueSample("WebApp.InstallFlow.DropOffStep",
+                                InstallDialogStep::kInstallDialog, 1);
+}
+
+IN_PROC_BROWSER_TEST_F(WebAppInstallDialogBehaviorTest,
+                       WidgetDestroyedOnWebContentsInvisible) {
+  views::Widget* widget = ShowInstallDialog(InstallDialogType::kSimple);
+  ASSERT_NE(widget, nullptr);
+
+  base::HistogramTester histograms;
+  views::test::WidgetDestroyedWaiter destroy_waiter(widget);
+  content::WebContents::CreateParams params(browser()->GetProfile());
+  browser()->GetTabStripModel()->AppendWebContents(
+      content::WebContents::Create(params), /*foreground=*/true);
+  destroy_waiter.Wait();
+
+  EXPECT_EQ(dialog_accepted_, false);
+  histograms.ExpectUniqueSample(
+      "WebApp.InstallConfirmation.CloseReason",
+      views::Widget::ClosedReason::kCloseButtonClicked, 1);
+  histograms.ExpectUniqueSample("WebApp.InstallFlow.DropOffStep",
+                                InstallDialogStep::kInstallDialog, 1);
+}
+
+IN_PROC_BROWSER_TEST_F(WebAppInstallDialogBehaviorTest,
+                       WidgetDestroyedOnWebContentsDestroyed) {
+  views::Widget* widget = ShowInstallDialog(InstallDialogType::kSimple);
+  ASSERT_NE(widget, nullptr);
+
+  base::HistogramTester histograms;
+  views::test::WidgetDestroyedWaiter destroy_waiter(widget);
+  browser()->GetTabStripModel()->GetActiveWebContents()->Close();
+  destroy_waiter.Wait();
+
+  EXPECT_EQ(dialog_accepted_, false);
+  histograms.ExpectUniqueSample(
+      "WebApp.InstallConfirmation.CloseReason",
+      views::Widget::ClosedReason::kCloseButtonClicked, 1);
+  histograms.ExpectUniqueSample("WebApp.InstallFlow.DropOffStep",
+                                InstallDialogStep::kInstallDialog, 1);
+}
+
+// Intentionally differs from legacy
+// `WebAppDiyInstallDialogBrowserTest.InvokeUi_empty_name`: legacy
+// `ShowDiyAppInstallDialog()` fell back to `UrlIdentity::CreateFromUrl()` when
+// `title` was empty and allowed accepting, whereas
+// `WebAppInstallFlowDialogDelegate::Show()` has no fallback and disables the OK
+// button instead (relying on `WebAppDataRetriever` to fall back to
+// `start_url.spec()` when a page has no title).
+IN_PROC_BROWSER_TEST_F(WebAppInstallDialogBehaviorTest,
+                       DiyEmptyTitleDisablesOkButton) {
+  views::Widget* widget =
+      ShowInstallDialog(InstallDialogType::kDiy, /*title=*/u"");
+  ASSERT_NE(widget, nullptr);
+
+  auto* dialog_delegate = widget->widget_delegate()->AsDialogDelegate();
+  ASSERT_NE(dialog_delegate, nullptr);
+  EXPECT_FALSE(
+      dialog_delegate->IsDialogButtonEnabled(ui::mojom::DialogButton::kOk));
+
+  // For DIY dialogs, `BubbleDialogModelHost` binds `kIntroViewId` directly to
+  // the focusable `views::Textfield`.
+  views::Textfield* textfield =
+      views::ElementTrackerViews::GetInstance()
+          ->GetFirstMatchingViewAs<views::Textfield>(
+              WebAppInstallFlowDialogDelegate::kIntroViewId,
+              views::ElementTrackerViews::GetContextForWidget(widget));
+  ASSERT_NE(textfield, nullptr);
+
+  // Whitespace-only text keeps the OK button disabled.
+  textfield->InsertOrReplaceText(u"   ");
+  EXPECT_FALSE(
+      dialog_delegate->IsDialogButtonEnabled(ui::mojom::DialogButton::kOk));
+
+  // Non-empty text enables the OK button.
+  textfield->SelectAll(false);
+  textfield->InsertOrReplaceText(u"My DIY App");
+  EXPECT_TRUE(
+      dialog_delegate->IsDialogButtonEnabled(ui::mojom::DialogButton::kOk));
+
+  // Clearing text disables the OK button again.
+  EXPECT_TRUE(
+      textfield->DeleteRange(gfx::Range(0, textfield->GetText().size())));
+  EXPECT_TRUE(textfield->GetText().empty());
+  EXPECT_FALSE(
+      dialog_delegate->IsDialogButtonEnabled(ui::mojom::DialogButton::kOk));
+}
+
+IN_PROC_BROWSER_TEST_F(WebAppInstallDialogBehaviorTest,
+                       DiyWhitespaceTitleTrimmedOnAccept) {
+  views::Widget* widget =
+      ShowInstallDialog(InstallDialogType::kDiy, u"       trimmed app    ");
+  ASSERT_NE(widget, nullptr);
+
+  auto* dialog_delegate = widget->widget_delegate()->AsDialogDelegate();
+  ASSERT_NE(dialog_delegate, nullptr);
+  EXPECT_TRUE(
+      dialog_delegate->IsDialogButtonEnabled(ui::mojom::DialogButton::kOk));
+
+  dialog_delegate->AcceptDialog();
+  EXPECT_EQ(dialog_accepted_, true);
+  ASSERT_TRUE(dialog_install_info_);
+  EXPECT_EQ(dialog_install_info_->title, u"trimmed app");
+}
+
+}  // namespace
 
 }  // namespace web_app

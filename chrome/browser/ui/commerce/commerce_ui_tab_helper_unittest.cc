@@ -16,6 +16,7 @@
 #include "chrome/browser/ui/call_to_action/call_to_action_lock.h"
 #include "chrome/browser/ui/commerce/discounts_page_action_controller.h"
 #include "chrome/browser/ui/page_action/test_support/mock_page_action_controller.h"
+#include "chrome/browser/ui/side_panel/mock_side_panel_ui.h"
 #include "chrome/browser/ui/side_panel/side_panel_entry.h"
 #include "chrome/browser/ui/side_panel/side_panel_registry.h"
 #include "chrome/browser/ui/views/commerce/discounts_page_action_view_controller.h"
@@ -189,6 +190,31 @@ class CommerceUiTabHelperTest : public testing::TestWithParam<TestSyncConfig> {
     tab_helper_.reset();
   }
 
+  // Simulates TabFeatures::~TabFeatures() member destruction order when a tab
+  // is detached or closed re-entrantly while WebContents remains alive.
+  void DestroyTabFeaturesInOrder() {
+    price_insights_page_action_controller_.reset();
+    discounts_page_action_controller_.reset();
+    tab_helper_.reset();
+    side_panel_registry_.reset();
+  }
+
+  void NavigateToPriceInsightsProductPage() {
+    commerce::SetUpPriceInsightsEligibility(&features_, account_checker_.get(),
+                                            true);
+    std::optional<ProductInfo> product_info = CreateProductInfo(
+        kClusterId, GURL(kProductImageUrl), kProductClusterTitle);
+    shopping_service_->SetResponseForGetProductInfoForUrl(product_info);
+    std::optional<PriceInsightsInfo> price_insights_info =
+        CreateValidPriceInsightsInfo(true, true, PriceBucket::kLowPrice);
+    shopping_service_->SetResponseForGetPriceInsightsInfoForUrl(
+        price_insights_info);
+
+    SimulateNavigationCommitted(GURL(kProductUrl));
+    ASSERT_TRUE(side_panel_registry_->GetEntryForKey(
+        SidePanelEntry::Key(SidePanelEntry::Id::kShoppingInsights)));
+  }
+
   void SetupImageFetcherForSimpleImage() {
     ON_CALL(*image_fetcher_, FetchImageAndData_)
         .WillByDefault(
@@ -338,6 +364,48 @@ TEST_P(CommerceUiTabHelperTest, TestShoppingInsightsSidePanelUnavailable) {
 }
 
 TEST_P(CommerceUiTabHelperTest,
+       NavigationDeregisterDuringCloseDoesNotUseAfterFree) {
+  commerce::SetUpPriceInsightsEligibility(&features_, account_checker_.get(),
+                                          true);
+  shopping_service_->SetResponseForGetProductInfoForUrl(CreateProductInfo(
+      kClusterId, GURL(kProductImageUrl), kProductClusterTitle));
+  shopping_service_->SetResponseForGetPriceInsightsInfoForUrl(
+      CreateValidPriceInsightsInfo(true, true, PriceBucket::kLowPrice));
+
+  SimulateNavigationCommitted(GURL(kProductUrl));
+  const SidePanelEntry::Key key(SidePanelEntry::Id::kShoppingInsights);
+  SidePanelEntry* entry = side_panel_registry_->GetEntryForKey(key);
+  ASSERT_NE(entry, nullptr);
+  base::WeakPtr<SidePanelEntry> weak_entry = entry->GetWeakPtr();
+
+  MockSidePanelUI side_panel_ui(window_data_host_);
+  ON_CALL(side_panel_ui, IsSidePanelEntryShowing(key))
+      .WillByDefault(testing::Return(true));
+  const SidePanelEntry::Key other_key(SidePanelEntry::Id::kLens);
+  bool deregistered_during_close = false;
+  EXPECT_CALL(side_panel_ui, Close(testing::_, testing::_))
+      .WillOnce([&](SidePanelEntryHideReason, bool) {
+        deregistered_during_close = side_panel_registry_->Deregister(key);
+        // Allocate a different entry immediately after freeing `entry` so a
+        // stale `entry->key()` read after Close() either UAFs or deregisters
+        // `other_key`.
+        side_panel_registry_->Register(std::make_unique<SidePanelEntry>(
+            other_key, base::BindRepeating([](SidePanelEntryScope&) {
+              return SidePanelNativeView(std::make_unique<views::View>());
+            }),
+            /*default_content_width_callback=*/base::NullCallback()));
+      });
+
+  shopping_service_->SetResponseForGetProductInfoForUrl(std::nullopt);
+  SimulateNavigationCommitted(GURL("http://other.example.com"));
+
+  EXPECT_TRUE(deregistered_during_close);
+  EXPECT_FALSE(weak_entry);
+  EXPECT_EQ(side_panel_registry_->GetEntryForKey(key), nullptr);
+  EXPECT_NE(side_panel_registry_->GetEntryForKey(other_key), nullptr);
+}
+
+TEST_P(CommerceUiTabHelperTest,
        TestPriceInsightsIconNotAvailableIfEmptyProductInfo) {
   commerce::SetUpPriceInsightsEligibility(&features_, account_checker_.get(),
                                           true);
@@ -406,6 +474,23 @@ TEST_P(CommerceUiTabHelperTest, TestRecordShoppingInformationUKM) {
       entries[0], Shopping_ShoppingInformation::kIsShoppingContentName, 1);
   ukm_recorder.ExpectEntryMetric(
       entries[0], Shopping_ShoppingInformation::kHasDiscountName, 1);
+}
+
+TEST_P(CommerceUiTabHelperTest,
+       DestroyTabHelperDuringSidePanelCloseOnNavigation) {
+  MockSidePanelUI mock_side_panel_ui(window_data_host_);
+  NavigateToPriceInsightsProductPage();
+
+  ON_CALL(mock_side_panel_ui, IsSidePanelEntryShowing(SidePanelEntryKey(
+                                  SidePanelEntry::Id::kShoppingInsights)))
+      .WillByDefault(testing::Return(true));
+  EXPECT_CALL(mock_side_panel_ui, Close(testing::_, testing::_))
+      .WillOnce([this](SidePanelEntryHideReason, bool) {
+        DestroyTabFeaturesInOrder();
+      });
+
+  SimulateNavigationCommitted(GURL("http://example.com/other"));
+  EXPECT_EQ(tab_helper_, nullptr);
 }
 
 INSTANTIATE_TEST_SUITE_P(

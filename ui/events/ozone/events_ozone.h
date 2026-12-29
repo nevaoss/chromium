@@ -21,8 +21,8 @@ namespace ui {
 //
 //   1. Some of the ui::Event constructors depend on global state that
 //   is only used when building from a "native" event. For example:
-//   last_click_event_ is used when constructing MouseEvent from
-//   NativeEvent to determine click count.
+//   KeyEvent::InitializeNative() uses global last-key state for repeat
+//   synthesis and flag normalization.
 //
 //   2. Events contain a reference to a "native event", which some code
 //   depends on. The ui::Event might get mutated during dispatch, but
@@ -36,6 +36,13 @@ namespace ui {
 EVENTS_EXPORT EventResult
 DispatchEventFromNativeUiEvent(const PlatformEvent& native_event,
                                base::OnceCallback<void(ui::Event*)> callback);
+
+// Same as above, but dispatches even if native event dispatch is disabled
+// by `DisableNativeUiEventDispatchForTest()`. Tests use this to inject events
+// that look like the ones sent by a platform window.
+EVENTS_EXPORT EventResult DispatchEventFromNativeUiEventForTest(
+    const PlatformEvent& native_event,
+    base::OnceCallback<void(ui::Event*)> callback);
 
 // Disable native level event handling including dispatch,
 // capture or mouse movements for tests.

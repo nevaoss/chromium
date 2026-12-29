@@ -21,6 +21,7 @@
 #include "chrome/browser/web_applications/locks/shared_web_contents_with_app_lock.h"
 #include "chrome/browser/web_applications/mojom/user_display_mode.mojom.h"
 #include "chrome/browser/web_applications/web_app_constants.h"
+#include "chrome/browser/web_applications/web_app_icon_operations.h"
 #include "chrome/browser/web_applications/web_app_install_info.h"
 #include "chrome/browser/web_applications/web_app_install_params.h"
 #include "chrome/browser/web_applications/web_app_logging.h"
@@ -30,6 +31,10 @@
 #include "url/gurl.h"
 
 class Profile;
+
+namespace content {
+class Page;
+}  // namespace content
 
 namespace webapps {
 class WebAppUrlLoader;
@@ -101,7 +106,9 @@ class InstallFromSyncCommand
       std::unique_ptr<WebAppInstallInfo> page_info,
       std::optional<blink::Manifest> opt_manifest,
       bool valid_manifest_for_web_app,
-      webapps::InstallableStatusCode error_code);
+      webapps::InstallableStatusCode error_code,
+      std::optional<blink::mojom::ManifestRequestResult>
+          manifest_request_result);
 
   enum class FinalizeMode { kNormalWebAppInfo, kFallbackWebAppInfo };
 
@@ -126,6 +133,9 @@ class InstallFromSyncCommand
 
   void InstallFallback(webapps::InstallResultCode error_code);
 
+  void OnPreparedForFallbackIconDownload(IconUrlSizeSet icon_urls,
+                                         webapps::WebAppUrlLoaderResult result);
+
   void ReportResultAndDestroy(const webapps::AppId& app_id,
                               webapps::InstallResultCode code);
 
@@ -141,6 +151,7 @@ class InstallFromSyncCommand
   std::unique_ptr<webapps::WebAppUrlLoader> url_loader_;
   std::unique_ptr<WebAppDataRetriever> data_retriever_;
   std::unique_ptr<ManifestToWebAppInstallInfoJob> manifest_to_install_info_job_;
+  base::WeakPtr<content::Page> loaded_page_;
   std::unique_ptr<GatherMigrationSourceInfoJob>
       gather_migration_source_info_job_;
   std::unique_ptr<FinalizeInstallOrUpdateJob> install_job_;

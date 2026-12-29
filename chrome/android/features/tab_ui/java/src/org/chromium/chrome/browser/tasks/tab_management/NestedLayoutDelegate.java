@@ -192,13 +192,12 @@ class NestedLayoutDelegate extends TabListLayoutDelegate {
     // TabGroupObserver implementation.
 
     @Override
-    public void didChangeTabGroupColor(Token tabGroupId, @TabGroupColorId int newColor) {
-        int headerIndex = mModelList.indexFromTabGroupId(tabGroupId);
+    public void didChangeTabGroupColor(TabGroupId tabGroupId, @TabGroupColorId int newColor) {
+        int headerIndex = mModelList.indexFromTabGroupId(tabGroupId.getToken());
         if (headerIndex != TabModel.INVALID_TAB_INDEX) {
             PropertyModel headerModel = mModelList.get(headerIndex).model;
             EitherGroupId eitherGroupId =
-                    EitherGroupId.createLocalId(
-                            new LocalTabGroupId(TabGroupId.fromRawToken(tabGroupId)));
+                    EitherGroupId.createLocalId(new LocalTabGroupId(tabGroupId));
             mMediator.updateTabGroupColorViewProvider(eitherGroupId, headerModel, newColor);
         }
         // Sync the color down to the child models so decorations (like the group spine) can
@@ -207,8 +206,9 @@ class NestedLayoutDelegate extends TabListLayoutDelegate {
     }
 
     @Override
-    public void didChangeTabGroupCollapsed(Token tabGroupId, boolean isCollapsed, boolean animate) {
-        int headerIndex = mModelList.indexFromTabGroupId(tabGroupId);
+    public void didChangeTabGroupCollapsed(
+            TabGroupId tabGroupId, boolean isCollapsed, boolean animate) {
+        int headerIndex = mModelList.indexFromTabGroupId(tabGroupId.getToken());
         if (headerIndex == TabModel.INVALID_TAB_INDEX) return;
         PropertyModel model = mModelList.get(headerIndex).model;
 
@@ -276,11 +276,10 @@ class NestedLayoutDelegate extends TabListLayoutDelegate {
     void setupGroupPropertiesForChildTab(Tab tab, PropertyModel model) {
         TabGroupId tabGroupId = tab.getTabGroupId();
         if (tabGroupId != null) {
-            Token token = tabGroupId.getToken();
-            model.set(TabProperties.TAB_GROUP_ID, token);
+            model.set(TabProperties.TAB_GROUP_ID, tabGroupId.getToken());
             TabModel tabModel = mMediator.getCurrentTabModelChecked();
             @TabGroupColorId int colorId = tabModel.getTabGroupColorWithFallback(tabGroupId);
-            mMediator.updateTabGroupProperties(model, token, colorId);
+            mMediator.updateTabGroupProperties(model, tabGroupId, colorId);
         } else {
             mMediator.clearTabGroupProperties(model);
         }
@@ -295,11 +294,13 @@ class NestedLayoutDelegate extends TabListLayoutDelegate {
      * @param targetUiIndex The UI index where the header should be inserted if missing.
      * @return {@code true} if a header was created and inserted, {@code false} otherwise.
      */
+    // TODO(crbug.com/562590772): Remove once all surfaces use TabListDataProvider.
     boolean ensureGroupHeaderExists(Tab tab, Token tabGroupId, int targetUiIndex) {
         if (targetUiIndex == TabModel.INVALID_TAB_INDEX) return false;
 
         if (mModelList.indexFromTabGroupId(tabGroupId) == TabModel.INVALID_TAB_INDEX) {
-            mMediator.addTabInfoToModelForGroup(tab, tabGroupId, targetUiIndex);
+            mMediator.addTabInfoToModelForGroup(
+                    tab, tabGroupId, targetUiIndex, isGroupCollapsed(tabGroupId));
             return true;
         }
 
@@ -343,18 +344,17 @@ class NestedLayoutDelegate extends TabListLayoutDelegate {
             mMediator.updateTabGroupTitle(newTabGroupId.getToken());
         }
         if (oldTabGroupId != null && !oldTabGroupId.equals(newTabGroupId)) {
-            Token oldToken = oldTabGroupId.getToken();
-            if (!isRemovingTabGroup(oldToken)) {
-                mMediator.updateTabGroupTitle(oldToken);
+            if (!isRemovingTabGroup(oldTabGroupId)) {
+                mMediator.updateTabGroupTitle(oldTabGroupId.getToken());
             }
         }
     }
 
-    private void removeChildTabs(Token tabGroupId) {
-        int headerIndex = mModelList.indexFromTabGroupId(tabGroupId);
+    private void removeChildTabs(TabGroupId tabGroupId) {
+        int headerIndex = mModelList.indexFromTabGroupId(tabGroupId.getToken());
         if (headerIndex == TabModel.INVALID_TAB_INDEX) return;
         TabModel tabModel = mMediator.getCurrentTabModelChecked();
-        int childCount = tabModel.getTabCountForGroup(TabGroupId.fromRawToken(tabGroupId));
+        int childCount = tabModel.getTabCountForGroup(tabGroupId);
 
         for (int i = 0; i < childCount; i++) {
             if (headerIndex + 1 < mModelList.size()) {

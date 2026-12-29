@@ -31,6 +31,7 @@ inline constexpr char kActionDefaultIcon[] = "default_icon";
 inline constexpr char kActionDefaultPopup[] = "default_popup";
 inline constexpr char kActionDefaultState[] = "default_state";
 inline constexpr char kActionDefaultTitle[] = "default_title";
+inline constexpr char kAgent[] = "agent";
 inline constexpr char kApp[] = "app";
 inline constexpr char kAutomation[] = "automation";
 inline constexpr char kBackForwardCache[] = "back_forward_cache";
@@ -289,6 +290,7 @@ inline constexpr char16_t kInvalidActionDefaultState[] =
     u"Invalid value for 'default_state'.";
 inline constexpr char16_t kInvalidActionDefaultTitle[] =
     u"Invalid value for 'default_title'.";
+inline constexpr char16_t kInvalidAgent[] = u"Invalid value for 'agent'.";
 inline constexpr char16_t kInvalidBackForwardCache[] =
     u"Invalid value for 'back_forward_cache'.";
 inline constexpr char16_t kInvalidBackground[] =
@@ -729,8 +731,8 @@ inline constexpr char16_t kSidePanelManifestDefaultPathInvalid[] =
     u"resource.";
 inline constexpr char kSidePanelManifestDefaultPathDoesNotExist[] =
     "Side panel file path must exist.";
-inline constexpr char16_t kSidebarManifestDefaultPathInvalid[] =
-    u"Sidebar file path must be a relative URL to a valid extension resource.";
+inline constexpr char kSidebarManifestDefaultPathInvalid[] =
+    "Sidebar file path must be a relative URL to a valid extension resource.";
 inline constexpr char16_t
     kTransientBackgroundConflictsWithPersistentBackground[] =
         u"The 'transientBackground' permission cannot be used with a "

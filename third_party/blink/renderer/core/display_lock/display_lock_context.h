@@ -6,8 +6,10 @@
 #define THIRD_PARTY_BLINK_RENDERER_CORE_DISPLAY_LOCK_DISPLAY_LOCK_CONTEXT_H_
 
 #include <array>
+#include <cstdint>
 #include <utility>
 
+#include "base/numerics/checked_math.h"
 #include "third_party/blink/renderer/core/core_export.h"
 #include "third_party/blink/renderer/core/css/style_recalc_change.h"
 #include "third_party/blink/renderer/core/dom/node_rare_data_field.h"
@@ -78,6 +80,10 @@ class CORE_EXPORT DisplayLockContext final
 
   explicit DisplayLockContext(Element*);
   ~DisplayLockContext() = default;
+
+  // Called by style to update the requested `content-visibility` state and
+  // containment force-unlock state for `style`.
+  void UpdateStateForStyle(const ComputedStyle& style);
 
   // Called by style to update the current state of content-visibility.
   void SetRequestedState(EContentVisibility state);
@@ -154,6 +160,10 @@ class CORE_EXPORT DisplayLockContext final
   // Returns true if this context is locked.
   bool IsLocked() const { return is_locked_; }
 
+  // Returns true if this context is forcibly unlocked due to missing
+  // containment eligibility while retaining its requested `state_`.
+  bool IsForceUnlocked() const { return is_force_unlocked_; }
+
   EContentVisibility GetState() { return state_; }
 
   // This is called when the element with which this context is associated is
@@ -199,6 +209,11 @@ class CORE_EXPORT DisplayLockContext final
 
   void DetachLayoutTree();
 
+  // Marks or clears force-unlock due to containment eligibility without
+  // modifying `state_`.
+  void MarkForceUnlockedDueToContainment();
+  void ClearForceUnlockDueToContainment();
+
   void NotifySubtreeLostFocus();
   void NotifySubtreeGainedFocus();
 
@@ -206,8 +221,7 @@ class CORE_EXPORT DisplayLockContext final
   void NotifySubtreeGainedSelection();
 
   void SetNeedsPrePaintSubtreeWalk(PrePaintSubtreeWalkReasons reasons) {
-    pre_paint_subtree_walk_reasons_ = reasons;
-    // TODO(crbug.com/547894783): Clear this after update.
+    pre_paint_subtree_walk_reasons_.PutAll(reasons);
     needs_pre_paint_subtree_walk_ = true;
   }
 
@@ -230,7 +244,11 @@ class CORE_EXPORT DisplayLockContext final
   // Debugging functions.
   String RenderAffectingStateToString() const;
 
-  bool IsAuto() const { return state_ == EContentVisibility::kAuto; }
+  // Returns true if this context is actively in `content-visibility: auto` mode
+  // (and not force-unlocked due to missing containment).
+  bool IsAuto() const {
+    return state_ == EContentVisibility::kAuto && !is_force_unlocked_;
+  }
   bool HadLifecycleUpdateSinceLastUnlock() const {
     return had_lifecycle_update_since_last_unlock_;
   }
@@ -382,16 +400,16 @@ class CORE_EXPORT DisplayLockContext final
   // frame.
   void ScheduleAnimation();
 
-  // Checks whether we should force unlock the lock (due to not meeting
-  // containment/display requirements), returns a string from rejection_names
-  // if we should, nullptr if not. Note that this can only be called if the
-  // style is clean. It checks the layout object if it exists. Otherwise,
-  // falls back to checking computed style.
-  const char* ShouldForceUnlock() const;
+  // Returns true when containment validation applies (a lock is requested via
+  // non-visible `content-visibility` and `document_` is non-null), and enforces
+  // that visible contexts are never force-unlocked.
+  bool RequiresContainmentValidation() const;
 
-  // Unlocks the lock if the element doesn't meet requirements
-  // (containment/display type). Returns true if we did unlock.
-  bool ForceUnlockIfNeeded();
+  // Fast style-based estimate of whether this element lacks the containment
+  // required for display locking and should be force-unlocked during style
+  // recalc. This is accurate enough for most elements so containment checks
+  // pass without needing extra work.
+  bool ShouldForceUnlockBasedOnStyle(const ComputedStyle& style) const;
 
   // Returns true if the element is connected to a document that has a view.
   // If we're not connected,  or if we're connected but the document doesn't
@@ -496,13 +514,17 @@ class CORE_EXPORT DisplayLockContext final
         case ForcedPhase::kNone:
           break;
         case ForcedPhase::kStyleAndLayoutTree:
-          ++style_update_forced_;
+          style_update_forced_ =
+              base::CheckAdd(style_update_forced_, 1u).ValueOrDie();
           break;
         case ForcedPhase::kLayout:
-          ++layout_update_forced_;
+          layout_update_forced_ =
+              base::CheckAdd(layout_update_forced_, 1u).ValueOrDie();
           break;
         case ForcedPhase::kPrePaint:
-          ++prepaint_update_forced_;
+          prepaint_update_forced_ =
+              base::CheckAdd(prepaint_update_forced_, 1u).ValueOrDie();
+          break;
       }
     }
 
@@ -511,16 +533,17 @@ class CORE_EXPORT DisplayLockContext final
         case ForcedPhase::kNone:
           break;
         case ForcedPhase::kStyleAndLayoutTree:
-          DCHECK(style_update_forced_);
-          --style_update_forced_;
+          style_update_forced_ =
+              base::CheckSub(style_update_forced_, 1u).ValueOrDie();
           break;
         case ForcedPhase::kLayout:
-          DCHECK(layout_update_forced_);
-          --layout_update_forced_;
+          layout_update_forced_ =
+              base::CheckSub(layout_update_forced_, 1u).ValueOrDie();
           break;
         case ForcedPhase::kPrePaint:
-          DCHECK(prepaint_update_forced_);
-          --prepaint_update_forced_;
+          prepaint_update_forced_ =
+              base::CheckSub(prepaint_update_forced_, 1u).ValueOrDie();
+          break;
       }
     }
 
@@ -528,9 +551,9 @@ class CORE_EXPORT DisplayLockContext final
     // Each of the forced modes includes forcing phases before. For instance,
     // layout_update_forced_ == 1 would also ensure that style and layout tree
     // are up to date.
-    int style_update_forced_ = 0;
-    int layout_update_forced_ = 0;
-    int prepaint_update_forced_ = 0;
+    uint32_t style_update_forced_ = 0;
+    uint32_t layout_update_forced_ = 0;
+    uint32_t prepaint_update_forced_ = 0;
   };
 
   UpdateForcedInfo forced_info_;
@@ -570,6 +593,10 @@ class CORE_EXPORT DisplayLockContext final
 
   // Lock has been requested.
   bool is_locked_ = false;
+
+  // If true, this context is ineligible for containment and is forcibly
+  // unlocked without clearing `state_`.
+  bool is_force_unlocked_ = false;
 
   // If true, this lock is kept unlocked at least until the beginning of the
   // lifecycle. If nothing else is keeping it unlocked, then it will be locked

@@ -13,6 +13,7 @@
 #import "ios/chrome/browser/menu/public/menu_histograms.h"
 #import "ios/chrome/browser/menu/ui_bundled/action_factory.h"
 #import "ios/chrome/browser/saved_tab_groups/favicon/ui/tab_group_favicons_grid.h"
+#import "ios/chrome/browser/saved_tab_groups/ui/tab_group_removal_type.h"
 #import "ios/chrome/browser/shared/ui/symbols/symbols.h"
 #import "ios/chrome/browser/shared/ui/util/uikit_ui_util.h"
 #import "ios/chrome/browser/tab_switcher/ui_bundled/tab_grid/grid/grid_constants.h"
@@ -25,6 +26,7 @@
 #import "ios/chrome/browser/tab_switcher/ui_bundled/tab_grid/tab_groups/tab_groups_panel_mutator.h"
 #import "ios/chrome/browser/tab_switcher/ui_bundled/tab_grid/tab_groups/tab_groups_panel_notification_cell.h"
 #import "ios/chrome/browser/tab_switcher/ui_bundled/tab_grid/tab_groups/tab_groups_panel_out_of_date_message_cell.h"
+#import "ios/chrome/browser/tab_switcher/ui_bundled/tab_grid/tab_groups/tab_groups_panel_removal_commands.h"
 
 using tab_groups::SharingState;
 
@@ -705,24 +707,30 @@ NSString* TabGroupCellAccessibilityIdentifier(NSUInteger index) {
   switch (cell.item.sharingState) {
     case SharingState::kNotShared: {
       [menuElements addObject:[actionFactory actionToDeleteTabGroupWithBlock:^{
-                      [weakSelf.mutator deleteTabGroupsPanelItem:cell.item
-                                                      sourceView:cell];
+                      [weakSelf.tabGroupsPanelRemovalHandler
+                          requestTabGroupRemoval:TabGroupRemovalType::kDelete
+                                            item:cell.item
+                                      sourceView:cell];
                     }]];
       break;
     }
     case SharingState::kShared: {
       [menuElements
           addObject:[actionFactory actionToLeaveSharedTabGroupWithBlock:^{
-            [weakSelf.mutator leaveSharedTabGroupsPanelItem:cell.item
-                                                 sourceView:cell];
+            [weakSelf.tabGroupsPanelRemovalHandler
+                requestTabGroupRemoval:TabGroupRemovalType::kLeaveShared
+                                  item:cell.item
+                            sourceView:cell];
           }]];
       break;
     }
     case SharingState::kSharedAndOwned: {
       [menuElements
           addObject:[actionFactory actionToDeleteSharedTabGroupWithBlock:^{
-            [weakSelf.mutator deleteSharedTabGroupsPanelItem:cell.item
-                                                  sourceView:cell];
+            [weakSelf.tabGroupsPanelRemovalHandler
+                requestTabGroupRemoval:TabGroupRemovalType::kDeleteShared
+                                  item:cell.item
+                            sourceView:cell];
           }]];
       break;
     }

@@ -85,6 +85,19 @@ struct LaunchpadAction {
   ActionPayload payload;
 };
 
+// Timezone-independent calendar date (YYYY-MM-DD) for a task deadline.
+struct DeadlineDate {
+  int32 year;
+  int32 month;
+  int32 day;
+};
+
+// Deadline after which a task is past due or no longer relevant.
+union TaskDeadline {
+  DeadlineDate date;
+  mojo_base.mojom.Time time;
+};
+
 // Represents a task in Launchpad, sent via `PageHandler.GetTasks` and
 // `Page.OnTasksChanged`. Values are fetched via Context Memory Service,
 // but may be derived from untrusted third-party content.
@@ -103,13 +116,17 @@ struct LaunchpadTask {
   array<SourceReference> source_references;
   // Structured next-step actions for completing or continuing this task.
   array<LaunchpadAction> actions;
+  // Optional deadline after which this task is past due or no longer relevant.
+  TaskDeadline? deadline;
 };
 
 // Generation state and status metadata tracked by `LaunchpadService`
 struct TasksGenerationMetadata {
   // Whether a Launchpad task generation request is currently in flight.
   bool is_generating;
-  // Timestamp of the last successful generation, or null if none yet.
+  // Server-reported timestamp of when the returned tasks were last freshly
+  // generated. Null if before `base::Time()`, after `base::Time::Max()`, or if
+  // unavailable.
   mojo_base.mojom.Time? last_generation_time;
   // Whether the last generation attempt failed.
   bool has_error;

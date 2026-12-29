@@ -18,11 +18,12 @@ class PrefService;
 namespace ttc {
 
 // Handles TTC's keyboard shortcuts in one window: the keyboard shortcut, which
-// starts or ends a session, and the hold to speak shortcut, which TTC listens
-// to while it is held down. The shortcuts come from the ttc.keyboard_shortcut
-// and ttc.hold_to_speak_shortcut prefs, and are registered with the window's
-// ui::AcceleratorManagerAndroid, like other customizable shortcuts on Android.
-// Presses and releases are reported to the Java TtcShortcutHandler.
+// starts or ends a session, and the hold to speak shortcut, which unmutes a
+// live session's microphone while it is held down. The shortcuts come from the
+// ttc.keyboard_shortcut and ttc.hold_to_speak_shortcut prefs, and are
+// registered with the window's ui::AcceleratorManagerAndroid, like other
+// customizable shortcuts on Android. Presses and releases are reported to the
+// Java TtcShortcutHandler.
 class TtcShortcutHandlerAndroid : public ui::AcceleratorTarget {
  public:
   // Receives the shortcuts' presses and releases. Outside of tests, this is the
@@ -33,10 +34,13 @@ class TtcShortcutHandlerAndroid : public ui::AcceleratorTarget {
 
     // The keyboard shortcut was pressed.
     virtual void OnKeyboardShortcut() = 0;
-    // The hold to speak shortcut was pressed down.
-    virtual void OnHoldToSpeakPressed() = 0;
-    // The hold to speak shortcut was released, or stopped being the shortcut.
-    virtual void OnHoldToSpeakReleased() = 0;
+    // The hold to speak shortcut was pressed. This is reported right away,
+    // with no hold threshold, so that push to talk doesn't lose the start of
+    // what the user says.
+    virtual void OnHoldToSpeakStarted() = 0;
+    // The hold to speak shortcut was released after `OnHoldToSpeakStarted()`,
+    // or stopped being the shortcut.
+    virtual void OnHoldToSpeakEnded() = 0;
   };
 
   // Where the shortcuts are registered. Outside of tests, this is the window's
@@ -75,7 +79,8 @@ class TtcShortcutHandlerAndroid : public ui::AcceleratorTarget {
   void UnregisterAll();
 
   // While the hold to speak shortcut is held down, its key's release is
-  // registered too, whichever of its modifiers are still held by then.
+  // registered too, whichever of its modifiers are still held by then. These
+  // tell the delegate that the hold started and ended.
   void StartHolding();
   void StopHolding();
 

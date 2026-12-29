@@ -130,6 +130,8 @@ enum class GlicHostApiRequestId {
   kShowDrivePicker = 116,
   kSubscribeToActionFirstSuggestions = 117,
   kSendTabToSelf = 118,
+  kReportScriptToolRejections = 119,
+  kUpdateConversationStatus = 120,
 };
 // LINT.ThenChange(
 // //tools/metrics/histograms/metadata/glic/histograms.xml:ApiRequestType,

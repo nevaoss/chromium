@@ -5,6 +5,7 @@
 #ifndef CHROME_BROWSER_ON_DEVICE_TRANSLATION_TRANSLATION_MANAGER_IMPL_H_
 #define CHROME_BROWSER_ON_DEVICE_TRANSLATION_TRANSLATION_MANAGER_IMPL_H_
 
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -17,9 +18,10 @@
 #include "base/types/expected.h"
 #include "base/types/pass_key.h"
 #include "components/component_updater/component_updater_service.h"
-#include "components/on_device_translation/public/mojom/translator.mojom.h"
+#include "components/on_device_translation/installer.h"
 #include "components/on_device_translation/service_controller.h"
 #include "components/on_device_translation/service_controller_manager.h"
+#include "components/on_device_translation/translator.h"
 #include "components/optimization_guide/core/model_execution/on_device_model_download_progress_manager.h"
 #include "content/public/browser/browser_context.h"
 #include "content/public/browser/render_frame_host.h"
@@ -45,7 +47,8 @@ class ServiceControllerManager;
 // is owned by a SupportsUserData (DocumentAssociatedData for frames,
 // DedicatedWorkerHost, SharedWorkerHost and ServiceWorkerHost).
 class TranslationManagerImpl : public base::SupportsUserData::Data,
-                               public blink::mojom::TranslationManager {
+                               public blink::mojom::TranslationManager,
+                               public Translator::Delegate {
  public:
   TranslationManagerImpl(
       base::PassKey<TranslationManagerImpl>,
@@ -120,6 +123,12 @@ class TranslationManagerImpl : public base::SupportsUserData::Data,
   bool HasInitializedTranslator(const std::string& source_language,
                                 const std::string& target_language);
 
+  // Returns whether installed packs for this language pair should be masked
+  // from this origin (neither previously initialized nor English /
+  // Accept-Language).
+  bool ShouldMaskReadilyResult(const std::string& source_language,
+                               const std::string& target_language);
+
   // Set the stored website setting value to the given dictionary of translation
   // language pairs.
   void SetTranslatorInitializedContentSetting(
@@ -142,6 +151,23 @@ class TranslationManagerImpl : public base::SupportsUserData::Data,
 
   void RemovePendingClient(mojo::RemoteSetElementId client_id);
 
+  void OnCreateTranslatorDownloadEligibilityChecked(
+      mojo::RemoteSetElementId client_id,
+      base::ScopedClosureRunner cleanup_pending_client,
+      std::string source_language,
+      std::string target_language,
+      mojo::PendingRemote<on_device_model::mojom::DownloadObserver>
+          observer_remote,
+      std::optional<InstallError> error);
+
+  void StartCreateTranslator(
+      mojo::RemoteSetElementId client_id,
+      base::ScopedClosureRunner cleanup_pending_client,
+      std::string source_language,
+      std::string target_language,
+      mojo::PendingRemote<on_device_model::mojom::DownloadObserver>
+          observer_remote);
+
   void CreateTranslatorImpl(
       mojo::RemoteSetElementId client_id,
       base::ScopedClosureRunner cleanup_pending_client,
@@ -149,9 +175,21 @@ class TranslationManagerImpl : public base::SupportsUserData::Data,
       const std::string& target_language,
       std::unique_ptr<optimization_guide::OnDeviceModelDownloadProgressManager>
           model_download_progress_manager,
-      base::expected<mojo::PendingRemote<mojom::OnDeviceTranslator>,
-                     OnDeviceTranslationController::CreateTranslatorError>
+      base::expected<void, OnDeviceTranslationController::CreateTranslatorError>
           result);
+
+  // `Translator::Delegate` implementation.
+  bool CanTranslate() override;
+  void Translate(
+      const std::string& source_lang,
+      const std::string& target_lang,
+      const std::string& input,
+      OnDeviceTranslationController::TranslateCallback callback) override;
+  void SplitSentences(
+      const std::string& source_lang,
+      const std::string& target_lang,
+      const std::string& input,
+      OnDeviceTranslationController::SplitSentencesCallback callback) override;
 
   // `blink::mojom::TranslationManager` implementation.
   void CreateTranslator(

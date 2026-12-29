@@ -26,21 +26,21 @@ BASE_FEATURE(kRemoteActorCredentialSharingSearch,
 #endif
 );
 
-// Kill switch for pre-consented remote actor credential sharing. Enabled by
-// default; when disabled, `user_has_already_consented` is ignored and normal
+// Gates pre-consented remote actor credential sharing. Disabled by default;
+// when disabled, `user_has_already_consented` is ignored and normal
 // confirmation and device reauthentication behavior is preserved.
 BASE_FEATURE(kRemoteActorCredentialSharingAlreadyConsented,
-             base::FEATURE_ENABLED_BY_DEFAULT);
+             base::FEATURE_DISABLED_BY_DEFAULT);
 
-// Kill switch gating the remote actor add-password flow. Enabled by default;
-// when disabled, incoming add-password requests are rejected.
+// Gates the remote actor add-password flow. Disabled by default; when disabled,
+// incoming add-password requests are rejected.
 BASE_FEATURE(kRemoteActorCredentialSharingSaveNewCredential,
-             base::FEATURE_ENABLED_BY_DEFAULT);
+             base::FEATURE_DISABLED_BY_DEFAULT);
 
-// Kill switch gating the Passbox upload step of the remote actor add-password
-// flow. Enabled by default.
+// Gates the Passbox upload step of the remote actor add-password flow. Disabled
+// by default.
 BASE_FEATURE(kRemoteActorCredentialSharingUploadNewCredential,
-             base::FEATURE_ENABLED_BY_DEFAULT);
+             base::FEATURE_DISABLED_BY_DEFAULT);
 
 // When enabled, requires transient/popup user activation for
 // `chrome.requestAgentAuthentication()` in both the renderer and browser
@@ -48,6 +48,16 @@ BASE_FEATURE(kRemoteActorCredentialSharingUploadNewCredential,
 // unless explicitly enabled.
 BASE_FEATURE(kRemoteActorCredentialSharingRequireUserActivation,
              base::FEATURE_DISABLED_BY_DEFAULT);
+
+#if !BUILDFLAG(IS_IOS)
+// When enabled, skips device reauthentication when auto-sharing a single
+// credential for pre-consented (`user_has_already_consented`) remote actor
+// requests on Desktop. Disabled by default so device reauthentication is
+// preserved when enabled by the user.
+BASE_FEATURE(kRemoteActorCredentialSharingSkipReauthAlreadyConsented,
+             base::FEATURE_DISABLED_BY_DEFAULT);
+#endif  // !BUILDFLAG(IS_IOS)
+
 // Optional JSON dictionary overriding Gemini (`RemoteActorType::kGemini`)
 // configuration and origin allowlists. Supported keys:
 // - "allowed_hosts": JSON array of additional HTTPS origin or host strings
@@ -129,6 +139,15 @@ bool RemoteActorCredentialSharingRequireUserActivationEnabled() {
       kRemoteActorCredentialSharingRequireUserActivation);
 #else
   return true;
+#endif
+}
+
+bool RemoteActorCredentialSharingSkipReauthAlreadyConsentedEnabled() {
+#if !BUILDFLAG(IS_ANDROID) && !BUILDFLAG(IS_IOS)
+  return base::FeatureList::IsEnabled(
+      kRemoteActorCredentialSharingSkipReauthAlreadyConsented);
+#else
+  return false;
 #endif
 }
 }  // namespace password_manager::features

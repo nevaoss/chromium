@@ -6,13 +6,15 @@
 
 #include "testing/gtest/include/gtest/gtest.h"
 #include "third_party/blink/renderer/core/dom/document.h"
+#include "third_party/blink/renderer/core/dom/dom_implementation.h"
+#include "third_party/blink/renderer/core/dom/shadow_root.h"
 #include "third_party/blink/renderer/core/frame/local_dom_window.h"
 #include "third_party/blink/renderer/core/frame/local_frame.h"
 #include "third_party/blink/renderer/core/html_names.h"
 #include "third_party/blink/renderer/core/layout/layout_object.h"
+#include "third_party/blink/renderer/core/loader/resource/video_timing.h"
 #include "third_party/blink/renderer/core/paint/timing/container_timing_paint_attribution_tracker.h"
 #include "third_party/blink/renderer/core/paint/timing/container_timing_test_utils.h"
-#include "third_party/blink/renderer/core/paint/timing/element_timing.h"
 #include "third_party/blink/renderer/core/paint/timing/paint_timing.h"
 #include "third_party/blink/renderer/core/paint/timing/paint_timing_test_base.h"
 #include "third_party/blink/renderer/core/testing/core_unit_test_helper.h"
@@ -31,18 +33,31 @@ class ContainerTimingTest : public PageTestBase {
   }
 
   ContainerTiming& GetContainerTiming() {
-    return ContainerTiming::From(*GetDocument().domWindow());
+    return *ContainerTiming::From(*GetDocument().domWindow());
   }
 
+  // Unlike GetContainerTiming(), does not create it.
+  ContainerTiming* ExistingContainerTiming() {
+    return PaintTiming::From(GetDocument()).GetContainerTiming();
+  }
+
+  // Adds a paint to the current frame.
   void SimulatePaint(Element* element, const gfx::RectF& rect) {
-    SimulateContainerTimingPaint(GetContainerTiming(), element, rect);
+    GetContainerTiming();
+    paint_.Add(element, rect);
   }
 
+  // Ends the current frame's paint, and returns its presentation callback.
+  OptionalPaintTimingCallback FinishPaint() {
+    return paint_.Finish(GetContainerTiming());
+  }
+
+  // Ends the current frame's paint and presents it.
   void TriggerPopulateEntries() {
     auto* performance =
         DOMWindowPerformance::performance(*GetDocument().domWindow());
     SimulateContainerTimingPresentation(
-        GetContainerTiming(), performance->NavigationId().web_exposed_id);
+        FinishPaint(), performance->NavigationId().web_exposed_id);
   }
 
   wtf_size_t GetContainerEntryCount() {
@@ -66,6 +81,7 @@ class ContainerTimingTest : public PageTestBase {
 
  private:
   ScopedContainerTimingForTest scoped_feature_{true};
+  SimulatedContainerTimingPaint paint_;
 };
 
 TEST_F(ContainerTimingTest, Propagation_BasicHierarchy) {
@@ -379,19 +395,6 @@ TEST_F(ContainerTimingTest, StaleTrackerGuard_RootDisconnected) {
   root->remove();
   SimulatePaint(content, gfx::RectF(200, 0, 100, 100));
   EXPECT_FALSE(GetContainerTiming().HasRecordForTesting(root));
-}
-
-// A root disconnected since the last pre-paint walk, which dropped its record,
-// must not be taken for a root that has not painted yet.
-TEST_F(ContainerTimingTest, StaleTrackerGuard_DisconnectedRootDoesNotRecord) {
-  SetBodyContent(R"HTML(
-    <div id="root" containertiming="root"><div id="content">x</div></div>
-  )HTML");
-  auto* content = GetElementById("content");
-  ASSERT_TRUE(ContainerTiming::ContributesToContainerTiming(content));
-
-  GetElementById("root")->remove();
-  EXPECT_FALSE(ContainerTiming::ContributesToContainerTiming(content));
 }
 
 // Regression test for the graceful early return in OnElementPainted. The
@@ -747,29 +750,69 @@ TEST_F(ContainerTimingTest, RemovingRootClearsAttribution) {
   EXPECT_EQ(nullptr, tracker->GetContainerRootFor(inside));
 }
 
-// The text paint-timing gate consults the tracker: true under a root, false
-// when unrelated, and always true for elements explicitly registered for
-// element timing.
-TEST_F(ContainerTimingTest, TextGateUsesTracker) {
+// ContainerTiming is created only once a container root is connected.
+TEST_F(ContainerTimingTest, NotCreatedWithoutContainerRoot) {
+  SetBodyContent(R"HTML(<div id="plain">x</div>)HTML");
+  UpdateAllLifecyclePhasesForTest();
+  EXPECT_FALSE(ExistingContainerTiming());
+}
+
+TEST_F(ContainerTimingTest, CreatedByParsedContainerRoot) {
+  SetBodyContent(R"HTML(<div containertiming="root">x</div>)HTML");
+  EXPECT_TRUE(ExistingContainerTiming());
+}
+
+// Setting the attribute on a disconnected element does not create it;
+// connecting the element does, and the subtree is then attributed.
+TEST_F(ContainerTimingTest, CreatedWhenRootConnected) {
+  SetBodyContent(R"HTML(<div id="plain">x</div>)HTML");
+  auto* root = GetDocument().CreateRawElement(html_names::kDivTag);
+  root->setAttribute(html_names::kContainertimingAttr, AtomicString("root"));
+  auto* content = GetDocument().CreateRawElement(html_names::kDivTag);
+  content->setTextContent("y");
+  root->AppendChild(content);
+  EXPECT_FALSE(ExistingContainerTiming());
+
+  GetDocument().body()->AppendChild(root);
+  UpdateAllLifecyclePhasesForTest();
+  ContainerTiming* container_timing = ExistingContainerTiming();
+  ASSERT_TRUE(container_timing);
+  EXPECT_EQ(root,
+            container_timing->PaintAttributionTracker()->GetContainerRootFor(
+                content));
+}
+
+TEST_F(ContainerTimingTest, CreatedWhenAttributeAddedToConnectedElement) {
   SetBodyContent(R"HTML(
-    <div id="root" containertiming="root">
-      <div id="inside">x</div>
+    <div id="root">
+      <div id="content">x</div>
     </div>
-    <div id="outside">y</div>
-    <div id="et" elementtiming="et">z</div>
   )HTML");
+  EXPECT_FALSE(ExistingContainerTiming());
 
-  auto* inside = GetElementById("inside");
-  auto* outside = GetElementById("outside");
-  auto* et = GetElementById("et");
-  ASSERT_TRUE(inside);
-  ASSERT_TRUE(outside);
-  ASSERT_TRUE(et);
+  auto* root = GetElementById("root");
+  root->setAttribute(html_names::kContainertimingAttr, AtomicString("root"));
+  UpdateAllLifecyclePhasesForTest();
+  ContainerTiming* container_timing = ExistingContainerTiming();
+  ASSERT_TRUE(container_timing);
+  EXPECT_EQ(root,
+            container_timing->PaintAttributionTracker()->GetContainerRootFor(
+                GetElementById("content")));
+}
 
-  EXPECT_TRUE(ElementTiming::IsNeededForElementOrContainerTiming(inside));
-  EXPECT_FALSE(ElementTiming::IsNeededForElementOrContainerTiming(outside));
-  // elementtiming registration is independent of container timing.
-  EXPECT_TRUE(ElementTiming::IsNeededForElementOrContainerTiming(et));
+// A root adopted from a document without a window gets no attribute change in
+// this window, so creation must come from the insertion.
+TEST_F(ContainerTimingTest, CreatedWhenRootAdoptedFromWindowlessDocument) {
+  SetBodyContent(R"HTML(<div id="plain">x</div>)HTML");
+  Document* windowless = GetDocument().implementation().createHTMLDocument("");
+  ASSERT_FALSE(windowless->domWindow());
+  auto* root = windowless->CreateRawElement(html_names::kDivTag);
+  root->setAttribute(html_names::kContainertimingAttr, AtomicString("root"));
+  windowless->body()->AppendChild(root);
+  EXPECT_FALSE(ExistingContainerTiming());
+
+  GetDocument().body()->AppendChild(root);
+  EXPECT_TRUE(ExistingContainerTiming());
 }
 
 // lastPaintedElement reports the largest element painted, not whichever
@@ -1009,7 +1052,7 @@ TEST_F(ContainerTimingTest, NoCallbackWhenNoContainerGrew) {
 
   // Inside the region painted so far.
   SimulatePaint(content, gfx::RectF(10, 10, 50, 50));
-  EXPECT_FALSE(GetContainerTiming().TakePaintTimingCallback());
+  EXPECT_FALSE(FinishPaint());
 }
 
 // Entries carry the navigation id from paint time, not the one current at
@@ -1030,8 +1073,7 @@ TEST_F(ContainerTimingTest, NavigationIdChangedBetweenPaintAndPresentation) {
       performance->NavigationId().web_exposed_id;
 
   SimulatePaint(content, gfx::RectF(0, 0, 100, 100));
-  OptionalPaintTimingCallback callback =
-      GetContainerTiming().TakePaintTimingCallback();
+  OptionalPaintTimingCallback callback = FinishPaint();
   ASSERT_TRUE(callback);
 
   performance->IncrementNavigationId();
@@ -1056,8 +1098,7 @@ TEST_F(ContainerTimingTest, RootDisconnectedBetweenPaintAndPresentation) {
   auto* content = GetElementById("content");
 
   SimulatePaint(content, gfx::RectF(0, 0, 100, 100));
-  OptionalPaintTimingCallback callback =
-      GetContainerTiming().TakePaintTimingCallback();
+  OptionalPaintTimingCallback callback = FinishPaint();
   ASSERT_TRUE(callback);
 
   root->remove();
@@ -1086,8 +1127,7 @@ TEST_F(ContainerTimingTest, AttributeRemovedBetweenPaintAndPresentation) {
   auto* content = GetElementById("content");
 
   SimulatePaint(content, gfx::RectF(0, 0, 100, 100));
-  OptionalPaintTimingCallback callback =
-      GetContainerTiming().TakePaintTimingCallback();
+  OptionalPaintTimingCallback callback = FinishPaint();
   ASSERT_TRUE(callback);
 
   root->removeAttribute(html_names::kContainertimingAttr);
@@ -1225,8 +1265,6 @@ TEST_F(ContainerTimingTest, Input_StoppedIgnoreRootStillStopsPropagation) {
   GetElementById("outer")->setAttribute(html_names::kContainertimingAttr,
                                         AtomicString("outer"));
   UpdateAllLifecyclePhasesForTest();
-  EXPECT_FALSE(
-      ContainerTiming::ContributesToContainerTiming(GetElementById("b")));
   SimulatePaint(GetElementById("b"), gfx::RectF(0, 100, 100, 100));
   TriggerPopulateEntries();
   EXPECT_EQ(1u, GetContainerEntryCount());
@@ -1271,8 +1309,7 @@ TEST_F(ContainerTimingTest, Input_ReportsPaintPresentedAfterInput) {
   ASSERT_EQ(1u, GetContainerEntryCount());
 
   SimulatePaint(GetElementById("b"), gfx::RectF(0, 100, 100, 100));
-  OptionalPaintTimingCallback callback =
-      GetContainerTiming().TakePaintTimingCallback();
+  OptionalPaintTimingCallback callback = FinishPaint();
   ASSERT_TRUE(callback);
   GetContainerTiming().OnInputOrScroll();
   auto* performance =
@@ -1321,8 +1358,8 @@ TEST_F(ContainerTimingIframeIsolationTest, IframeIsolation) {
   UpdateAllLifecyclePhasesForTest();
 
   ContainerTiming& parent_ct =
-      ContainerTiming::From(*GetDocument().domWindow());
-  ContainerTiming& child_ct = ContainerTiming::From(*child_window);
+      *ContainerTiming::From(*GetDocument().domWindow());
+  ContainerTiming& child_ct = *ContainerTiming::From(*child_window);
 
   EXPECT_NE(&parent_ct, &child_ct);
   // Each frame owns an independent pre-paint attribution tracker.
@@ -1332,16 +1369,19 @@ TEST_F(ContainerTimingIframeIsolationTest, IframeIsolation) {
   Element* child_content =
       child_document->getElementById(AtomicString("child_content"));
   ASSERT_TRUE(child_content);
-  SimulateContainerTimingPaint(child_ct, child_content,
-                               gfx::RectF(0, 0, 100, 100));
+  SimulatedContainerTimingPaint parent_paint;
+  SimulatedContainerTimingPaint child_paint;
+  child_paint.Add(child_content, gfx::RectF(0, 0, 100, 100));
 
   auto* parent_performance =
       DOMWindowPerformance::performance(*GetDocument().domWindow());
   auto* child_performance = DOMWindowPerformance::performance(*child_window);
   SimulateContainerTimingPresentation(
-      parent_ct, parent_performance->NavigationId().web_exposed_id);
+      parent_paint.Finish(parent_ct),
+      parent_performance->NavigationId().web_exposed_id);
   SimulateContainerTimingPresentation(
-      child_ct, child_performance->NavigationId().web_exposed_id);
+      child_paint.Finish(child_ct),
+      child_performance->NavigationId().web_exposed_id);
 
   EXPECT_EQ(0u, parent_performance
                     ->getBufferedEntriesByType(AtomicString("container"))
@@ -1380,14 +1420,15 @@ class ContainerTimingInputTest : public PaintTimingTestBase {
     SimulateRenderingAndPresentationTime();
   }
 
-  // Whether a paint of `id`, under the painted `first_root`, would be recorded.
-  bool WouldRecord(const char* id) {
-    return ContainerTiming::ContributesToContainerTiming(GetElementById(id));
+  // Whether `first_root`, painted in the setup, still records paints.
+  bool FirstRootIsRecording() {
+    return ContainerTiming::From(*GetDocument().domWindow())
+        ->IsRecordingForTesting(To<HTMLElement>(GetElementById("first_root")));
   }
 
   bool HasRecord(const char* container_root_id) {
     return ContainerTiming::From(*GetDocument().domWindow())
-        .HasRecordForTesting(
+        ->HasRecordForTesting(
             To<HTMLElement>(GetElementById(container_root_id)));
   }
 
@@ -1396,32 +1437,32 @@ class ContainerTimingInputTest : public PaintTimingTestBase {
 };
 
 TEST_F(ContainerTimingInputTest, ContinuesWithoutInput) {
-  EXPECT_TRUE(WouldRecord("first"));
+  EXPECT_TRUE(FirstRootIsRecording());
 }
 
 TEST_F(ContainerTimingInputTest, StopsAfterKeyDown) {
   SimulateKeyDown();
-  EXPECT_FALSE(WouldRecord("first"));
+  EXPECT_FALSE(FirstRootIsRecording());
 }
 
 TEST_F(ContainerTimingInputTest, StopsAfterUserScroll) {
   SimulateScroll(mojom::blink::ScrollType::kUser);
-  EXPECT_FALSE(WouldRecord("first"));
+  EXPECT_FALSE(FirstRootIsRecording());
 }
 
 TEST_F(ContainerTimingInputTest, StopsAfterCompositorScroll) {
   SimulateScroll(mojom::blink::ScrollType::kCompositor);
-  EXPECT_FALSE(WouldRecord("first"));
+  EXPECT_FALSE(FirstRootIsRecording());
 }
 
 TEST_F(ContainerTimingInputTest, ContinuesAfterProgrammaticScroll) {
   SimulateScroll(mojom::blink::ScrollType::kProgrammatic);
-  EXPECT_TRUE(WouldRecord("first"));
+  EXPECT_TRUE(FirstRootIsRecording());
 }
 
 TEST_F(ContainerTimingInputTest, ContinuesAfterKeyUp) {
   SimulateKeyUp();
-  EXPECT_TRUE(WouldRecord("first"));
+  EXPECT_TRUE(FirstRootIsRecording());
 }
 
 // A root that had not painted before the input starts recording on its first
@@ -1468,6 +1509,158 @@ TEST_F(ContainerTimingInputTest, RecordsRootShownAfterInput) {
   root->removeAttribute(html_names::kStyleAttr);
   SimulateRenderingAndPresentationTime();
   EXPECT_TRUE(HasRecord("second_root"));
+}
+
+// Drives the real paint pipeline. RenderingTest frames have no
+// LocalFrameClientImpl, so intersection rects are empty and no entry is ever
+// created; records show which roots the paints reached.
+class ContainerTimingPaintTimingClientTest : public PaintTimingTestBase {
+ protected:
+  ContainerTiming& GetContainerTiming() {
+    return *ContainerTiming::From(*GetDocument().domWindow());
+  }
+
+  bool HasRecord(const char* id) {
+    return GetContainerTiming().HasRecordForTesting(
+        To<HTMLElement>(GetElementById(id)));
+  }
+
+  // Notifies the first frame of the video `id`, outside of paint.
+  void SimulateFirstVideoFrame(const char* id) {
+    auto* video_timing = MakeGarbageCollected<VideoTiming>();
+    video_timing->SetFirstVideoFrameTime(base::TimeTicks::Now());
+    video_timing->SetIsSufficientContentLoadedForPaint();
+    video_timing->SetUrl(KURL("http://test.com/video"));
+    const LayoutObject& object = *GetElementById(id)->GetLayoutObject();
+    PaintTimingDetector::NotifyFirstVideoFrame(
+        object, gfx::Size(300, 200), *video_timing,
+        object.FirstFragment().LocalBorderBoxProperties(),
+        object.AbsoluteBoundingBoxRect());
+  }
+
+  int ContainerTimingClientCount() {
+    int count = 0;
+    GetPaintTiming().ForEachClient([&](PaintTimingClient* client) {
+      if (client->GetType() == PaintTimingClient::Type::kContainerTiming) {
+        ++count;
+      }
+    });
+    return count;
+  }
+
+ private:
+  ScopedContainerTimingForTest scoped_feature_{true};
+};
+
+TEST_F(ContainerTimingPaintTimingClientTest, RegistersOnce) {
+  GetContainerTiming();
+  SimulateRenderingAndPresentationTime();
+  EXPECT_EQ(1, ContainerTimingClientCount());
+}
+
+// Images and text reach container timing through the paint records, with no
+// elementtiming attribute anywhere.
+TEST_F(ContainerTimingPaintTimingClientTest, ImageAndTextRecords) {
+  SetMainFrameBodyContent(R"HTML(
+    <div id="image-root" containertiming="image">
+      <img id="image" style="width: 100px; height: 100px;">
+    </div>
+    <div id="text-root" containertiming="text"><p>Text</p></div>
+    <div id="pending-root" containertiming="pending">
+      <img id="pending" style="width: 100px; height: 100px;">
+    </div>
+    <div id="empty-root" containertiming="empty"></div>
+  )HTML");
+  SetImageContent("image", 100, 100);
+  SetImageContent("pending", 100, 100, /*bytes=*/0, ImageStatus::kPending);
+  SimulateRenderingAndPresentationTime();
+
+  EXPECT_TRUE(HasRecord("image-root"));
+  EXPECT_TRUE(HasRecord("text-root"));
+  // An image is reported once sufficiently loaded.
+  EXPECT_FALSE(HasRecord("pending-root"));
+  EXPECT_FALSE(HasRecord("empty-root"));
+}
+
+// The first video frame is notified outside of paint and reported with the
+// next one.
+TEST_F(ContainerTimingPaintTimingClientTest, FirstVideoFrame) {
+  SetMainFrameBodyContent(R"HTML(
+    <div id="root" containertiming="root">
+      <video id="video" width="300" height="200"></video>
+    </div>
+  )HTML");
+  SimulateRenderingAndPresentationTime();
+  ASSERT_FALSE(HasRecord("root"));
+
+  SimulateFirstVideoFrame("video");
+  SimulateRenderingAndPresentationTime();
+  EXPECT_TRUE(HasRecord("root"));
+}
+
+// A video removed between its first frame and the next paint is not reported.
+TEST_F(ContainerTimingPaintTimingClientTest, FirstVideoFrameOfRemovedVideo) {
+  SetMainFrameBodyContent(R"HTML(
+    <div id="root" containertiming="root">
+      <video id="video" width="300" height="200"></video>
+    </div>
+  )HTML");
+  SimulateRenderingAndPresentationTime();
+
+  SimulateFirstVideoFrame("video");
+  GetElementById("video")->remove();
+  SimulateRenderingAndPresentationTime();
+  EXPECT_FALSE(HasRecord("root"));
+}
+
+// An image painted under an opacity: 0 <html> is reported once revealed.
+TEST_F(ContainerTimingPaintTimingClientTest, OpacityZeroHTMLReveal) {
+  SetMainFrameBodyContent(R"HTML(
+    <style>
+      :root {
+        opacity: 0;
+        will-change: opacity;
+      }
+    </style>
+    <div id="root" containertiming="root">
+      <img id="image" style="width: 100px; height: 100px;">
+    </div>
+  )HTML");
+  SetImageContent("image", 100, 100);
+  SimulateRenderingAndPresentationTime();
+  EXPECT_FALSE(HasRecord("root"));
+
+  GetDocument().documentElement()->setAttribute(html_names::kStyleAttr,
+                                                AtomicString("opacity: 1"));
+  SimulateRenderingAndPresentationTime();
+  EXPECT_TRUE(HasRecord("root"));
+}
+
+// Shadow trees are not exposed: their paints do not reach the host's root.
+TEST_F(ContainerTimingPaintTimingClientTest, ShadowTreeIgnored) {
+  SetMainFrameBodyContent(R"HTML(
+    <div id="root" containertiming="root"><div id="host"></div></div>
+  )HTML");
+  ShadowRoot& shadow_root =
+      GetElementById("host")->AttachShadowRootForTesting(ShadowRootMode::kOpen);
+  shadow_root.SetInnerHTMLWithoutTrustedTypes("<p>Shadow text</p>");
+  SimulateRenderingAndPresentationTime();
+
+  EXPECT_FALSE(HasRecord("root"));
+}
+
+// A ContainerTiming created after the first input or scroll, when the first
+// container root is connected, records that root's first paints.
+TEST_F(ContainerTimingPaintTimingClientTest, CreatedAfterInputRecords) {
+  SetMainFrameBodyContent("<div id='parent'></div>");
+  ASSERT_FALSE(GetPaintTiming().GetContainerTiming());
+  SimulateKeyDown();
+  GetElementById("parent")->SetInnerHTMLWithoutTrustedTypes(
+      "<div id='root' containertiming='root'><p>Text</p></div>");
+  SimulateRenderingAndPresentationTime();
+
+  ASSERT_TRUE(GetPaintTiming().GetContainerTiming());
+  EXPECT_TRUE(HasRecord("root"));
 }
 
 }  // namespace blink

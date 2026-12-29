@@ -37,7 +37,6 @@
 #include "chrome/browser/glic/glic_pref_names.h"
 #include "chrome/browser/glic/glic_profile_manager.h"
 #include "chrome/browser/glic/glic_warming_checks.h"
-#include "chrome/browser/glic/host/auth_controller.h"
 #include "chrome/browser/glic/host/context/glic_page_context_fetcher.h"
 #include "chrome/browser/glic/host/context/glic_share_image_handler.h"
 #include "chrome/browser/glic/host/context/glic_sharing_manager_impl.h"
@@ -47,6 +46,7 @@
 #include "chrome/browser/glic/host/glic.mojom.h"
 #include "chrome/browser/glic/host/glic_client_data_storage.h"
 #include "chrome/browser/glic/host/glic_local_storage_migration.h"
+#include "chrome/browser/glic/host/glic_network_warmer.h"
 #include "chrome/browser/glic/host/glic_web_client_access.h"
 #include "chrome/browser/glic/host/glic_web_contents_manager.h"
 #include "chrome/browser/glic/host/host.h"
@@ -213,18 +213,6 @@ GlicKeyedService::GlicKeyedService(
               : std::make_unique<LegacyGlicActivityManager>(
                     profile_,
                     actor_keyed_service)),
-      is_no_webview_enabled_(
-#if BUILDFLAG(IS_ANDROID)
-          true
-#else
-          base::FeatureList::IsEnabled(features::kGlicNoWebview) ||
-          provider_spec().RequiresNoWebview()
-#endif
-          ),
-      auth_controller_(
-          is_no_webview_enabled_
-              ? nullptr
-              : std::make_unique<AuthController>(profile, identity_manager)),
       cold_warming_scheduler_(GlicWarmingScheduler::Options{
           .use_performance_manager = base::FeatureList::IsEnabled(
               features::kGlicColdWarmingUsePerformanceManager),
@@ -233,6 +221,8 @@ GlicKeyedService::GlicKeyedService(
       gemini_web_warming_scheduler_(GlicWarmingScheduler::Options{
           .use_performance_manager = true,
       }),
+      network_warmup_controller_(
+          std::make_unique<GlicNetworkWarmupController>(profile)),
       tab_data_observer_(std::make_unique<GlicTabDataObserver>(profile)),
       tab_favicon_observer_(std::make_unique<GlicTabFaviconObserver>(profile)) {
   CHECK(GlicEnabling::IsProfileEligible(Profile::FromBrowserContext(profile)));
@@ -303,6 +293,9 @@ void GlicKeyedService::InitializeAfterConstruction() {
   }
 #endif
   MaybeMigrateGlicLocalStorage(profile_, client_data_storage_.get());
+  if (network_warmup_controller_) {
+    network_warmup_controller_->ScheduleStartupWarmup();
+  }
 }
 
 GlicKeyedService::~GlicKeyedService() = default;
@@ -312,35 +305,10 @@ GlicKeyedService* GlicKeyedService::Get(content::BrowserContext* context) {
   return GlicKeyedServiceFactory::GetGlicKeyedService(context);
 }
 
-// static
-bool GlicKeyedService::IsNoWebviewEnabled(content::BrowserContext* context) {
-  if (!context) {
-    return false;
-  }
-  if (auto* service = GlicKeyedService::Get(context)) {
-    return service->IsNoWebviewEnabled();
-  }
-  // In unit tests (e.g. GlicGuestObserverTest, GlicLocalStorageMigrationTest,
-  // GuestUtilMultiInstanceTest), a TestingProfile may not instantiate
-  // GlicKeyedService; fall back to checking the feature flag for regular
-  // profiles.
-  Profile* profile = Profile::FromBrowserContext(context);
-#if BUILDFLAG(IS_ANDROID)
-  return profile && profile->IsRegularProfile();
-#else
-  return profile && profile->IsRegularProfile() &&
-         (base::FeatureList::IsEnabled(features::kGlicNoWebview) ||
-          base::FeatureList::IsEnabled(features::kGlicCic));
-#endif
-}
-
-bool GlicKeyedService::IsNoWebviewEnabled() const {
-  return is_no_webview_enabled_;
-}
-
 void GlicKeyedService::Shutdown() {
   cold_warming_scheduler_.Cancel();
   gemini_web_warming_scheduler_.Cancel();
+  network_warmup_controller_.reset();
   if (experimental_triggering_transport_handler_factory_) {
     stream_transport::TransportService* transport_service =
         stream_transport::TransportServiceFactory::GetForProfile(profile_);
@@ -363,6 +331,7 @@ void GlicKeyedService::Shutdown() {
   if (legacy_activity_manager_) {
     legacy_activity_manager_->Shutdown();
   }
+  metrics_->Shutdown();
   client_data_storage_->Flush();
 }
 
@@ -540,12 +509,27 @@ void GlicKeyedService::SetContextAccessIndicator(bool show) {
   context_access_indicator_callback_list_.Notify(show);
 }
 
+void GlicKeyedService::OnInstanceInvoked(mojom::InvocationSource source,
+                                         ukm::SourceId source_id) {
+  metrics_->OnInvoke(source, source_id);
+}
+
+void GlicKeyedService::OnFreOptInShown(ukm::SourceId source_id) {
+  metrics_->OnFreOptInShown(source_id);
+}
+
 void GlicKeyedService::OnFreAccepted() {
   metrics_->OnFreAccepted();
 }
 
-void GlicKeyedService::OnUserInputSubmitted(glic::mojom::WebClientMode mode) {
+void GlicKeyedService::OnUserInputSubmitted(glic::mojom::WebClientMode mode,
+                                            ukm::SourceId source_id) {
+  metrics_->OnUserInputSubmitted(source_id);
   user_input_submitted_callback_list_.Notify();
+}
+
+void GlicKeyedService::OnResponseStopped(mojom::ResponseStopCause cause) {
+  metrics_->OnResponseStopped(cause);
 }
 
 base::CallbackListSubscription GlicKeyedService::AddUserInputSubmittedCallback(
@@ -585,6 +569,10 @@ void GlicKeyedService::TryPreload(GlicWarmingTrigger trigger) {
     gemini_web_warming_scheduler_.Schedule(base::BindOnce(
         &GlicKeyedService::TryPreloadAfterDelay, GetWeakPtr(), trigger));
     return;
+  }
+
+  if (network_warmup_controller_) {
+    network_warmup_controller_->MaybeStartWarmup();
   }
 
   ShouldPreloadForProfile(

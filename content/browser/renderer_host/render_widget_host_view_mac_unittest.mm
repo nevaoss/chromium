@@ -18,11 +18,15 @@
 #include <string>
 #include <tuple>
 
+#include "base/apple/foundation_util.h"
 #include "base/apple/scoped_cftyperef.h"
 #include "base/apple/scoped_nsautorelease_pool.h"
+#import "base/apple/scoped_objc_class_swizzler.h"
+#include "base/auto_reset.h"
 #include "base/command_line.h"
 #include "base/containers/queue.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/location.h"
 #include "base/memory/ptr_util.h"
 #include "base/memory/raw_ptr.h"
@@ -240,6 +244,43 @@ using SpellCheckerCompletionHandlerType = void (
 }
 
 - (void)dismissCorrectionIndicatorForView:(NSView*)view {
+}
+
+@end
+
+namespace {
+
+struct TouchBarCharacterPickerTestState {
+  int order_front_character_palette_count = 0;
+  int show_popover_count = 0;
+  NSTextInputContext* __weak fake_input_context = nil;
+};
+
+TouchBarCharacterPickerTestState* g_character_picker_test_state = nullptr;
+
+}  // namespace
+
+@interface TouchBarCharacterPickerTestDonor : NSObject
+@end
+
+@implementation TouchBarCharacterPickerTestDonor
+
+- (void)orderFrontCharacterPalette:(id)sender {
+  if (g_character_picker_test_state) {
+    ++g_character_picker_test_state->order_front_character_palette_count;
+  }
+}
+
+- (void)showPopover:(id)sender {
+  if (g_character_picker_test_state) {
+    ++g_character_picker_test_state->show_popover_count;
+  }
+}
+
++ (NSTextInputContext*)currentInputContext {
+  return g_character_picker_test_state
+             ? g_character_picker_test_state->fake_input_context
+             : nil;
 }
 
 @end
@@ -2631,6 +2672,53 @@ TEST_F(InputMethodMacTest, SecureHasBeenAPasswordInput) {
   EXPECT_FALSE(ui::ScopedPasswordInputEnabler::IsPasswordInputEnabled());
 }
 
+TEST_F(InputMethodMacTest, MaskedPasswordSelectionNotExposedToCocoa) {
+  RenderWidgetHostViewCocoa* cocoa_view = tab_GetInProcessNSView();
+  NSArray* types = @[ NSPasteboardTypeString ];
+  auto write_to_pasteboard = [&]() {
+    NSPasteboard* pboard = [NSPasteboard pasteboardWithUniqueName];
+    return [cocoa_view writeSelectionToPasteboard:pboard types:types];
+  };
+
+  // Positive control: normal selection is exposed to Cocoa and Services.
+  SetTextInputType(tab_view(), ui::TEXT_INPUT_TYPE_TEXT);
+  tab_view()->SelectionChanged(u"public", 0, gfx::Range(0, 6));
+  EXPECT_EQ(u"public", [cocoa_view selectedText]);
+  EXPECT_NSEQ(cocoa_view,
+              [cocoa_view validRequestorForSendType:NSPasteboardTypeString
+                                         returnType:nil]);
+  EXPECT_TRUE(write_to_pasteboard());
+
+  // Focused password field: range is preserved, text and Services are blocked.
+  SetTextInputType(tab_view(), ui::TEXT_INPUT_TYPE_PASSWORD);
+  tab_view()->SelectionChanged(u"secret", 0, gfx::Range(0, 6));
+  EXPECT_TRUE([cocoa_view selectedText].empty());
+  EXPECT_NSEQ(NSMakeRange(0, 6), cocoa_view.selectedRange);
+  EXPECT_NSEQ(nil, [cocoa_view validRequestorForSendType:NSPasteboardTypeString
+                                              returnType:nil]);
+  EXPECT_FALSE(write_to_pasteboard());
+
+  // Blurred password field (TEXT_INPUT_TYPE_NONE): remains blocked.
+  SetTextInputType(tab_view(), ui::TEXT_INPUT_TYPE_NONE);
+  EXPECT_TRUE([cocoa_view selectedText].empty());
+  EXPECT_NSEQ(nil, [cocoa_view validRequestorForSendType:NSPasteboardTypeString
+                                              returnType:nil]);
+  EXPECT_FALSE(write_to_pasteboard());
+
+  // Non-active OOPIF masked selection while tab_view() holds active_view_ with
+  // TEXT_INPUT_TYPE_TEXT (so cocoa_view is not password-like).
+  SetTextInputType(child_view_, ui::TEXT_INPUT_TYPE_PASSWORD);
+  SetTextInputType(tab_view(), ui::TEXT_INPUT_TYPE_TEXT);
+  delegate_.set_focused_widget(child_widget_.get());
+  child_view_->SelectionChanged(u"secret", 0, gfx::Range(0, 6));
+  EXPECT_EQ(ui::TEXT_INPUT_TYPE_TEXT, cocoa_view.textInputType);
+  EXPECT_TRUE([cocoa_view selectedText].empty());
+  EXPECT_NSEQ(NSMakeRange(0, 6), cocoa_view.selectedRange);
+  EXPECT_NSEQ(nil, [cocoa_view validRequestorForSendType:NSPasteboardTypeString
+                                              returnType:nil]);
+  EXPECT_FALSE(write_to_pasteboard());
+}
+
 // This test creates a test view to mimic a child frame's view and verifies that
 // calling ImeCancelComposition on either the child view or the tab's view will
 // always lead to a call to cancelComposition on the cocoa view.
@@ -2749,6 +2837,125 @@ TEST_F(InputMethodMacTest, TouchBarTextSuggestionsPresence) {
   EXPECT_NSNE(nil, candidate_list_item());
   SetTextInputType(tab_view(), ui::TEXT_INPUT_TYPE_TEXT);
   EXPECT_NSNE(nil, candidate_list_item());
+}
+
+TEST_F(InputMethodMacTest, TouchBarCharacterPickerExcludedForRevealedPassword) {
+  auto has_character_picker = [&]() {
+    return [tab_GetInProcessNSView().touchBar.defaultItemIdentifiers
+        containsObject:NSTouchBarItemIdentifierCharacterPicker];
+  };
+
+  SetTextInputType(tab_view(), ui::TEXT_INPUT_TYPE_TEXT);
+  EXPECT_TRUE(has_character_picker());
+
+  // Password field excludes the character picker.
+  SetTextInputType(tab_view(), ui::TEXT_INPUT_TYPE_PASSWORD);
+  EXPECT_FALSE(has_character_picker());
+
+  // Revealed password field (TEXT + HAS_BEEN_PASSWORD) also excludes it even
+  // when transitioning directly from PASSWORD.
+  SetTextInputType(tab_view(), ui::TEXT_INPUT_TYPE_TEXT,
+                   ui::TEXT_INPUT_FLAG_HAS_BEEN_PASSWORD);
+  EXPECT_FALSE(has_character_picker());
+
+  // Returning to a normal text field restores it.
+  SetTextInputType(tab_view(), ui::TEXT_INPUT_TYPE_TEXT);
+  EXPECT_TRUE(has_character_picker());
+
+  // Switching from normal text to a revealed password field keeps the same
+  // TextInputType; setTextInputFlags: must still invalidate the Touch Bar.
+  SetTextInputType(tab_view(), ui::TEXT_INPUT_TYPE_TEXT,
+                   ui::TEXT_INPUT_FLAG_HAS_BEEN_PASSWORD);
+  EXPECT_FALSE(has_character_picker());
+}
+
+TEST_F(InputMethodMacTest, TouchBarCharacterPickerShowPopoverGuard) {
+  SetTextInputType(tab_view(), ui::TEXT_INPUT_TYPE_TEXT);
+
+  // Retain the Touch Bar and item to mirror AppKit hosting it while an
+  // in-flight tap is delivered during teardown.
+  NSTouchBar* touch_bar = tab_GetInProcessNSView().touchBar;
+  ASSERT_NE(touch_bar, nil);
+  NSPopoverTouchBarItem* item = base::apple::ObjCCast<NSPopoverTouchBarItem>(
+      [touch_bar itemForIdentifier:NSTouchBarItemIdentifierCharacterPicker]);
+  ASSERT_NE(item, nil);
+  NSControl* button =
+      base::apple::ObjCCast<NSControl>(item.collapsedRepresentation);
+  ASSERT_NE(button, nil);
+
+  TouchBarCharacterPickerTestState state;
+  base::AutoReset<TouchBarCharacterPickerTestState*> reset_state(
+      &g_character_picker_test_state, &state);
+
+  NSTextView* text_view =
+      [[NSTextView alloc] initWithFrame:NSMakeRect(0, 0, 100, 30)];
+  NSTextInputContext* input_context =
+      [[NSTextInputContext alloc] initWithClient:text_view];
+  ASSERT_NE(input_context, nil);
+  base::ScopedClosureRunner deactivate_on_exit(base::BindOnce(^{
+    [input_context deactivate];
+  }));
+
+  base::apple::ScopedObjCClassSwizzler palette_swizzler(
+      [NSApplication class], [TouchBarCharacterPickerTestDonor class],
+      @selector(orderFrontCharacterPalette:));
+
+  // 1. No active TSM document or NSTextInputContext. Leaving -showPopover:
+  //    unswizzled ensures HIToolbox would crash if the guard were absent.
+  [window_ makeFirstResponder:nil];
+  [[NSApp keyWindow] makeFirstResponder:nil];
+  [[NSTextInputContext currentInputContext] deactivate];
+  [input_context activate];
+  [input_context deactivate];
+  ASSERT_EQ([NSTextInputContext currentInputContext], nil);
+  ASSERT_EQ(TSMGetActiveDocument(), nullptr);
+
+  [button performClick:nil];
+  EXPECT_EQ(state.order_front_character_palette_count, 1);
+
+  // 2. In-flight tap arriving after blur / invalidateTouchBar is still guarded.
+  SetTextInputType(tab_view(), ui::TEXT_INPUT_TYPE_NONE);
+  [button performClick:nil];
+  EXPECT_EQ(state.order_front_character_palette_count, 2);
+
+  // 3. No active TSM document with a non-nil NSTextInputContext still
+  //    redirects without crashing HIToolbox.
+  ASSERT_EQ(TSMGetActiveDocument(), nullptr);
+  {
+    state.fake_input_context = input_context;
+    base::apple::ScopedObjCClassSwizzler input_context_swizzler(
+        [NSTextInputContext class], [TouchBarCharacterPickerTestDonor class],
+        @selector(currentInputContext));
+
+    [button performClick:nil];
+    state.fake_input_context = nil;
+  }
+  EXPECT_EQ(state.order_front_character_palette_count, 3);
+
+  // 4. Active TSM document with a nil NSTextInputContext still redirects.
+  [input_context activate];
+  ASSERT_NE(TSMGetActiveDocument(), nullptr);
+  {
+    base::apple::ScopedObjCClassSwizzler input_context_swizzler(
+        [NSTextInputContext class], [TouchBarCharacterPickerTestDonor class],
+        @selector(currentInputContext));
+    base::apple::ScopedObjCClassSwizzler show_popover_swizzler(
+        [item class], [TouchBarCharacterPickerTestDonor class],
+        @selector(showPopover:));
+
+    [button performClick:nil];
+    EXPECT_EQ(state.show_popover_count, 0);
+    EXPECT_EQ(state.order_front_character_palette_count, 4);
+
+    // 5. Both active TSM document and NSTextInputContext preserve normal
+    //    inline Touch Bar emoji popover dispatch.
+    state.fake_input_context = input_context;
+    [button performClick:nil];
+    state.fake_input_context = nil;
+  }
+
+  EXPECT_EQ(state.show_popover_count, 1);
+  EXPECT_EQ(state.order_front_character_palette_count, 4);
 }
 
 TEST_F(InputMethodMacTest, TouchBarTextSuggestionsReplacement) {

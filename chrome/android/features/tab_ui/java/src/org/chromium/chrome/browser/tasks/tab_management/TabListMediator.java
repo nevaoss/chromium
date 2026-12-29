@@ -645,8 +645,7 @@ public class TabListMediator implements TabListNotificationHandler {
         }
         mObserverManager = new TabListObserverManager(mTabListLayoutDelegate);
 
-        // TODO(crbug.com/562590772): Remove mTabModelObserver once all surfaces use
-        // TabListDataProvider.
+        // TODO(crbug.com/562590772): Remove once all surfaces use TabListDataProvider.
         mTabModelObserver =
                 new TabModelObserver() {
                     @Override
@@ -1000,6 +999,28 @@ public class TabListMediator implements TabListNotificationHandler {
     }
 
     /**
+     * Returns the tabs in the tab group with {@code tabGroupId}, or an empty list if there are
+     * none. Looks in every TabModel the {@link TabListDataProvider} observes, or in the current
+     * TabModel without a provider.
+     */
+    List<Tab> getTabsInGroup(TabGroupId tabGroupId) {
+        TabListDataProvider dataProvider = mTabListConfig.dataProvider;
+        if (dataProvider != null) return dataProvider.getTabsInGroup(tabGroupId);
+        return getCurrentTabModelChecked().getTabsInGroup(tabGroupId);
+    }
+
+    /**
+     * Returns how many tabs are in the tab group with {@code tabGroupId}, or 0 if there are none.
+     * Looks in every TabModel the {@link TabListDataProvider} observes, or in the current TabModel
+     * without a provider.
+     */
+    int getTabCountForGroup(TabGroupId tabGroupId) {
+        TabListDataProvider dataProvider = mTabListConfig.dataProvider;
+        if (dataProvider != null) return dataProvider.getTabCountForGroup(tabGroupId);
+        return getCurrentTabModelChecked().getTabCountForGroup(tabGroupId);
+    }
+
+    /**
      * @param onLongPressTabItemEventListener to handle long press events on tabs.
      */
     public void setOnLongPressTabItemEventListener(
@@ -1188,7 +1209,7 @@ public class TabListMediator implements TabListNotificationHandler {
         return tabIds;
     }
 
-    // TODO(crbug.com/562590772): Remove once Virtualization is enabled by default.
+    // TODO(crbug.com/562590772): Remove once all surfaces use TabListDataProvider.
     private boolean areTabsUnchanged(@Nullable List<Tab> tabs) {
         int tabsCount = 0;
         for (int i = 0; i < mModelList.size(); i++) {
@@ -1258,8 +1279,8 @@ public class TabListMediator implements TabListNotificationHandler {
 
         // TODO(crbug.com/562590772): Remove the legacy TabModel-backed tab/group path
         // (addObservers, areTabsUnchanged, addTabCardToModel, insertChildTabs,
-        // mTabModelObserver, mTabGroupModelFilterObserver) once Flat, Grouped, and Nested
-        // use TabListDataProvider; only tabGroupSyncIds (saved tab groups) will remain.
+        // mTabModelObserver, mTabGroupModelFilterObserver) once all surfaces use
+        // TabListDataProvider. Saved tab groups (tabGroupSyncIds) move with archived tabs.
         if (tabs != null) {
             assert tabModel != null;
             addObservers(tabModel, tabs);
@@ -1317,7 +1338,7 @@ public class TabListMediator implements TabListNotificationHandler {
                 PropertyModel model = mModelList.get(insertionIndex).model;
                 if (TabProperties.isTabGroupHeader(model)
                         && !TabProperties.isTabGroupCollapsed(model)) {
-                    Token tabGroupId = TabGroupId.toOptionalToken(tab.getTabGroupId());
+                    TabGroupId tabGroupId = tab.getTabGroupId();
                     assumeNonNull(tabGroupId);
                     insertionIndex += insertChildTabs(tabGroupId, insertionIndex);
                 }
@@ -1419,7 +1440,7 @@ public class TabListMediator implements TabListNotificationHandler {
             tabGroupColorId = tabModel.getTabGroupColorWithFallback(tabGroupId);
         }
 
-        updateTabGroupProperties(model, TabGroupId.toOptionalToken(tabGroupId), tabGroupColorId);
+        updateTabGroupProperties(model, tabGroupId, tabGroupColorId);
         model.set(TabProperties.SHOULD_SHOW_PRICE_DROP_TOOLTIP, false);
         model.set(
                 TabProperties.TITLE,
@@ -1898,12 +1919,14 @@ public class TabListMediator implements TabListNotificationHandler {
      * @param tab The {@link Tab} to add to the model list.
      * @param index The UI index in {@link #mModelList} where the card should be inserted.
      */
+    // TODO(crbug.com/562590772): Remove once all surfaces use TabListDataProvider.
     void addTabCardToModel(Tab tab, int index) {
         boolean isTabGroup = isTabInTabGroup(tab) && mTabListConfig.supportsTabGroups;
         if (isTabGroup) {
             Token tabGroupId = TabGroupId.toOptionalToken(tab.getTabGroupId());
             assumeNonNull(tabGroupId);
-            addTabInfoToModelForGroup(tab, tabGroupId, index);
+            addTabInfoToModelForGroup(
+                    tab, tabGroupId, index, mTabListLayoutDelegate.isGroupCollapsed(tabGroupId));
         } else {
             addTabInfoToModelForTab(tab, index);
         }
@@ -2007,14 +2030,13 @@ public class TabListMediator implements TabListNotificationHandler {
      * @param tab A {@link Tab} in the group.
      * @param tabGroupId The {@link Token} identifying the tab group.
      * @param index The target UI index where the group card or header will be inserted.
+     * @param isCollapsed Whether the group is collapsed.
      */
-    void addTabInfoToModelForGroup(Tab tab, Token tabGroupId, int index) {
+    void addTabInfoToModelForGroup(Tab tab, Token tabGroupId, int index, boolean isCollapsed) {
         assert index != TabModel.INVALID_TAB_INDEX;
         TabModel tabModel = getCurrentTabModelChecked();
-        @TabGroupColorId
-        int colorId = tabModel.getTabGroupColorWithFallback(TabGroupId.fromRawToken(tabGroupId));
-
-        boolean isCollapsed = mTabListLayoutDelegate.isGroupCollapsed(tabGroupId);
+        TabGroupId groupId = TabGroupId.fromRawToken(tabGroupId);
+        @TabGroupColorId int colorId = tabModel.getTabGroupColorWithFallback(groupId);
 
         int cardType = mTabListLayoutDelegate.getGroupCardType();
         PropertyModel groupInfo = addTabInfoToModel(tab, index, cardType, tabGroupId);
@@ -2024,7 +2046,7 @@ public class TabListMediator implements TabListNotificationHandler {
         // flipping the feature flag to eliminate redundant writes across addTabInfoToModel,
         // updateTabGroupProperties, and this method.
         groupInfo.set(TabProperties.TAB_GROUP_ID, null);
-        updateTabGroupProperties(groupInfo, tabGroupId, colorId);
+        updateTabGroupProperties(groupInfo, groupId, colorId);
         groupInfo.set(
                 TabProperties.TITLE,
                 getLatestTitleForTabOrGroup(tab, groupInfo, /* useDefault= */ true));
@@ -2094,9 +2116,9 @@ public class TabListMediator implements TabListNotificationHandler {
      * @param headerIndex The index of the group header card.
      * @return The number of child tabs added to the list.
      */
-    int insertChildTabs(Token tabGroupId, int headerIndex) {
+    int insertChildTabs(TabGroupId tabGroupId, int headerIndex) {
         TabModel tabModel = getCurrentTabModelChecked();
-        List<Tab> children = tabModel.getTabsInGroup(TabGroupId.fromOptionalToken(tabGroupId));
+        List<Tab> children = tabModel.getTabsInGroup(tabGroupId);
         for (int i = 0; i < children.size(); i++) {
             Tab childTab = children.get(i);
             int childIndex = headerIndex + 1 + i;
@@ -2128,10 +2150,9 @@ public class TabListMediator implements TabListNotificationHandler {
                         }
                         return "";
                     }
-                    TabModel tabModel = getCurrentTabModelChecked();
-                    int numTabsInGroup =
-                            tabModel.getTabCountForGroup(TabGroupId.fromRawToken(tabGroupId));
+                    int numTabsInGroup = getTabCountForGroup(TabGroupId.fromRawToken(tabGroupId));
                     if (numTabsInGroup == 0) return "";
+                    TabModel tabModel = getCurrentTabModelChecked();
                     String title = tabModel.getTabGroupTitle(TabGroupId.fromRawToken(tabGroupId));
                     Resources res = context.getResources();
                     @TabGroupColorId
@@ -2837,18 +2858,14 @@ public class TabListMediator implements TabListNotificationHandler {
                 if (!TabProperties.isTabOrTabGroup(model)) continue;
                 boolean applied =
                         addOrUpdateCardForItem(
-                                tabModel,
-                                items.get(itemsIndex),
-                                i,
-                                /* updateInPlace= */ true,
-                                quickMode);
-                // The snapshot matched the cards and comes from the same TabModel, so every
-                // item resolves.
+                                items.get(itemsIndex), i, /* updateInPlace= */ true, quickMode);
+                // The snapshot matched the cards and its items resolve through the same provider,
+                // so every item resolves.
                 assert applied;
                 itemsIndex++;
             }
         } else {
-            insertProviderItems(tabModel, items, mModelList.tabRegionStart());
+            insertProviderItems(items, mModelList.tabRegionStart());
         }
         mInBatchReset = false;
         mTrackPricesOnTabsEnabledForBatch = null;
@@ -2877,7 +2894,7 @@ public class TabListMediator implements TabListNotificationHandler {
         if (insertionIndex == TabModel.INVALID_TAB_INDEX) return;
 
         beginProviderUpdate();
-        insertProviderItems(tabModel, items, insertionIndex);
+        insertProviderItems(items, insertionIndex);
         endProviderUpdate();
     }
 
@@ -2964,12 +2981,12 @@ public class TabListMediator implements TabListNotificationHandler {
             Token tabGroupId = groupItem.getTabGroupId();
             switch (payload) {
                 case PayloadType.TITLE -> updateTabGroupTitle(tabGroupId);
-                case PayloadType.COLOR ->
-                        mTabListLayoutDelegate.didChangeTabGroupColor(
-                                tabGroupId,
-                                getCurrentTabModelChecked()
-                                        .getTabGroupColorWithFallback(
-                                                TabGroupId.fromRawToken(tabGroupId)));
+                case PayloadType.COLOR -> {
+                    TabGroupId groupId = TabGroupId.fromRawToken(tabGroupId);
+                    mTabListLayoutDelegate.didChangeTabGroupColor(
+                            groupId,
+                            getCurrentTabModelChecked().getTabGroupColorWithFallback(groupId));
+                }
                 case PayloadType.COLLAPSED ->
                         updateTabGroupCollapsed(tabGroupId, groupItem.isCollapsed());
                 case PayloadType.TAB_GROUP_ORDER -> updateTabGroupThumbnail(tabGroupId);
@@ -3012,15 +3029,10 @@ public class TabListMediator implements TabListNotificationHandler {
      * Inserts cards for {@code items} starting at {@code insertionIndex} and attaches per-tab
      * observers.
      */
-    private void insertProviderItems(
-            TabModel tabModel, List<? extends TabListItem> items, int insertionIndex) {
+    private void insertProviderItems(List<? extends TabListItem> items, int insertionIndex) {
         for (TabListItem item : items) {
             if (addOrUpdateCardForItem(
-                    tabModel,
-                    item,
-                    insertionIndex,
-                    /* updateInPlace= */ false,
-                    /* quickMode= */ false)) {
+                    item, insertionIndex, /* updateInPlace= */ false, /* quickMode= */ false)) {
                 insertionIndex++;
             }
         }
@@ -3033,7 +3045,6 @@ public class TabListMediator implements TabListNotificationHandler {
      * the item's current tab data and keeps its model. Otherwise inserts a new card at {@code
      * cardIndex}. A tab group card is filled from the group's first tab.
      *
-     * @param tabModel Used to look up a tab group's tabs.
      * @param item The tab or tab group to show.
      * @param cardIndex The card to refresh, or where to insert the new card.
      * @param updateInPlace Whether to refresh the existing card instead of inserting one.
@@ -3042,11 +3053,7 @@ public class TabListMediator implements TabListNotificationHandler {
      * @return False if the item's tabs no longer exist, so no card was added or refreshed.
      */
     private boolean addOrUpdateCardForItem(
-            TabModel tabModel,
-            TabListItem item,
-            int cardIndex,
-            boolean updateInPlace,
-            boolean quickMode) {
+            TabListItem item, int cardIndex, boolean updateInPlace, boolean quickMode) {
         if (item instanceof TabItem tabItem) {
             Tab tab = getTabById(tabItem.getTabId());
             if (tab == null) return false;
@@ -3059,13 +3066,15 @@ public class TabListMediator implements TabListNotificationHandler {
             return true;
         } else if (item instanceof TabGroupItem groupItem) {
             Token tabGroupId = groupItem.getTabGroupId();
-            List<Tab> groupTabs = tabModel.getTabsInGroup(TabGroupId.fromOptionalToken(tabGroupId));
+            List<Tab> groupTabs = getTabsInGroup(TabGroupId.fromRawToken(tabGroupId));
             if (groupTabs.isEmpty()) return false;
             Tab firstTab = groupTabs.get(0);
+            boolean isCollapsed = groupItem.isCollapsed();
             if (updateInPlace) {
+                mModelList.get(cardIndex).model.set(TabProperties.IS_COLLAPSED, isCollapsed);
                 updateTabInPlace(cardIndex, firstTab, quickMode);
             } else {
-                addTabInfoToModelForGroup(firstTab, tabGroupId, cardIndex);
+                addTabInfoToModelForGroup(firstTab, tabGroupId, cardIndex, isCollapsed);
             }
             // Observe member tabs only when the group card stands in for them (GROUPED). NESTED
             // group headers don't show member tab state.
@@ -3262,14 +3271,12 @@ public class TabListMediator implements TabListNotificationHandler {
      *     grouped tabs unless all tabs in the group are included in the list of tabs to be closed.
      */
     private Set<Tab> filterQuickDeleteTabsForAnimation(List<Tab> tabs) {
-        TabModel tabModel = getCurrentTabModelChecked();
-
         Set<Tab> unfilteredTabs = new HashSet<>(tabs);
         Set<Tab> filteredTabs = new HashSet<>();
         Set<TabGroupId> checkedTabGroupIds = new HashSet<>();
 
         for (Tab tab : tabs) {
-            if (!tabModel.isTabInTabGroup(tab)) {
+            if (!isTabInTabGroup(tab)) {
                 filteredTabs.add(tab);
                 continue;
             }
@@ -3277,11 +3284,13 @@ public class TabListMediator implements TabListNotificationHandler {
             TabGroupId tabGroupId = assumeNonNull(tab.getTabGroupId());
             if (!checkedTabGroupIds.add(tabGroupId)) continue;
 
-            if (unfilteredTabs.containsAll(tabModel.getTabsInGroup(tabGroupId))) {
+            List<Tab> groupTabs = getTabsInGroup(tabGroupId);
+            if (!groupTabs.isEmpty() && unfilteredTabs.containsAll(groupTabs)) {
                 if (TabUiFeatureUtilities.isAndroidTabUiRefactorEnabled()) {
                     // Group cards are resolved directly by group ID.
                     filteredTabs.add(tab);
                 } else {
+                    TabModel tabModel = getCurrentTabModelChecked();
                     Tab groupTab =
                             tabModel.getRepresentativeTabAt(tabModel.representativeIndexOf(tab));
                     if (groupTab != null) {
@@ -3466,9 +3475,8 @@ public class TabListMediator implements TabListNotificationHandler {
      */
     private TextResolver getActionButtonDescriptionTextResolver(Token tabGroupId) {
         return (context) -> {
+            if (getTabCountForGroup(TabGroupId.fromRawToken(tabGroupId)) == 0) return "";
             TabModel tabModel = getCurrentTabModelChecked();
-            if (tabModel.getTabCountForGroup(TabGroupId.fromOptionalToken(tabGroupId)) == 0)
-                return "";
 
             Resources res = context.getResources();
             @TabGroupColorId
@@ -3604,17 +3612,19 @@ public class TabListMediator implements TabListNotificationHandler {
             if (getTabById(tabId) == null) return;
 
             MultiThumbnailMetadata metadata;
-            TabModel tabModel = getCurrentTabModelChecked();
             Token tabGroupId = model.get(TabProperties.TAB_GROUP_HEADER_ID);
-            if (tabGroupId != null
-                    && tabModel.containsTabGroup(TabGroupId.fromOptionalToken(tabGroupId))) {
+            List<Tab> groupTabs =
+                    tabGroupId == null
+                            ? Collections.emptyList()
+                            : getTabsInGroup(TabGroupId.fromRawToken(tabGroupId));
+            if (tabGroupId != null && !groupTabs.isEmpty()) {
+                TabModel tabModel = getCurrentTabModelChecked();
                 @TabGroupColorId
                 int tabGroupColor =
                         tabModel.getTabGroupColorWithFallback(TabGroupId.fromRawToken(tabGroupId));
                 List<Integer> actingTabIds = new ArrayList<>();
                 // Group headers display active indicators for all member tabs.
-                for (Tab groupTab :
-                        tabModel.getTabsInGroup(TabGroupId.fromOptionalToken(tabGroupId))) {
+                for (Tab groupTab : groupTabs) {
                     if (groupTab.isClosing() || groupTab.isDestroyed() || groupTab.isNativePage()) {
                         continue;
                     }
@@ -3712,16 +3722,14 @@ public class TabListMediator implements TabListNotificationHandler {
     private void updateTabGroupMembership(TabGroupItem groupItem) {
         int index = mModelList.indexFromItem(groupItem);
         if (index == TabModel.INVALID_TAB_INDEX) return;
-        TabModel tabModel = getCurrentTabModelChecked();
         Token tabGroupId = groupItem.getTabGroupId();
-        List<Tab> groupTabs = tabModel.getTabsInGroup(TabGroupId.fromOptionalToken(tabGroupId));
+        List<Tab> groupTabs = getTabsInGroup(TabGroupId.fromRawToken(tabGroupId));
         // The observer manager returns a copy since removeObserversForTab() mutates the observed
         // set.
         for (Tab tab : mObserverManager.getObservedTabsInGroup(tabGroupId)) {
             if (!groupTabs.contains(tab)) removeObserversForTab(tab);
         }
-        addOrUpdateCardForItem(
-                tabModel, groupItem, index, /* updateInPlace= */ true, /* quickMode= */ false);
+        addOrUpdateCardForItem(groupItem, index, /* updateInPlace= */ true, /* quickMode= */ false);
     }
 
     /**
@@ -3811,28 +3819,26 @@ public class TabListMediator implements TabListNotificationHandler {
      * tab's property model based on its group membership and the active layout.
      *
      * @param model The {@link PropertyModel} associated with the tab.
-     * @param tabGroupId The {@link Token} identifying the group, or null if the tab is ungrouped.
+     * @param tabGroupId The {@link TabGroupId} identifying the group, or null if the tab is
+     *     ungrouped.
      * @param colorId The {@link TabGroupColorId} to apply to the group indicators.
      */
     void updateTabGroupProperties(
-            PropertyModel model, @Nullable Token tabGroupId, @TabGroupColorId int colorId) {
+            PropertyModel model, @Nullable TabGroupId tabGroupId, @TabGroupColorId int colorId) {
         if (!mTabListConfig.supportsTabGroups || tabGroupId == null) {
             clearTabGroupProperties(model);
             return;
         }
 
         if (model.get(TabProperties.TAB_GROUP_ID) == null) {
-            model.set(TabProperties.TAB_GROUP_HEADER_ID, tabGroupId);
+            model.set(TabProperties.TAB_GROUP_HEADER_ID, tabGroupId.getToken());
             model.set(CARD_TYPE, mTabListLayoutDelegate.getGroupCardType());
         } else {
             model.set(TabProperties.TAB_GROUP_HEADER_ID, null);
         }
 
         updateTabGroupColorViewProvider(
-                EitherGroupId.createLocalId(
-                        new LocalTabGroupId(TabGroupId.fromRawToken(tabGroupId))),
-                model,
-                colorId);
+                EitherGroupId.createLocalId(new LocalTabGroupId(tabGroupId)), model, colorId);
     }
 
     void updateTabGroupColorViewProvider(
@@ -3875,15 +3881,13 @@ public class TabListMediator implements TabListNotificationHandler {
      * @param tabGroupId The ID of the tab group.
      * @param newColor The new color of the tab group.
      */
-    void updateColorForChildTabs(Token tabGroupId, @TabGroupColorId int newColor) {
-        EitherGroupId eitherGroupId =
-                EitherGroupId.createLocalId(
-                        new LocalTabGroupId(TabGroupId.fromRawToken(tabGroupId)));
+    void updateColorForChildTabs(TabGroupId tabGroupId, @TabGroupColorId int newColor) {
+        EitherGroupId eitherGroupId = EitherGroupId.createLocalId(new LocalTabGroupId(tabGroupId));
         boolean foundGroup = false;
         for (int i = 0; i < mModelList.size(); i++) {
             PropertyModel childModel = mModelList.get(i).model;
             if (TabProperties.isTabInGroup(childModel)
-                    && tabGroupId.equals(childModel.get(TabProperties.TAB_GROUP_ID))) {
+                    && tabGroupId.getToken().equals(childModel.get(TabProperties.TAB_GROUP_ID))) {
                 updateTabGroupColorViewProvider(eitherGroupId, childModel, newColor);
                 foundGroup = true;
             } else if (foundGroup) {

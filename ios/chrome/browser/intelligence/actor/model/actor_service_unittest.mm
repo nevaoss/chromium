@@ -4,6 +4,7 @@
 
 #import "ios/chrome/browser/intelligence/actor/model/actor_service.h"
 
+#import <optional>
 #import <set>
 #import <string>
 #import <string_view>
@@ -21,6 +22,7 @@
 #import "base/test/test_future.h"
 #import "base/test/values_test_util.h"
 #import "base/types/expected.h"
+#import "base/values.h"
 #import "components/actor/core/journal_details_builder.h"
 #import "components/actor/core/task_source_info.h"
 #import "components/actor/public/mojom/actor_types.mojom.h"
@@ -28,7 +30,9 @@
 #import "components/optimization_guide/core/optimization_guide_features.h"
 #import "components/optimization_guide/proto/features/actions_data.pb.h"
 #import "components/optimization_guide/proto/hints.pb.h"
+#import "components/policy/core/common/management/scoped_management_service_override_for_testing.h"
 #import "components/prefs/pref_service.h"
+#import "components/sync_preferences/testing_pref_service_syncable.h"
 #import "ios/chrome/app/background_task/features.h"
 #import "ios/chrome/browser/intelligence/actor/model/actor_enterprise_policy_checker_ios.h"
 #import "ios/chrome/browser/intelligence/actor/model/actor_service_factory.h"
@@ -46,6 +50,8 @@
 #import "ios/chrome/browser/intelligence/proto_wrappers/page_context_extractor_java_script_feature.h"
 #import "ios/chrome/browser/optimization_guide/model/optimization_guide_service.h"
 #import "ios/chrome/browser/optimization_guide/model/optimization_guide_service_factory.h"
+#import "ios/chrome/browser/policy/model/browser_management_service.h"
+#import "ios/chrome/browser/policy/model/browser_management_service_factory.h"
 #import "ios/chrome/browser/shared/model/browser/browser_list.h"
 #import "ios/chrome/browser/shared/model/browser/browser_list_factory.h"
 #import "ios/chrome/browser/shared/model/browser/test/test_browser.h"
@@ -157,6 +163,7 @@ namespace actor {
 
 namespace {
 
+constexpr int kPolicyEnabled = 0;
 constexpr int kPolicyDisabled = 1;
 
 // Id of a task that the tests never create.
@@ -213,15 +220,24 @@ class MockActorTask : public ActorTask {
                   std::move(on_stopped)),
         stop_called_(stop_called) {}
 
+  // Records the reason of the next `Stop()` in `stop_reason`.
+  void RecordStopReason(std::optional<ActorTaskStoppedReason>* stop_reason) {
+    stop_reason_ = stop_reason;
+  }
+
   void Stop(ActorTaskStoppedReason stop_reason) override {
     if (stop_called_) {
       *stop_called_ = true;
+    }
+    if (stop_reason_) {
+      *stop_reason_ = stop_reason;
     }
     ActorTask::Stop(stop_reason);
   }
 
  private:
   raw_ptr<bool> stop_called_;
+  raw_ptr<std::optional<ActorTaskStoppedReason>> stop_reason_;
 };
 
 }  // namespace
@@ -1088,6 +1104,149 @@ TEST_F(ActorServiceTest, StopTask) {
   EXPECT_TRUE(HasTask(service, task_id));
   ASSERT_TRUE(
       base::test::RunUntil([&]() { return !HasTask(service, task_id); }));
+}
+
+// Tests that `StopTaskControllingWebState` only stops the task controlling
+// the WebState, and leaves other tasks active.
+TEST_F(ActorServiceTest, StopTaskControllingWebState) {
+  ActorService* service = ActorServiceFactory::GetForProfile(profile_.get());
+  ASSERT_NE(nullptr, service);
+
+  BrowserList* browser_list = BrowserListFactory::GetForProfile(profile_.get());
+  auto test_browser = std::make_unique<TestBrowser>(profile_.get());
+  browser_list->AddBrowser(test_browser.get());
+
+  auto controlled_web_state = std::make_unique<web::FakeWebState>();
+  web::WebState* controlled_web_state_ptr = controlled_web_state.get();
+  test_browser->GetWebStateList()->InsertWebState(
+      std::move(controlled_web_state));
+  auto other_web_state = std::make_unique<web::FakeWebState>();
+  web::WebState* other_web_state_ptr = other_web_state.get();
+  test_browser->GetWebStateList()->InsertWebState(std::move(other_web_state));
+
+  ActorTaskId controlling_task_id = CreateTask(service);
+  service->AddControlledWebState(controlling_task_id, controlled_web_state_ptr);
+  ActorTaskId other_task_id = CreateTask(service);
+  service->AddControlledWebState(other_task_id, other_web_state_ptr);
+
+  service->StopTaskControllingWebState(controlled_web_state_ptr,
+                                       ActorTaskStoppedReason::kStoppedByUser);
+  // The stop is enqueued, so the task is still active until it runs.
+  EXPECT_NE(nullptr, GetTask(service, controlling_task_id));
+
+  ASSERT_TRUE(base::test::RunUntil(
+      [&]() { return !HasTask(service, controlling_task_id); }));
+  EXPECT_NE(nullptr, GetTask(service, other_task_id));
+
+  browser_list->RemoveBrowser(test_browser.get());
+}
+
+// Tests that `StopTaskControllingWebState` stops with the given reason, and
+// that it stops every task controlling the WebState as long as a WebState can
+// still be controlled by several tasks.
+// TODO(crbug.com/592706874): Use a single task once it is enforced.
+TEST_F(ActorServiceTest, StopTaskControllingWebState_MultipleTasks) {
+  ActorService* service = ActorServiceFactory::GetForProfile(profile_.get());
+  ASSERT_NE(nullptr, service);
+
+  BrowserList* browser_list = BrowserListFactory::GetForProfile(profile_.get());
+  auto test_browser = std::make_unique<TestBrowser>(profile_.get());
+  browser_list->AddBrowser(test_browser.get());
+
+  auto fake_web_state = std::make_unique<web::FakeWebState>();
+  web::WebState* fake_web_state_ptr = fake_web_state.get();
+  test_browser->GetWebStateList()->InsertWebState(std::move(fake_web_state));
+
+  std::optional<ActorTaskStoppedReason> first_stop_reason;
+  std::optional<ActorTaskStoppedReason> second_stop_reason;
+  ActorTaskId first_task_id = CreateTask(service);
+  ActorTaskId second_task_id = CreateTask(service);
+  const auto swap_with_recording_task =
+      [&](ActorTaskId task_id,
+          std::optional<ActorTaskStoppedReason>* stop_reason) {
+        auto task = std::make_unique<MockActorTask>(
+            task_id, "Test Task", /*allow_incognito_web_states=*/false,
+            GetJournal(service), GetToolFactory(service),
+            GetProfileContextResolver(service), browser_list,
+            MakeOnStoppedCallback(service, task_id), /*stop_called=*/nullptr);
+        task->RecordStopReason(stop_reason);
+        SwapTask(service, task_id, std::move(task));
+      };
+  swap_with_recording_task(first_task_id, &first_stop_reason);
+  swap_with_recording_task(second_task_id, &second_stop_reason);
+  service->AddControlledWebState(first_task_id, fake_web_state_ptr);
+  service->AddControlledWebState(second_task_id, fake_web_state_ptr);
+
+  service->StopTaskControllingWebState(fake_web_state_ptr,
+                                       ActorTaskStoppedReason::kTabDetached);
+
+  ASSERT_TRUE(base::test::RunUntil([&]() {
+    return !HasTask(service, first_task_id) &&
+           !HasTask(service, second_task_id);
+  }));
+  EXPECT_EQ(ActorTaskStoppedReason::kTabDetached, first_stop_reason);
+  EXPECT_EQ(ActorTaskStoppedReason::kTabDetached, second_stop_reason);
+
+  browser_list->RemoveBrowser(test_browser.get());
+}
+
+// Tests that `StopTaskControllingWebState` stops the task even if the
+// WebState is closed before the enqueued stop runs.
+TEST_F(ActorServiceTest, StopTaskControllingWebState_WebStateClosedFirst) {
+  ActorService* service = ActorServiceFactory::GetForProfile(profile_.get());
+  ASSERT_NE(nullptr, service);
+
+  BrowserList* browser_list = BrowserListFactory::GetForProfile(profile_.get());
+  auto test_browser = std::make_unique<TestBrowser>(profile_.get());
+  browser_list->AddBrowser(test_browser.get());
+
+  auto fake_web_state = std::make_unique<web::FakeWebState>();
+  web::WebState* fake_web_state_ptr = fake_web_state.get();
+  test_browser->GetWebStateList()->InsertWebState(std::move(fake_web_state));
+
+  ActorTaskId task_id = CreateTask(service);
+  service->AddControlledWebState(task_id, fake_web_state_ptr);
+
+  service->StopTaskControllingWebState(fake_web_state_ptr,
+                                       ActorTaskStoppedReason::kStoppedByUser);
+  test_browser->GetWebStateList()->CloseWebStateAt(
+      0, WebStateList::ClosingReason::kUserAction);
+
+  ASSERT_TRUE(
+      base::test::RunUntil([&]() { return !HasTask(service, task_id); }));
+
+  browser_list->RemoveBrowser(test_browser.get());
+}
+
+// Tests that `StopTaskControllingWebState` leaves tasks active when none
+// controls the WebState.
+TEST_F(ActorServiceTest, StopTaskControllingWebState_NotControlled) {
+  ActorService* service = ActorServiceFactory::GetForProfile(profile_.get());
+  ASSERT_NE(nullptr, service);
+
+  ActorTaskId task_id = CreateTask(service);
+  web::FakeWebState uncontrolled_web_state;
+
+  service->StopTaskControllingWebState(&uncontrolled_web_state,
+                                       ActorTaskStoppedReason::kStoppedByUser);
+  FlushCurrentSequence();
+
+  EXPECT_NE(nullptr, GetTask(service, task_id));
+}
+
+// Tests that `StopTaskControllingWebState` leaves tasks active when given no
+// WebState.
+TEST_F(ActorServiceTest, StopTaskControllingWebState_NullWebState) {
+  ActorService* service = ActorServiceFactory::GetForProfile(profile_.get());
+  ASSERT_NE(nullptr, service);
+
+  ActorTaskId task_id = CreateTask(service);
+
+  service->StopTaskControllingWebState(nullptr,
+                                       ActorTaskStoppedReason::kStoppedByUser);
+  FlushCurrentSequence();
+
+  EXPECT_NE(nullptr, GetTask(service, task_id));
 }
 
 // Test that a task-scoped observer only receives updates for its task and
@@ -2540,6 +2699,43 @@ TEST_F(ActorServiceTest, Create_BlockedByEnterprisePolicy) {
   ActorTaskId task_id = CreateTask(service);
   EXPECT_TRUE(task_id.is_null());
   EXPECT_EQ(std::nullopt, service->GetActiveTaskState());
+}
+
+// Tests that `CanActOnWeb()` follows the enterprise policy and returns false
+// after `Shutdown()`.
+TEST_F(ActorServiceTest, CanActOnWebFollowsEnterprisePolicy) {
+  ActorService* service = ActorServiceFactory::GetForProfile(profile_.get());
+  ASSERT_NE(nullptr, service);
+  EXPECT_TRUE(service->CanActOnWeb());
+
+  profile_->GetPrefs()->SetInteger(prefs::kGeminiActOnWebSettings,
+                                   kPolicyDisabled);
+  EXPECT_FALSE(service->CanActOnWeb());
+
+  profile_->GetPrefs()->ClearPref(prefs::kGeminiActOnWebSettings);
+  EXPECT_TRUE(service->CanActOnWeb());
+
+  service->Shutdown();
+  EXPECT_FALSE(service->CanActOnWeb());
+}
+
+// Tests that a managed profile cannot create tasks until an admin enables the
+// enterprise policy.
+TEST_F(ActorServiceTest, ManagedProfileRequiresPolicyEnabledByAdmin) {
+  policy::ScopedManagementServiceOverrideForTesting management_override(
+      policy::BrowserManagementServiceFactory::GetForProfile(profile_.get()),
+      policy::EnterpriseManagementAuthority::CLOUD);
+  ActorService* service = ActorServiceFactory::GetForProfile(profile_.get());
+  ASSERT_NE(nullptr, service);
+
+  EXPECT_FALSE(service->CanActOnWeb());
+  EXPECT_TRUE(CreateTask(service).is_null());
+
+  profile_->GetTestingPrefService()->SetManagedPref(
+      prefs::kGeminiActOnWebSettings, base::Value(kPolicyEnabled));
+
+  EXPECT_TRUE(service->CanActOnWeb());
+  EXPECT_FALSE(CreateTask(service).is_null());
 }
 
 // Test that disabling web actuation via enterprise policy stops all active

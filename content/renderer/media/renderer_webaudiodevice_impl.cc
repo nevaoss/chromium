@@ -423,8 +423,8 @@ void RendererWebAudioDeviceImpl::Pause() {
                sink_descriptor_.SinkId().Utf8());
   SendLogMessage(base::StringPrintf("%s", __func__));
   // Pause the silent sink suspender before pausing the sink so that any
-  // asynchronous Render() callbacks arriving from `sink_` after Pause() returns
-  // are dropped rather than forwarded to WebAudio.
+  // asynchronous `Render()` callbacks arriving from `sink_` after `Pause()`
+  // returns are dropped rather than forwarded to WebAudio.
   if (silent_sink_suspender_) {
     silent_sink_suspender_->OnPaused();
   }

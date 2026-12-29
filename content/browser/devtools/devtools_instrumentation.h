@@ -12,6 +12,8 @@
 #include <optional>
 #include <vector>
 
+#include "base/functional/callback_forward.h"
+#include "base/memory/scoped_refptr.h"
 #include "base/memory/stack_allocated.h"
 #include "base/types/optional_ref.h"
 #include "base/unguessable_token.h"
@@ -38,12 +40,18 @@
 #include "services/network/public/mojom/url_loader_factory.mojom-forward.h"
 #include "services/network/public/mojom/url_response_head.mojom-forward.h"
 #include "third_party/blink/public/common/page/drag_operation.h"
+#include "third_party/blink/public/mojom/choosers/file_chooser.mojom-forward.h"
 #include "third_party/blink/public/mojom/devtools/inspector_issue.mojom-forward.h"
 #include "third_party/blink/public/mojom/drag/drag.mojom-forward.h"
 #include "third_party/blink/public/mojom/navigation/navigation_params.mojom-forward.h"
 #include "third_party/blink/public/mojom/speculation_rules/speculation_rules.mojom-forward.h"
+#include "ui/shell_dialogs/select_file_dialog.h"
 
 class GURL;
+
+namespace base {
+class FilePath;
+}
 
 namespace blink {
 struct UserAgentMetadata;
@@ -79,6 +87,7 @@ class BackForwardCacheCanStoreTreeResult;
 class BrowserContext;
 class DedicatedWorkerHost;
 class DevToolsAgentHostImpl;
+class FileSelectListener;
 class FrameTree;
 class FrameTreeNode;
 class NavigationRequest;
@@ -102,26 +111,23 @@ namespace devtools_instrumentation {
 
 // Struct which holds output parameters for functions such as
 // `ApplyEmulationOverrides`.
-// TODO(robertlin): Make `ApplyNetworkRequestOverrides` use this struct as well.
 struct DevtoolsOverriddenOutputParams {
   bool user_agent_overridden = false;
   bool accept_language_overridden = false;
 };
 
 // If this function overrides the `User-Agent` header value, it sets
-// `devtools_user_agent_overridden` to true; otherwise, false. If
+// `user_agent_overridden` in the returned struct to true; otherwise, false. If
 // this function overrides the `Accept-Language` header, it sets
-// `devtools_accept_language_overridden` to true; otherwise, false. If
-// this function overrides the `Referrer` header, it sets `referrer_override` to
-// the new Referrer header value. Network overrides are only applied by sessions
-// whose client may attach to `url`.
-void ApplyNetworkRequestOverrides(
+// `accept_language_overridden` in the returned struct to true; otherwise,
+// false. If this function overrides the `Referrer` header, it sets
+// `referrer_override` to the new Referrer header value. Network overrides are
+// only applied by sessions whose client may attach to `url`.
+DevtoolsOverriddenOutputParams ApplyNetworkRequestOverrides(
     FrameTreeNode* frame_tree_node,
     const GURL& url,
     blink::mojom::BeginNavigationParams* begin_params,
     bool* report_raw_headers,
-    bool* devtools_user_agent_overridden,
-    bool* devtools_accept_language_overridden,
     GURL* referrer_override);
 
 // Called on a navigation redirect to `redirect_url`. In `headers`, reverts the
@@ -541,6 +547,23 @@ void UpdateDeviceRequestPrompt(RenderFrameHost* render_frame_host,
 void CleanUpDeviceRequestPrompt(RenderFrameHost* render_frame_host,
                                 DevtoolsDeviceRequestPromptInfo* prompt_info);
 
+// Gives active `PageHandler` sessions attached to `render_frame_host` a chance
+// to intercept a file chooser dialog in the browser process. Returns
+// `std::nullopt` if not intercepted. Otherwise returns a cancellation closure
+// (which may be null) that the caller may optionally run if the chooser is torn
+// down before DevTools handles it. `callback`/`listener` may be invoked
+// synchronously before this returns, and running the returned closure after
+// DevTools has already handled the chooser is a no-op.
+std::optional<base::OnceClosure> MaybeInterceptFileChooser(
+    RenderFrameHost& render_frame_host,
+    ui::SelectFileDialog::Type type,
+    base::OnceCallback<void(std::optional<std::vector<base::FilePath>>)>
+        callback);
+std::optional<base::OnceClosure> MaybeInterceptFileChooser(
+    RenderFrameHost& render_frame_host,
+    const blink::mojom::FileChooserParams& params,
+    scoped_refptr<FileSelectListener> listener);
+
 // Notifies the active FedCmHandlers that a FedCM request is starting.
 // `intercept` should be set to true if the handler is active.
 // `disable_delay` should be set to true if the handler wants to disable
@@ -594,6 +617,10 @@ bool ApplyNetworkCookieControlsOverrides(
 bool ApplyNetworkCookieControlsOverrides(
     DevToolsAgentHostImpl* params,
     net::CookieSettingOverrides& overrides);
+
+// Returns the DevTools frame token of the nearest ancestor (including `rfh`)
+// that would own a RenderFrameDevToolsAgentHost (i.e. a local root).
+base::UnguessableToken GetDevToolsFrameToken(RenderFrameHostImpl& rfh);
 
 }  // namespace devtools_instrumentation
 

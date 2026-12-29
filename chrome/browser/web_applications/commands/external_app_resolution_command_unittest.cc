@@ -13,14 +13,19 @@
 #include "base/command_line.h"
 #include "base/containers/flat_map.h"
 #include "base/containers/to_vector.h"
+#include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
+#include "base/location.h"
 #include "base/memory/raw_ptr.h"
 #include "base/run_loop.h"
 #include "base/strings/string_number_conversions.h"
+#include "base/strings/to_string.h"
+#include "base/task/sequenced_task_runner.h"
 #include "base/test/bind.h"
 #include "base/test/gtest_util.h"
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/scoped_command_line.h"
+#include "base/test/scoped_feature_list.h"
 #include "base/test/test_future.h"
 #include "chrome/browser/web_applications/commands/internal/callback_command.h"
 #include "chrome/browser/web_applications/external_install_options.h"
@@ -54,6 +59,7 @@
 #include "components/services/app_service/public/cpp/app_launch_params.h"
 #include "components/services/app_service/public/cpp/app_launch_util.h"
 #include "components/services/app_service/public/cpp/icon_info.h"
+#include "components/webapps/browser/features.h"
 #include "components/webapps/browser/install_result_code.h"
 #include "components/webapps/browser/installable/installable_logging.h"
 #include "components/webapps/browser/web_contents/web_app_url_loader.h"
@@ -1344,7 +1350,20 @@ TEST_F(ExternalAppResolutionCommandTest,
                   webapps::WebappInstallSource::EXTERNAL_POLICY, 1)));
 }
 
-TEST_F(ExternalAppResolutionCommandTest, CrossOriginCommittedOriginRejected) {
+class ExternalAppResolutionCommandThrottleDisabledTest
+    : public ExternalAppResolutionCommandTest {
+ public:
+  ExternalAppResolutionCommandThrottleDisabledTest() {
+    disable_throttle_.InitAndDisableFeature(
+        webapps::features::kWebAppSharedWebContentsNavigationThrottle);
+  }
+
+ private:
+  base::test::ScopedFeatureList disable_throttle_;
+};
+
+TEST_F(ExternalAppResolutionCommandThrottleDisabledTest,
+       CrossOriginCommittedOriginRejected) {
   base::HistogramTester tester;
   const GURL kCrossOriginUrl("https://other-origin.com/path/index.html");
   ExternalInstallOptions install_options(
@@ -1386,5 +1405,165 @@ TEST_F(ExternalAppResolutionCommandDeathTest,
       /*placeholder_app_id=*/std::nullopt, base::DoNothing()));
 }
 
+TEST_F(ExternalAppResolutionCommandTest,
+       FallbackFetchesIconsWhenAboutBlankLoadedSafely) {
+  const GURL kFallbackIconUrl("https://example.com/fallback_icon.png");
+  ExternalInstallOptions install_options(
+      kWebAppUrl, mojom::UserDisplayMode::kBrowser,
+      ExternalInstallSource::kExternalPolicy);
+
+  auto& page_state =
+      fake_web_contents_manager().GetOrCreatePageState(kWebAppUrl);
+  page_state.url_load_result = webapps::WebAppUrlLoaderResult::kUrlLoaded;
+  page_state.return_null_manifest = true;
+  page_state.opt_metadata =
+      FakeWebContentsManager::CreateMetadataWithIconAndTitle(
+          u"Fallback App", kFallbackIconUrl, 144);
+
+  int prepare_for_load_calls = 0;
+  fake_web_contents_manager().SetPrepareForLoadCallback(
+      base::BindLambdaForTesting([&](content::WebContents*) {
+        ++prepare_for_load_calls;
+        return webapps::WebAppUrlLoaderResult::kUrlLoaded;
+      }));
+
+  bool icon_fetched = false;
+  auto& icon_state =
+      fake_web_contents_manager().GetOrCreateIconState(kFallbackIconUrl);
+  icon_state.bitmaps = {CreateSquareIcon(144, SK_ColorRED)};
+  icon_state.on_icon_fetched =
+      base::BindLambdaForTesting([&]() { icon_fetched = true; });
+
+  auto result = InstallAndWait(install_options);
+  fake_web_contents_manager().SetPrepareForLoadCallback(base::NullCallback());
+
+  EXPECT_EQ(prepare_for_load_calls, 2);
+  EXPECT_EQ(result.code, webapps::InstallResultCode::kSuccessNewInstall);
+  ASSERT_TRUE(result.app_id.has_value());
+  EXPECT_TRUE(icon_fetched);
+  const WebApp* app = registrar().GetAppById(*result.app_id);
+  ASSERT_TRUE(app);
+  EXPECT_FALSE(app->is_generated_icon());
+}
+
+TEST_F(ExternalAppResolutionCommandTest,
+       FallbackSkipsGetIconsWhenAboutBlankLoadFails) {
+  const GURL kFallbackIconUrl("https://example.com/fallback_icon.png");
+  const std::vector<webapps::WebAppUrlLoaderResult> failure_results = {
+      webapps::WebAppUrlLoaderResult::kRedirectedUrlLoaded,
+      webapps::WebAppUrlLoaderResult::kFailedErrorPageLoaded,
+  };
+
+  bool icon_fetched = false;
+  for (size_t i = 0; i < failure_results.size(); ++i) {
+    const webapps::WebAppUrlLoaderResult failure_result = failure_results[i];
+    SCOPED_TRACE(base::ToString(failure_result));
+    icon_fetched = false;
+    const GURL install_url("https://example.com/fallback_" +
+                           base::NumberToString(i) + ".html");
+    ExternalInstallOptions install_options(
+        install_url, mojom::UserDisplayMode::kBrowser,
+        ExternalInstallSource::kExternalPolicy);
+
+    auto& page_state =
+        fake_web_contents_manager().GetOrCreatePageState(install_url);
+    page_state.url_load_result = webapps::WebAppUrlLoaderResult::kUrlLoaded;
+    page_state.return_null_manifest = true;
+    page_state.opt_metadata =
+        FakeWebContentsManager::CreateMetadataWithIconAndTitle(
+            u"Fallback App", kFallbackIconUrl, 144);
+
+    int prepare_for_load_calls = 0;
+    fake_web_contents_manager().SetPrepareForLoadCallback(
+        base::BindLambdaForTesting([&](content::WebContents*) {
+          ++prepare_for_load_calls;
+          return prepare_for_load_calls == 1
+                     ? webapps::WebAppUrlLoaderResult::kUrlLoaded
+                     : failure_result;
+        }));
+
+    auto& icon_state =
+        fake_web_contents_manager().GetOrCreateIconState(kFallbackIconUrl);
+    icon_state.bitmaps = {CreateSquareIcon(144, SK_ColorRED)};
+    icon_state.on_icon_fetched =
+        base::BindLambdaForTesting([&]() { icon_fetched = true; });
+
+    auto result = InstallAndWait(install_options);
+    fake_web_contents_manager().SetPrepareForLoadCallback(base::NullCallback());
+    icon_state.on_icon_fetched = base::NullCallback();
+
+    EXPECT_EQ(prepare_for_load_calls, 2);
+    EXPECT_EQ(result.code, webapps::InstallResultCode::kSuccessNewInstall);
+    ASSERT_TRUE(result.app_id.has_value());
+    EXPECT_FALSE(icon_fetched);
+    const WebApp* app = registrar().GetAppById(*result.app_id);
+    ASSERT_TRUE(app);
+    EXPECT_TRUE(app->is_generated_icon());
+  }
+}
+
+TEST_F(ExternalAppResolutionCommandTest,
+       FallbackAbortsWhenWebContentsDestroyedDuringAboutBlankLoad) {
+  const GURL kFallbackIconUrl("https://example.com/fallback_icon.png");
+  ExternalInstallOptions install_options(
+      kWebAppUrl, mojom::UserDisplayMode::kBrowser,
+      ExternalInstallSource::kExternalPolicy);
+
+  auto& page_state =
+      fake_web_contents_manager().GetOrCreatePageState(kWebAppUrl);
+  page_state.url_load_result = webapps::WebAppUrlLoaderResult::kUrlLoaded;
+  page_state.return_null_manifest = true;
+  page_state.opt_metadata =
+      FakeWebContentsManager::CreateMetadataWithIconAndTitle(
+          u"Fallback App", kFallbackIconUrl, 144);
+
+  int prepare_for_load_calls = 0;
+  fake_web_contents_manager().SetPrepareForLoadCallback(
+      base::BindLambdaForTesting([&](content::WebContents*) {
+        ++prepare_for_load_calls;
+        return prepare_for_load_calls == 1
+                   ? webapps::WebAppUrlLoaderResult::kUrlLoaded
+                   : webapps::WebAppUrlLoaderResult::
+                         kFailedWebContentsDestroyed;
+      }));
+
+  bool icon_fetched = false;
+  auto& icon_state =
+      fake_web_contents_manager().GetOrCreateIconState(kFallbackIconUrl);
+  icon_state.bitmaps = {CreateSquareIcon(144, SK_ColorRED)};
+  icon_state.on_icon_fetched =
+      base::BindLambdaForTesting([&icon_fetched]() { icon_fetched = true; });
+
+  auto result = InstallAndWait(install_options);
+  fake_web_contents_manager().SetPrepareForLoadCallback(base::NullCallback());
+
+  EXPECT_EQ(prepare_for_load_calls, 2);
+  EXPECT_EQ(result.code, webapps::InstallResultCode::kWebContentsDestroyed);
+  EXPECT_FALSE(result.app_id.has_value());
+  EXPECT_FALSE(icon_fetched);
+}
+
+TEST_F(ExternalAppResolutionCommandTest,
+       ManifestIconFetchPrimaryPageChangedAborts) {
+  const GURL kIconUrl("https://example.com/path/icon.png");
+  ExternalInstallOptions install_options(
+      kWebAppUrl, mojom::UserDisplayMode::kBrowser,
+      ExternalInstallSource::kExternalPolicy);
+  SetPageState(install_options);
+  auto& state = fake_web_contents_manager().GetOrCreatePageState(kWebAppUrl);
+  state.opt_manifest = state.opt_manifest->ToBuilder()
+                           .SetIcons({CreateSquareImageResource(
+                               kIconUrl, 144, {IconPurpose::ANY})})
+                           .BuildChecked();
+  fake_web_contents_manager()
+      .GetOrCreateIconState(kIconUrl)
+      .trigger_primary_page_changed_if_fetched = true;
+
+  auto result = InstallAndWait(install_options);
+  EXPECT_EQ(result.code,
+            webapps::InstallResultCode::kCancelledDueToMainFrameNavigation);
+  EXPECT_FALSE(result.app_id.has_value());
+  EXPECT_FALSE(registrar().GetAppById(kWebAppId));
+}
 }  // namespace
 }  // namespace web_app

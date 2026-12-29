@@ -554,8 +554,8 @@ are declared in tools/grit/grit_args.gni.
       <message name="IDS_DISABLE" desc="Used for Disable on buttons">
         Disable
       </message>
-      <!-- Search strings are only used in webui. These aren't needed on android unless are enabled. -->
-      <if expr="not is_android or enable_extensions_core">
+      <!-- Search strings are only used in webui. These are not needed on Android unless extensions or WebUI bookmarks are enabled. -->
+      <if expr="not is_android or enable_extensions_core or enable_webui_bookmarks">
         <message name="IDS_SEARCH_CLEARED" desc="Message announced to screenreader users when search is cleared.">
           Search cleared
         </message>
@@ -1466,9 +1466,6 @@ are declared in tools/grit/grit_args.gni.
           <message name="IDS_PASTE" desc="The text label of the Paste menu item" meaning="'Paste' menu command in sentence case">
             &amp;Paste
           </message>
-          <message name="IDS_DELETE" desc="The text label of the Delete menu item (which deletes selected text without copying to clipboard)">
-            &amp;Delete
-          </message>
           <message name="IDS_FIND" desc="The text label of the Find... menu item">
             &amp;Find...
           </message>
@@ -1544,9 +1541,6 @@ are declared in tools/grit/grit_args.gni.
           <message name="IDS_PASTE" desc="In Title Case: The text label of the Paste menu item" meaning="'Paste' menu command for Mac">
             &amp;Paste
           </message>
-          <message name="IDS_DELETE" desc="In Title Case: The text label of the Delete menu item (which deletes selected text without copying to clipboard)">
-            &amp;Delete
-          </message>
           <message name="IDS_FIND" desc="In Title Case: The text label of the Find... menu item">
             &amp;Find...
           </message>
@@ -1606,6 +1600,19 @@ are declared in tools/grit/grit_args.gni.
 
 
 
+        </if>
+      </if>
+
+      <if expr="not is_android or enable_webui_bookmarks">
+        <if expr="not use_titlecase">
+          <message name="IDS_DELETE" desc="The text label of the Delete menu item (which deletes selected text without copying to clipboard)">
+            &amp;Delete
+          </message>
+        </if>
+        <if expr="use_titlecase">
+          <message name="IDS_DELETE" desc="In Title Case: The text label of the Delete menu item (which deletes selected text without copying to clipboard)">
+            &amp;Delete
+          </message>
         </if>
       </if>
 
@@ -8623,10 +8630,10 @@ Keep your key file in a safe place. You will need it to create new versions of y
       <message name="IDS_NTP_WIDGET_PLATFORM_ONBOARDING_TRY_PRESET_BUTTON" translateable="false" desc="Label of the button in the New Tab Page onboarding banner that switches the page to a preset so that the user can try it.">
         Try <ph name="PRESET_NAME">$1<ex>Productivity</ex></ph> preset
       </message>
-      <message name="IDS_NTP_WIDGET_PLATFORM_ONBOARDING_DISMISS_BUTTON" translateable="false" desc="Label of the button in the New Tab Page onboarding banner that dismisses the banner without changing the page.">
+      <message name="IDS_NTP_WIDGET_PLATFORM_ONBOARDING_DISABLE_BUTTON" translateable="false" desc="Label of the button in the New Tab Page onboarding banner that disables the banner without changing the page.">
         Keep my page as it is
       </message>
-      <message name="IDS_NTP_WIDGET_PLATFORM_ONBOARDING_KEEP_PRESET_BUTTON" translateable="false" desc="Label of the button in the New Tab Page onboarding banner that keeps the preset the user is currently trying and dismisses the banner.">
+      <message name="IDS_NTP_WIDGET_PLATFORM_ONBOARDING_KEEP_PRESET_BUTTON" translateable="false" desc="Label of the button in the New Tab Page onboarding banner that keeps the preset the user is currently trying and disables the banner.">
         Keep <ph name="PRESET_NAME">$1<ex>Productivity</ex></ph>
       </message>
       <message name="IDS_NTP_WIDGET_PLATFORM_ONBOARDING_SWITCH_BACK_BUTTON" translateable="false" desc="Label of the button in the New Tab Page onboarding banner that stops trying a preset and switches the page back to the preset it used before.">
@@ -8834,6 +8841,31 @@ Keep your key file in a safe place. You will need it to create new versions of y
       <message name="IDS_SIDE_PANEL_HEADER_MORE_INFO_BUTTON_TOOLTIP" desc="The tooltip for the side panel more info button.">
         More info
       </message>
+
+      <!-- Agents flyout strings -->
+      <if expr="not is_android">
+        <message name="IDS_AGENTS_FLYOUT_TITLE" desc="Placeholder title of the agents flyout shown from an agent's toolbar button." translateable="false">
+          Agents
+        </message>
+        <message name="IDS_AGENTS_FLYOUT_NEW_CONVERSATION" desc="Placeholder label of the agents flyout button that starts a new conversation with the agent." translateable="false">
+          New
+        </message>
+        <message name="IDS_AGENTS_FLYOUT_CHAT_ABOUT_TAB" desc="Placeholder label of the agents flyout button that starts a conversation with the agent about the current tab." translateable="false">
+          Chat about tab
+        </message>
+        <message name="IDS_AGENTS_FLYOUT_STATUS_ONGOING" desc="Placeholder accessible label for a conversation in the agents flyout that the agent is still working on." translateable="false">
+          Agent is working
+        </message>
+        <message name="IDS_AGENTS_FLYOUT_STATUS_NEEDS_HUMAN_INPUT" desc="Placeholder accessible label for a conversation in the agents flyout that is waiting for the user to respond." translateable="false">
+          Agent needs your input
+        </message>
+        <message name="IDS_AGENTS_FLYOUT_STATUS_FINISHED" desc="Placeholder accessible label for a conversation in the agents flyout that the agent has completed." translateable="false">
+          Completed
+        </message>
+        <message name="IDS_AGENTS_FLYOUT_STATUS_FAILED" desc="Placeholder accessible label for a conversation in the agents flyout that stopped because of an error." translateable="false">
+          Failed
+        </message>
+      </if>
 
       <!-- Bookmarks strings -->
       <message name="IDS_BOOKMARKS_MOVE_TO_ACCOUNT_DIALOG_TITLE" desc="Title for the dialog that offers the user to move a bookmark from their device to their signed-in account.">
@@ -9311,6 +9343,15 @@ Keep your key file in a safe place. You will need it to create new versions of y
       </message>
       <message name="IDS_READING_MODE_AI_PLAYBACK_HEADER_TITLE" desc="Title for the AI Playback header in Reading Mode.">
         AI Playback
+      </message>
+      <message name="IDS_READING_MODE_AI_PLAYBACK_FEEDBACK_USEFUL" desc="Spoken by screen readers when the thumbs up button in the AI Playback header gets focus, and shown as its tooltip.">
+        Useful audio
+      </message>
+      <message name="IDS_READING_MODE_AI_PLAYBACK_FEEDBACK_NOT_USEFUL" desc="Spoken by screen readers when the thumbs down button in the AI Playback header gets focus, and shown as its tooltip.">
+        Not useful audio
+      </message>
+      <message name="IDS_READING_MODE_AI_PLAYBACK_FEEDBACK_TOAST" desc="Toast message shown after submitting AI Playback feedback.">
+        Thank you! Your feedback helps.
       </message>
       <message name="IDS_READING_MODE_AI_PLAYBACK_FEEDBACK_DIALOG_TITLE" desc="Title for the negative feedback checklist dialog in AI Playback.">
         What went wrong?
@@ -10413,11 +10454,11 @@ Keep your key file in a safe place. You will need it to create new versions of y
       <message name="IDS_ACCNAME_TAB_SEARCH" desc="The accessible name for the Tab Search bubble.">
         Search tabs
       </message>
-      <message name="IDS_ACCNAME_TAB_SCROLL_LEADING" desc="The accessible name for the TabStrip leading scroll button.">
-        Scroll towards the first tab
+      <message name="IDS_ACCNAME_TAB_SCROLL_LEADING" desc="The tooltip and accessible name for the TabStrip leading scroll button.">
+        Scroll tabs backwards
       </message>
-      <message name="IDS_ACCNAME_TAB_SCROLL_TRAILING" desc="The accessible name for the TabStrip trailing scroll button.">
-        Scroll towards the last tab
+      <message name="IDS_ACCNAME_TAB_SCROLL_TRAILING" desc="The tooltip and accessible name for the TabStrip trailing scroll button.">
+        Scroll tabs forward
       </message>
       <message name="IDS_ACCNAME_MUTE_TAB" desc="The accessible name for the Mute tab button.">
         Mute tab
@@ -11464,7 +11505,7 @@ Check your passwords anytime in <ph name="GOOGLE_PASSWORD_MANAGER">$1<ex>Google 
         <message name="IDS_TAB_CXMENU_SOUND_UNMUTE_SITE" desc="The label of the tab context menu item for unmuting one or more sites. NOTE: If having no explicit # makes the phrasing awkward, feel free to add a # as necessary. [ICU Syntax]">
           {NUM_TABS, plural, =1 {Unmute site} other {Unmute sites}}
         </message>
-        <message name="IDS_TAB_CXMENU_COPY_LINKS" desc="The label of the tab context menu item for copying one or more links. [ICU Syntax]">
+        <message name="IDS_TAB_CXMENU_COPY_LINKS" desc="The label of the tab context menu item for copying one or more links. [ICU Syntax]" formatter_data="android_java">
           {NUM_TABS, plural, =1 {Copy link} other {Copy links}}
         </message>
         <message name="IDS_TAB_CXMENU_READ_LATER" desc="The label of the tab context menu item for adding one or more tabs to Read later.">
@@ -11586,7 +11627,7 @@ Check your passwords anytime in <ph name="GOOGLE_PASSWORD_MANAGER">$1<ex>Google 
         <message name="IDS_TAB_CXMENU_SOUND_UNMUTE_SITE" desc="In Title Case: The label of the tab context menu item for unmuting one or more sites. NOTE: If having no explicit # makes the phrasing awkward, feel free to add a # as necessary. [ICU Syntax]">
           {NUM_TABS, plural, =1 {Unmute Site} other {Unmute Sites}}
         </message>
-        <message name="IDS_TAB_CXMENU_COPY_LINKS" desc="In Title Case: The label of the tab context menu item for copying one or more links. [ICU Syntax]">
+        <message name="IDS_TAB_CXMENU_COPY_LINKS" desc="In Title Case: The label of the tab context menu item for copying one or more links. [ICU Syntax]" formatter_data="android_java">
           {NUM_TABS, plural, =1 {Copy Link} other {Copy Links}}
         </message>
         <message name="IDS_TAB_CXMENU_READ_LATER" desc="In Title Case: The label of the tab context menu item for adding one or more tabs to Read later.">
@@ -17898,6 +17939,9 @@ Please help our engineers fix this problem. Tell us what happened right before y
     </message>
 
     <!-- Toast Strings-->
+    <message name="IDS_LINK_COPIED_TOAST_BODY" desc="Text on a toast notification that is shown when one or more links are successfully copied. [ICU Syntax]" formatter_data="android_java">
+      {LINKS, plural, =1 {Link copied} other {Links copied}}
+    </message>
     <if expr="not is_android">
       <message name="IDS_TOAST_MENU_BUTTON_NAME" desc="Accessible name of the 3-dot button to open the menu attached to the toast.">
         More actions
@@ -17928,9 +17972,6 @@ Please help our engineers fix this problem. Tell us what happened right before y
       </message>
       <message name="IDS_MULTISTEP_FILTER_IPH_BODY_SCREENREADER" is_accessibility_with_no_ui="true" desc="Screenreader text shown in the IPH bubble for educating users about Multistep Filter." translateable="false">
         Chrome can now suggest your recent filters and search details, helping you pick up where you left off or compare options across sites
-      </message>
-      <message name="IDS_LINK_COPIED_TOAST_BODY" desc="Text on a toast notification that is shown when one or more links are successfully copied. [ICU Syntax]">
-        {LINKS, plural, =1 {Link copied} other {Links copied}}
       </message>
       <message name="IDS_IMAGE_COPIED_TOAST_BODY" desc="Text on a toast notification that is shown when an image is successfully copied.">
         Image copied

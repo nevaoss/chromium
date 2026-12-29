@@ -33,11 +33,9 @@
 #include "chrome/browser/glic/common/glic_navigation.h"
 #include "chrome/browser/glic/experimental_triggering/glic_experimental_triggering_manager.h"
 #include "chrome/browser/glic/glic_enums.h"
-#include "chrome/browser/glic/glic_metrics.h"
 #include "chrome/browser/glic/glic_pref_names.h"
 #include "chrome/browser/glic/glic_profile_manager.h"
 #include "chrome/browser/glic/glic_settings_util.h"
-#include "chrome/browser/glic/host/auth_controller.h"
 #include "chrome/browser/glic/host/context/glic_pin_candidate_provider.h"
 #include "chrome/browser/glic/host/context/glic_tab_data.h"
 #include "chrome/browser/glic/host/context/glic_tab_data_observer.h"
@@ -47,9 +45,8 @@
 #include "chrome/browser/glic/host/glic_annotation_manager.h"
 #include "chrome/browser/glic/host/glic_assistant_switcher.h"
 #include "chrome/browser/glic/host/glic_client_data_storage.h"
-#include "chrome/browser/glic/host/glic_cookie_synchronizer.h"
 #include "chrome/browser/glic/host/glic_drive_picker_types.h"
-#include "chrome/browser/glic/host/glic_page_handler.h"
+#include "chrome/browser/glic/host/glic_script_tool_rejection_handler.h"
 #include "chrome/browser/glic/host/glic_skills_manager.h"
 #include "chrome/browser/glic/host/glic_synthetic_trial_manager.h"
 #include "chrome/browser/glic/host/glic_web_client_access.h"
@@ -414,7 +411,7 @@ class GlicWebClientHandler
       Host* host,
       content::BrowserContext* browser_context,
       mojo::PendingReceiver<mojom::WebClientHandler> receiver,
-      base::OnceClosure disconnect_callback,
+      WebClientDisconnectCallback disconnect_callback,
       WebClientStateChangedCallback state_changed_callback)
       : profile_(Profile::FromBrowserContext(browser_context)),
         metric_reporter_(profile_),
@@ -492,6 +489,11 @@ class GlicWebClientHandler
                                                     std::move(callback));
   }
 
+  void UpdateConversationStatus(mojom::ConversationStatusPtr status) override {
+    LogApiRequest(GlicHostApiRequestId::kUpdateConversationStatus);
+    host().instance_delegate().OnConversationStatusChanged(std::move(status));
+  }
+
   void OpenLinkInPopup(const ::GURL& url,
                        int32_t popup_width,
                        int32_t popup_height) override {
@@ -499,7 +501,10 @@ class GlicWebClientHandler
       return;
     }
 
-    content::WebContents* parent_web_contents = host_->webui_contents();
+    content::WebContents* parent_web_contents = host_->active_web_contents();
+    if (!parent_web_contents) {
+      return;
+    }
     gfx::NativeView native_view = parent_web_contents->GetContentNativeView();
     const display::Display& display =
         display::Screen::Get()->GetDisplayNearestView(native_view);
@@ -893,7 +898,7 @@ class GlicWebClientHandler
     const GaiaId expected_gaia(options->account_id);
     manager->ShowDrivePicker(
         drive_picker_owner_token_, expected_gaia, is_panel_showing,
-        host_->webui_contents(),
+        host_->active_web_contents(),
         base::BindOnce(
             [](ShowDrivePickerCallback cb,
                base::expected<std::vector<GlicDriveFileSelection>,
@@ -1078,7 +1083,7 @@ class GlicWebClientHandler
       return;
     }
 
-    content::WebContents* web_contents = host().webui_contents();
+    content::WebContents* web_contents = host().active_web_contents();
     ui::WindowAndroid* window_android =
         web_contents ? web_contents->GetTopLevelNativeWindow() : nullptr;
     if (!window_android) {
@@ -1573,12 +1578,7 @@ class GlicWebClientHandler
 
   void SyncCookies(SyncCookiesCallback callback) override {
     LogApiRequest(GlicHostApiRequestId::kRefreshSignInCookies);
-    if (auto* auth_controller = glic_service_->GetAuthController()) {
-      auth_controller->ForceSyncCookies(GlicCookieSyncTrigger::kGlicClient,
-                                        std::move(callback));
-    } else {
-      std::move(callback).Run(true);
-    }
+    std::move(callback).Run(true);
   }
 
   void ClientErrorDialogStateChanged(
@@ -1587,17 +1587,11 @@ class GlicWebClientHandler
     if (shown_dialog_type) {
       metric_reporter_.RecordEnumeration("Api.Client.ErrorDialogShown",
                                          *shown_dialog_type);
-      if (auto* auth_controller = glic_service_->GetAuthController()) {
-        auth_controller->OnClientError();
-      }
     }
   }
 
   void ReportClientTransientError(
       mojo_base::mojom::AbslStatusCode status_code) override {
-    if (auto* auth_controller = glic_service_->GetAuthController()) {
-      auth_controller->OnClientTransientError(status_code);
-    }
     metric_reporter_.RecordSparse("Api.Client.TransientError",
                                   static_cast<int>(status_code));
   }
@@ -1704,6 +1698,12 @@ class GlicWebClientHandler
     }
   }
 
+  void ReportScriptToolRejections(
+      std::vector<mojom::ScriptToolRejectionPtr> rejections) override {
+    LogApiRequest(GlicHostApiRequestId::kReportScriptToolRejections);
+    glic::ReportScriptToolRejections(*profile_, rejections);
+  }
+
   void OnOptinImpression() override {
     LogApiRequest(GlicHostApiRequestId::kOnOptinImpression);
     host().instance_metrics().OnOptinImpression();
@@ -1727,8 +1727,6 @@ class GlicWebClientHandler
   void OnUserInputSubmitted(mojom::WebClientMode mode,
                             mojom::PromptType prompt_type) override {
     LogApiRequest(GlicHostApiRequestId::kOnUserInputSubmitted);
-    glic_service_->metrics()->OnUserInputSubmitted();
-    glic_service_->OnUserInputSubmitted(mode);
     host().instance_metrics_backwards_compatibility().OnUserInputSubmitted(
         mode, prompt_type);
 
@@ -1766,7 +1764,6 @@ class GlicWebClientHandler
     if (details) {
       cause = details->cause;
     }
-    glic_service_->metrics()->OnResponseStopped(cause);
     host().instance_metrics().OnResponseStopped(cause);
     host().instance_delegate().OnResponseStopped(cause);
   }
@@ -1831,7 +1828,7 @@ class GlicWebClientHandler
           "OS permission.");
       return;
     }
-    system_permission_settings::OpenSystemSettings(host_->webui_contents(),
+    system_permission_settings::OpenSystemSettings(host_->active_web_contents(),
                                                    type);
   }
 
@@ -2164,7 +2161,8 @@ class GlicWebClientHandler
     }
     if (state_ == mojom::WebClientState::kError) {
       if (disconnect_callback_) {
-        std::move(disconnect_callback_).Run();
+        std::move(disconnect_callback_)
+            .Run(WebClientDisconnectReason::kClientError);
       }
     }
   }
@@ -2173,7 +2171,13 @@ class GlicWebClientHandler
 
   void OnDisconnected() {
     VLOG(1) << "Glic [WebClientHandler] OnDisconnected";
-    SetState(mojom::WebClientState::kError);
+    if (state_ == mojom::WebClientState::kError) {
+      return;
+    }
+    if (disconnect_callback_) {
+      std::move(disconnect_callback_)
+          .Run(WebClientDisconnectReason::kPipeDisconnected);
+    }
   }
 
   void OnUserEnabledActuationOnWebChanged() {
@@ -2304,7 +2308,7 @@ class GlicWebClientHandler
   base::CallbackListSubscription panel_state_subscription_;
   mojo::Receiver<mojom::WebClientHandler> receiver_;
   mojo::Remote<glic::mojom::WebClient> web_client_;
-  base::OnceClosure disconnect_callback_;
+  WebClientDisconnectCallback disconnect_callback_;
   WebClientStateChangedCallback state_changed_callback_;
   mojom::WebClientState state_ = mojom::WebClientState::kUninitialized;
   std::unique_ptr<GlicWebClientResponsivenessMonitor> responsiveness_monitor_;
@@ -2328,7 +2332,7 @@ std::unique_ptr<GlicWebClientAccess> MakeGlicWebClient(
     Host* host,
     content::BrowserContext* browser_context,
     mojo::PendingReceiver<glic::mojom::WebClientHandler> receiver,
-    base::OnceClosure disconnect_callback,
+    WebClientDisconnectCallback disconnect_callback,
     WebClientStateChangedCallback state_changed_callback) {
   return std::make_unique<GlicWebClientHandler>(
       host, browser_context, std::move(receiver),

@@ -36,6 +36,7 @@
 #include "third_party/blink/renderer/core/css/style_engine.h"
 #include "third_party/blink/renderer/core/dom/element_traversal.h"
 #include "third_party/blink/renderer/core/dom/flat_tree_traversal.h"
+#include "third_party/blink/renderer/core/dom/slot_assignment_recalc_forbidden_scope.h"
 #include "third_party/blink/renderer/core/frame/local_frame.h"
 #include "third_party/blink/renderer/core/frame/local_frame_view.h"
 #include "third_party/blink/renderer/core/frame/settings.h"
@@ -517,6 +518,8 @@ std::optional<PaintRecord> SVGImage::PaintRecordForCurrentFrame(
   frame->GetPage()->GetSettings().SetForceDarkModeEnabled(
       draw_info.IsDarkModeEnabled());
 
+  SlotAssignmentRecalcForbiddenScope::AllowForSVGImage allow_slot_recalc(
+      base::PassKey<SVGImage>(), *frame->GetDocument());
   view->UpdateAllLifecyclePhases(DocumentUpdateReason::kSVGImage);
 
   if (RuntimeEnabledFeatures::SvgImageAnimationResetEnabled()) {
@@ -766,6 +769,14 @@ void SVGImage::ServiceAnimations(
   if (!GetImageObserver())
     return;
 
+  // Keep `this` (and transitively `chrome_client_` and `document_host_`) alive
+  // across observer callbacks and lifecycle updates. Retaining only
+  // `ImageObserver` (`ImageResourceContent`) is not sufficient because
+  // `ImageResourceContent::ClearImage()` can drop its reference to this
+  // `SVGImage` while the observer itself remains alive.
+  scoped_refptr<SVGImage> protect_self(this);
+  Persistent<ImageObserver> protect_observer(GetImageObserver());
+
   // If none of our observers (sic!) are visible, or for some other reason
   // does not want us to keep running animations, stop them until further
   // notice (next paint.)
@@ -780,11 +791,6 @@ void SVGImage::ServiceAnimations(
 
   LocalFrame* frame = GetFrame();
 
-  // The calls below may trigger GCs, so set up the required persistent
-  // reference on the ImageResourceContent which owns this SVGImage. By
-  // transitivity, that will keep the associated SVGImageChromeClient object
-  // alive.
-  Persistent<ImageObserver> protect(GetImageObserver());
   frame->GetPage()->Animator().ServiceScriptedAnimations(
       monotonic_animation_start_time);
 
@@ -793,6 +799,8 @@ void SVGImage::ServiceAnimations(
   // but to preserve correct coherence of the cache of the output with
   // the needsRepaint bits of the PaintLayers in the image.
   LocalFrameView* frame_view = frame->View();
+  SlotAssignmentRecalcForbiddenScope::AllowForSVGImage allow_slot_recalc(
+      base::PassKey<SVGImage>(), *frame->GetDocument());
   frame_view->UpdateAllLifecyclePhasesExceptPaint(
       DocumentUpdateReason::kSVGImage);
 
@@ -868,6 +876,8 @@ void SVGImage::UpdateLifecycleForUse(
   // Temporarily disable change notifications triggered by the lifecycle
   // update.
   ImageObserverDisabler disable_image_observer(this);
+  SlotAssignmentRecalcForbiddenScope::AllowForSVGImage allow_slot_recalc(
+      base::PassKey<SVGImage>(), *GetFrame()->GetDocument());
   GetFrame()->View()->UpdateAllLifecyclePhasesExceptPaint(
       DocumentUpdateReason::kSVGImage);
 }

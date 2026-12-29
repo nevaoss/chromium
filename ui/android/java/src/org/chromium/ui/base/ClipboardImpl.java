@@ -69,6 +69,12 @@ public class ClipboardImpl extends Clipboard
     // This mime type annotates that clipboard contains a URL.
     private static final String URL_MIME_TYPE = "text/x-moz-url";
 
+    // This mime type annotates that clipboard contains a list of URLs, one per line.
+    private static final String URI_LIST_MIME_TYPE = "text/uri-list";
+
+    // Label used for multi-URL clips written by {@link #copyUrlsToClipboard(List)}.
+    private static final String URLS_CLIP_LABEL = "urls";
+
     // This mime type annotates that clipboard contains a text.
     private static final String TEXT_MIME_TYPE = "text/*";
 
@@ -200,11 +206,16 @@ public class ClipboardImpl extends Clipboard
 
     @Override
     boolean hasUrl() {
+        ClipDescription description = getPrimaryClipDescriptionNoException();
+        if (description == null
+                || (description.hasMimeType(URI_LIST_MIME_TYPE)
+                        && TextUtils.equals(URLS_CLIP_LABEL, description.getLabel()))) {
+            return false;
+        }
+
         // ClipDescription#getConfidenceScore is only available on Android S+, so before Android S,
         // we will access the clipboard content and valid by URLUtil#isValidUrl.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            ClipDescription description = getPrimaryClipDescriptionNoException();
-            if (description == null) return false;
             if (description.hasMimeType(URL_MIME_TYPE)) return true;
 
             // Only use TextClassifier on text mime type.
@@ -328,9 +339,17 @@ public class ClipboardImpl extends Clipboard
         return description.getTimestamp();
     }
 
+    @Override
+    protected long getPrimaryClipTimestamp() {
+        ClipDescription description = getPrimaryClipDescriptionNoException();
+        return description != null
+                ? description.getTimestamp()
+                : ClipboardUriMetadata.INVALID_TIMESTAMP;
+    }
+
     /**
-     * Returns the primary clip description, or null if unavailable. Reading can throw an uncaught
-     * exception that would crash the browser.
+     * Returns the primary clip description, or null if the clipboard is empty, access is blocked
+     * (e.g., unfocused app or OS DLP policy), or reading threw an exception.
      */
     private @Nullable ClipDescription getPrimaryClipDescriptionNoException() {
         try {
@@ -488,6 +507,8 @@ public class ClipboardImpl extends Clipboard
 
     @Override
     public boolean hasFilenames() {
+        if (getPrimaryClipDescriptionNoException() == null) return false;
+
         // getPrimaryClip() has been observed to throw unexpected exceptions for some devices (see
         // crbug/654802 and b/31501780)
         try {
@@ -638,6 +659,9 @@ public class ClipboardImpl extends Clipboard
 
     private void setImageUri(final Uri uri, boolean notifyOnSuccess, boolean isNativeWrite) {
         if (uri == null) {
+            if (isNativeWrite) {
+                onNativeImageClipWritten(ClipboardUriMetadata.INVALID_TIMESTAMP);
+            }
             showCopyToClipboardFailureMessage();
             return;
         }
@@ -681,14 +705,14 @@ public class ClipboardImpl extends Clipboard
         // timestamp. That is okay: if the timestamp is wrong here, we just keep the image
         // file (and, for native writes, local-only formats) until the next clipboard change.
         long imageTimestamp = getImageTimestamp();
-        if (clipWritten
-                && isNativeWrite
-                && imageTimestamp != ClipboardUriMetadata.INVALID_TIMESTAMP) {
+        if (isNativeWrite) {
             // The image clip lands asynchronously after CommitToAndroidClipboard() finished, so
             // its timestamp is newer than native's recorded write time. Record this clip as
             // native's own so onPrimaryClipChanged() and window focus checks do not mistake it
-            // for an external clipboard change.
-            onNativeImageClipWritten(imageTimestamp);
+            // for an external clipboard change, and clear the pending native write flag even if
+            // writing failed.
+            onNativeImageClipWritten(
+                    clipWritten ? imageTimestamp : ClipboardUriMetadata.INVALID_TIMESTAMP);
         }
 
         if (mImageFileProvider == null) {
@@ -700,11 +724,11 @@ public class ClipboardImpl extends Clipboard
     }
 
     @Override
-    public void setImage(final byte[] imageData, final String extension) {
-        if (mImageFileProvider == null) {
+    public boolean setImage(final byte[] imageData, final String extension) {
+        if (mImageFileProvider == null || imageData.length == 0) {
             // Since |mImageFileProvider| is set on very early on during process init, and if
             // setImage is called before the file provider is set, we can just drop it on the floor.
-            return;
+            return false;
         }
 
         mImageFileProvider.storeImageAndGenerateUri(
@@ -713,6 +737,7 @@ public class ClipboardImpl extends Clipboard
                 (Uri uri) -> {
                     setImageUri(uri, /* notifyOnSuccess= */ false, /* isNativeWrite= */ true);
                 });
+        return true;
     }
 
     @Override
@@ -866,18 +891,57 @@ public class ClipboardImpl extends Clipboard
         notifyPrimaryClipChanged();
     }
 
-    @Override
-    public void copyUrlToClipboard(GURL url) {
-        ClipData clip =
-                new ClipData(
-                        "url",
-                        new String[] {URL_MIME_TYPE, PLAIN_TEXT_MIME_TYPE},
-                        new ClipData.Item(url.getSpec()));
+    private static ClipData createUrlClipData(GURL url) {
+        return new ClipData(
+                "url",
+                new String[] {URL_MIME_TYPE, PLAIN_TEXT_MIME_TYPE},
+                new ClipData.Item(url.getSpec()));
+    }
+
+    private void setPrimaryClipWithToast(ClipData clip, @Nullable CharSequence toastText) {
         if (setPrimaryClipNoException(clip)) {
-            showToastIfNeeded(R.string.link_copied);
+            if (toastText != null) showToastIfNeeded(toastText);
         } else {
             showCopyToClipboardFailureMessage();
         }
+    }
+
+    @Override
+    public void copyUrlToClipboard(GURL url) {
+        setPrimaryClipWithToast(createUrlClipData(url), mContext.getString(R.string.link_copied));
+    }
+
+    @Override
+    public void copyUrlsToClipboard(
+            List<GURL> urls, boolean isSensitive, @Nullable String toastText) {
+        assert !urls.isEmpty();
+        if (urls.isEmpty()) return;
+
+        ClipData clip;
+        if (urls.size() == 1) {
+            clip = createUrlClipData(urls.get(0));
+        } else {
+            // Several URLs are joined into one item because Chrome and many apps read only the
+            // first `ClipData` item when they paste text.
+            StringBuilder text = new StringBuilder();
+            for (GURL url : urls) {
+                if (text.length() > 0) text.append('\n');
+                text.append(url.getSpec());
+            }
+            clip =
+                    new ClipData(
+                            URLS_CLIP_LABEL,
+                            new String[] {URI_LIST_MIME_TYPE, PLAIN_TEXT_MIME_TYPE},
+                            new ClipData.Item(text.toString()));
+        }
+        if (isSensitive) markClipSensitive(clip);
+        setPrimaryClipWithToast(clip, toastText);
+    }
+
+    private static void markClipSensitive(ClipData clip) {
+        PersistableBundle extras = new PersistableBundle();
+        extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true);
+        clip.getDescription().setExtras(extras);
     }
 
     @Override
@@ -890,7 +954,10 @@ public class ClipboardImpl extends Clipboard
 
     private void onPrimaryClipTimestampInvalidated() {
         ClipDescription clipDescription = getPrimaryClipDescriptionNoException();
-        if (clipDescription == null) return;
+        if (clipDescription == null) {
+            notifyPrimaryClipUnavailable();
+            return;
+        }
 
         long timestamp = clipDescription.getTimestamp();
         if (timestamp > getLastModifiedTimeMs()) {
@@ -961,8 +1028,12 @@ public class ClipboardImpl extends Clipboard
      * https://developer.android.com/develop/ui/views/touch-and-input/copy-paste#duplicate-notifications
      */
     private void showToastIfNeeded(@StringRes int stringId) {
+        showToastIfNeeded(mContext.getString(stringId));
+    }
+
+    private void showToastIfNeeded(CharSequence text) {
         if (Build.VERSION.SDK_INT > Build.VERSION_CODES.S_V2) return;
-        Toast.makeText(mContext, stringId, Toast.LENGTH_SHORT).show();
+        Toast.makeText(mContext, text, Toast.LENGTH_SHORT).show();
     }
 
     public static void setSkipImageMimeTypeCheckForTesting(Boolean doSkip) {

@@ -6,6 +6,8 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 
@@ -278,9 +280,8 @@ ParseNetworkErrorLoggingHeaders(
     if (!preloaded_header_config.is_dict())
       continue;
 
-    const std::string* origin_config =
-        preloaded_header_config.GetDict().FindString(
-            kNetworkErrorLoggingOrigin);
+    std::optional<std::string_view> origin_config =
+        preloaded_header_config.GetDict().FindStr(kNetworkErrorLoggingOrigin);
     if (!origin_config)
       continue;
     GURL origin_url(*origin_config);
@@ -348,7 +349,8 @@ URLRequestContextConfig::URLRequestContextConfig(
     bool enable_network_quality_estimator,
     bool bypass_public_key_pinning_for_local_trust_anchors,
     std::optional<int> network_thread_priority,
-    std::optional<cronet::proto::ProxyOptions> proxy_options)
+    std::optional<cronet::proto::ProxyOptions> proxy_options,
+    bool debug_allow_quic_for_local_trust_anchors)
     : enable_quic(enable_quic),
       enable_spdy(enable_spdy),
       enable_brotli(enable_brotli),
@@ -367,7 +369,9 @@ URLRequestContextConfig::URLRequestContextConfig(
       network_thread_priority(network_thread_priority),
       bidi_stream_detect_broken_connection(false),
       heartbeat_interval(base::Seconds(0)),
-      proxy_options(std::move(proxy_options)) {
+      proxy_options(std::move(proxy_options)),
+      debug_allow_quic_for_local_trust_anchors(
+          debug_allow_quic_for_local_trust_anchors) {
   SetContextConfigExperimentalOptions();
 }
 
@@ -390,7 +394,8 @@ URLRequestContextConfig::CreateURLRequestContextConfig(
     bool enable_network_quality_estimator,
     bool bypass_public_key_pinning_for_local_trust_anchors,
     std::optional<int> network_thread_priority,
-    std::optional<cronet::proto::ProxyOptions> proxy_options) {
+    std::optional<cronet::proto::ProxyOptions> proxy_options,
+    bool debug_allow_quic_for_local_trust_anchors) {
   std::optional<base::DictValue> experimental_options =
       ParseExperimentalOptions(unparsed_experimental_options);
   if (!experimental_options) {
@@ -407,7 +412,8 @@ URLRequestContextConfig::CreateURLRequestContextConfig(
       std::move(experimental_options).value(), std::move(mock_cert_verifier),
       enable_network_quality_estimator,
       bypass_public_key_pinning_for_local_trust_anchors,
-      network_thread_priority, std::move(proxy_options)));
+      network_thread_priority, std::move(proxy_options),
+      debug_allow_quic_for_local_trust_anchors));
 }
 
 // static
@@ -478,6 +484,9 @@ void URLRequestContextConfig::SetContextBuilderExperimentalOptions(
   stale_dns_options.use_stale_on_name_not_resolved = false;
   stale_dns_options.max_expired_time = base::Milliseconds(0);
 
+  quic_params->debug_allow_quic_for_local_trust_anchors =
+      debug_allow_quic_for_local_trust_anchors;
+
   // This is done outside the experimental options loop so that the feature flag
   // can be applied even if the "QUIC" experimental options are not explicitly
   // specified.
@@ -496,7 +505,7 @@ void URLRequestContextConfig::SetContextBuilderExperimentalOptions(
     }
   }
 
-  const std::string* host_resolver_rules_string;
+  std::optional<std::string_view> host_resolver_rules_string;
 
   for (auto iter = experimental_options.begin();
        iter != experimental_options.end(); ++iter) {
@@ -509,9 +518,8 @@ void URLRequestContextConfig::SetContextBuilderExperimentalOptions(
       }
 
       const base::DictValue& quic_args = iter->second.GetDict();
-      const std::string* quic_version_string =
-          quic_args.FindString(kQuicVersion);
-      if (quic_version_string) {
+      if (std::optional<std::string_view> quic_version_string =
+              quic_args.FindStr(kQuicVersion)) {
         quic::ParsedQuicVersionVector supported_versions =
             quic::ParseQuicVersionVectorString(*quic_version_string);
         quic::ParsedQuicVersionVector filtered_versions;
@@ -527,16 +535,14 @@ void URLRequestContextConfig::SetContextBuilderExperimentalOptions(
         }
       }
 
-      const std::string* quic_connection_options =
-          quic_args.FindString(kQuicConnectionOptions);
-      if (quic_connection_options) {
+      if (std::optional<std::string_view> quic_connection_options =
+              quic_args.FindStr(kQuicConnectionOptions)) {
         quic_params->connection_options =
             quic::ParseQuicTagVector(*quic_connection_options);
       }
 
-      const std::string* quic_client_connection_options =
-          quic_args.FindString(kQuicClientConnectionOptions);
-      if (quic_client_connection_options) {
+      if (std::optional<std::string_view> quic_client_connection_options =
+              quic_args.FindStr(kQuicClientConnectionOptions)) {
         quic_params->client_connection_options =
             quic::ParseQuicTagVector(*quic_client_connection_options);
       }
@@ -654,9 +660,8 @@ void URLRequestContextConfig::SetContextBuilderExperimentalOptions(
           quic_args.FindBool(kDisableTlsZeroRtt)
               .value_or(quic_params->disable_tls_zero_rtt);
 
-      const std::string* quic_host_allowlist =
-          quic_args.FindString(kQuicHostWhitelist);
-      if (quic_host_allowlist) {
+      if (std::optional<std::string_view> quic_host_allowlist =
+              quic_args.FindStr(kQuicHostWhitelist)) {
         std::vector<std::string> host_vector =
             base::SplitString(*quic_host_allowlist, ",", base::TRIM_WHITESPACE,
                               base::SPLIT_WANT_ALL);
@@ -666,8 +671,8 @@ void URLRequestContextConfig::SetContextBuilderExperimentalOptions(
         }
       }
 
-      const std::string* quic_flags = quic_args.FindString(kQuicFlags);
-      if (quic_flags) {
+      if (std::optional<std::string_view> quic_flags =
+              quic_args.FindStr(kQuicFlags)) {
         for (const auto& flag :
              base::SplitString(*quic_flags, ",", base::TRIM_WHITESPACE,
                                base::SPLIT_WANT_ALL)) {
@@ -734,7 +739,7 @@ void URLRequestContextConfig::SetContextBuilderExperimentalOptions(
       }
       const base::DictValue& host_resolver_rules_args = iter->second.GetDict();
       host_resolver_rules_string =
-          host_resolver_rules_args.FindString(kHostResolverRules);
+          host_resolver_rules_args.FindStr(kHostResolverRules);
       host_resolver_rules_enable = !!host_resolver_rules_string;
     } else if (iter->first == kUseDnsHttpsSvcbFieldTrialName) {
       if (!iter->second.is_dict()) {
@@ -783,7 +788,7 @@ void URLRequestContextConfig::SetContextBuilderExperimentalOptions(
     } else if (iter->first == kSSLKeyLogFile) {
       if (iter->second.is_string()) {
         base::FilePath ssl_key_log_file(
-            base::FilePath::FromUTF8Unsafe(iter->second.GetString()));
+            base::FilePath::FromUTF8Unsafe(iter->second.GetStr()));
         if (!ssl_key_log_file.empty()) {
           // SetSSLKeyLogger is only safe to call before any SSLClientSockets
           // are created. This should not be used if there are multiple
@@ -803,13 +808,12 @@ void URLRequestContextConfig::SetContextBuilderExperimentalOptions(
       }
 
       const base::DictValue& nqe_args = iter->second.GetDict();
-      const std::string* nqe_option =
-          nqe_args.FindString(net::kForceEffectiveConnectionType);
-      if (nqe_option) {
+      if (std::optional<std::string_view> nqe_option =
+              nqe_args.FindStr(net::kForceEffectiveConnectionType)) {
         nqe_forced_effective_connection_type =
             net::GetEffectiveConnectionTypeForName(*nqe_option);
         if (!nqe_option->empty() && !nqe_forced_effective_connection_type) {
-          LOG(ERROR) << "\"" << nqe_option
+          LOG(ERROR) << "\"" << *nqe_option
                      << "\" is not a valid effective connection type value";
         }
       }

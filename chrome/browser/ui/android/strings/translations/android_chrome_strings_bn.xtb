@@ -146,6 +146,7 @@
 <translation id="1515901671075971249">ট্যাব নেভিগেশনের শর্টকাট</translation>
 <translation id="1516966594427080024">ছদ্মবেশী মোডে একটি নতুন উইন্ডো খুলুন</translation>
 <translation id="152204906462707884">আপনার ব্রাউজিং ইতিহাস দ্রুত মুছে দিন এবং আপনার গোপনীয়তা নিয়ন্ত্রণ করুন</translation>
+<translation id="1531038290222364269">ট্যাব দেখুন</translation>
 <translation id="153446405401665083">Chrome-এর নতুন ভার্সন উপলভ্য আছে</translation>
 <translation id="1537160738459068682">ডেভেলপার টুল এলিমেন্ট খুলুন</translation>
 <translation id="1540012742443808215">অ্যাড্রেস বার বর্তমানে একবারে উপরে রয়েছে</translation>
@@ -168,6 +169,7 @@
 <translation id="1600756129506222718"><ph name="TAB_TITLE" />, শেয়ারিং ট্যাব</translation>
 <translation id="1601378265092360672">ব্রাউজ করা ডেটার মধ্যে অন্তর্ভুক্ত হল, আপনার ব্রাউজিং ইতিহাস, কুকি ও অন্যান্য সাইট ডেটা, ক্যাশে সেভ করা ছবি ও ফাইল এবং খোলা ট্যাব</translation>
 <translation id="160275202205869636">এটি চালু হলে, আপনার Google অ্যাকাউন্টে ডেটা ব্যবহার করে সেভ করুন। বন্ধ থাকলে, শুধুমাত্র এই ডিভাইসে ডেটা সেভ হয়।</translation>
+<translation id="1620510694547887537">ক্যামেরা</translation>
 <translation id="1628019612362412531">{NUM_SELECTED,plural, =1{১ টি নির্বাচিত আইটেম সরান}one{#টি নির্বাচিত আইটেম সরান}other{#টি নির্বাচিত আইটেম সরান}}</translation>
 <translation id="1639239467298939599">লোড হচ্ছে</translation>
 <translation id="1641113438599504367">নিরাপদ ব্রাউজিং</translation>
@@ -579,6 +581,7 @@
 <translation id="3232754137068452469">ওয়েব অ্যাপ</translation>
 <translation id="3236059992281584593">১ মিনিট বাকি আছে</translation>
 <translation id="3237087289225714896">স্ট্যান্ডার্ড প্রিলোডিং:</translation>
+<translation id="3242123554343253302">Chrome প্রোফাইল যোগ করুন</translation>
 <translation id="3243650379537999343">ড্র করুন</translation>
 <translation id="3244271242291266297">মিমি</translation>
 <translation id="3245429137663807393">আপনি Chrome ব্যবহারের রিপোর্ট শেয়ার করলেও, আপনার দেখা URL তার মধ্যে অন্তর্ভুক্ত থাকে</translation>
@@ -769,6 +772,7 @@
 <translation id="4024768890073681126">আপনার অভিভাবক ব্রাউজার ম্যানেজ করছেন</translation>
 <translation id="4027569221211770437"><ph name="FOLDER_TITLE" /> ফোল্ডার</translation>
 <translation id="4034817413553209278">{HOURS,plural, =1{# ঘণ্টা}one{# ঘণ্টা}other{# ঘণ্টা}}</translation>
+<translation id="4035877632587724847">অনুমতি দেবেন না</translation>
 <translation id="4042941173059740150"><ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" />-এর সাথে <ph name="SITE_ETLD_PLUS_ONE" /> ব্যবহার করা চালিয়ে যান</translation>
 <translation id="4044708993631234325">স্ক্রিনের নিচে অ্যাটাচ করা শিট</translation>
 <translation id="4045441967987592849">আবার খুলুন</translation>
@@ -1404,6 +1408,7 @@
 <translation id="6411219469806822692">এর চেয়ে উপরে আর যেতে পারবেন না। পৃষ্ঠার উপর থেকে শুরু করার চেষ্টা করে দেখুন।</translation>
 <translation id="6412215853589222273"><ph name="TAB_TITLE" />, একাধিক বেছে নেওয়া ট্যাব</translation>
 <translation id="641643625718530986">প্রিন্ট...</translation>
+<translation id="6421842534761702437">কোনও সাইট কীভাবে আপনার ডেটা অ্যাক্সেস করতে পারবে তা পরিবর্তন করতে, এই মেনুতে <ph name="EXTENSION_NAME" />-এর অধীনে “শুধু আপনি ক্লিক করলে” বিকল্পটি বেছে নিন।</translation>
 <translation id="6433501201775827830">আপনার সার্চ ইঞ্জিন বেছে নিন</translation>
 <translation id="6434309073475700221">বাতিল</translation>
 <translation id="6435307030888827407">সাইন-আউট করে থাকুন</translation>
@@ -2134,6 +2139,7 @@
 <translation id="9027728231343310283"><ph name="SITE" />-কে দেওয়া অনুমতি প্রত্যাহার করুন</translation>
 <translation id="9035378196785279980">এখানে যান\u2026</translation>
 <translation id="9038316201889095704">সেভ না করা পরিবর্তন থাকলে পৃষ্ঠায় খোঁজার সুবিধা বন্ধ থাকে।</translation>
+<translation id="9038940927403120310">ফুল স্ক্রিন মোড চালু বা বন্ধ করুন</translation>
 <translation id="904146253922032365">ট্যাব ভার্টিক্যালি দেখতে টাচ করে হোল্ড করুন</translation>
 <translation id="9042893549633094279">গোপনীয়তা এবং নিরাপত্তা</translation>
 <translation id="9047347135558855162">Chrome-এ দ্রুত সার্চ করুন</translation>

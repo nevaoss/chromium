@@ -60,7 +60,6 @@ import org.robolectric.shadows.ShadowPausedSystemClock;
 
 import org.chromium.base.Callback;
 import org.chromium.base.ContextUtils;
-import org.chromium.base.ResettersForTesting;
 import org.chromium.base.metrics.RecordHistogram;
 import org.chromium.base.supplier.ObservableSuppliers;
 import org.chromium.base.supplier.SettableNonNullObservableSupplier;
@@ -235,7 +234,7 @@ public class AutocompleteMediatorUnitTest {
                 new OmniboxResourceProvider(mContext, BrandedColorScheme.LIGHT_BRANDED_THEME);
 
         OmniboxActionFactory.setDialerAvailableForTesting(null);
-        UserPrefs.setPrefServiceForTesting(mPrefService);
+        UserPrefs.setPrefServiceForTesting(mProfile, mPrefService);
         TemplateUrlServiceFactory.setInstanceForTesting(mTemplateUrlService);
         PreloadingFeatureMap.setInstanceForTesting(mPreloadingFeatureMap);
         LargeIconBridgeJni.setInstanceForTesting(mLargeIconBridgeJniMock);
@@ -3458,7 +3457,6 @@ public class AutocompleteMediatorUnitTest {
     @Test
     public void loadUrlForOmniboxMatch_extensionMatch_dispatchesToExtensionUi() {
         ExtensionUi.setBackendForTesting(mExtensionUiBackend);
-        ResettersForTesting.register(() -> ExtensionUi.setBackendForTesting(null));
         doReturn(mTab).when(mLocationBarDataProvider).getTab();
         doReturn(mWebContents).when(mTab).getWebContents();
 
@@ -3490,7 +3488,6 @@ public class AutocompleteMediatorUnitTest {
     @Test
     public void loadUrlForOmniboxMatch_extensionMatch_inBackground_dispatchesToExtensionUi() {
         ExtensionUi.setBackendForTesting(mExtensionUiBackend);
-        ResettersForTesting.register(() -> ExtensionUi.setBackendForTesting(null));
         doReturn(mTab).when(mLocationBarDataProvider).getTab();
         doReturn(mWebContents).when(mTab).getWebContents();
 

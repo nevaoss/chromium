@@ -12,7 +12,6 @@
 #include <utility>
 #include <vector>
 
-#include "ash/accelerators/modifier_key_combo_recorder.h"
 #include "ash/accessibility/accessibility_event_handler_manager.h"
 #include "ash/ash_export.h"
 #include "ash/constants/ash_features.h"
@@ -30,7 +29,6 @@
 #include "base/memory/weak_ptr.h"
 #include "base/observer_list.h"
 #include "base/scoped_observation_traits.h"
-#include "chromeos/ui/frame/multitask_menu/multitask_menu_nudge_controller.h"
 #include "ui/aura/window.h"
 #include "ui/base/mojom/menu_source_type.mojom-forward.h"
 #include "ui/display/screen.h"
@@ -190,6 +188,7 @@ class MediaControllerImpl;
 class MediaNotificationProvider;
 class MessageCenterAshImpl;
 class MessageCenterController;
+class ModifierKeyComboRecorder;
 class MouseCursorEventFilter;
 class MouseKeysController;
 class MouseShakeToLocateController;
@@ -197,6 +196,7 @@ class MruWindowTracker;
 class MultiDeviceNotificationPresenter;
 class MultiDisplayMetricsController;
 class MultiUserWindowManager;
+class MultitaskMenuNudgeDelegateAsh;
 class NearbyShareControllerImpl;
 class NearbyShareDelegate;
 class NightLightControllerImpl;
@@ -1110,8 +1110,7 @@ class ASH_EXPORT Shell : public SessionObserver,
   std::unique_ptr<MultiDeviceNotificationPresenter>
       multidevice_notification_presenter_;
   std::unique_ptr<MultiUserWindowManager> multi_user_window_manager_;
-  std::unique_ptr<chromeos::MultitaskMenuNudgeController::Delegate>
-      multitask_menu_nudge_delegate_;
+  std::unique_ptr<MultitaskMenuNudgeDelegateAsh> multitask_menu_nudge_delegate_;
   std::unique_ptr<NearbyShareControllerImpl> nearby_share_controller_;
   std::unique_ptr<NearbyShareDelegate> nearby_share_delegate_;
   std::unique_ptr<ParentAccessController> parent_access_controller_;

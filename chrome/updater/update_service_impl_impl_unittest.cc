@@ -158,18 +158,15 @@ class UpdateAllTestConfigurator : public Configurator {
                             scoped_refptr<update_client::NetworkFetcherFactory>
                                 network_fetcher_factory,
                             const base::FilePath& crx_cache_path)
-      : Configurator(std::move(prefs), std::move(external_constants), scope),
-        network_fetcher_factory_(std::move(network_fetcher_factory)),
-        crx_cache_(
-            base::MakeRefCounted<update_client::CrxCache>(crx_cache_path)) {}
+      : Configurator(std::move(prefs),
+                     std::move(external_constants),
+                     scope,
+                     crx_cache_path),
+        network_fetcher_factory_(std::move(network_fetcher_factory)) {}
 
   scoped_refptr<update_client::NetworkFetcherFactory> GetNetworkFetcherFactory()
       override {
     return network_fetcher_factory_;
-  }
-
-  scoped_refptr<update_client::CrxCache> GetCrxCache() const override {
-    return crx_cache_;
   }
 
   bool IsConnectionMetered() const override { return false; }
@@ -179,7 +176,6 @@ class UpdateAllTestConfigurator : public Configurator {
 
  private:
   scoped_refptr<update_client::NetworkFetcherFactory> network_fetcher_factory_;
-  scoped_refptr<update_client::CrxCache> crx_cache_;
 };
 
 }  // namespace
@@ -385,8 +381,6 @@ class UpdateServiceImplInstallTrackingTest : public ::testing::Test {
     task_environment_.RunUntilIdle();
     EXPECT_TRUE(!config_ || config_->HasOneRef());
     config_.reset();
-    // Destroying `Configurator`'s `CrxCache` schedules a write of its metadata
-    // to the install directory. Let it finish before deleting the directory.
     task_environment_.RunUntilIdle();
 
     const std::optional<base::FilePath> install_dir =
@@ -501,6 +495,13 @@ INSTANTIATE_TEST_SUITE_P(
          base::WideToUTF8(GetLocalizedStringF(
              IDS_GENERIC_DOWNLOAD_ERROR_BASE,
              L"update_client::CrxDownloaderError::DO_TOO_MANY_DOWNLOADS"))},
+        {UpdateService::ErrorCategory::kDownload,
+         std::to_underlying(
+             update_client::CrxDownloaderError::NO_NETWORK_FETCHER),
+         {},
+         base::WideToUTF8(GetLocalizedStringF(
+             IDS_GENERIC_DOWNLOAD_ERROR_BASE,
+             L"update_client::CrxDownloaderError::NO_NETWORK_FETCHER"))},
         {UpdateService::ErrorCategory::kDownload,
          std::to_underlying(update_client::CrxDownloaderError::GENERIC_ERROR),
          {},

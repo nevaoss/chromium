@@ -4,6 +4,8 @@
 
 #import "ios/chrome/browser/default_browser/promo/ui/default_browser_instructions_view_controller.h"
 
+#import "base/i18n/test/scoped_rtl_for_testing.h"
+#import "base/test/scoped_feature_list.h"
 #import "ios/chrome/browser/shared/public/features/features.h"
 #import "ios/chrome/common/ui/button_stack/button_stack_constants.h"
 #import "ios/chrome/common/ui/instruction_view/instruction_view.h"
@@ -150,8 +152,11 @@ TEST_F(DefaultBrowserInstructionsViewControllerTest,
   EXPECT_TRUE(HasTertiaryActionButton(view));
 }
 
-// Test the animation view.
+// Tests that the animation uses dynamic colors instead of a separate dark mode
+// animation.
 TEST_F(DefaultBrowserInstructionsViewControllerTest, AnimationViewTest) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitAndDisableFeature(kIOSUseDefaultAppsDestinationForPromos);
   DefaultBrowserInstructionsViewController* instructionsViewController =
       [[DefaultBrowserInstructionsViewController alloc]
               initWithDismissButton:YES
@@ -163,18 +168,72 @@ TEST_F(DefaultBrowserInstructionsViewControllerTest, AnimationViewTest) {
   ASSERT_NE(instructionsViewController, nil);
 
   UIView* animationView = GetAnimationSubview(view);
-  UIView* darkAnimationView = GetDarkAnimationSubview(view);
-
-  BOOL isiPad = ui::GetDeviceFormFactor() == ui::DEVICE_FORM_FACTOR_TABLET;
-
-  // The iPad video uses one dynamic lottie animation for dark mode.
-  EXPECT_NE(animationView, nil);
-  if (isiPad) {
-    EXPECT_EQ(darkAnimationView, nil);
-  } else {
-    EXPECT_NE(darkAnimationView, nil);
-  }
-
+  ASSERT_NE(animationView, nil);
   EXPECT_FALSE(animationView.hidden);
-  EXPECT_EQ(darkAnimationView.hidden, !isiPad);
+  EXPECT_EQ(GetDarkAnimationSubview(view), nil);
+}
+
+// Tests that the Default Apps destination animation uses dynamic colors instead
+// of a separate dark mode animation.
+TEST_F(DefaultBrowserInstructionsViewControllerTest,
+       DefaultAppsDestinationAnimationUsesDynamicColors) {
+  DefaultBrowserInstructionsViewController* instructions_view_controller =
+      [[DefaultBrowserInstructionsViewController alloc]
+              initWithDismissButton:YES
+                   hasRemindMeLater:NO
+          useDefaultAppsDestination:YES
+                           hasSteps:NO
+                          titleText:nil];
+  UIView* view = instructions_view_controller.view;
+  ASSERT_NE(instructions_view_controller, nil);
+
+  UIView* animation_view = GetAnimationSubview(view);
+  ASSERT_NE(animation_view, nil);
+  EXPECT_FALSE(animation_view.hidden);
+  EXPECT_EQ(GetDarkAnimationSubview(view), nil);
+}
+
+// Tests that the RTL Default Apps destination animation uses dynamic colors
+// instead of a separate dark mode animation.
+TEST_F(DefaultBrowserInstructionsViewControllerTest,
+       RtlDefaultAppsDestinationAnimationUsesDynamicColors) {
+  base::i18n::ScopedRTLForTesting scoped_rtl(/*rtl=*/true);
+  DefaultBrowserInstructionsViewController* instructions_view_controller =
+      [[DefaultBrowserInstructionsViewController alloc]
+              initWithDismissButton:YES
+                   hasRemindMeLater:NO
+          useDefaultAppsDestination:YES
+                           hasSteps:NO
+                          titleText:nil];
+  UIView* view = instructions_view_controller.view;
+  ASSERT_NE(instructions_view_controller, nil);
+
+  UIView* animation_view = GetAnimationSubview(view);
+  ASSERT_NE(animation_view, nil);
+  EXPECT_FALSE(animation_view.hidden);
+  EXPECT_EQ(GetDarkAnimationSubview(view), nil);
+}
+
+// Tests that the RTL Default Browser App destination animation still uses a
+// separate dark mode animation on iPhone.
+TEST_F(DefaultBrowserInstructionsViewControllerTest,
+       RtlDefaultBrowserAppDestinationAnimationUsesDarkModeAnimation) {
+  if (ui::GetDeviceFormFactor() == ui::DEVICE_FORM_FACTOR_TABLET) {
+    GTEST_SKIP() << "The iPad animations use dynamic colors.";
+  }
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitAndDisableFeature(kIOSUseDefaultAppsDestinationForPromos);
+  base::i18n::ScopedRTLForTesting scoped_rtl(/*rtl=*/true);
+  DefaultBrowserInstructionsViewController* instructions_view_controller =
+      [[DefaultBrowserInstructionsViewController alloc]
+              initWithDismissButton:YES
+                   hasRemindMeLater:NO
+          useDefaultAppsDestination:NO
+                           hasSteps:NO
+                          titleText:nil];
+  UIView* view = instructions_view_controller.view;
+  ASSERT_NE(instructions_view_controller, nil);
+
+  EXPECT_NE(GetAnimationSubview(view), nil);
+  EXPECT_NE(GetDarkAnimationSubview(view), nil);
 }

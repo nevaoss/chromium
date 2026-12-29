@@ -7,8 +7,14 @@
 #include <optional>
 
 #include "base/notreached.h"
+#include "build/build_config.h"
+#include "components/input/cursor_manager.h"
 #include "components/input/render_widget_host_input_event_router.h"
 #include "ui/gfx/geometry/dip_util.h"
+
+#if BUILDFLAG(IS_MAC)
+#include "ui/base/cocoa/cursor_accessibility_scale_factor.h"
+#endif
 
 namespace input {
 
@@ -216,12 +222,32 @@ void RenderWidgetHostViewInput::ChildDidAckGestureEvent(
     const blink::WebGestureEvent& event,
     blink::mojom::InputEventResultState ack_result) {}
 
+void RenderWidgetHostViewInput::UpdateBrowserCursor(const ui::Cursor& cursor) {
+  if (CursorManager* cursor_manager = GetCursorManager()) {
+    cursor_manager->UpdateBrowserCursor(this, cursor);
+    return;
+  }
+  UpdateCursor(cursor);
+}
+
 void RenderWidgetHostViewInput::DisplayCursor(const ui::Cursor& cursor) {
   return;
 }
 
 input::CursorManager* RenderWidgetHostViewInput::GetCursorManager() {
   return nullptr;
+}
+
+float RenderWidgetHostViewInput::GetCursorAccessibilityScaleFactor() const {
+#if BUILDFLAG(IS_MAC)
+  return ui::GetCursorAccessibilityScaleFactor();
+#else
+  return 1.0f;
+#endif
+}
+
+std::optional<int> RenderWidgetHostViewInput::GetCustomCursorSizeInDip() const {
+  return std::nullopt;
 }
 
 void RenderWidgetHostViewInput::TransformPointToRootSurface(

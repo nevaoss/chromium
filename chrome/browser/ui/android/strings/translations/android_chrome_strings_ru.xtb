@@ -146,6 +146,7 @@
 <translation id="1515901671075971249">Сочетания клавиш для навигации по вкладкам</translation>
 <translation id="1516966594427080024">Открыть новое окно в режиме инкогнито</translation>
 <translation id="152204906462707884">Быстро удаляйте историю браузера и управляйте конфиденциальностью.</translation>
+<translation id="1531038290222364269">Показать вкладки</translation>
 <translation id="153446405401665083">Доступна новая версия Chrome</translation>
 <translation id="1537160738459068682">Открыть элементы инструментов разработчика</translation>
 <translation id="1540012742443808215">Адресная строка расположена сверху</translation>
@@ -168,6 +169,7 @@
 <translation id="1600756129506222718">Вкладка "<ph name="TAB_TITLE" />" с доступом к экрану</translation>
 <translation id="1601378265092360672">К данным о работе в браузере относятся история браузера, файлы cookie и другие данные сайтов, кешированные изображения и файлы, а также открытые вкладки.</translation>
 <translation id="160275202205869636">Когда параметр включен, данные можно использовать и сохранять в аккаунте Google. В противном случае данные хранятся только на этом устройстве.</translation>
+<translation id="1620510694547887537">Камера</translation>
 <translation id="1628019612362412531">{NUM_SELECTED,plural, =1{Удалить 1 выбранный объект}one{Удалить # выбранный объект}few{Удалить # выбранных объекта}many{Удалить # выбранных объектов}other{Удалить # выбранного объекта}}</translation>
 <translation id="1639239467298939599">Загрузка…</translation>
 <translation id="1641113438599504367">Безопасный просмотр</translation>
@@ -579,6 +581,7 @@
 <translation id="3232754137068452469">Веб-приложение</translation>
 <translation id="3236059992281584593">Осталась 1 мин.</translation>
 <translation id="3237087289225714896">Стандартная предзагрузка:</translation>
+<translation id="3242123554343253302">Добавить профиль Chrome</translation>
 <translation id="3243650379537999343">Нарисовать</translation>
 <translation id="3244271242291266297">ММ</translation>
 <translation id="3245429137663807393">Если вы также отправляете отчеты об использовании Chrome, в них включаются URL посещенных вами страниц.</translation>
@@ -769,6 +772,7 @@
 <translation id="4024768890073681126">Этим браузером управляет родитель</translation>
 <translation id="4027569221211770437">Папка "<ph name="FOLDER_TITLE" />"</translation>
 <translation id="4034817413553209278">{HOURS,plural, =1{# час}one{# час}few{# часа}many{# часов}other{# часа}}</translation>
+<translation id="4035877632587724847">Запретить</translation>
 <translation id="4042941173059740150">Продолжите на <ph name="SITE_ETLD_PLUS_ONE" /> с аккаунтом <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" /></translation>
 <translation id="4044708993631234325">Нижний экран</translation>
 <translation id="4045441967987592849">Открыть</translation>
@@ -1404,6 +1408,7 @@
 <translation id="6411219469806822692">Невозможно прокрутить дальше вверх. Начните делать скриншот выше на этой странице.</translation>
 <translation id="6412215853589222273">Вкладка "<ph name="TAB_TITLE" />", одна из выбранных</translation>
 <translation id="641643625718530986">Печать</translation>
+<translation id="6421842534761702437">Чтобы изменить способ доступа сайта к вашим данным, выберите "Только при нажатии" в пункте "<ph name="EXTENSION_NAME" />" в этом меню.</translation>
 <translation id="6433501201775827830">Выберите поисковую систему по умолчанию</translation>
 <translation id="6434309073475700221">Отменить</translation>
 <translation id="6435307030888827407">Не входить</translation>
@@ -2134,6 +2139,7 @@
 <translation id="9027728231343310283">Отменить: <ph name="SITE" /></translation>
 <translation id="9035378196785279980">Место перемещения</translation>
 <translation id="9038316201889095704">Поиск на странице отключен, пока есть несохраненные изменения.</translation>
+<translation id="9038940927403120310">Войти в полноэкранный режим или выйти из него</translation>
 <translation id="904146253922032365">Нажмите и удерживайте, чтобы расположить вкладки вертикально</translation>
 <translation id="9042893549633094279">Конфиденциальность и безопасность</translation>
 <translation id="9047347135558855162">Быстрый поиск в Chrome.</translation>

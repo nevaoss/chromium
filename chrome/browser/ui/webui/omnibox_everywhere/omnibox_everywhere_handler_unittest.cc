@@ -29,13 +29,13 @@
 #include "chrome/browser/ui/omnibox/omnibox_everywhere_service.h"
 #include "chrome/browser/ui/omnibox/omnibox_everywhere_service_factory.h"
 #include "chrome/browser/ui/omnibox/omnibox_next_features.h"
+#include "chrome/browser/ui/webui/cr_components/searchbox/searchbox_utils.h"
 #include "chrome/browser/ui/webui/omnibox_everywhere/composebox_everywhere_handler.h"
 #include "chrome/browser/ui/webui/omnibox_everywhere/debug/omnibox_everywhere_debug.mojom.h"
 #include "chrome/browser/ui/webui/omnibox_everywhere/mojom/omnibox_everywhere.mojom.h"
 #include "chrome/browser/ui/webui/omnibox_everywhere/omnibox_everywhere_file_selector.h"
 #include "chrome/browser/ui/webui/omnibox_everywhere/omnibox_everywhere_page_handler.h"
 #include "chrome/browser/ui/webui/omnibox_everywhere/omnibox_everywhere_ui.h"
-#include "chrome/browser/ui/webui/omnibox_popup/omnibox_popup_handler.h"
 #include "chrome/browser/ui/webui/searchbox/contextual_searchbox_test_utils.h"
 #include "chrome/browser/ui/webui/searchbox/searchbox_test_utils.h"
 #include "components/bookmarks/browser/bookmark_model.h"
@@ -64,7 +64,6 @@
 #include "ui/base/mojom/window_open_disposition.mojom-shared.h"
 #include "ui/base/page_transition_types.h"
 #include "ui/shell_dialogs/fake_select_file_dialog.h"
-#include "ui/shell_dialogs/select_file_dialog.h"
 #include "url/gurl.h"
 
 namespace {
@@ -1116,7 +1115,7 @@ TEST_F(OmniboxEverywhereHandlerTest,
   profile()->GetPrefs()->SetBoolean(
       omnibox_everywhere::prefs::kOmniboxEverywhereShowAiMode, true);
   base::OnceClosure captured_on_cancelled;
-  EXPECT_CALL(*factory_service, OnLensSearchClicked()).Times(1);
+  EXPECT_CALL(*factory_service, OnLensSearchClicked()).Times(0);
   EXPECT_CALL(*factory_service,
               ShowScreenshotDisclosureDialog(testing::_, testing::_))
       .WillOnce([&](base::OnceClosure /*on_accepted*/,
@@ -1411,11 +1410,9 @@ TEST_F(OmniboxEverywhereHandlerTest,
 }
 
 TEST_F(OmniboxEverywhereHandlerTest, OpenFileUploadDialogGatingAndReuse) {
-  auto* dialog_factory = ui::FakeSelectFileDialog::RegisterFactory();
-  base::ScopedClosureRunner reset_dialog_factory(
-      base::BindOnce([]() { ui::SelectFileDialog::SetFactory(nullptr); }));
   int dialog_opened_count = 0;
-  dialog_factory->SetOpenCallback(base::BindRepeating(
+  ui::FakeSelectFileDialog::ScopedFactory dialog_factory;
+  dialog_factory.SetOpenCallback(base::BindRepeating(
       [](int* count) { ++(*count); }, &dialog_opened_count));
   SetUpAimEligibilityService(/*is_fusebox_eligible=*/true);
 
@@ -1455,6 +1452,30 @@ TEST_F(OmniboxEverywhereHandlerTest, OpenFileUploadDialogGatingAndReuse) {
   EXPECT_CALL(mock_page, OnContextUploadCancelled()).Times(1);
   ui.file_selector_for_testing()->Cancel();
   mock_page.FlushForTesting();
+}
+
+TEST_F(OmniboxEverywhereHandlerTest, OnLensSearchClickedNotifiesService) {
+  MockOmniboxEverywhereService* factory_service = nullptr;
+  OmniboxEverywhereServiceFactory::GetInstance()->SetTestingFactoryAndUse(
+      profile(),
+      base::BindLambdaForTesting([&](content::BrowserContext* context)
+                                     -> std::unique_ptr<KeyedService> {
+        auto service = std::make_unique<MockOmniboxEverywhereService>(
+            Profile::FromBrowserContext(context));
+        factory_service = service.get();
+        return service;
+      }));
+  ASSERT_TRUE(factory_service);
+
+  OmniboxEverywhereUI ui(&web_ui_);
+  testing::NiceMock<MockOmniboxEverywherePage> mock_page;
+  mojo::Remote<omnibox_everywhere::mojom::PageHandler> page_handler_remote;
+  ui.CreatePageHandler(mock_page.BindAndGetRemote(),
+                       page_handler_remote.BindNewPipeAndPassReceiver());
+
+  EXPECT_CALL(*factory_service, OnLensSearchClicked()).Times(1);
+  page_handler_remote->OnLensSearchClicked();
+  page_handler_remote.FlushForTesting();
 }
 
 }  // namespace

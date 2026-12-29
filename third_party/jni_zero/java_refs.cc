@@ -4,9 +4,17 @@
 
 #include "third_party/jni_zero/java_refs.h"
 
-#include "third_party/jni_zero/jni_methods.h"
+#include <type_traits>
 
 namespace jni_zero {
+
+static_assert(sizeof(ScopedJavaLocalRef<jobject>) == sizeof(jobject));
+static_assert(sizeof(ScopedJavaGlobalRef<jobject>) == sizeof(jobject));
+static_assert(
+    std::is_nothrow_move_constructible_v<ScopedJavaLocalRef<jobject>>);
+static_assert(
+    std::is_nothrow_move_constructible_v<ScopedJavaGlobalRef<jobject>>);
+
 namespace {
 const int kDefaultLocalFrameCapacity = 16;
 }
@@ -27,39 +35,55 @@ ScopedJavaLocalFrame::~ScopedJavaLocalFrame() {
 }
 
 #if JNI_ZERO_DCHECK_IS_ON()
-// This constructor is inlined when DCHECKs are disabled; don't add anything
-// else here.
-JavaRef<jobject>::JavaRef(JNIEnv* env, jobject obj) : obj_(obj) {
+// static
+void internal::JavaRefBase<jobject>::ValidateRef(JNIEnv* env, jobject obj) {
   if (obj) {
-    JNI_ZERO_DCHECK(env && env->GetObjectRefType(obj) != JNIInvalidRefType);
+    JNI_ZERO_DCHECK(env);
+    if (!env->ExceptionCheck()) {
+      JNI_ZERO_DCHECK(env->GetObjectRefType(obj) != JNIInvalidRefType);
+    }
   }
 }
 #endif
 
-JNIEnv* JavaRef<jobject>::SetNewLocalRef(JNIEnv* env, jobject obj) {
-  if (!env) {
-    env = AttachCurrentThread();
-  } else {
-    JNI_ZERO_DCHECK(env ==
-                    AttachCurrentThread());  // Is |env| on correct thread.
+// static
+jobject internal::JavaRefBase<jobject>::NewLocalRef(JNIEnv* env, jobject obj) {
+  return obj ? env->NewLocalRef(obj) : nullptr;
+}
+
+// static
+void internal::JavaRefBase<jobject>::ReleaseLocalRef(JNIEnv* env,
+                                                     jobject obj) noexcept {
+#if JNI_ZERO_DCHECK_IS_ON()
+  if (!env->ExceptionCheck()) {
+    JNI_ZERO_DCHECK(env->GetObjectRefType(obj) == JNILocalRefType);
   }
+#endif
+  env->DeleteLocalRef(obj);
+}
+
+// static
+jobject internal::JavaRefBase<jobject>::NewGlobalRef(JNIEnv* env, jobject obj) {
+  return obj ? env->NewGlobalRef(obj) : nullptr;
+}
+
+// static
+void internal::JavaRefBase<jobject>::ReleaseGlobalRef(JNIEnv* env,
+                                                      jobject obj) noexcept {
+  env->DeleteGlobalRef(obj);
+}
+
+void internal::JavaRefBase<jobject>::SetNewLocalRef(JNIEnv* env, jobject obj) {
   if (obj) {
     obj = env->NewLocalRef(obj);
   }
   if (obj_) {
-    env->DeleteLocalRef(obj_);
+    ReleaseLocalRef(env, obj_);
   }
   obj_ = obj;
-  return env;
 }
 
-void JavaRef<jobject>::SetNewGlobalRef(JNIEnv* env, jobject obj) {
-  if (!env) {
-    env = AttachCurrentThread();
-  } else {
-    JNI_ZERO_DCHECK(env ==
-                    AttachCurrentThread());  // Is |env| on correct thread.
-  }
+void internal::JavaRefBase<jobject>::SetNewGlobalRef(JNIEnv* env, jobject obj) {
   if (obj) {
     obj = env->NewGlobalRef(obj);
   }
@@ -69,39 +93,18 @@ void JavaRef<jobject>::SetNewGlobalRef(JNIEnv* env, jobject obj) {
   obj_ = obj;
 }
 
-void JavaRef<jobject>::SetNewGlobalRefAndLeak(JNIEnv* env, jobject obj) {
-  JNI_ZERO_DCHECK(env == AttachCurrentThread());
-  obj_ = env->NewGlobalRef(obj);
-}
-
-void JavaRef<jobject>::ResetLocalRef(JNIEnv* env) {
-  if (obj_) {
-    JNI_ZERO_DCHECK(env ==
-                    AttachCurrentThread());  // Is |env| on correct thread.
-    env->DeleteLocalRef(obj_);
-    obj_ = nullptr;
-  }
-}
-
-void JavaRef<jobject>::ResetGlobalRef() {
-  if (obj_) {
-    AttachCurrentThread()->DeleteGlobalRef(obj_);
-    obj_ = nullptr;
-  }
-}
-
 ScopedJavaGlobalWeakRef::ScopedJavaGlobalWeakRef(
     const ScopedJavaGlobalWeakRef& orig) {
   Assign(orig);
 }
 
 ScopedJavaGlobalWeakRef::ScopedJavaGlobalWeakRef(JNIEnv* env,
-                                                 const JavaRef<jobject>& obj)
+                                                 JavaRef<jobject> obj)
     : obj_(env->NewWeakGlobalRef(obj.obj())) {}
 
 void ScopedJavaGlobalWeakRef::reset() {
   if (obj_) {
-    AttachCurrentThread()->DeleteWeakGlobalRef(obj_);
+    internal::GetThreadEnv()->DeleteWeakGlobalRef(obj_);
     obj_ = nullptr;
   }
 }
@@ -116,7 +119,7 @@ void ScopedJavaGlobalWeakRef::Assign(const ScopedJavaGlobalWeakRef& other) {
     return;
   }
 
-  JNIEnv* env = AttachCurrentThread();
+  JNIEnv* env = internal::GetThreadEnv();
   if (obj_) {
     env->DeleteWeakGlobalRef(obj_);
   }

@@ -146,6 +146,7 @@
 <translation id="1515901671075971249">ଟାବ ନାଭିଗେସନ ସର୍ଟକଟ</translation>
 <translation id="1516966594427080024">ଇନକଗ୍ନିଟୋ ମୋଡରେ ଏକ ନୂଆ ୱିଣ୍ଡୋ ଖୋଲନ୍ତୁ</translation>
 <translation id="152204906462707884">ଆପଣଙ୍କ ବ୍ରାଉଜିଂ ଇତିହାସକୁ ଶୀଘ୍ର ଡିଲିଟ କରି ଆପଣଙ୍କ ଗୋପନୀୟତା ଉପରେ ଅଧିକ ନିୟନ୍ତ୍ରଣ ନିଅନ୍ତୁ</translation>
+<translation id="1531038290222364269">ଟାବ ଦେଖାନ୍ତୁ</translation>
 <translation id="153446405401665083">Chromeର ନୂଆ ଭର୍ସନ ଉପଲବ୍ଧ ଅଛି</translation>
 <translation id="1537160738459068682">ଡେଭେଲପର ଟୁଲ ଏଲିମେଣ୍ଟ ଖୋଲନ୍ତୁ</translation>
 <translation id="1540012742443808215">ଠିକଣା ବାର ବର୍ତ୍ତମାନ ଶୀର୍ଷରେ ଅଛି</translation>
@@ -168,6 +169,7 @@
 <translation id="1600756129506222718"><ph name="TAB_TITLE" />, ସେୟାର କରୁଥିବା ଟାବ</translation>
 <translation id="1601378265092360672">ବ୍ରାଉଜିଂ ଡାଟାରେ ଆପଣଙ୍କ ବ୍ରାଉଜିଂ ଇତିହାସ, କୁକୀ ଏବଂ ଅନ୍ୟ ସାଇଟ ଡାଟା, କେଶେ ହୋଇଥିବା ଇମେଜ ଓ ଫାଇଲ ଏବଂ ଖୋଲା ଥିବା ଟାବଗୁଡ଼ିକ ଅନ୍ତର୍ଭୁକ୍ତ</translation>
 <translation id="160275202205869636">ଚାଲୁ ଥିବା ସମୟରେ ଆପଣଙ୍କ Google ଆକାଉଣ୍ଟରେ ଡାଟା ବ୍ୟବହାର ଏବଂ ସେଭ କରନ୍ତୁ। ବନ୍ଦ ଥିବା ସମୟରେ କେବଳ ଏହି ଡିଭାଇସରେ ଡାଟା ସେଭ କରାଯାଏ।</translation>
+<translation id="1620510694547887537">କ୍ୟାମେରା</translation>
 <translation id="1628019612362412531">{NUM_SELECTED,plural, =1{1 ଚୟନ କରାଯାଇଥିବା ଆଇଟମ୍‌ କାଢ଼ନ୍ତୁ}other{#ଟି ଚୟନ କରାଯାଇଥିବା ଆଇଟମ୍‌ କାଢ଼ନ୍ତୁ}}</translation>
 <translation id="1639239467298939599">ଲୋଡ୍ ହେଉଛି</translation>
 <translation id="1641113438599504367">ସେଫ୍ ବ୍ରାଉଜିଂ</translation>
@@ -579,6 +581,7 @@
 <translation id="3232754137068452469">ୱେବ୍ ଆପ୍</translation>
 <translation id="3236059992281584593">ଅବଶିଷ୍ଟ 1 ମିନଟ୍‌ ଅଛି</translation>
 <translation id="3237087289225714896">ଷ୍ଟାଣ୍ଡାର୍ଡ ପ୍ରିଲୋଡିଂ:</translation>
+<translation id="3242123554343253302">Chrome ପ୍ରୋଫାଇଲ ଯୋଗ କରନ୍ତୁ</translation>
 <translation id="3243650379537999343">ଡ୍ର କରନ୍ତୁ</translation>
 <translation id="3244271242291266297">ମାସ</translation>
 <translation id="3245429137663807393">ଯଦି ଆପଣ Chrome ବ୍ୟବହାର ରିପୋର୍ଟଗୁଡ଼ିକ ମଧ୍ୟ ସେୟାର କରନ୍ତି, ତେବେ ସେହି ରିପୋର୍ଟଗୁଡ଼ିକ ଆପଣ ଭିଜିଟ କରିଥିବା URLଗୁଡ଼ିକୁ ଅନ୍ତର୍ଭୁକ୍ତ କରିବ</translation>
@@ -769,6 +772,7 @@
 <translation id="4024768890073681126">ତୁମ ବ୍ରାଉଜର ତୁମର ବାପାମାଙ୍କ ଦ୍ୱାରା ପରିଚାଳିତ ହୁଏ</translation>
 <translation id="4027569221211770437"><ph name="FOLDER_TITLE" /> ଫୋଲ୍ଡର</translation>
 <translation id="4034817413553209278">{HOURS,plural, =1{# ଘଣ୍ଟା}other{# ଘଣ୍ଟା}}</translation>
+<translation id="4035877632587724847">ଅନୁମତି ଦିଅନ୍ତୁ ନାହିଁ</translation>
 <translation id="4042941173059740150"><ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" /> ମାଧ୍ୟମରେ <ph name="SITE_ETLD_PLUS_ONE" /> ସହ ଜାରି ରଖନ୍ତୁ</translation>
 <translation id="4044708993631234325">ବଟମ ସିଟ</translation>
 <translation id="4045441967987592849">ପୁଣି ଖୋଲନ୍ତୁ</translation>
@@ -1404,6 +1408,7 @@
 <translation id="6411219469806822692">ଏହାଠାରୁ ଉପରକୁ ଯାଇପାରିବ ନାହିଁ। ପୃଷ୍ଠାର ଆହୁରି ଉପରୁ ଆରମ୍ଭ କରିବାକୁ ଚେଷ୍ଟା କରନ୍ତୁ।</translation>
 <translation id="6412215853589222273"><ph name="TAB_TITLE" />, ମଲ୍ଟିସିଲେକ୍ଟେଡ ଟାବ</translation>
 <translation id="641643625718530986">ପ୍ରିଣ୍ଟ କରନ୍ତୁ…</translation>
+<translation id="6421842534761702437">ଏକ ସାଇଟ ଆପଣଙ୍କ ଡାଟାକୁ କିପରି ଆକ୍ସେସ କରିପାରିବ ତାହା ପରିବର୍ତ୍ତନ କରିବା ପାଇଁ ଏହି ମେନୁରେ <ph name="EXTENSION_NAME" /> ଅଧୀନରେ “କେବଳ ଆପଣ କ୍ଲିକ କଲେ”କୁ ଚୟନ କରନ୍ତୁ।</translation>
 <translation id="6433501201775827830">ଆପଣଙ୍କର ସନ୍ଧାନ ଇଞ୍ଜିନ୍ ବାଛନ୍ତୁ</translation>
 <translation id="6434309073475700221">ବର୍ଜିତ କରନ୍ତୁ</translation>
 <translation id="6435307030888827407">ସାଇନ ଆଉଟ ହୋଇ ରୁହନ୍ତୁ</translation>
@@ -2134,6 +2139,7 @@
 <translation id="9027728231343310283"><ph name="SITE" /> ଅନଡୁ କରନ୍ତୁ</translation>
 <translation id="9035378196785279980">ଏଠାକୁ ମୁଭ କରନ୍ତୁ\u2026</translation>
 <translation id="9038316201889095704">ସେଭ ହୋଇନଥିବା ପରିବର୍ତ୍ତନଗୁଡ଼ିକ ଥିବା ସମୟରେ ପୃଷ୍ଠାରେ ଖୋଜନ୍ତୁକୁ ଅକ୍ଷମ କରାଯାଇଛି।</translation>
+<translation id="9038940927403120310">ପୂର୍ଣ୍ଣ ସ୍କ୍ରିନରେ ଏଣ୍ଟର କରନ୍ତୁ ବା ଏଥିରୁ ବାହାରି ଯାଆନ୍ତୁ</translation>
 <translation id="904146253922032365">ଟାବକୁ ଭର୍ଟିକାଲ ଭାବେ ଦେଖାଇବାକୁ ସ୍ପର୍ଶ କରି ଧରି ରଖନ୍ତୁ</translation>
 <translation id="9042893549633094279">ଗୋପନୀୟତା ଏବଂ ସୁରକ୍ଷା</translation>
 <translation id="9047347135558855162">Chromeରେ ଏକ ସର୍ଚ୍ଚ ଶୀଘ୍ର ଆରମ୍ଭ କରନ୍ତୁ</translation>

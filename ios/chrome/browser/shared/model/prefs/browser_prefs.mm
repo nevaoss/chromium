@@ -2,7 +2,6 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#import "ios/chrome/browser/shared/model/prefs/browser_prefs.h"
 
 #import <utility>
 
@@ -277,7 +276,6 @@ void RegisterLocalStatePrefs(PrefRegistrySimple* registry) {
   flags_ui::PrefServiceFlagsStorage::RegisterPrefs(registry);
   signin::IdentityManager::RegisterLocalStatePrefs(registry);
   IOSChromeMetricsServiceClient::RegisterPrefs(registry);
-  metrics::RegisterDemographicsLocalStatePrefs(registry);
   network_time::NetworkTimeTracker::RegisterPrefs(registry);
   omnibox::RegisterLocalStatePrefs(registry);
   policy::BrowserPolicyConnector::RegisterPrefs(registry);
@@ -477,11 +475,6 @@ void RegisterLocalStatePrefs(PrefRegistrySimple* registry) {
   registry->RegisterTimePref(prefs::kLastRecordedActiveDay, base::Time());
   registry->RegisterIntegerPref(prefs::kLastRecordedActiveDaysInPast28Days, -1);
 
-  // Deprecated 02/2025.
-  registry->RegisterIntegerPref(
-      prefs::kIosMagicStackSegmentationParcelTrackingImpressionsSinceFreshness,
-      -1);
-
   registry->RegisterBooleanPref(prefs::kMigrateWidgetsPrefs, false);
 
   registry->RegisterTimePref(prefs::kLensOverlayLastPresented, base::Time());
@@ -551,6 +544,7 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
   password_manager::PasswordManager::RegisterProfilePrefs(registry);
   payments::RegisterProfilePrefs(registry);
   personal_context::prefs::RegisterProfilePrefs(registry);
+  policy::BrowserPolicyConnector::RegisterProfilePrefs(registry);
   policy::URLBlocklistManager::RegisterProfilePrefs(registry);
   PrefProxyConfigTrackerImpl::RegisterProfilePrefs(registry);
   PushNotificationService::RegisterProfilePrefs(registry);
@@ -963,10 +957,6 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
 void MigrateObsoleteLocalStatePrefs(PrefService* prefs) {
   // This function is not allowed to block.
   base::ScopedDisallowBlocking disallow_blocking;
-
-  // Added 02/2025.
-  prefs->ClearPref(
-      prefs::kIosMagicStackSegmentationParcelTrackingImpressionsSinceFreshness);
 
   // Added 01/2026.
   prefs->ClearPref(kMagicStackSafetyCheckNotificationsShown);

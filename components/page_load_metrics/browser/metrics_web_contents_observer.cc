@@ -5,11 +5,13 @@
 #include "components/page_load_metrics/browser/metrics_web_contents_observer.h"
 
 #include <algorithm>
+#include <optional>
 #include <ostream>
 #include <string>
 #include <utility>
 
 #include "base/byte_size.h"
+#include "base/check.h"
 #include "base/location.h"
 #include "base/memory/ptr_util.h"
 #include "base/memory/read_only_shared_memory_region.h"
@@ -201,7 +203,6 @@ void MetricsWebContentsObserver::WebContentsDestroyed() {
   // PageLoadMetricsObservers can cause code to execute that wants to be able to
   // access the current WebContents.
   primary_page_ = nullptr;
-  active_pages_.clear();
   provisional_loads_.clear();
   aborted_provisional_loads_.clear();
 }
@@ -259,7 +260,6 @@ void MetricsWebContentsObserver::RenderFrameDeleted(
   if (rfh->GetParent()) {
     return;
   }
-  active_pages_.erase(rfh);
   inactive_pages_.erase(rfh);
 }
 
@@ -302,6 +302,7 @@ MetricsWebContentsObserver::MetricsWebContentsObserver(
       embedder_interface_(std::move(embedder_interface)),
       has_navigated_(false),
       page_load_metrics_receivers_(web_contents, this) {
+  CHECK(embedder_interface_);
   // NoStatePrefetch loads erroneously report that they are initially visible,
   // so we manually override visibility state for prerender.
   if (embedder_interface_->IsNoStatePrefetch(web_contents)) {
@@ -339,7 +340,6 @@ void MetricsWebContentsObserver::DidStartNavigationImpl(
 
   // Prepare ukm::SourceId that is based on outermost page's navigation ID.
   ukm::SourceId source_id = ukm::kInvalidSourceId;
-  base::WeakPtr<PageLoadTracker> parent_tracker;
   if (navigation_handle->IsInPrimaryMainFrame()) {
     // Primary pages use own page's navigation ID.
     source_id = ukm::ConvertToSourceId(navigation_handle->GetNavigationId(),
@@ -373,7 +373,7 @@ void MetricsWebContentsObserver::DidStartNavigationImpl(
           PageLoadTracker::IsFirstNavigationInWebContentsBool{!has_navigated_},
           PageLoadTracker::IsReloadAfterDiscardBool{
               navigation_handle->ExistingDocumentWasDiscarded()},
-          navigation_handle, user_initiated_info, source_id, parent_tracker)));
+          navigation_handle, user_initiated_info, source_id)));
   CHECK(insertion_result.second)
       << "provisional_loads_ already contains NavigationHandle.";
   for (auto& observer : lifecycle_observers_) {
@@ -416,10 +416,7 @@ PageLoadTracker* MetricsWebContentsObserver::GetTrackerOrNullForRequest(
       return page_pair->second.get();
     }
   } else {
-    // Non main resources are always associated with the currently committed
-    // load, `primary_page_` or `active_pages_`. If the resource
-    // request was started before this navigation of them, then it should be
-    // ignored. Check `primary_page_` here as its start time is the oldest one.
+    // Ignore requests that started before the current primary page.
     if (!primary_page_ || creation_time < primary_page_->navigation_start()) {
       return nullptr;
     }
@@ -429,9 +426,7 @@ PageLoadTracker* MetricsWebContentsObserver::GetTrackerOrNullForRequest(
     //
     // TODO(crbug.com/40216775): consider tracking GlobalRequestIDs for
     // sub-frame navigations in each PageLoadTracker, and performing a lookup
-    // for sub-frames similar to the main-frame lookup above. Now we have
-    // `active_pages_` in addition to `primary_page_`, and the following code
-    // cannot handle sub-frames inside FencedFrames.
+    // for sub-frames similar to the main-frame lookup above.
     if (blink::IsRequestDestinationFrame(request_destination)) {
       return primary_page_.get();
     }
@@ -621,6 +616,12 @@ MetricsWebContentsObserver::GetDelegateForCommittedLoadOrNull() {
   return primary_page_.get();
 }
 
+std::optional<NavigationInitiator>
+MetricsWebContentsObserver::GetEmbedderNavigationInitiator(
+    content::NavigationHandle& navigation_handle) const {
+  return embedder_interface_->GetNavigationInitiator(navigation_handle);
+}
+
 void MetricsWebContentsObserver::ReadyToCommitNavigation(
     content::NavigationHandle* navigation_handle) {
   if (navigation_handle->IsInPrimaryMainFrame()) {
@@ -683,7 +684,7 @@ void MetricsWebContentsObserver::DidFinishNavigation(
         primary_page_->DidCommitSameDocumentNavigation(navigation_handle);
       }
     } else {
-      // Handle the event for non-primary main frames, i.e., FencedFrames.
+      // A prerendered page can also commit a same-document navigation.
       PageLoadTracker* tracker =
           GetPageLoadTracker(navigation_handle->GetRenderFrameHost());
       if (tracker) {
@@ -726,8 +727,6 @@ void MetricsWebContentsObserver::DidFinishNavigation(
 
     // Transfers the ownership of `primary_page_`. This `primary_page_`
     // might be reused later when restoring the page from the cache.
-    // Note: back-forward cache doesn't support features that rely on
-    // `active_pages_`, such as FencedFrames.
     MaybeStorePageLoadTrackerForBackForwardCache(navigation_handle,
                                                  std::move(primary_page_));
 
@@ -804,7 +803,6 @@ void MetricsWebContentsObserver::HandleCommittedNavigationForTrackedLoad(
                             std::move(tracker));
   } else if (navigation_handle->IsInPrimaryMainFrame()) {
     primary_page_ = std::move(tracker);
-    active_pages_.clear();
   } else {
     NOTREACHED();
   }
@@ -845,11 +843,6 @@ void MetricsWebContentsObserver::MaybeStorePageLoadTrackerForBackForwardCache(
 
   previously_committed_load->OnEnterBackForwardCache();
   inactive_pages_.emplace(previous_frame, std::move(previously_committed_load));
-  for (auto& kv : active_pages_) {
-    kv.second->OnEnterBackForwardCache();
-    inactive_pages_.emplace(kv.first, std::move(kv.second));
-  }
-  active_pages_.clear();
 }
 
 bool MetricsWebContentsObserver::MaybeActivatePageLoadTracker(
@@ -869,39 +862,18 @@ bool MetricsWebContentsObserver::MaybeActivatePageLoadTracker(
     return false;
   }
 
-  active_pages_.clear();
-
   // This should be a back/forward cache or prerender navigation if we find
   // an inactive_page.
   CHECK(navigation_handle->IsServedFromBackForwardCache() ||
         navigation_handle->IsPrerenderedPageActivation());
 
-  auto* primary_main_frame = navigation_handle->GetRenderFrameHost();
-  primary_main_frame->ForEachRenderFrameHost(
-      [&](content::RenderFrameHost* rfh) {
-        // Skip RenderFrameHosts that aren't main frames.
-        if (rfh != rfh->GetMainFrame()) {
-          return;
-        }
-        auto it = inactive_pages_.find(rfh);
-        if (it == inactive_pages_.end()) {
-          return;
-        }
-        PageLoadTracker* tracker;
-        if (rfh == primary_main_frame) {
-          primary_page_ = std::move(it->second);
-          tracker = primary_page_.get();
-        } else {
-          tracker = active_pages_.emplace(it->first, std::move(it->second))
-                        .first->second.get();
-        }
-        inactive_pages_.erase(it);
-        if (navigation_handle->IsServedFromBackForwardCache()) {
-          tracker->OnRestoreFromBackForwardCache(navigation_handle);
-        } else if (navigation_handle->IsPrerenderedPageActivation()) {
-          tracker->DidActivatePrerenderedPage(navigation_handle);
-        }
-      });
+  primary_page_ = std::move(it->second);
+  inactive_pages_.erase(it);
+  if (navigation_handle->IsServedFromBackForwardCache()) {
+    primary_page_->OnRestoreFromBackForwardCache(navigation_handle);
+  } else {
+    primary_page_->DidActivatePrerenderedPage(navigation_handle);
+  }
 
   for (auto& observer : lifecycle_observers_) {
     observer.OnActivate(primary_page_.get());
@@ -963,9 +935,6 @@ void MetricsWebContentsObserver::FlushMetricsOnAppEnterBackground() {
   if (primary_page_) {
     primary_page_->FlushMetricsOnAppEnterBackground();
   }
-  for (const auto& kv : active_pages_) {
-    kv.second->FlushMetricsOnAppEnterBackground();
-  }
   for (const auto& kv : inactive_pages_) {
     kv.second->FlushMetricsOnAppEnterBackground();
   }
@@ -1013,36 +982,24 @@ void MetricsWebContentsObserver::OnVisibilityChanged(
     return;
   }
 
-  if (in_foreground_) {
-    if (primary_page_) {
-      primary_page_->PageShown();
+  auto update_visibility = [shown = in_foreground_](PageLoadTracker& tracker) {
+    if (shown) {
+      tracker.PageShown();
+    } else {
+      tracker.PageHidden();
     }
-    for (const auto& kv : active_pages_) {
-      kv.second->PageShown();
-    }
-    for (const auto& kv : provisional_loads_) {
-      // Prerendered pages are always invisible regardless of the WebContents'
-      // visibility status.
-      if (!kv.first->IsInPrerenderedMainFrame()) {
-        kv.second->PageShown();
-      }
-    }
-  } else {
-    if (primary_page_) {
-      primary_page_->PageHidden();
-    }
-    for (const auto& kv : active_pages_) {
-      kv.second->PageHidden();
-    }
-    for (const auto& kv : provisional_loads_) {
-      if (!kv.first->IsInPrerenderedMainFrame()) {
-        kv.second->PageHidden();
-      }
+  };
+
+  if (primary_page_) {
+    update_visibility(*primary_page_);
+  }
+  // Prerendered pages stay hidden and pages in the back/forward cache are
+  // frozen, so skip provisional prerenders and all inactive pages.
+  for (const auto& [navigation, tracker] : provisional_loads_) {
+    if (!navigation->IsInPrerenderedMainFrame()) {
+      update_visibility(*tracker);
     }
   }
-
-  // As pages in back-forward cache are frozen and prerendered pages are always
-  // invisible, `inactive_pages_` don't have to be iterated here.
 }
 
 // This will occur when the process for the main RenderFrameHost exits, either
@@ -1067,16 +1024,11 @@ void MetricsWebContentsObserver::PrimaryMainFrameRenderProcessGone(
                                  UserInitiatedInfo::NotUserInitiated(), now,
                                  true);
   }
-  for (const auto& kv : active_pages_) {
-    kv.second->NotifyPageEnd(END_RENDER_PROCESS_GONE,
-                             UserInitiatedInfo::NotUserInitiated(), now, true);
-  }
 
   // If this is a crash, eagerly log the aborted provisional loads and the
   // committed load. `provisional_loads_` don't need to be destroyed here
   // because their lifetime is tied to the NavigationHandle.
   primary_page_.reset();
-  active_pages_.clear();
   aborted_provisional_loads_.clear();
 }
 
@@ -1096,10 +1048,6 @@ void MetricsWebContentsObserver::NotifyPageEndAllLoadsWithTimestamp(
   if (primary_page_) {
     primary_page_->NotifyPageEnd(page_end_reason, user_initiated_info,
                                  timestamp, is_certainly_browser_timestamp);
-  }
-  for (const auto& kv : active_pages_) {
-    kv.second->NotifyPageEnd(page_end_reason, user_initiated_info, timestamp,
-                             is_certainly_browser_timestamp);
   }
   for (const auto& kv : provisional_loads_) {
     kv.second->NotifyPageEnd(page_end_reason, user_initiated_info, timestamp,
@@ -1175,12 +1123,19 @@ void MetricsWebContentsObserver::OnTimingUpdated(
     return;
   }
 
+  if (!user_timings.empty() &&
+      render_frame_host->GetOutermostMainFrame() != render_frame_host) {
+    mojo::ReportBadMessage(
+        "Unexpected custom user timings from a non-outermost main frame.");
+    return;
+  }
+
   if (PageLoadTracker* tracker = GetPageLoadTrackerIfValid(render_frame_host)) {
-    tracker->UpdateMetrics(
-        render_frame_host, std::move(timing), std::move(metadata),
-        std::move(new_features), resources, std::move(render_data),
-        std::move(cpu_timing), std::move(event_timings),
-        subresource_load_metrics, std::move(soft_navigation_metrics),
+    tracker->metrics_update_dispatcher()->UpdateMetrics(
+        render_frame_host, std::move(timing), std::move(metadata), new_features,
+        resources, std::move(render_data), std::move(cpu_timing),
+        std::move(event_timings), subresource_load_metrics,
+        std::move(soft_navigation_metrics),
         std::move(soft_largest_contentful_paint),
         std::move(font_loading_metrics));
     tracker->AddCustomUserTimings(std::move(user_timings));
@@ -1192,6 +1147,12 @@ void MetricsWebContentsObserver::OnCustomUserTimingUpdated(
     mojom::CustomUserTimingMarkPtr custom_timing) {
   TRACE_EVENT("loading",
               "MetricsWebContentsObserver::OnCustomUserTimingUpdated");
+  if (rfh->GetOutermostMainFrame() != rfh) {
+    mojo::ReportBadMessage(
+        "Unexpected custom user timing from a non-outermost main frame.");
+    return;
+  }
+
   if (PageLoadTracker* tracker = GetPageLoadTrackerIfValid(rfh)) {
     std::vector<mojom::CustomUserTimingMarkPtr> custom_timings;
     custom_timings.push_back(std::move(custom_timing));
@@ -1349,22 +1310,7 @@ MetricsWebContentsObserver::GetMetricsObserver(
   return nullptr;
 }
 
-// This contains some bugs. RenderFrameHost::IsActive is not relevant to
-// determine what members we have to search.
-//
-// There are some known wrong cases:
-//
-// 1. rfh->GetLifecycleState() == kReadyToBeDeleted && rfh is in active_pages_.
-//    In this case, this method returns null. This case can occur, e.g.
-//    navigation on a FF root node.
-// 2. rfh->GetLifecycleState() == kActive && rfh is already deleted via
-//    RenderFrameDeleted.
-//    In this case, this method returns primary_page's PageLeadTracker. This
-//    case can occur if the caller is FrameDeleted and, e.g. deletion of a FF
-//    root node.
-//
-// This is mitigated by using GetPageLoadTracker.
-//
+// An active frame need not belong to the primary page.
 // TODO(crbug.com/40216775): Use GetPageLoadTracker always.
 PageLoadTracker* MetricsWebContentsObserver::GetPageLoadTrackerLegacy(
     content::RenderFrameHost* rfh) {
@@ -1373,10 +1319,6 @@ PageLoadTracker* MetricsWebContentsObserver::GetPageLoadTrackerLegacy(
   }
 
   if (rfh->GetMainFrame()->IsActive()) {
-    auto it = active_pages_.find(rfh->GetMainFrame());
-    if (it != active_pages_.end()) {
-      return it->second.get();
-    }
     return primary_page_.get();
   }
 
@@ -1398,18 +1340,9 @@ PageLoadTracker* MetricsWebContentsObserver::GetPageLoadTracker(
     return primary_page_.get();
   }
 
-  {
-    auto it = active_pages_.find(rfh->GetMainFrame());
-    if (it != active_pages_.end()) {
-      return it->second.get();
-    }
-  }
-
-  {
-    auto it = inactive_pages_.find(rfh->GetMainFrame());
-    if (it != inactive_pages_.end()) {
-      return it->second.get();
-    }
+  auto it = inactive_pages_.find(rfh->GetMainFrame());
+  if (it != inactive_pages_.end()) {
+    return it->second.get();
   }
 
   return nullptr;
@@ -1419,11 +1352,7 @@ PageLoadTracker* MetricsWebContentsObserver::GetPageLoadTrackerIfValid(
     content::RenderFrameHost* render_frame_host) {
   // Replacing this call by GetPageLoadTracker breaks some tests.
   //
-  // Note that if a PLMO only observes events at outermost page, misusing
-  // primary page's PageLoadTracker for OnTimingUpdated is safe because
-  // PageLoadTracker::UpdateMetrics forwards events unconditionally and
-  // unmodified, and outermost page's MetricsUpdateDispatcher manages all
-  // subframe's timing update.
+  // The primary tracker also handles timing updates from its subframes.
   PageLoadTracker* tracker = GetPageLoadTrackerLegacy(render_frame_host);
   // We may receive notifications from frames that have been navigated away
   // from or have not yet committed. In that case the PageLoadTracker is

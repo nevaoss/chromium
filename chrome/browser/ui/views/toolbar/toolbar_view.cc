@@ -23,6 +23,8 @@
 #include "build/build_config.h"
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/actor/ui/actor_ui_metrics.h"
+#include "chrome/browser/agents/agent_service.h"
+#include "chrome/browser/agents/agent_service_factory.h"
 #include "chrome/browser/command_updater.h"
 #include "chrome/browser/glic/browser_ui/activity_list_bubble/glic_activity_list_bubble.h"
 #include "chrome/browser/glic/browser_ui/activity_list_bubble/glic_activity_list_bubble_controller.h"
@@ -69,6 +71,7 @@
 #include "chrome/browser/ui/toolbar/chrome_labs/chrome_labs_utils.h"
 #include "chrome/browser/ui/ui_features.h"
 #include "chrome/browser/ui/view_ids.h"
+#include "chrome/browser/ui/views/agents/agent_toolbar_buttons_container.h"
 #include "chrome/browser/ui/views/bookmarks/bookmark_bubble_view.h"
 #include "chrome/browser/ui/views/contextual_tasks/contextual_tasks_close_tab_button.h"
 #include "chrome/browser/ui/views/extensions/extension_popup.h"
@@ -114,7 +117,6 @@
 #include "chrome/browser/ui/views/toolbar/webui_back_forward_control.h"
 #include "chrome/browser/ui/views/toolbar/webui_toolbar_web_view.h"
 #include "chrome/browser/ui/views/zoom/zoom_view_controller.h"
-#include "chrome/browser/ui/waap/initial_webui_window_metrics_manager.h"
 #include "chrome/browser/ui/web_applications/app_browser_controller.h"
 #include "chrome/browser/ui/window_feature_controller/window_feature_controller.h"
 #include "chrome/browser/web_applications/link_capturing_features.h"
@@ -229,6 +231,7 @@ bool IsPositionInWindowCaptionForView(const views::View* view,
     }
     // Recurse into known icon container types to check their children.
     if (views::IsViewClass<ToolbarIconContainerView>(child) ||
+        views::IsViewClass<agents::AgentToolbarButtonsContainer>(child) ||
         views::IsViewClass<page_actions::PageActionContainerView>(child)) {
       const gfx::Point point_in_child =
           views::View::ConvertPointToTarget(view, child, point);
@@ -447,15 +450,7 @@ void ToolbarView::Init() {
   }
 
   if (!features::IsWebUIReloadButtonEnabled()) {
-    // TODO(crbug.com/548363252): Align `IsWebUIToolbarEnabled()` and
-    // `IsWebUIReloadButtonEnabled()` metrics gating so `OnCreated()` is not
-    // called by both `WebUIToolbarWebView` and `ReloadButton` when another
-    // WebUI toolbar element is enabled without `kWebUIReloadButton`.
-    auto* window_manager = InitialWebUIWindowMetricsManager::From(browser_);
-    reload_ = AddChildView(std::make_unique<ReloadButton>(
-        browser_->GetProfile(),
-        chrome::BrowserCommandController::From(browser_),
-        window_manager ? &window_manager->GetMetricsDispatcher() : nullptr));
+    reload_ = AddChildView(std::make_unique<ReloadButton>(browser_));
   }
 
   if (!features::IsWebUIHomeButtonEnabled()) {
@@ -466,6 +461,19 @@ void ToolbarView::Init() {
   if (!features::IsWebUISplitTabsButtonEnabled()) {
     split_tabs_ =
         AddChildView(std::make_unique<SplitTabsToolbarButton>(browser_));
+  }
+
+  // Agent entry points sit immediately left of the Views omnibox. The service
+  // is null for profiles that don't support agents.
+  // TODO(erikchen): Support the WebUI location bar.
+  if (location_bar_view) {
+    if (agents::AgentService* agent_service =
+            agents::AgentServiceFactory::GetForProfile(
+                browser_->GetProfile())) {
+      agent_buttons_container_ =
+          AddChildView(std::make_unique<agents::AgentToolbarButtonsContainer>(
+              browser_, *agent_service));
+    }
   }
 
   if (location_bar_view) {
@@ -1046,6 +1054,20 @@ void ToolbarView::ShowActivityListBubbleAt(views::BubbleAnchor anchor) {
     if (activity_list_bubble_->IsShowing()) {
       controller->OnBubbleShown();
     }
+  }
+}
+
+void ToolbarView::UpdateActivityListBubble() {
+  if (!glic_secondary_button_ || !IsActivityListBubbleShowing()) {
+    return;
+  }
+  if (!glic_secondary_button_->CanShowActivityListBubble()) {
+    CloseActivityListBubble();
+    return;
+  }
+  if (auto* controller =
+          glic::GlicActivityListBubbleController::From(browser_)) {
+    activity_list_bubble_->UpdateRows(controller->CreateRowViewModels());
   }
 }
 
@@ -1655,6 +1677,7 @@ void ToolbarView::InitLayout() {
   constexpr int kLocationBarFlexOrder = 1;
   constexpr int kToolbarActionsFlexOrder = kOrderOffset + 2;
   constexpr int kExtensionsFlexOrder = kOrderOffset + 3;
+  constexpr int kAgentButtonsFlexOrder = kOrderOffset + 4;
 
   const views::FlexSpecification location_bar_flex_rule =
       views::FlexSpecification(views::LayoutOrientation::kHorizontal,
@@ -1686,6 +1709,18 @@ void ToolbarView::InitLayout() {
 
     extensions_container_->SetProperty(views::kFlexBehaviorKey,
                                        extensions_flex_rule);
+  }
+
+  if (agent_buttons_container_) {
+    // The agent buttons are shown at their preferred size or not at all, and
+    // drop out before the other flexible toolbar items.
+    agent_buttons_container_->SetProperty(
+        views::kFlexBehaviorKey,
+        views::FlexSpecification(
+            views::LayoutOrientation::kHorizontal,
+            views::MinimumFlexSizeRule::kPreferredSnapToZero,
+            views::MaximumFlexSizeRule::kPreferred)
+            .WithOrder(kAgentButtonsFlexOrder));
   }
 
   if (pinned_toolbar_actions_container_) {

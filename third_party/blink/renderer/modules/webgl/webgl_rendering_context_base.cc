@@ -207,6 +207,9 @@ unsigned WebGLRenderingContextBase::max_active_webgl_contexts_on_worker_ = 0;
 
 namespace {
 
+BASE_FEATURE(kWebGLDirectCompositorResourceExport,
+             base::FEATURE_ENABLED_BY_DEFAULT);
+
 // LINT.IfChange(WebGLANGLEImplementation)
 enum class WebGLANGLEImplementation {
   // These values are persisted to logs. Entries should not be renumbered and
@@ -1818,6 +1821,23 @@ WebGLRenderingContextBase::GetResourceForPushFrame(
 
   ClearIfComposited(kClearCallerOther);
 
+  if (base::FeatureList::IsEnabled(kWebGLDirectCompositorResourceExport)) {
+    // OffscreenCanvas::PushFrameIfNeeded() has already decided that a frame
+    // must be pushed (via `needs_push_frame_`), so force export even if
+    // `DrawingBuffer::contents_changed_` was cleared in the interim (e.g., by
+    // `transferToImageBitmap()` after `Reshape()` or a draw). Previously,
+    // `ExportCanvasResource()` returned nullptr in that case and fell through
+    // to `CopyRenderingResultsFromDrawingBufferToResource()`, which exported
+    // the current back buffer unconditionally.
+    auto canvas_resource =
+        GetDrawingBuffer()->ExportCanvasResource(/*force_export=*/true);
+    if (canvas_resource) {
+      should_call_push_frame = true;
+    }
+    MarkLayerComposited();
+    return canvas_resource;
+  }
+
   if (GetDrawingBuffer()->IsUsingGpuCompositing()) {
     // Export the DrawingBuffer's SI directly if possible.
     if (auto canvas_resource = GetDrawingBuffer()->ExportCanvasResource()) {
@@ -2258,6 +2278,14 @@ WebGLRenderingContextBase::PaintRenderingResultsToResource(
   if (Host()->LowLatencyEnabled() &&
       GetDrawingBuffer()->SupportsNoCopyExportForLowLatency()) {
     return GetDrawingBuffer()->ExportLowLatencyCanvasResource();
+  }
+
+  if (base::FeatureList::IsEnabled(kWebGLDirectCompositorResourceExport)) {
+    // Match the legacy CanvasNon2DResourceProvider path (and
+    // ExportLowLatencyCanvasResource() above), which always produces a
+    // resource for the current back buffer regardless of
+    // `DrawingBuffer::contents_changed_`.
+    return GetDrawingBuffer()->ExportCanvasResource(/*force_export=*/true);
   }
 
   if (resource_provider_.get() &&
@@ -3023,7 +3051,7 @@ GLenum WebGLRenderingContextBase::checkFramebufferStatus(GLenum target) {
   WebGLFramebuffer* framebuffer_binding = GetFramebufferBinding(target);
   if (framebuffer_binding) {
     const char* reason = "framebuffer incomplete";
-    GLenum status = framebuffer_binding->CheckDepthStencilStatus(&reason);
+    GLenum status = framebuffer_binding->CheckStatus(&reason);
     if (status != GL_FRAMEBUFFER_COMPLETE) {
       EmitGLWarning("checkFramebufferStatus", reason);
       return status;
@@ -3040,10 +3068,7 @@ void WebGLRenderingContextBase::clear(GLbitfield mask) {
     SynthesizeGLError(GL_INVALID_VALUE, "clear", "invalid mask");
     return;
   }
-  const char* reason = "framebuffer incomplete";
-  if (framebuffer_binding_ && framebuffer_binding_->CheckDepthStencilStatus(
-                                  &reason) != GL_FRAMEBUFFER_COMPLETE) {
-    SynthesizeGLError(GL_INVALID_FRAMEBUFFER_OPERATION, "clear", reason);
+  if (!ValidateFramebufferStatus("clear", framebuffer_binding_)) {
     return;
   }
 
@@ -4533,6 +4558,7 @@ ScriptValue WebGLRenderingContextBase::getProgramParameter(
 }
 
 String WebGLRenderingContextBase::getProgramInfoLog(WebGLProgram* program) {
+  TRACE_EVENT0("gpu", "WebGLRenderingContextBase::getProgramInfoLog");
   if (!ValidateWebGLProgramOrShader("getProgramInfoLog", program))
     return String();
   GLStringQuery query(ContextGL());
@@ -5280,20 +5306,14 @@ bool WebGLRenderingContextBase::ValidateReadBufferAndGetInfo(
     WebGLFramebuffer*& read_framebuffer_binding) {
   read_framebuffer_binding = GetReadFramebufferBinding();
   if (read_framebuffer_binding) {
-    const char* reason = "framebuffer incomplete";
-    if (read_framebuffer_binding->CheckDepthStencilStatus(&reason) !=
-        GL_FRAMEBUFFER_COMPLETE) {
-      SynthesizeGLError(GL_INVALID_FRAMEBUFFER_OPERATION, function_name,
-                        reason);
-      return false;
-    }
-  } else {
-    if (read_buffer_of_default_framebuffer_ == GL_NONE) {
-      DCHECK(IsWebGL2());
-      SynthesizeGLError(GL_INVALID_OPERATION, function_name,
-                        "no image to read from");
-      return false;
-    }
+    return ValidateFramebufferStatus(function_name, read_framebuffer_binding);
+  }
+
+  if (read_buffer_of_default_framebuffer_ == GL_NONE) {
+    DCHECK(IsWebGL2());
+    SynthesizeGLError(GL_INVALID_OPERATION, function_name,
+                      "no image to read from");
+    return false;
   }
   return true;
 }
@@ -5455,11 +5475,8 @@ void WebGLRenderingContextBase::ReadPixelsHelper(GLint x,
                       "destination offset out of range");
     return;
   }
-  const char* reason = "framebuffer incomplete";
   WebGLFramebuffer* framebuffer = GetReadFramebufferBinding();
-  if (framebuffer && framebuffer->CheckDepthStencilStatus(&reason) !=
-                         GL_FRAMEBUFFER_COMPLETE) {
-    SynthesizeGLError(GL_INVALID_FRAMEBUFFER_OPERATION, "readPixels", reason);
+  if (!ValidateFramebufferStatus("readPixels", framebuffer)) {
     return;
   }
   base::CheckedNumeric<GLuint> buffer_size =
@@ -9121,13 +9138,6 @@ bool WebGLRenderingContextBase::ValidateDrawArrays(const char* function_name) {
     return false;
   }
 
-  const char* reason = "framebuffer incomplete";
-  if (framebuffer_binding_ && framebuffer_binding_->CheckDepthStencilStatus(
-                                  &reason) != GL_FRAMEBUFFER_COMPLETE) {
-    SynthesizeGLError(GL_INVALID_FRAMEBUFFER_OPERATION, function_name, reason);
-    return false;
-  }
-
   return true;
 }
 
@@ -9150,13 +9160,18 @@ bool WebGLRenderingContextBase::ValidateDrawElements(const char* function_name,
     return false;
   }
 
+  return true;
+}
+
+bool WebGLRenderingContextBase::ValidateFramebufferStatus(
+    const char* function_name,
+    WebGLFramebuffer* framebuffer_binding) {
   const char* reason = "framebuffer incomplete";
-  if (framebuffer_binding_ && framebuffer_binding_->CheckDepthStencilStatus(
-                                  &reason) != GL_FRAMEBUFFER_COMPLETE) {
+  if (framebuffer_binding &&
+      framebuffer_binding->CheckStatus(&reason) != GL_FRAMEBUFFER_COMPLETE) {
     SynthesizeGLError(GL_INVALID_FRAMEBUFFER_OPERATION, function_name, reason);
     return false;
   }
-
   return true;
 }
 

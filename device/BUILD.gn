@@ -248,7 +248,6 @@ test("device_unittests") {
     sources += [
       "fido/win/authenticator_unittest.cc",
       "fido/win/type_conversions_unittest.cc",
-      "fido/win/webauthn_api_unittest.cc",
     ]
   }
 
@@ -443,6 +442,7 @@ test("device_unittests") {
       sources += [
         "vr/openxr/fb/openxr_frame_rate_handler_fb_unittest.cc",
         "vr/openxr/openxr_hand_utils_unittest.cc",
+        "vr/openxr/openxr_util_unittest.cc",
         "vr/openxr/openxr_view_configuration_unittest.cc",
       ]
       deps += [ "//third_party/openxr:openxr_core_headers" ]

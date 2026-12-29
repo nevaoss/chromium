@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-import {LineFocus} from 'chrome-untrusted://read-anything-side-panel.top-chrome/read_anything.js';
+import {Colors, LetterSpacing, LineFocus, LineSpacing, ReadAnythingWebUiOwner} from 'chrome-untrusted://read-anything-side-panel.top-chrome/read_anything.js';
 import type {OriginalPageMetrics, VisualBrowserProxy} from 'chrome-untrusted://read-anything-side-panel.top-chrome/read_anything.js';
 import {FakeChromeEvent} from 'chrome-untrusted://webui-test/fake_chrome_event.js';
 import {TestBrowserProxy} from 'chrome-untrusted://webui-test/test_browser_proxy.js';
@@ -13,9 +13,6 @@ export class TestVisualBrowserProxy extends TestBrowserProxy implements
   onPresentationStateReceived = new FakeChromeEvent();
   restoreSettingsFromPrefs = new FakeChromeEvent();
 
-  inSidePanelPresentationState: number = 1;
-  inImmersiveOverlayPresentationState: number = 2;
-  inHiddenPresentationState: number = 3;
   fontName: string = 'Poppins';
   supportedFonts: string[] = [];
   allFonts: string[] = ['Poppins', 'Sans-serif', 'Serif'];
@@ -23,14 +20,15 @@ export class TestVisualBrowserProxy extends TestBrowserProxy implements
   maxFontSize: number = 20;
   defaultFontSize: number = 10;
   fontSize: number = 10;
-  lineSpacing: number = 0;
+  lineSpacing: LineSpacing = LineSpacing.kLoose;
   activeDistillationMethod: number = 0;
   distillationTypeScreen2x: number = 0;
   distillationTypeReadability: number = 1;
   lineFocusOn: boolean = false;
-  lineFocusValue: number = LineFocus.kOff;
-  lineFocusLastNonDisabledValue: number = LineFocus.kOff;
-  activePresentationState: number = 1;
+  lineFocusValue: LineFocus = LineFocus.kOff;
+  lineFocusLastNonDisabledValue: LineFocus = LineFocus.kOff;
+  activePresentationState: ReadAnythingWebUiOwner|null =
+      ReadAnythingWebUiOwner.kSidePanel;
   pdf: boolean = false;
   originalPageMetrics: OriginalPageMetrics = {
     hasMathML: false,
@@ -38,8 +36,8 @@ export class TestVisualBrowserProxy extends TestBrowserProxy implements
   };
   keyPointsRegex: string = 'key points|summary|the bottom line|why it matters';
   maxLineWidth: number = 60;
-  letterSpacing: number = 0;
-  colorTheme: number = 0;
+  letterSpacing: LetterSpacing = LetterSpacing.kStandard;
+  colorTheme: Colors = Colors.kDefault;
   translateEntryPointEnabled: boolean = false;
   experimentalPlaybackUiEnabled: boolean = false;
   imagesEnabled: boolean = true;
@@ -49,9 +47,6 @@ export class TestVisualBrowserProxy extends TestBrowserProxy implements
 
   constructor() {
     super([
-      'getInSidePanelPresentationState',
-      'getInImmersiveOverlayPresentationState',
-      'getInHiddenPresentationState',
       'isReadAnythingReadAloudExperimentalPlaybackUiEnabled',
       'getFontName',
       'getSupportedFonts',
@@ -96,16 +91,6 @@ export class TestVisualBrowserProxy extends TestBrowserProxy implements
     ]);
   }
 
-  getInSidePanelPresentationState(): number {
-    this.methodCalled('getInSidePanelPresentationState');
-    return this.inSidePanelPresentationState;
-  }
-
-  getInImmersiveOverlayPresentationState(): number {
-    this.methodCalled('getInImmersiveOverlayPresentationState');
-    return this.inImmersiveOverlayPresentationState;
-  }
-
   getFontName(): string {
     this.methodCalled('getFontName');
     return this.fontName;
@@ -116,12 +101,12 @@ export class TestVisualBrowserProxy extends TestBrowserProxy implements
     return this.supportedFonts;
   }
 
-  getLineSpacing(): number {
+  getLineSpacing(): LineSpacing {
     this.methodCalled('getLineSpacing');
     return this.lineSpacing;
   }
 
-  getLineSpacingValue(lineSpacing: number): number {
+  getLineSpacingValue(lineSpacing: LineSpacing): number {
     this.methodCalled('getLineSpacingValue', lineSpacing);
     return lineSpacing + 1;
   }
@@ -146,7 +131,7 @@ export class TestVisualBrowserProxy extends TestBrowserProxy implements
     return this.fontSize;
   }
 
-  getColorTheme(): number {
+  getColorTheme(): Colors {
     this.methodCalled('getColorTheme');
     return this.colorTheme;
   }
@@ -161,12 +146,12 @@ export class TestVisualBrowserProxy extends TestBrowserProxy implements
     return font;
   }
 
-  getLetterSpacing(): number {
+  getLetterSpacing(): LetterSpacing {
     this.methodCalled('getLetterSpacing');
     return this.letterSpacing;
   }
 
-  getLetterSpacingValue(letterSpacing: number): number {
+  getLetterSpacingValue(letterSpacing: LetterSpacing): number {
     this.methodCalled('getLetterSpacingValue', letterSpacing);
     return letterSpacing;
   }
@@ -181,22 +166,22 @@ export class TestVisualBrowserProxy extends TestBrowserProxy implements
     this.fontName = font;
   }
 
-  onLineSpacingChange(value: number): void {
+  onLineSpacingChange(value: LineSpacing): void {
     this.methodCalled('onLineSpacingChange', value);
     this.lineSpacing = value;
   }
 
-  onLetterSpacingChange(value: number): void {
+  onLetterSpacingChange(value: LetterSpacing): void {
     this.methodCalled('onLetterSpacingChange', value);
     this.letterSpacing = value;
   }
 
-  onThemeChange(theme: number): void {
+  onThemeChange(theme: Colors): void {
     this.methodCalled('onThemeChange', theme);
     this.colorTheme = theme;
   }
 
-  onLineFocusChanged(value: number, lastNonDisabledValue: number): void {
+  onLineFocusChanged(value: LineFocus, lastNonDisabledValue: LineFocus): void {
     this.methodCalled('onLineFocusChanged', value, lastNonDisabledValue);
     this.lineFocusValue = value;
     this.lineFocusLastNonDisabledValue = lastNonDisabledValue;
@@ -216,7 +201,7 @@ export class TestVisualBrowserProxy extends TestBrowserProxy implements
     return this.linksEnabled;
   }
 
-  getActivePresentationState(): number {
+  getActivePresentationState(): ReadAnythingWebUiOwner|null {
     this.methodCalled('getActivePresentationState');
     return this.activePresentationState;
   }
@@ -234,11 +219,6 @@ export class TestVisualBrowserProxy extends TestBrowserProxy implements
   getKeyPointsRegex(): string {
     this.methodCalled('getKeyPointsRegex');
     return this.keyPointsRegex;
-  }
-
-  getInHiddenPresentationState(): number {
-    this.methodCalled('getInHiddenPresentationState');
-    return this.inHiddenPresentationState;
   }
 
   isReadAnythingReadAloudExperimentalPlaybackUiEnabled(): boolean {
@@ -306,7 +286,7 @@ export class TestVisualBrowserProxy extends TestBrowserProxy implements
     return true;
   }
 
-  getLastNonDisabledLineFocus(): number {
+  getLastNonDisabledLineFocus(): LineFocus {
     this.methodCalled('getLastNonDisabledLineFocus');
     return this.lineFocusLastNonDisabledValue;
   }

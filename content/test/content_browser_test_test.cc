@@ -172,6 +172,11 @@ IN_PROC_BROWSER_TEST_F(ContentBrowserTest, MAYBE_RendererCrashCallStack) {
 }
 
 #if BUILDFLAG(IS_WIN)
+// On Windows ASan builds, AddressSanitizer's SEH exception handler intercepts
+// the EXCEPTION_ACCESS_VIOLATION from chrome://crash and prints its own stack
+// trace before base::debug::StackDumpExceptionFilter runs, so
+// base::debug::StackTrace suppression cannot intercept it.
+#if !defined(ADDRESS_SANITIZER)
 // Verifies that intentional renderer crashes triggered via chrome://crash
 // suppress expensive in-process stack trace symbolization by default in
 // browser tests on Windows.
@@ -199,6 +204,7 @@ IN_PROC_BROWSER_TEST_F(ContentBrowserTest,
       << "Unexpected symbolized stack trace in output:\n"
       << output;
 }
+#endif  // !defined(ADDRESS_SANITIZER)
 
 // Verifies that async worker-thread debug URL crashes handled directly in
 // LocalFrameMojoHandler::HandleRendererDebugURL() (chrome://blink-oom/worker/)

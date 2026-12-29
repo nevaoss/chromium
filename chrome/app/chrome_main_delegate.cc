@@ -7,6 +7,7 @@
 #include <stddef.h>
 
 #include <string>
+#include <string_view>
 #include <variant>
 
 #include "base/base_paths.h"
@@ -169,7 +170,12 @@
 #endif
 
 #if BUILDFLAG(IS_LINUX)
+#include <errno.h>
+#include <stdio.h>
+#include <unistd.h>
+
 #include "base/nix/scoped_xdg_activation_token_injector.h"
+#include "base/posix/safe_strerror.h"
 #endif
 
 #if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN) || BUILDFLAG(IS_ANDROID) || \
@@ -495,14 +501,36 @@ bool HandleCreditsSwitch(const base::CommandLine& command_line) {
 }
 
 #if BUILDFLAG(IS_LINUX)
-// Show the man page if --help or -h is on the command line.
-void HandleHelpSwitches(const base::CommandLine& command_line) {
-  if (command_line.HasSwitch(switches::kHelp) ||
-      command_line.HasSwitch(switches::kHelpShort)) {
-    base::FilePath binary(command_line.argv()[0]);
-    execlp("man", "man", binary.BaseName().value().c_str(), NULL);
-    PLOG(FATAL) << "execlp failed";
+// Show the man page if --help or -h is on the command line. Returns true if a
+// help switch was handled, in which case the process should exit.
+bool HandleHelpSwitches(const base::CommandLine& command_line) {
+  if (!command_line.HasSwitch(switches::kHelp) &&
+      !command_line.HasSwitch(switches::kHelpShort)) {
+    return false;
   }
+
+  // The installed wrapper script sets CHROME_WRAPPER to its own path, whose
+  // basename (e.g. google-chrome) matches the installed manual page.
+  base::FilePath binary = command_line.GetProgram();
+  if (std::optional<std::string> wrapper =
+          base::Environment::Create()->GetVar("CHROME_WRAPPER");
+      wrapper && !wrapper->empty()) {
+    binary = base::FilePath(*wrapper);
+  }
+  const std::string name = binary.BaseName().value();
+  execlp("man", "man", name.c_str(), nullptr);
+  const int exec_errno = errno;
+
+  // execlp() only returns on failure, e.g. when man is not installed. Print a
+  // short usage message instead of crashing.
+  printf(
+      "Usage: %s [OPTION]... [FILE|URL]...\n\n"
+      "The manual page could not be shown because \"man\" failed to run:\n"
+      "%s\n"
+      "Install man and run \"man %s\" for the full list of options.\n",
+      name.c_str(), base::safe_strerror(exec_errno).c_str(), name.c_str());
+  fflush(stdout);
+  return true;
 }
 #endif  // BUILDFLAG(IS_LINUX)
 
@@ -876,6 +904,14 @@ bool IsHangWatcherCrashReportingEnabled() {
   return canary_dev_beta || base::ShouldRecordSubsampledMetric(0.01);
 }
 
+#if !defined(BUILDING_CHROME_RENDERER)
+bool ShouldUseLocalMemoryForPersistentHistograms(
+    const content::ContentMainDelegate::InvokedInBrowserProcess&
+        invoked_in_browser) {
+  return !EXPENSIVE_TEST_LOGIC_IS_ON() && invoked_in_browser.is_running_test;
+}
+#endif  // !defined(BUILDING_CHROME_RENDERER)
+
 }  // namespace
 
 #if BUILDFLAG(IS_ANDROID)
@@ -885,15 +921,18 @@ ChromeMainDelegate::ChromeMainDelegate()
 ChromeMainDelegate::ChromeMainDelegate() = default;
 #endif
 
-ChromeMainDelegate::ChromeMainDelegate(const StartupTimestamps& timestamps)
 #if BUILDFLAG(IS_WIN) && !defined(BUILDING_CHROME_RENDERER)
+ChromeMainDelegate::ChromeMainDelegate(const StartupTimestamps& timestamps,
+                                       bool launched_from_main_dll_loader)
     : exe_entry_point_qpc_delta_(
           std::holds_alternative<base::TimeDelta>(
               timestamps.exe_entry_point_ticks)
               ? std::get<base::TimeDelta>(timestamps.exe_entry_point_ticks)
-              : base::TimeDelta())
+              : base::TimeDelta()),
+      launched_from_main_dll_loader_(launched_from_main_dll_loader) {
+#else
+ChromeMainDelegate::ChromeMainDelegate(const StartupTimestamps& timestamps) {
 #endif
-{
   // Record startup metrics in the browser process. For component builds, there
   // is no way to know the type of process (process command line is not yet
   // initialized), so the function below will also be called in renderers.
@@ -972,10 +1011,14 @@ std::optional<int> ChromeMainDelegate::PostEarlyInitialization(
   // Schedule the cleanup of persistent histogram files. These tasks must only
   // be scheduled in the main browser after taking the process singleton. They
   // cannot be scheduled immediately after InstantiatePersistentHistograms()
-  // because ThreadPool is not ready at that time yet.
-  base::FilePath metrics_dir;
-  if (base::PathService::Get(chrome::DIR_USER_DATA, &metrics_dir)) {
-    PersistentHistogramsCleanup(metrics_dir);
+  // because ThreadPool is not ready at that time yet. Skip when using
+  // local-memory histogram storage in fast test builds to avoid creating unused
+  // spare .pma files.
+  if (!ShouldUseLocalMemoryForPersistentHistograms(*invoked_in_browser)) {
+    base::FilePath metrics_dir;
+    if (base::PathService::Get(chrome::DIR_USER_DATA, &metrics_dir)) {
+      PersistentHistogramsCleanup(metrics_dir);
+    }
   }
 
   // Chrome disallows cookies by default. All code paths that want to use
@@ -1331,8 +1374,9 @@ std::optional<int> ChromeMainDelegate::BasicStartupComplete() {
   }
 
 #if BUILDFLAG(IS_LINUX)
-  // This will directly exit if the user asked for help.
-  HandleHelpSwitches(command_line);
+  if (HandleHelpSwitches(command_line)) {
+    return 0;  // Got a --help switch; exit with a success error code.
+  }
 #endif
 #endif  // BUILDFLAG(IS_POSIX)
 
@@ -1666,10 +1710,8 @@ void ChromeMainDelegate::PreSandboxStartup() {
 #endif
 
 #if BUILDFLAG(IS_WIN)
-  // TODO(zturner): Throbber icons and cursors are still stored in chrome.dll,
-  // this can be killed once those are merged into resources.pak. See
-  // BrowserFrameViewWin::InitThrobberIcons(), https://crbug.com/41104393 and
-  // https://crbug.com/40748911.
+  // TODO(zturner): Cursors are still stored in chrome.dll. This can be removed
+  // once they are merged into resources.pak. See https://crbug.com/40748911.
   ui::SetResourcesDataDLL(CURRENT_MODULE());
 #endif
 
@@ -1823,7 +1865,12 @@ void ChromeMainDelegate::PreSandboxStartup() {
 #endif  // BUILDFLAG(IS_OZONE) && !defined(BUILDING_CHROME_RENDERER)
 }
 
-void ChromeMainDelegate::SandboxInitialized(const std::string& process_type) {
+void ChromeMainDelegate::SandboxInitialized(InvokedIn invoked_in) {
+#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_WIN)
+  const std::string process_type =
+      base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(
+          switches::kProcessType);
+#endif
   // Note: If you are adding a new process type below, be sure to adjust the
   // AdjustLinuxOOMScore function too.
 #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
@@ -1839,9 +1886,11 @@ void ChromeMainDelegate::SandboxInitialized(const std::string& process_type) {
   // ensure metrics collection coverage. Note: this is done before field trial
   // initialization, so the values of `kPersistentHistogramsFeature` and
   // `kPersistentHistogramsStorage` will not be used. Persist histograms to a
-  // memory-mapped file.
+  // memory-mapped file, except in fast test builds where local memory is used.
 #if !defined(BUILDING_CHROME_RENDERER)
-  if (process_type.empty() && !headless::IsHeadlessMode()) {
+  const InvokedInBrowserProcess* invoked_in_browser =
+      std::get_if<InvokedInBrowserProcess>(&invoked_in);
+  if (invoked_in_browser && !headless::IsHeadlessMode()) {
     base::FilePath metrics_dir;
     if (base::PathService::Get(chrome::DIR_USER_DATA, &metrics_dir)) {
 #if BUILDFLAG(IS_ANDROID)
@@ -1851,10 +1900,13 @@ void ChromeMainDelegate::SandboxInitialized(const std::string& process_type) {
           EnrollClient();
 #endif
 
-      InstantiatePersistentHistograms(
-          metrics_dir,
-          /*persistent_histograms_enabled=*/true,
-          /*storage=*/kPersistentHistogramStorageMappedFile);
+      const std::string_view storage =
+          ShouldUseLocalMemoryForPersistentHistograms(*invoked_in_browser)
+              ? kPersistentHistogramStorageLocalMemory
+              : kPersistentHistogramStorageMappedFile;
+      InstantiatePersistentHistograms(metrics_dir,
+                                      /*persistent_histograms_enabled=*/true,
+                                      storage);
     } else {
       DUMP_WILL_BE_NOTREACHED();
     }
@@ -1960,8 +2012,13 @@ content::ContentClient* ChromeMainDelegate::CreateContentClient() {
 content::ContentBrowserClient*
 ChromeMainDelegate::CreateContentBrowserClient() {
 #if !defined(BUILDING_CHROME_RENDERER)
+#if BUILDFLAG(IS_WIN)
+  chrome_content_browser_client_ = std::make_unique<ChromeContentBrowserClient>(
+      launched_from_main_dll_loader_);
+#else
   chrome_content_browser_client_ =
       std::make_unique<ChromeContentBrowserClient>();
+#endif
 #if !BUILDFLAG(IS_ANDROID)
   // Android does this in `ChromeMainDelegateAndroid::PreSandboxStartup`.
   CHECK(sampling_profiler_);

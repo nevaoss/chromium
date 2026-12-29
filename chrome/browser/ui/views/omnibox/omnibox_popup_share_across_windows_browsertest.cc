@@ -11,6 +11,7 @@
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/run_until.h"
 #include "base/test/scoped_feature_list.h"
+#include "base/time/time.h"
 #include "build/build_config.h"
 #include "chrome/browser/autocomplete/chrome_autocomplete_scheme_classifier.h"
 #include "chrome/browser/profiles/profile.h"
@@ -25,6 +26,7 @@
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/location_bar/location_bar_view.h"
 #include "chrome/browser/ui/views/location_bar/webui_location_bar.h"
+#include "chrome/browser/ui/views/omnibox/omnibox_popup_content_delegate.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_popup_host.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_popup_presenter_base.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_popup_webui_base_content.h"
@@ -43,6 +45,8 @@
 #include "content/public/test/browser_test_utils.h"
 #include "third_party/metrics_proto/omnibox_event.pb.h"
 #include "ui/views/focus/focus_manager.h"
+#include "ui/views/view.h"
+#include "ui/views/widget/widget.h"
 
 namespace {
 
@@ -595,8 +599,6 @@ INSTANTIATE_TEST_SUITE_P(All,
 // the window that was activated last. With one that has passed, it drops it.
 IN_PROC_BROWSER_TEST_P(OmniboxPopupShareAcrossWindowsIdleTimeoutBrowserTest,
                        DropIdlePopupsActiveWindowPopup) {
-  // Created first, so that its activation can't take the popup below.
-  CreateActiveBrowser();
   content::WebContents* contents = OpenLoadedPopup(browser());
   ClosePopup(browser());
   ActivateBrowser(browser());
@@ -610,6 +612,91 @@ IN_PROC_BROWSER_TEST_P(OmniboxPopupShareAcrossWindowsIdleTimeoutBrowserTest,
 
   EXPECT_EQ(GetPopupContents(browser()),
             KeepsActiveWindowPopup() ? contents : nullptr);
+}
+
+// Tests dropping idle popups under memory pressure with a timeout that the
+// popup of the window that was activated last has not passed yet.
+class OmniboxPopupShareAcrossWindowsPendingIdleTimeoutBrowserTest
+    : public OmniboxPopupShareAcrossWindowsBrowserTest {
+ public:
+  OmniboxPopupShareAcrossWindowsPendingIdleTimeoutBrowserTest() {
+    timeout_feature_list_.InitAndEnableFeatureWithParameters(
+        omnibox::kOmniboxWebUIPopupShareAcrossWindows,
+        {{omnibox::kOmniboxWebUIPopupShareActiveWindowPopupIdleTimeout.name,
+          "1h"}});
+  }
+
+ private:
+  base::test::ScopedFeatureList timeout_feature_list_;
+};
+
+// Dropping the idle popups keeps the classic popup of the window that was
+// activated last until it has been hidden for the timeout.
+IN_PROC_BROWSER_TEST_F(
+    OmniboxPopupShareAcrossWindowsPendingIdleTimeoutBrowserTest,
+    DropIdlePopupsKeepsActiveWindowPopupUntilTimeout) {
+  content::WebContents* contents = OpenLoadedPopup(browser());
+  ClosePopup(browser());
+  OmniboxPopupUI* popup_ui =
+      contents->GetWebUI()->GetController()->GetAs<OmniboxPopupUI>();
+  ASSERT_FALSE(popup_ui->last_hidden_time().is_null());
+  ActivateBrowser(browser());
+  FlushPostedTasks();
+  ASSERT_EQ(GetPopupContents(browser()), contents);
+  ASSERT_TRUE(GetPresenter(browser())->CanReleaseWebUIContents());
+  OmniboxPopupWebUIPool* pool =
+      OmniboxPopupWebUIPoolFactory::GetForProfile(browser()->GetProfile());
+
+  pool->DropIdleWebUIContents();
+
+  ASSERT_EQ(GetPopupContents(browser()), contents);
+
+  // Moves the time the popup was hidden past the timeout.
+  popup_ui->set_last_hidden_time(popup_ui->last_hidden_time() - base::Hours(2));
+  pool->DropIdleWebUIContents();
+
+  EXPECT_FALSE(GetPopupHost(browser())->GetWebUIContent());
+}
+
+// Tests hiding a classic popup whose show is deferred until visual state is
+// ready.
+class OmniboxPopupShareAcrossWindowsDeferredShowBrowserTest
+    : public OmniboxPopupShareAcrossWindowsPendingIdleTimeoutBrowserTest {
+ public:
+  OmniboxPopupShareAcrossWindowsDeferredShowBrowserTest() {
+    defer_show_feature_list_.InitAndEnableFeature(
+        omnibox::kOmniboxWebUIDeferShowUntilVisualStateReady);
+  }
+
+ private:
+  base::test::ScopedFeatureList defer_show_feature_list_;
+};
+
+// Hiding a popup while its show is still deferred records its hide time so
+// memory pressure keeps it until the idle timeout passes.
+IN_PROC_BROWSER_TEST_F(OmniboxPopupShareAcrossWindowsDeferredShowBrowserTest,
+                       HidingDeferredShowRecordsHideTime) {
+  content::WebContents* contents = OpenLoadedPopup(browser());
+  ClosePopup(browser());
+  OmniboxPopupUI* popup_ui =
+      contents->GetWebUI()->GetController()->GetAs<OmniboxPopupUI>();
+  popup_ui->set_last_hidden_time(base::TimeTicks());
+  ASSERT_TRUE(popup_ui->last_hidden_time().is_null());
+
+  // `Show()` posts the visual-state callback and keeps the widget hidden until
+  // it runs, so closing immediately hides a deferred show.
+  StartAutocomplete(browser(), u"bar");
+  ASSERT_TRUE(GetPresenter(browser())->IsShown());
+  ASSERT_TRUE(GetPresenter(browser())->GetWidget());
+  ASSERT_FALSE(GetPresenter(browser())->GetWidget()->IsVisible());
+  ClosePopup(browser());
+
+  EXPECT_FALSE(popup_ui->last_hidden_time().is_null());
+  ActivateBrowser(browser());
+  FlushPostedTasks();
+  OmniboxPopupWebUIPoolFactory::GetForProfile(browser()->GetProfile())
+      ->DropIdleWebUIContents();
+  EXPECT_EQ(GetPopupContents(browser()), contents);
 }
 
 // Records where each window's classic popup came from and how long a move
@@ -741,7 +828,7 @@ class OmniboxPopupShareFullPopupAcrossWindowsBrowserTest
 
   // Opens a second window that skipped loading its full popup because the
   // first window has one, and returns it. The first window keeps its popup,
-  // and the second has none.
+  // and the second has none and no focused view.
   BrowserWindowInterface* CreateBrowserWithSkippedFullPopup() {
     GetIdleFullPopup(browser());
     // Keeps the new window from taking the popup when it becomes active.
@@ -749,7 +836,12 @@ class OmniboxPopupShareFullPopupAcrossWindowsBrowserTest
         GetPresenter(browser())->CreateDeactivationBlocker();
     CHECK(blocker);
     BrowserWindowInterface* other_browser = CreateActiveBrowser();
+    // Runs the take that the activation posted while the popup is still busy.
+    FlushPostedTasks();
     DropPopup(other_browser);
+    // A new window opens with its omnibox focused, and focusing a focused view
+    // does nothing. Clearing the focus lets a test focus the omnibox itself.
+    GetLocationBarView(other_browser)->GetFocusManager()->ClearFocus();
     return other_browser;
   }
 
@@ -861,6 +953,70 @@ IN_PROC_BROWSER_TEST_F(OmniboxPopupShareFullPopupAcrossWindowsBrowserTest,
       [&]() { return GetPresenter(browser())->CanReleaseWebUIContents(); }));
 }
 
+// Tests dropping idle full popups under memory pressure with a timeout that
+// the popup of the window that was activated last has not passed yet.
+class OmniboxPopupShareFullPopupPendingIdleTimeoutBrowserTest
+    : public OmniboxPopupShareFullPopupAcrossWindowsBrowserTest {
+ public:
+  OmniboxPopupShareFullPopupPendingIdleTimeoutBrowserTest() {
+    timeout_feature_list_.InitAndEnableFeatureWithParameters(
+        omnibox::kOmniboxWebUIPopupShareAcrossWindows,
+        {{omnibox::kOmniboxWebUIPopupShareActiveWindowPopupIdleTimeout.name,
+          "1h"}});
+  }
+
+ private:
+  base::test::ScopedFeatureList timeout_feature_list_;
+};
+
+// Dropping the idle popups keeps the full popup of the window that was
+// activated last until it has been hidden for the timeout. Once it is dropped,
+// `LocationBarView` stops taking focus for the WebUI omnibox until the window
+// has a ready popup again.
+IN_PROC_BROWSER_TEST_F(OmniboxPopupShareFullPopupPendingIdleTimeoutBrowserTest,
+                       DropIdlePopupsKeepsActiveWindowFullPopupUntilTimeout) {
+  content::WebContents* contents = GetPopupContents(browser());
+  ASSERT_TRUE(contents);
+  WaitForPopupPage(contents);
+  // Only a popup that was shown records when it was hidden.
+  GetPresenter(browser())->Show();
+  ASSERT_TRUE(GetPresenter(browser())->IsShown());
+  ASSERT_EQ(GetIdleFullPopup(browser()), contents);
+  OmniboxPopupUI* popup_ui =
+      contents->GetWebUI()->GetController()->GetAs<OmniboxPopupUI>();
+  ASSERT_FALSE(popup_ui->last_hidden_time().is_null());
+  ActivateBrowser(browser());
+  FlushPostedTasks();
+  LocationBarView* location_bar = GetLocationBarView(browser());
+  ASSERT_TRUE(location_bar->IsFullWebUiOmniboxReady());
+  OmniboxPopupWebUIPool* pool =
+      OmniboxPopupWebUIPoolFactory::GetForProfile(browser()->GetProfile());
+
+  pool->DropIdleWebUIContents();
+
+  ASSERT_EQ(GetPopupContents(browser()), contents);
+  EXPECT_TRUE(location_bar->IsFullWebUiOmniboxReady());
+  EXPECT_EQ(location_bar->GetFocusBehavior(),
+            views::View::FocusBehavior::ALWAYS);
+
+  // Moves the time the popup was hidden past the timeout.
+  popup_ui->set_last_hidden_time(popup_ui->last_hidden_time() - base::Hours(2));
+  pool->DropIdleWebUIContents();
+
+  EXPECT_FALSE(GetPresenter(browser())->GetWebUIContent());
+  EXPECT_FALSE(location_bar->IsFullWebUiOmniboxReady());
+  EXPECT_EQ(location_bar->GetFocusBehavior(),
+            views::View::FocusBehavior::NEVER);
+
+  // Focusing the omnibox loads a new popup.
+  location_bar->OnOmniboxFocused();
+
+  ASSERT_TRUE(base::test::RunUntil(
+      [&]() { return location_bar->IsFullWebUiOmniboxReady(); }));
+  EXPECT_EQ(location_bar->GetFocusBehavior(),
+            views::View::FocusBehavior::ALWAYS);
+}
+
 // A window that skipped loading its full popup creates its own when its
 // omnibox is focused while another window's popup is busy, since the full popup
 // is only shown once its page is ready.
@@ -889,6 +1045,27 @@ IN_PROC_BROWSER_TEST_F(OmniboxPopupShareFullPopupAcrossWindowsBrowserTest,
                        SkippedPrewarmTakesLoadingFullPopupOnceLoaded) {
   BrowserWindowInterface* other_browser = CreateBrowserWithSkippedFullPopup();
   content::WebContents* contents = ReplaceWithLoadingFullPopup(browser());
+  ActivateBrowser(other_browser);
+
+  GetLocationBarView(other_browser)->OnOmniboxFocused();
+
+  EXPECT_FALSE(GetPopupContents(other_browser));
+  EXPECT_TRUE(base::test::RunUntil(
+      [&]() { return GetPopupContents(other_browser) == contents; }));
+  EXPECT_FALSE(GetPresenter(browser())->GetWebUIContent());
+}
+
+// A window waits for another window's loading full popup when that popup was
+// hidden while loading, which detaches its WebContents from the popup's view.
+IN_PROC_BROWSER_TEST_F(OmniboxPopupShareFullPopupAcrossWindowsBrowserTest,
+                       SkippedPrewarmTakesLoadingFullPopupDetachedOnHide) {
+  BrowserWindowInterface* other_browser = CreateBrowserWithSkippedFullPopup();
+  content::WebContents* contents = ReplaceWithLoadingFullPopup(browser());
+  // Hiding clears the popup. A loading page has no handler to clear, so this
+  // detaches the WebContents at once.
+  GetPresenter(browser())->GetWebUIContent()->Clear();
+  ASSERT_FALSE(GetPresenter(browser())->GetWebUIContent()->web_contents());
+  ASSERT_TRUE(contents->IsLoading());
   ActivateBrowser(other_browser);
 
   GetLocationBarView(other_browser)->OnOmniboxFocused();
@@ -992,4 +1169,72 @@ IN_PROC_BROWSER_TEST_F(OmniboxPopupShareFullPopupAcrossWindowsBrowserTest,
   GetLocationBarView(browser())->OnOmniboxFocused();
 
   EXPECT_TRUE(GetPopupContents(browser()));
+}
+
+// Focusing the omnibox of a window without a full popup takes another window's
+// idle popup. Once the popup is ready in the new window, that window's
+// `LocationBarView` takes focus for the WebUI omnibox and the old window's
+// stops doing so.
+IN_PROC_BROWSER_TEST_F(OmniboxPopupShareFullPopupAcrossWindowsBrowserTest,
+                       FocusedWindowBecomesReadyWithTakenFullPopup) {
+  BrowserWindowInterface* other_browser = CreateBrowserWithSkippedFullPopup();
+  content::WebContents* contents = GetPopupContents(browser());
+  ASSERT_TRUE(contents);
+  LocationBarView* location_bar_view = GetLocationBarView(browser());
+  ASSERT_TRUE(location_bar_view->IsFullWebUiOmniboxReady());
+  LocationBarView* other_location_bar_view = GetLocationBarView(other_browser);
+  ASSERT_FALSE(GetPopupContents(other_browser));
+
+  other_location_bar_view->FocusLocation(/*is_user_initiated=*/true,
+                                         /*clear_focus_if_failed=*/false);
+
+  EXPECT_TRUE(base::test::RunUntil([&]() {
+    return GetPopupContents(other_browser) == contents &&
+           other_location_bar_view->IsFullWebUiOmniboxReady();
+  }));
+  // `LocationBarView` is the focusable proxy for a ready WebUI omnibox.
+  EXPECT_EQ(other_location_bar_view->GetFocusBehavior(),
+            views::View::FocusBehavior::ALWAYS);
+  EXPECT_FALSE(location_bar_view->IsFullWebUiOmniboxReady());
+  EXPECT_EQ(location_bar_view->GetFocusBehavior(),
+            views::View::FocusBehavior::NEVER);
+}
+
+// Focusing the omnibox of a window whose full popup another window took loads
+// a replacement. Once it is ready, the window's `LocationBarView` takes focus
+// for the WebUI omnibox again.
+IN_PROC_BROWSER_TEST_F(OmniboxPopupShareFullPopupAcrossWindowsBrowserTest,
+                       WindowThatLostItsFullPopupBecomesReadyWithReplacement) {
+  content::WebContents* contents = GetIdleFullPopup(browser());
+  // The newest window loses the popup below, since it is the active one and
+  // some window managers don't let a test activate an older window.
+  BrowserWindowInterface* other_browser = CreateActiveBrowser();
+  ASSERT_TRUE(GetPresenter(other_browser)
+                  ->GetOrCreateWebUIContent(
+                      OmniboxPopupPresenterBase::CreationReason::kShow));
+  ASSERT_EQ(GetIdleFullPopup(other_browser), contents);
+  LocationBarView* other_location_bar_view = GetLocationBarView(other_browser);
+  // Keeps the take below from moving focus to the native omnibox, which would
+  // start loading the replacement early.
+  other_location_bar_view->GetFocusManager()->ClearFocus();
+  ASSERT_TRUE(GetPresenter(browser())->GetOrCreateWebUIContent(
+      OmniboxPopupPresenterBase::CreationReason::kShow));
+  ASSERT_EQ(GetPopupContents(browser()), contents);
+  // Keeps the popup in the first window.
+  std::unique_ptr<OmniboxPopupDeactivationBlocker> blocker =
+      GetPresenter(browser())->CreateDeactivationBlocker();
+  ASSERT_TRUE(blocker);
+  ASSERT_FALSE(GetPopupContents(other_browser));
+  ASSERT_FALSE(other_location_bar_view->IsFullWebUiOmniboxReady());
+  ASSERT_EQ(other_location_bar_view->GetFocusBehavior(),
+            views::View::FocusBehavior::NEVER);
+
+  other_location_bar_view->FocusLocation(/*is_user_initiated=*/true,
+                                         /*clear_focus_if_failed=*/false);
+
+  EXPECT_TRUE(base::test::RunUntil(
+      [&]() { return other_location_bar_view->IsFullWebUiOmniboxReady(); }));
+  EXPECT_NE(GetPopupContents(other_browser), contents);
+  EXPECT_EQ(other_location_bar_view->GetFocusBehavior(),
+            views::View::FocusBehavior::ALWAYS);
 }

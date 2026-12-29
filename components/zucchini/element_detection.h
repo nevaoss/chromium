@@ -56,10 +56,10 @@ std::optional<Element> DetectElementFromDisassembler(ConstBufferView image);
 class ElementFinder {
  public:
   ElementFinder(ConstBufferView image,
-                ElementDetector&& detector,
+                ElementDetector detector,
                 offset_t init_pos);
   ElementFinder(const ElementFinder&) = delete;
-  const ElementFinder& operator=(const ElementFinder&) = delete;
+  ElementFinder& operator=(const ElementFinder&) = delete;
   ~ElementFinder();
 
   // Scans for the next executable using |detector_|. Returns the next element

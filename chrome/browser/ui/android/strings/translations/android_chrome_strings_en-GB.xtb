@@ -59,6 +59,7 @@
 <translation id="1183189057400844278">To make sure that you can always use the passwords in your Google Account, verify that it's you</translation>
 <translation id="1187810343066461819">Also delete bookmarks, history and more from this car</translation>
 <translation id="1191987227666124897">Opt-out request</translation>
+<translation id="119220636935771414">Inactive tabs, groups from other devices</translation>
 <translation id="1193729455103054076">Use strong password?</translation>
 <translation id="11947597112837849">email address</translation>
 <translation id="1197267115302279827">Move bookmarks</translation>
@@ -115,6 +116,7 @@
 For more settings that use data to improve your Chrome experience, go to <ph name="BEGIN_LINK2" />Google services<ph name="END_LINK2" />.</translation>
 <translation id="1407069428457324124">Dark theme</translation>
 <translation id="1407135791313364759">Open all</translation>
+<translation id="1408135466133328510">Default zoom, captions</translation>
 <translation id="1409879593029778104"><ph name="FILE_NAME" /> download prevented because file already exists.</translation>
 <translation id="1413446866325418126">Save data in your Google Account</translation>
 <translation id="1414919006379339073">Close current window</translation>
@@ -144,6 +146,7 @@ For more settings that use data to improve your Chrome experience, go to <ph nam
 <translation id="1515901671075971249">Tab navigation shortcuts</translation>
 <translation id="1516966594427080024">Open a new window in Incognito mode</translation>
 <translation id="152204906462707884">Quickly delete your browsing history and take more control over your privacy</translation>
+<translation id="1531038290222364269">Show tabs</translation>
 <translation id="153446405401665083">New version of Chrome is available</translation>
 <translation id="1537160738459068682">Open Developer Tools elements</translation>
 <translation id="1540012742443808215">Address bar currently on top</translation>
@@ -166,6 +169,7 @@ Only someone with your passphrase can read your encrypted data. The passphrase i
 <translation id="1600756129506222718"><ph name="TAB_TITLE" />, sharing tab</translation>
 <translation id="1601378265092360672">Browsing data includes your browsing history, cookies and other site data, cached images and files and open tabs</translation>
 <translation id="160275202205869636">When on, use and save data in your Google Account. When off, data is saved only to this device.</translation>
+<translation id="1620510694547887537">Camera</translation>
 <translation id="1628019612362412531">{NUM_SELECTED,plural, =1{Remove 1 selected item}other{Remove # selected items}}</translation>
 <translation id="1639239467298939599">Loading</translation>
 <translation id="1641113438599504367">Safe Browsing</translation>
@@ -177,6 +181,7 @@ Only someone with your passphrase can read your encrypted data. The passphrase i
 <translation id="1672586136351118594">Don‘t show again</translation>
 <translation id="1683774088349393383">\u0020and closed after <ph name="MONTHS_ARCHIVED" /> months</translation>
 <translation id="1689333818294560261">Nickname</translation>
+<translation id="1692712537475336402">Browsing data, safety check</translation>
 <translation id="1696555181932908973">You can try other ways to continue on <ph name="SITE_ETLD_PLUS_ONE" />.</translation>
 <translation id="1702543251015153180">Change your Dark theme settings?</translation>
 <translation id="1702907158640575240">Managed browser</translation>
@@ -493,6 +498,7 @@ Only someone with your passphrase can read your encrypted data. The passphrase i
 <translation id="2909615210195135082">Google Notifications Platform</translation>
 <translation id="2912247081180973411">Close windows</translation>
 <translation id="2912345083818861431">Use screen lock to see open Incognito tabs</translation>
+<translation id="2916900049900975670"><ph name="FIRST_PART" />, <ph name="SECOND_PART" /></translation>
 <translation id="2918484639460781603">Go to settings</translation>
 <translation id="2920713489113095380"><ph name="TAB_TITLE" />, muted tab</translation>
 <translation id="2923908459366352541">Name is invalid</translation>
@@ -576,6 +582,7 @@ Only someone with your passphrase can read your encrypted data. The passphrase i
 <translation id="3232754137068452469">Web App</translation>
 <translation id="3236059992281584593">1 min left</translation>
 <translation id="3237087289225714896">Standard preloading:</translation>
+<translation id="3242123554343253302">Add Chrome profile</translation>
 <translation id="3243650379537999343">Draw</translation>
 <translation id="3244271242291266297">MM</translation>
 <translation id="3245429137663807393">If you also share Chrome usage reports, those reports include the URLs that you visit</translation>
@@ -766,6 +773,7 @@ Only someone with your passphrase can read your encrypted data. The passphrase i
 <translation id="4024768890073681126">Your browser is managed by your parent</translation>
 <translation id="4027569221211770437"><ph name="FOLDER_TITLE" /> folder</translation>
 <translation id="4034817413553209278">{HOURS,plural, =1{# hr}other{# hrs}}</translation>
+<translation id="4035877632587724847">Don't allow</translation>
 <translation id="4042941173059740150">Continue to <ph name="SITE_ETLD_PLUS_ONE" /> with <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" /></translation>
 <translation id="4044708993631234325">Bottom sheet</translation>
 <translation id="4045441967987592849">Re-open</translation>
@@ -1401,6 +1409,7 @@ For example, some websites may respond to this request by showing you ads that a
 <translation id="6411219469806822692">Can\u2019t go higher. Try starting from further up the page.</translation>
 <translation id="6412215853589222273"><ph name="TAB_TITLE" />, multiselected tab</translation>
 <translation id="641643625718530986">Print…</translation>
+<translation id="6421842534761702437">Select 'Only when you click' under <ph name="EXTENSION_NAME" /> in this menu to change how a site can access your data.</translation>
 <translation id="6433501201775827830">Choose your search engine</translation>
 <translation id="6434309073475700221">Discard</translation>
 <translation id="6435307030888827407">Stay signed out</translation>
@@ -1424,6 +1433,7 @@ For example, some websites may respond to this request by showing you ads that a
 <translation id="6481963882741794338">Link Chrome and other Google services for personalisation and other purposes</translation>
 <translation id="6482749332252372425"><ph name="FILE_NAME" /> download failed due to lack of storage space.</translation>
 <translation id="6486420406192123355">This PDF file is from a site using an insecure connection</translation>
+<translation id="6492860247065516547">Use your camera to take and share photos with Gemini. When you take photos with Gemini, the photos are stored in Gemini history (if it's on). Your data is not used to improve generative AI models.</translation>
 <translation id="650224091954855786">{FILE_COUNT,plural, =1{File downloaded}other{# downloads complete}}</translation>
 <translation id="6502991525169604759">Without your changes</translation>
 <translation id="6508722015517270189">Restart Chrome</translation>
@@ -2085,6 +2095,7 @@ To change this setting, <ph name="BEGIN_LINK" />delete the Chrome data in your a
 <translation id="8863714995118816041">Permissions allowed again for <ph name="SITE_NAME" /></translation>
 <translation id="8864055848767439877">Sharing <ph name="TAB_NAME" /> to <ph name="APP_NAME" /></translation>
 <translation id="8865415417596392024">Chrome data in your account</translation>
+<translation id="8866771569205959287">Preferred languages, translations</translation>
 <translation id="886968456388055613">Filter by who browsed</translation>
 <translation id="8872506776304248286">Open in app</translation>
 <translation id="8876112961028111440">Sign in to get your bookmarks, passwords, Autofill information and more across all your devices.</translation>
@@ -2130,6 +2141,7 @@ To change this setting, <ph name="BEGIN_LINK" />delete the Chrome data in your a
 <translation id="9027728231343310283">Undo <ph name="SITE" /></translation>
 <translation id="9035378196785279980">Move to\u2026</translation>
 <translation id="9038316201889095704">Find in page is disabled while there are unsaved changes.</translation>
+<translation id="9038940927403120310">Enter or exit full screen</translation>
 <translation id="904146253922032365">Touch and hold to show tabs vertically</translation>
 <translation id="9042893549633094279">Privacy and security</translation>
 <translation id="9047347135558855162">Quickly start a search in Chrome</translation>
@@ -2159,6 +2171,7 @@ To change this setting, <ph name="BEGIN_LINK" />delete the Chrome data in your a
 <translation id="9106148373857059373">Bookmark save flow closed</translation>
 <translation id="9108808586816295166">Secure DNS may not be available all the time</translation>
 <translation id="9112483451228487295">Quickly delete browsing data</translation>
+<translation id="9114157328827328761">Theme, homepage, toolbar shortcut</translation>
 <translation id="9124978074365039456">Shop, translate and identify what you see using your camera and photo gallery</translation>
 <translation id="9130135798965366513">To continue, <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" /> will share your <ph name="FIELDS_STRING" /> with this site. See this site's <ph name="BEGIN_LINK1" />privacy policy<ph name="END_LINK1" /> and <ph name="BEGIN_LINK2" />Terms of Service<ph name="END_LINK2" />.</translation>
 <translation id="9133397713400217035">Explore offline</translation>

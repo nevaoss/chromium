@@ -11,6 +11,7 @@
 #include "base/functional/callback_helpers.h"
 #include "base/i18n/language_tag.h"
 #include "base/memory/raw_ptr.h"
+#include "base/metrics/field_trial_params.h"
 #include "base/strings/string_util.h"
 #include "base/strings/stringprintf.h"
 #include "base/test/scoped_feature_list.h"
@@ -85,10 +86,12 @@ class FakeCaptionBubbleContext : public CaptionBubbleContext {
 
 class CaptionBubbleTest : public views::ViewsTestBase {
  protected:
-  CaptionBubbleTest()
+  explicit CaptionBubbleTest(
+      const base::FieldTrialParams& scrollable_params = {})
       : views::ViewsTestBase(
             base::test::TaskEnvironment::TimeSource::MOCK_TIME) {
-    scoped_feature_list_.InitWithFeatures({kLiveCaptionScrollable}, {});
+    scoped_feature_list_.InitAndEnableFeatureWithParameters(
+        kLiveCaptionScrollable, scrollable_params);
     // The caption bubble is a top-level widget with no parent.
     set_native_widget_type(NativeWidgetType::kDesktop);
   }
@@ -540,7 +543,15 @@ TEST_F(CaptionBubbleTest, KeyboardScrollingWithFocusedButtonNoDoubleScroll) {
   EXPECT_EQ(max_pos - line_height, scroll_view->CurrentOffset().y());
 }
 
-TEST_F(CaptionBubbleTest, TruncatesMultibyteUtf8AndPreservesScrollAnchor) {
+class CaptionBubbleTruncationTest : public CaptionBubbleTest {
+ protected:
+  CaptionBubbleTruncationTest()
+      : CaptionBubbleTest({{"live_caption_scrollable_max_lines", "30"}}) {}
+};
+
+TEST_F(CaptionBubbleTruncationTest,
+       TruncatesMultibyteUtf8AndPreservesScrollAnchor) {
+  ASSERT_EQ(30u, kLiveCaptionScrollableMaxLines.Get());
   views::ScrollView* scroll_view = bubble_->GetScrollViewForTesting();
   ASSERT_TRUE(scroll_view);
   views::MdTextButton* jump_to_bottom =
@@ -548,37 +559,37 @@ TEST_F(CaptionBubbleTest, TruncatesMultibyteUtf8AndPreservesScrollAnchor) {
   ASSERT_TRUE(jump_to_bottom);
   const int line_height = bubble_->GetLabelForTesting()->GetLineHeight();
 
-  // Fill with pure 3-byte UTF-8 Japanese text up to just below the default
-  // 250-line buffer limit.
+  // Fill with pure 3-byte UTF-8 Japanese text up to just below the configured
+  // line buffer limit.
   std::string cjk_chunk;
-  for (int i = 0; i < 60; ++i) {
+  for (int i = 0; i < 20; ++i) {
     cjk_chunk += "日本語";
   }
   for (int i = 0;
-       i < 200 &&
+       i < 100 &&
        bubble_->GetLabelForTesting()
                ->GetViewAccessibility()
                .virtual_children()
-               .size() < kLiveCaptionScrollableMaxLines.Get() - size_t{10};
+               .size() < kLiveCaptionScrollableMaxLines.Get() - size_t{2};
        ++i) {
     AddLine(cjk_chunk);
   }
   SyncWidgetSizeAndLayout();
 
-  // Pause auto-scroll above the bottom before triggering 250-line truncation.
+  // Pause auto-scroll above the bottom before triggering truncation.
   const int max_pos_before_trunc =
       scroll_view->vertical_scroll_bar()->GetMaxPosition();
-  ASSERT_GT(max_pos_before_trunc, 4 * line_height);
+  ASSERT_GT(max_pos_before_trunc, 2 * line_height);
   scroll_view->ScrollToOffset(
-      gfx::PointF(0, max_pos_before_trunc - 4 * line_height));
+      gfx::PointF(0, max_pos_before_trunc - 2 * line_height));
   views::test::RunScheduledLayout(widget_);
   ASSERT_TRUE(jump_to_bottom->GetVisible());
 
-  // Continue committing pure multi-byte CJK past 250 lines and verify valid
-  // UTF-8, absence of replacement chars, bounded line count, and preserved
-  // scroll anchoring while paused.
+  // Continue committing pure multi-byte CJK past the buffer limit and verify
+  // valid UTF-8, absence of replacement chars, bounded line count, and
+  // preserved scroll anchoring while paused.
   bool checked_scroll_anchor = false;
-  for (int i = 0; i < 10; ++i) {
+  for (int i = 0; i < 5; ++i) {
     const float offset_before = scroll_view->CurrentOffset().y();
     const int height_before =
         bubble_->GetLabelForTesting()->GetPreferredSize({}).height();

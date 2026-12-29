@@ -276,11 +276,11 @@ abstract class TabListDataProviderTestBase {
     }
 
     void removingTabGroup(Token tabGroupId) {
-        mTabGroupObserver.onTabGroupRemoving(tabGroupId);
+        mTabGroupObserver.onTabGroupRemoving(TabGroupId.fromRawToken(tabGroupId));
     }
 
     void removeTabGroup(Token tabGroupId, @DidRemoveTabGroupReason int reason) {
-        mTabGroupObserver.didRemoveTabGroup(tabGroupId, reason);
+        mTabGroupObserver.didRemoveTabGroup(TabGroupId.fromRawToken(tabGroupId), reason);
     }
 
     void undoCloseTab(Tab tab, int modelIndex) {

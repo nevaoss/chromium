@@ -392,7 +392,7 @@ void WebNNGraphImplBackendTest::SetUp() {
       "BuildAndComputeGraphWithTwoReshape",
       "BuildAndComputeGraphWithTwoTranspose",
       "BuildAndComputeMultipleOperatorGemm",
-      // "BuildAndComputeReluWithOnlyConstantInput",
+  // "BuildAndComputeReluWithOnlyConstantInput",
 #if !BUILDFLAG(IS_WIN)
       "BuildAndComputeReshapeConcatAndClamp",
 #endif  // !BUILDFLAG(IS_WIN)
@@ -420,6 +420,7 @@ void WebNNGraphImplBackendTest::SetUp() {
 #if !BUILDFLAG(IS_WIN)
       "Conv2dIgemmPackedWeightsOverflow",
 #endif  // !BUILDFLAG(IS_WIN)
+      "DequantizeLinearAliasedConstantInput",
       "DestroyContextDuringBuild",
       // "FuseStandaloneActivationIntoBatchNormalization",
       // "FuseStandaloneActivationIntoConv2d",
@@ -430,6 +431,7 @@ void WebNNGraphImplBackendTest::SetUp() {
       "FuseStandaloneOperationsIntoMatmul",
       // "MultipleOutputsCanNotFuseStandaloneActivation",
       "NewGraphInputTensorIsZeroInitialized",
+      "ReusedGraphInputTensorIsZeroInitialized",
   });
 
   if (!kSupportedTests.contains(GetBaseTestName(current_test_name))) {
@@ -3957,6 +3959,108 @@ TEST_P(WebNNGraphImplBackendTest, NewGraphInputTensorIsZeroInitialized) {
   }
 }
 
+// A backend or EP that pools device allocations must clear them before reuse,
+// so the renderer cannot observe a previous tensor's contents.
+TEST_P(WebNNGraphImplBackendTest, ReusedGraphInputTensorIsZeroInitialized) {
+  for (uint32_t elements :
+       {uint32_t{1}, uint32_t{1024 * 1024}, uint32_t{2 * 1024 * 1024 + 2}}) {
+    SCOPED_TRACE(elements);
+
+    // Builds a graph that copies `input_shape` into `output_shape`.
+    auto build_reshape_graph = [&](std::vector<uint32_t> input_shape,
+                                   std::vector<uint32_t> output_shape) {
+      mojo::Remote<mojom::WebNNGraphBuilder> remote =
+          BindNewGraphBuilderRemote();
+      GraphInfoBuilder builder(remote);
+      const OperandId input_operand_id =
+          builder.BuildInput("input", input_shape, OperandDataType::kFloat32);
+      const OperandId output_operand_id = builder.BuildOutput(
+          "output", output_shape, OperandDataType::kFloat32);
+      builder.BuildReshape(input_operand_id, output_operand_id);
+
+      base::test::TestFuture<
+          base::expected<mojom::CreateGraphSuccessPtr, mojom::ErrorPtr>>
+          create_graph_future;
+      remote->CreateGraph(builder.TakeGraphInfo(),
+                          create_graph_future.GetCallback());
+      return create_graph_future.Take();
+    };
+
+    auto create_device_tensor = [&] {
+      return CreateTensor(
+          context(),
+          mojom::TensorInfo::New(OperandDescriptor::UnsafeCreateForTesting(
+                                     OperandDataType::kFloat32,
+                                     std::array<uint32_t, 2>{elements, 1}),
+                                 MLTensorUsage()));
+    };
+
+    auto write_graph = build_reshape_graph({elements}, {elements, 1});
+    ASSERT_TRUE(write_graph.has_value()) << write_graph.error()->message;
+    auto read_graph = build_reshape_graph({elements, 1}, {elements});
+    ASSERT_TRUE(read_graph.has_value()) << read_graph.error()->message;
+
+    const std::vector<uint8_t> non_zero(elements * sizeof(float), 0xff);
+
+    // Fill a device tensor with a non-zero pattern through a graph, since it
+    // cannot be written directly, then free it.
+    {
+      TensorRemoteAndHandle source = CreateTensorWithValues(
+          context(),
+          mojom::TensorInfo::New(
+              OperandDescriptor::UnsafeCreateForTesting(
+                  OperandDataType::kFloat32, std::array<uint32_t, 1>{elements}),
+              MLTensorUsage{MLTensorUsageFlags::kRead,
+                            MLTensorUsageFlags::kWrite}),
+          non_zero);
+      TensorRemoteAndHandle written = create_device_tensor();
+      context()->Dispatch(write_graph.value()->graph_token,
+                          {{"input", source.handle}},
+                          {{"output", written.handle}});
+
+      base::test::TestFuture<mojom::ReadTensorResultPtr> read_source_future;
+      source.remote->ReadTensor(read_source_future.GetCallback());
+      mojom::ReadTensorResultPtr read_source_result = read_source_future.Take();
+      ASSERT_FALSE(read_source_result->is_error());
+      ASSERT_EQ(read_source_result->get_buffer().size(), non_zero.size());
+      ASSERT_TRUE(
+          std::ranges::all_of(base::span(read_source_result->get_buffer()),
+                              [](uint8_t byte) { return byte == 0xff; }));
+    }
+
+    // A new device tensor of the same size, which the backend may serve from
+    // the allocation just freed.
+    TensorRemoteAndHandle reused = create_device_tensor();
+
+    // Filled with a non-zero pattern first, so a dispatch that never wrote the
+    // output could not be mistaken for a zeroed input.
+    TensorRemoteAndHandle output = CreateTensorWithValues(
+        context(),
+        mojom::TensorInfo::New(
+            OperandDescriptor::UnsafeCreateForTesting(
+                OperandDataType::kFloat32, std::array<uint32_t, 1>{elements}),
+            MLTensorUsage{MLTensorUsageFlags::kRead,
+                          MLTensorUsageFlags::kWrite}),
+        non_zero);
+
+    context()->Dispatch(read_graph.value()->graph_token,
+                        {{"input", reused.handle}},
+                        {{"output", output.handle}});
+
+    base::test::TestFuture<mojom::ReadTensorResultPtr> read_tensor_future;
+    output.remote->ReadTensor(read_tensor_future.GetCallback());
+    mojom::ReadTensorResultPtr read_tensor_result = read_tensor_future.Take();
+    ASSERT_FALSE(read_tensor_result->is_error());
+
+    // Checked as bytes rather than floats because -0.0f compares equal to 0.
+    const mojo_base::BigBuffer buffer =
+        std::move(read_tensor_result->get_buffer());
+    ASSERT_EQ(buffer.size(), non_zero.size());
+    EXPECT_TRUE(std::ranges::all_of(base::span(buffer),
+                                    [](uint8_t byte) { return byte == 0; }));
+  }
+}
+
 #if BUILDFLAG(IS_MAC)
 TEST_P(WebNNGraphImplBackendTest,
        RejectPool2dWithPaddingGreaterOrEqualToWindow) {
@@ -4037,6 +4141,332 @@ TEST_P(WebNNGraphImplBackendTest,
   }
 }
 #endif  // BUILDFLAG(IS_MAC)
+
+// Regression test: identity-elided ops (`identity`, single-input `concat`,
+// empty-axes `reverse`, and scalar `pad`) alias their output operand directly
+// to a constant TFLite tensor while keeping the WebNN operand kind `kOutput`.
+// `dequantizeLinear` on that alias must still treat the underlying tensor as
+// constant instead of emitting a native `DEQUANTIZE` graph output, which
+// causes XNNPACK external-value ID aliasing and a heap-buffer-overflow when
+// another output tensor is larger.
+TEST_P(WebNNGraphImplBackendTest, DequantizeLinearAliasedConstantInput) {
+  constexpr uint32_t kNumElements = 122;
+  constexpr uint32_t kConcatCopies = 5;
+  constexpr float kScale = 0.5f;
+  constexpr int8_t kZeroPoint = 1;
+
+  std::vector<int8_t> weights(kNumElements);
+  std::vector<float> expected_y(kNumElements);
+  for (uint32_t i = 0; i < kNumElements; ++i) {
+    weights[i] = static_cast<int8_t>((i % 25) - 12);
+    expected_y[i] = (static_cast<float>(weights[i]) - kZeroPoint) * kScale;
+  }
+  std::vector<int8_t> expected_z;
+  expected_z.reserve(kNumElements * kConcatCopies);
+  for (uint32_t copy = 0; copy < kConcatCopies; ++copy) {
+    expected_z.insert(expected_z.end(), weights.begin(), weights.end());
+  }
+
+  enum class AliasKind {
+    kIdentity,
+    kChainedIdentity,
+    kSingleInputConcat,
+    kEmptyAxesReverse,
+  };
+
+  // Run on both the fixture's default context (`kGpu`) and an explicit `kCpu`
+  // context so the TFLite/LiteRT XNNPACK CPU delegate is always exercised even
+  // when a GPU accelerator is available.
+  mojo::Remote<mojom::WebNNContext> cpu_context;
+  mojo::Remote<mojom::WebNNCompilerContext> cpu_compiler_context;
+  {
+    base::test::TestFuture<mojom::CreateContextResultPtr> create_context_future;
+    provider_remote_->CreateWebNNContext(
+        mojom::CreateContextOptions::New(
+            mojom::Device::kCpu,
+            mojom::CreateContextOptions::PowerPreference::kDefault),
+        create_context_future.GetCallback());
+    mojom::CreateContextResultPtr create_context_result =
+        create_context_future.Take();
+    ASSERT_TRUE(create_context_result->is_success())
+        << create_context_result->get_error()->message;
+    cpu_context.Bind(
+        std::move(create_context_result->get_success()->context_remote));
+    if (create_context_result->get_success()
+            ->compiler_context_remote.is_valid()) {
+      cpu_compiler_context.Bind(std::move(
+          create_context_result->get_success()->compiler_context_remote));
+    }
+  }
+
+  auto bind_builder = [&](bool use_cpu) {
+    if (!use_cpu) {
+      return BindNewGraphBuilderRemote();
+    }
+    mojo::Remote<mojom::WebNNGraphBuilder> remote;
+    if (cpu_compiler_context.is_bound()) {
+      cpu_compiler_context->CreateGraphBuilder(
+          remote.BindNewPipeAndPassReceiver());
+    } else {
+      cpu_context->CreateGraphBuilder(remote.BindNewPipeAndPassReceiver());
+    }
+    return remote;
+  };
+
+  for (bool use_cpu : {true, false}) {
+    SCOPED_TRACE(use_cpu ? "kCpu" : "kGpu");
+    mojo::Remote<mojom::WebNNContext>& active_context =
+        use_cpu ? cpu_context : context();
+
+    for (AliasKind alias_kind :
+         {AliasKind::kIdentity, AliasKind::kChainedIdentity,
+          AliasKind::kSingleInputConcat, AliasKind::kEmptyAxesReverse}) {
+      SCOPED_TRACE(static_cast<int>(alias_kind));
+
+      mojo::Remote<mojom::WebNNGraphBuilder> remote = bind_builder(use_cpu);
+      GraphInfoBuilder builder(remote);
+
+      const OperandId w_id = builder.BuildConstant(
+          {kNumElements}, OperandDataType::kInt8, base::as_byte_span(weights));
+      const std::array<float, 1> scale_data = {kScale};
+      const OperandId scale_id = builder.BuildConstant(
+          {1}, OperandDataType::kFloat32,
+          base::as_byte_span(base::allow_nonunique_obj, scale_data));
+      const std::array<int8_t, 1> zero_data = {kZeroPoint};
+      const OperandId zero_id = builder.BuildConstant(
+          {1}, OperandDataType::kInt8, base::as_byte_span(zero_data));
+
+      const OperandId d_id = builder.BuildIntermediateOperand(
+          {kNumElements}, OperandDataType::kFloat32);
+      builder.BuildDequantizeLinear(w_id, scale_id, zero_id, d_id);
+
+      const OperandId concat_id = builder.BuildIntermediateOperand(
+          {kNumElements * kConcatCopies}, OperandDataType::kFloat32);
+      builder.BuildConcat(std::vector<OperandId>(kConcatCopies, d_id),
+                          concat_id, /*axis=*/0);
+
+      const OperandId z_id = builder.BuildOutput(
+          "z", {kNumElements * kConcatCopies}, OperandDataType::kInt8);
+      builder.BuildQuantizeLinear(concat_id, scale_id, zero_id, z_id);
+
+      const OperandId alias_id = builder.BuildIntermediateOperand(
+          {kNumElements}, OperandDataType::kInt8);
+      switch (alias_kind) {
+        case AliasKind::kIdentity:
+          builder.BuildElementWiseUnary(
+              mojom::ElementWiseUnary::Kind::kIdentity, w_id, alias_id);
+          break;
+        case AliasKind::kChainedIdentity: {
+          const OperandId first_alias_id = builder.BuildIntermediateOperand(
+              {kNumElements}, OperandDataType::kInt8);
+          builder.BuildElementWiseUnary(
+              mojom::ElementWiseUnary::Kind::kIdentity, w_id, first_alias_id);
+          builder.BuildElementWiseUnary(
+              mojom::ElementWiseUnary::Kind::kIdentity, first_alias_id,
+              alias_id);
+          break;
+        }
+        case AliasKind::kSingleInputConcat:
+          builder.BuildConcat({w_id}, alias_id, /*axis=*/0);
+          break;
+        case AliasKind::kEmptyAxesReverse:
+          builder.BuildReverse(w_id, alias_id, /*axes=*/{});
+          break;
+      }
+
+      const OperandId y_id =
+          builder.BuildOutput("y", {kNumElements}, OperandDataType::kFloat32);
+      builder.BuildDequantizeLinear(alias_id, scale_id, zero_id, y_id);
+
+      base::test::TestFuture<
+          base::expected<mojom::CreateGraphSuccessPtr, mojom::ErrorPtr>>
+          create_graph_future;
+      remote->CreateGraph(builder.TakeGraphInfo(),
+                          create_graph_future.GetCallback());
+      auto create_graph_result = create_graph_future.Take();
+      ASSERT_TRUE(create_graph_result.has_value())
+          << create_graph_result.error()->message;
+
+      TensorRemoteAndHandle z_tensor = CreateTensor(
+          active_context,
+          mojom::TensorInfo::New(
+              OperandDescriptor::UnsafeCreateForTesting(
+                  OperandDataType::kInt8,
+                  std::array<uint32_t, 1>{kNumElements * kConcatCopies}),
+              MLTensorUsage{MLTensorUsageFlags::kRead}));
+      TensorRemoteAndHandle y_tensor = CreateTensor(
+          active_context,
+          mojom::TensorInfo::New(OperandDescriptor::UnsafeCreateForTesting(
+                                     OperandDataType::kFloat32,
+                                     std::array<uint32_t, 1>{kNumElements}),
+                                 MLTensorUsage{MLTensorUsageFlags::kRead}));
+
+      active_context->Dispatch(
+          create_graph_result.value()->graph_token, {},
+          {{"z", z_tensor.handle}, {"y", y_tensor.handle}});
+
+      base::test::TestFuture<mojom::ReadTensorResultPtr> read_z_future;
+      z_tensor.remote->ReadTensor(read_z_future.GetCallback());
+      mojom::ReadTensorResultPtr read_z_result = read_z_future.Take();
+      ASSERT_FALSE(read_z_result->is_error());
+      EXPECT_EQ(base::span(read_z_result->get_buffer()),
+                base::as_byte_span(expected_z));
+
+      base::test::TestFuture<mojom::ReadTensorResultPtr> read_y_future;
+      y_tensor.remote->ReadTensor(read_y_future.GetCallback());
+      mojom::ReadTensorResultPtr read_y_result = read_y_future.Take();
+      ASSERT_FALSE(read_y_result->is_error());
+      const mojo_base::BigBuffer y_buffer =
+          std::move(read_y_result->get_buffer());
+      ASSERT_EQ(y_buffer.size(), expected_y.size() * sizeof(float));
+      std::vector<float> actual_y(kNumElements);
+      base::as_writable_byte_span(base::allow_nonunique_obj, actual_y)
+          .copy_from(base::span(y_buffer));
+      VerifyFloatDataIsEqual(actual_y, expected_y);
+    }
+
+    // Also cover scalar `pad`, which elides to an identity on rank-0 tensors
+    // (`pad` supports uint8 rather than int8).
+    {
+      SCOPED_TRACE("scalar_pad");
+      constexpr uint8_t kUint8ZeroPoint = 1;
+      constexpr uint8_t kScalarWeight = 42;
+      const float expected_scalar_y =
+          (static_cast<float>(kScalarWeight) - kUint8ZeroPoint) * kScale;
+
+      std::vector<uint8_t> uint8_weights(kNumElements);
+      for (uint32_t i = 0; i < kNumElements; ++i) {
+        uint8_weights[i] = static_cast<uint8_t>(i);
+      }
+      std::vector<uint8_t> expected_uint8_z;
+      expected_uint8_z.reserve(kNumElements * kConcatCopies);
+      for (uint32_t copy = 0; copy < kConcatCopies; ++copy) {
+        expected_uint8_z.insert(expected_uint8_z.end(), uint8_weights.begin(),
+                                uint8_weights.end());
+      }
+
+      mojo::Remote<mojom::WebNNGraphBuilder> remote = bind_builder(use_cpu);
+      GraphInfoBuilder builder(remote);
+
+      const OperandId w_vec_id = builder.BuildConstant(
+          {kNumElements}, OperandDataType::kUint8, uint8_weights);
+      const std::array<float, 1> scale_data = {kScale};
+      const OperandId scale_id = builder.BuildConstant(
+          {1}, OperandDataType::kFloat32,
+          base::as_byte_span(base::allow_nonunique_obj, scale_data));
+      const std::array<uint8_t, 1> zero_data = {kUint8ZeroPoint};
+      const OperandId zero_id =
+          builder.BuildConstant({1}, OperandDataType::kUint8, zero_data);
+
+      const OperandId d_id = builder.BuildIntermediateOperand(
+          {kNumElements}, OperandDataType::kFloat32);
+      builder.BuildDequantizeLinear(w_vec_id, scale_id, zero_id, d_id);
+
+      const OperandId concat_id = builder.BuildIntermediateOperand(
+          {kNumElements * kConcatCopies}, OperandDataType::kFloat32);
+      builder.BuildConcat(std::vector<OperandId>(kConcatCopies, d_id),
+                          concat_id, /*axis=*/0);
+
+      const OperandId z_id = builder.BuildOutput(
+          "z", {kNumElements * kConcatCopies}, OperandDataType::kUint8);
+      builder.BuildQuantizeLinear(concat_id, scale_id, zero_id, z_id);
+
+      const std::array<uint8_t, 1> scalar_weight_data = {kScalarWeight};
+      const OperandId w_scalar_id = builder.BuildConstant(
+          {}, OperandDataType::kUint8, scalar_weight_data);
+      const OperandId scalar_scale_id = builder.BuildConstant(
+          {}, OperandDataType::kFloat32,
+          base::as_byte_span(base::allow_nonunique_obj, scale_data));
+      const OperandId scalar_zero_id =
+          builder.BuildConstant({}, OperandDataType::kUint8, zero_data);
+      // Eagerly serialize `w_scalar_id` with matching quantization parameters
+      // before `pad` aliases it, matching the QDQ fusion precondition.
+      const OperandId d_scalar_id =
+          builder.BuildIntermediateOperand({}, OperandDataType::kFloat32);
+      builder.BuildDequantizeLinear(w_scalar_id, scalar_scale_id,
+                                    scalar_zero_id, d_scalar_id);
+      const OperandId z_scalar_id =
+          builder.BuildOutput("z_scalar", {}, OperandDataType::kUint8);
+      builder.BuildQuantizeLinear(d_scalar_id, scalar_scale_id, scalar_zero_id,
+                                  z_scalar_id);
+
+      const OperandId alias_id =
+          builder.BuildIntermediateOperand({}, OperandDataType::kUint8);
+      builder.BuildPad(w_scalar_id, alias_id, /*beginning_padding=*/{},
+                       /*ending_padding=*/{},
+                       mojom::PaddingMode::Tag::kConstant, /*value=*/0.0f);
+
+      const OperandId y_id =
+          builder.BuildOutput("y", {}, OperandDataType::kFloat32);
+      builder.BuildDequantizeLinear(alias_id, scalar_scale_id, scalar_zero_id,
+                                    y_id);
+
+      base::test::TestFuture<
+          base::expected<mojom::CreateGraphSuccessPtr, mojom::ErrorPtr>>
+          create_graph_future;
+      remote->CreateGraph(builder.TakeGraphInfo(),
+                          create_graph_future.GetCallback());
+      auto create_graph_result = create_graph_future.Take();
+      ASSERT_TRUE(create_graph_result.has_value())
+          << create_graph_result.error()->message;
+
+      TensorRemoteAndHandle z_tensor = CreateTensor(
+          active_context,
+          mojom::TensorInfo::New(
+              OperandDescriptor::UnsafeCreateForTesting(
+                  OperandDataType::kUint8,
+                  std::array<uint32_t, 1>{kNumElements * kConcatCopies}),
+              MLTensorUsage{MLTensorUsageFlags::kRead}));
+      TensorRemoteAndHandle z_scalar_tensor = CreateTensor(
+          active_context,
+          mojom::TensorInfo::New(
+              OperandDescriptor::UnsafeCreateForTesting(
+                  OperandDataType::kUint8, base::span<const uint32_t>()),
+              MLTensorUsage{MLTensorUsageFlags::kRead}));
+      TensorRemoteAndHandle y_tensor = CreateTensor(
+          active_context,
+          mojom::TensorInfo::New(
+              OperandDescriptor::UnsafeCreateForTesting(
+                  OperandDataType::kFloat32, base::span<const uint32_t>()),
+              MLTensorUsage{MLTensorUsageFlags::kRead}));
+
+      active_context->Dispatch(create_graph_result.value()->graph_token, {},
+                               {{"z", z_tensor.handle},
+                                {"z_scalar", z_scalar_tensor.handle},
+                                {"y", y_tensor.handle}});
+
+      base::test::TestFuture<mojom::ReadTensorResultPtr> read_z_future;
+      z_tensor.remote->ReadTensor(read_z_future.GetCallback());
+      mojom::ReadTensorResultPtr read_z_result = read_z_future.Take();
+      ASSERT_FALSE(read_z_result->is_error());
+      EXPECT_EQ(base::span(read_z_result->get_buffer()),
+                base::span(expected_uint8_z));
+
+      base::test::TestFuture<mojom::ReadTensorResultPtr> read_z_scalar_future;
+      z_scalar_tensor.remote->ReadTensor(read_z_scalar_future.GetCallback());
+      mojom::ReadTensorResultPtr read_z_scalar_result =
+          read_z_scalar_future.Take();
+      ASSERT_FALSE(read_z_scalar_result->is_error());
+      EXPECT_EQ(base::span(read_z_scalar_result->get_buffer()),
+                base::span(scalar_weight_data));
+
+      base::test::TestFuture<mojom::ReadTensorResultPtr> read_y_future;
+      y_tensor.remote->ReadTensor(read_y_future.GetCallback());
+      mojom::ReadTensorResultPtr read_y_result = read_y_future.Take();
+      ASSERT_FALSE(read_y_result->is_error());
+      const mojo_base::BigBuffer y_buffer =
+          std::move(read_y_result->get_buffer());
+      ASSERT_EQ(y_buffer.size(), sizeof(float));
+      float actual_scalar_y = 0.0f;
+      base::byte_span_from_ref(base::allow_nonunique_obj, actual_scalar_y)
+          .copy_from(base::span(y_buffer));
+      EXPECT_FLOAT_EQ(actual_scalar_y, expected_scalar_y);
+    }
+  }
+
+  cpu_compiler_context.reset();
+  cpu_context.reset();
+}
 
 #if BUILDFLAG(WEBNN_USE_LITERT)
 // Verifies that requesting a `kGpu` context in `WebNNContextProviderInRenderer`

@@ -274,11 +274,11 @@ public class TabSwitcherGroupSuggestionServiceUnitTest {
         verify(mSuggestionLifecycleObserverHandler).onSuggestionIgnored();
 
         reset(mSuggestionLifecycleObserverHandler);
-        observer.didRemoveTabGroup(tabGroupId.getToken(), DidRemoveTabGroupReason.CLOSE);
+        observer.didRemoveTabGroup(tabGroupId, DidRemoveTabGroupReason.CLOSE);
         verify(mSuggestionLifecycleObserverHandler).onSuggestionIgnored();
 
         reset(mSuggestionLifecycleObserverHandler);
-        observer.willCloseTabGroup(null, false);
+        observer.willCloseTabGroup(tabGroupId, false);
         verify(mSuggestionLifecycleObserverHandler).onSuggestionIgnored();
     }
 

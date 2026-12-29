@@ -12,6 +12,7 @@
 #include "build/build_config.h"
 #include "chrome/browser/ttc/core/features.h"
 #include "chrome/browser/ttc/core/hold_to_speak_controller.h"
+#include "chrome/browser/ttc/core/hotl/hotl_sound_player.h"
 #include "chrome/browser/ttc/core/overlay_controller.h"
 #include "chrome/browser/ttc/core/session_controller.h"
 #include "chrome/browser/ttc/core/session_view_delegate.h"
@@ -19,6 +20,8 @@
 #include "chrome/browser/ui/toasts/toast_controller.h"
 #include "chrome/browser/voice/hotkeys/application_hotkey_registration_delegate.h"
 #include "components/actor/core/actor_features.h"
+#include "components/actor/core/journal_details_builder.h"
+#include "components/ttc/app/public/session_journal.h"
 
 #if BUILDFLAG(IS_CHROMEOS)
 #include "ash/constants/ash_features.h"
@@ -125,6 +128,25 @@ void SessionViewImpl::OnPointerLocationsReported(
 
 void SessionViewImpl::OnPageRestricted(PageRestrictionReason reason) {
   ShowToast(ToastId::kTtcPageRestricted);
+}
+
+void SessionViewImpl::OnHotlConfirmationRequested(
+    const HotlConfirmationArgs& args) {
+  const bool shown = overlay_controller_->ShowConfirmation(args);
+  delegate().GetJournal().Log(
+      "TtcHotlPromptShown",
+      actor::JournalDetailsBuilder().Add("shown", shown).Build());
+  if (shown) {
+    PlayHotlAttentionChime();
+    delegate().GetJournal().Log("TtcHotlChimePlayed", {});
+  } else {
+    delegate().AnswerHotlConfirmationAsync(/*approved=*/false);
+  }
+}
+
+void SessionViewImpl::OnHotlConfirmationEnded() {
+  overlay_controller_->HideConfirmation();
+  delegate().GetJournal().Log("TtcHotlPromptHidden", {});
 }
 
 void SessionViewImpl::EndSessionAsync() {

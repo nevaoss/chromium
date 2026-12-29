@@ -58,6 +58,7 @@ class ManifestSolutionFactory {
     kUninitialized,
     kNotDownloaded,
     kDownloading,
+    kInsufficientDiskSpace,
     kFailed,
   };
   struct AssetInfo {
@@ -132,6 +133,7 @@ class ManifestSolutionFactory {
   // Notifies the factory of a change in an asset's state.
   // This will may cause the factory to emit new Solutions.
   void UpdateAssetState(const std::string& asset_id, AssetState new_state);
+  bool IsAssetInitialized(const std::string& asset_id) const;
   void UpdateFreeDiskSpace(std::optional<base::ByteSize> free_disk_space);
 
   // Flush all use cases and emit new solutions for any that are now available.
@@ -140,6 +142,10 @@ class ManifestSolutionFactory {
   // Get debug info about the current models.
   std::vector<std::pair<mojom::BrokerModelInfoPtr, base::FilePath>>
   GetBrokerModels() const;
+
+  // Returns whether any base model, adaptation, or postprocessed model
+  // currently has an active loaded model remote.
+  bool HasLoadedModel() const;
 
   const Manifest& manifest() const { return manifest_; }
 

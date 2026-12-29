@@ -15,8 +15,6 @@ SymbolInfo InfoForSymbol(Symbol symbol) {
 
       // Branded symbols.
 #if BUILDFLAG(IOS_USE_BRANDED_ASSETS)
-    case SymbolCheckmarkLoop:
-      return {@"checkmark_loop", SymbolType::kCustom};
     case SymbolGeminiBrandedLogo:
       return {@"gemini_logo", SymbolType::kCustom};
     case SymbolGeminiFull:
@@ -175,6 +173,8 @@ SymbolInfo InfoForSymbol(Symbol symbol) {
       return {@"laptopcomputer_and_phone", SymbolType::kCustom};
     case SymbolSafetyCheck:
       return {@"checkermark_shield", SymbolType::kCustom};
+    case SymbolScheduleAuto:
+      return {@"schedule_auto", SymbolType::kCustom};
     case SymbolSharedDrives:
       return {@"shared_drives", SymbolType::kCustom};
     case SymbolSquareNumber:
@@ -381,6 +381,8 @@ SymbolInfo InfoForSymbol(Symbol symbol) {
       return {@"exclamationmark.circle", SymbolType::kSystem};
     case SymbolErrorCircleFill:
       return {@"exclamationmark.circle.fill", SymbolType::kSystem};
+    case SymbolExclamationMark:
+      return {@"exclamationmark", SymbolType::kSystem};
     case SymbolExclamationMarkBubble:
       return {@"exclamationmark.bubble", SymbolType::kSystem};
     case SymbolExpand:

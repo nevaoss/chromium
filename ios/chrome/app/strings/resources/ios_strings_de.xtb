@@ -22,7 +22,6 @@
 <translation id="1049743911850919806">Inkognito</translation>
 <translation id="1053651653201045802">Abgemeldet. Melde dich wieder an, um die Lesezeichen, Passwörter und sonstigen Informationen in deinem Konto zu verwenden.</translation>
 <translation id="1054745118061919935">Wenn du fortfährst, akzeptierst du damit die <ph name="BEGIN_LINK" />Nutzungsbedingungen<ph name="END_LINK" />.</translation>
-<translation id="1056818261333183659">Welche soll ich kaufen?</translation>
 <translation id="10614374240317010">Nie speichern für…</translation>
 <translation id="1062138828266376352">Deine PIN wurde nicht geändert. Prüfe deine Internetverbindung und versuche es noch einmal.</translation>
 <translation id="1063070031224282617">Wähle einen Speicherort für die Datei <ph name="BEGIN_BOLD" /><ph name="FILENAME" /><ph name="END_BOLD" /> (<ph name="FILE_SIZE" />) aus</translation>
@@ -58,7 +57,6 @@
 <translation id="1147031633655575115">Angemeldet als <ph name="USER" /></translation>
 <translation id="1149401351239820326">Ablaufmonat</translation>
 <translation id="1150989369772528668">Kalender</translation>
-<translation id="1158134713295836892">Gemini in Chrome</translation>
 <translation id="1159484622358475170">{count,plural, =1{Du hast 1 Passwort geprüft,}other{Du hast # Passwörter geprüft,}}</translation>
 <translation id="1161444134753003495">Anmelden</translation>
 <translation id="1161663161838091892">Tabs und Verlauf synchronisieren, um fortzufahren</translation>
@@ -111,7 +109,6 @@
 <translation id="1312168552565502328">Cookies, Websitedaten</translation>
 <translation id="1312721752506309252">Erweiterter Schutz ist aktiviert</translation>
 <translation id="1321993286294231467">Beim Speichern des Bilds ist ein Fehler aufgetreten.</translation>
-<translation id="1322683976135389755">Prompt: Fasse diesen Artikel zusammen, 1 von 3</translation>
 <translation id="1322735045095424339">Deine Organisation verlangt, dass du den Inkognitomodus verwendest</translation>
 <translation id="1323735185997015385">Löschen</translation>
 <translation id="132683371494960526">Tippe hier doppelt, um den übergeordneten Ordner zu ändern.</translation>
@@ -186,7 +183,6 @@
 <translation id="1513858653616922153">Passwort löschen</translation>
 <translation id="1517166097004694782">„Mit diesem Tab fortfahren“ ausblenden</translation>
 <translation id="1520027731907768768">Benachrichtigungen zu Preissenkungen für Produkte, die du beobachtest.</translation>
-<translation id="1521366073263497277">Gehe zum Tab-Raster</translation>
 <translation id="1523567067736644845">Entsperren, um Passwort zu zeigen</translation>
 <translation id="1524563461097350801">Nein, danke</translation>
 <translation id="1531038290222364269">Tabs anzeigen</translation>
@@ -775,7 +771,6 @@
 <translation id="3378214228000661758">Passkey für dieses Konto erstellen</translation>
 <translation id="3380352560400387991">Diese Website versucht, eine App zu öffnen. Dadurch verlässt du den Inkognitomodus.</translation>
 <translation id="3391765987934722383">Keine Preissenkung verpassen</translation>
-<translation id="3392923070107623576">Mit Tabgruppen den Überblick behalten</translation>
 <translation id="3404232721752787413">In Google Fotos speichern</translation>
 <translation id="3406506285180498376">Seite teilen…</translation>
 <translation id="340669334496430859">Zuletzt geändert</translation>
@@ -790,7 +785,6 @@
 <translation id="3441673211568148613">Private Browsing-Aktivitäten schützen</translation>
 <translation id="3445288400492335833"><ph name="MINUTES" /> min</translation>
 <translation id="344589138074534176">Weitere Informationen zu Google Lens</translation>
-<translation id="3449029510150690417">Erstelle eine neue Tabgruppe, indem du ihr einen Namen und eine Farbe gibst</translation>
 <translation id="345348365500626747">Adresse gefunden</translation>
 <translation id="3453878468834191501">Der aktuelle Tab wird mit Gemini geteilt, wenn du einen neuen Chat startest. <ph name="BEGIN_LINK" />Weitere Informationen zu KI und Datenschutz<ph name="END_LINK" /></translation>
 <translation id="3459644598174926977">Du kannst ganz natürliche Unterhaltungen mit Gemini Live führen, um Fragen zu einer Seite zu stellen oder Ideen zu sammeln.</translation>
@@ -1008,7 +1002,6 @@
 <translation id="4154753961803534698">Mit der Kamera suchen</translation>
 <translation id="4158491215857439601">Passwortmanager</translation>
 <translation id="4159430626587776301">Rezensionen zu Produkten anzeigen lassen, die du dir zuletzt angesehen hast</translation>
-<translation id="4161488339191275792">Mit Tabgruppen kannst du deine geöffneten Tabs besser organisieren</translation>
 <translation id="4163699139741158298">{count,plural, =1{Lesezeichen unter „{title}“ gespeichert. Es wird nur auf diesem Gerät gespeichert.}other{{count} Lesezeichen unter „{title}“ gespeichert. Sie werden nur auf diesem Gerät gespeichert.}}</translation>
 <translation id="4164514562270305824">Downloads automatisch löschen</translation>
 <translation id="4165986682804962316">Website-Einstellungen</translation>
@@ -1100,7 +1093,6 @@
 <translation id="4431928532022419942">Aus Chrome entfernen?</translation>
 <translation id="4432122368769493392">Einstellungen…</translation>
 <translation id="443295142249850475">Die Seitentitel und URLs deiner geöffneten Tabs werden verwendet, um dir relevante Vorschläge zu bieten.</translation>
-<translation id="4439968635693513370">Wochenende planen mit</translation>
 <translation id="4442550905108052454">Öffne die <ph name="BEGIN_BOLD" />Einstellungen<ph name="END_BOLD" /></translation>
 <translation id="4445840280797509738">Weitere Optionen für „<ph name="CELL_ACCESSIBILITY_LABEL" />“</translation>
 <translation id="4455710003856931944">Du kannst über den Rand wischen, um zurück- oder weiterzugehen.</translation>
@@ -1173,7 +1165,6 @@
 <translation id="4668929960204016307">,</translation>
 <translation id="4669618761237477717">Deine Organisation verlangt, dass du im privaten Modus surfst. Tabgruppen werden im Inkognitomodus nicht synchronisiert.
 <ph name="BEGIN_LINK" />Weitere Informationen<ph name="END_LINK" /></translation>
-<translation id="4670422040696550256">Entspannt einkaufen mit</translation>
 <translation id="467189612236587057">Unternehmen anrufen</translation>
 <translation id="4673565891421389203">Wenn du dich mit deinem verwalteten Konto anmeldest, kannst du die mit deiner Organisation verbundenen Browserdaten wie Tabs, Verlauf und Passwörter besser von deinen anderen Browserdaten trennen.
 
@@ -1284,7 +1275,6 @@
 <translation id="4985921635659180565">Wenn das Löschen einer Datei geplant wurde, kann es nicht mehr abgebrochen werden.</translation>
 <translation id="4985969760619279130">{COUNT,plural, =1{1 geteilter Tab}other{{COUNT} geteilte Tabs}}</translation>
 <translation id="498624032394115435">Jeder Nutzer mit dem Link kann alle Tabs bearbeiten.</translation>
-<translation id="4986428648020277392">Prompt: Welche soll ich kaufen? 2 von 3</translation>
 <translation id="498768198683310172">Gemini nutzen</translation>
 <translation id="4989163558385430922">Alle ansehen</translation>
 <translation id="499122600724363620"><ph name="NAME" />, <ph name="EMAIL" />, von deiner Organisation verwaltet.</translation>
@@ -1557,7 +1547,6 @@ Handoff muss auch im Abschnitt „Allgemein“ deiner Einstellungen aktiviert se
 <translation id="583281660410589416">Unbekannt</translation>
 <translation id="5838430324585198889">Mehr Funktionen für dein iPad über Google-Apps</translation>
 <translation id="583923961930319521">Passwörter auf allen deinen Geräten verwenden</translation>
-<translation id="5841763734702350465">Prompt: Füge das meinem Kalender hinzu, 3 von 3</translation>
 <translation id="5843013299019689749">Hintergrund in Schwarz</translation>
 <translation id="5844284118433003733">Wenn du angemeldet bist, werden diese Daten mit deinem Google-Konto verknüpft, um dich in allen Google-Diensten besser zu schützen, beispielsweise durch erhöhten Schutz in Gmail nach einem Sicherheitsvorfall.</translation>
 <translation id="5854790677617711513">Älter als 30 Tage</translation>
@@ -1565,7 +1554,6 @@ Handoff muss auch im Abschnitt „Allgemein“ deiner Einstellungen aktiviert se
 <translation id="5859715514067755465">Weiter</translation>
 <translation id="5860491529813859533">Aktivieren</translation>
 <translation id="5868644772996939262">Passwörter und Passkeys automatisch einfügen</translation>
-<translation id="5873179562631407582">Geöffnete Tabs gedrückt halten</translation>
 <translation id="5887400589839399685">Karte gespeichert</translation>
 <translation id="5888889603768021126">Angemeldet mit</translation>
 <translation id="5889333064153755823">Browserdaten löschen</translation>
@@ -1574,7 +1562,6 @@ Handoff muss auch im Abschnitt „Allgemein“ deiner Einstellungen aktiviert se
 <translation id="5898848375214731122">Gewicht (Masse)</translation>
 <translation id="5899314093904173337">Um diesen Inhalt mit Leuten in deiner Nähe zu teilen, bitte sie, den QR-Code mit ihrer Kamera oder einer entsprechenden App zu scannen.</translation>
 <translation id="5902752768726620872">{count,plural, =1{{count} neuer Tab}other{{count} neue Tabs}}</translation>
-<translation id="5906163261248594192">Daniels Geburtstag</translation>
 <translation id="5911030830365207728">Google Übersetzer</translation>
 <translation id="5912796581727968237">Google Wallet öffnen</translation>
 <translation id="5922999516621365983">Ziehe den Tab zum Anpinnen hierher.</translation>
@@ -1668,7 +1655,6 @@ Handoff muss auch im Abschnitt „Allgemein“ deiner Einstellungen aktiviert se
 <translation id="6187302354554850004">Letzte Synchr.: <ph name="LAST_USED_TIME" /></translation>
 <translation id="6188737759358894319">Erstellt am <ph name="DATE" /></translation>
 <translation id="6189413832092199491">Ungelesen</translation>
-<translation id="6192388920090306326">Ausflug nach Tokio</translation>
 <translation id="6193448654517602979">Tabs auswählen</translation>
 <translation id="6196207969502475924">Sprachsuche</translation>
 <translation id="6198252989419008588">PIN ändern</translation>
@@ -1856,7 +1842,6 @@ Handoff muss auch im Abschnitt „Allgemein“ deiner Einstellungen aktiviert se
 <translation id="667999046851023355">Dokument</translation>
 <translation id="6681791404926413601">{count,plural, =1{{count} Zahlungsmethode oben auf der Tastatur verfügbar.}other{{count} verschiedene Zahlungsmethoden oben auf der Tastatur verfügbar.}}</translation>
 <translation id="6682680306647339111">Erinnerung entfernt</translation>
-<translation id="6683022854667115063">Kopfhörer</translation>
 <translation id="6684262542644248484">Melde dich auf einer Website an</translation>
 <translation id="668475086425500258">Website-Einstellungen</translation>
 <translation id="6685259053455152195">Verknüpfungen zum schnellen Anpassen der Einstellungen oder Zugreifen auf Funktionen über die Adressleiste.</translation>
@@ -1890,7 +1875,6 @@ Handoff muss auch im Abschnitt „Allgemein“ deiner Einstellungen aktiviert se
 <translation id="6782311720357312958">Frag Google</translation>
 <translation id="6782531425936234573">Daten exportieren</translation>
 <translation id="6789665473250283877"><ph name="TOOL_NAME" /> entfernen</translation>
-<translation id="6791425686608802741">Tippe auf „Tab neuer Gruppe hinzufügen“</translation>
 <translation id="6794476726485507147">Wähle ein Datum und eine Uhrzeit aus, zu der du eine Erinnerung erhalten möchtest, um diese Seite noch einmal aufzurufen</translation>
 <translation id="6797543908718012274">Lesemodus aktivieren</translation>
 <translation id="6806550742467879742">Seitentools</translation>
@@ -2216,7 +2200,6 @@ Du kannst „Level Up“ jederzeit wieder aktivieren.</translation>
 <translation id="7812377703891978671">Du kannst auf deinen gesamten Browserverlauf zugreifen, indem du „<ph name="HISTORY_BUTTON_ACCESSIBILITY_LABEL" />“ auswählst.</translation>
 <translation id="78146569776629510">Downloads</translation>
 <translation id="7815852444315004084">Vorerst ausblenden</translation>
-<translation id="7825973332242257878">Tabgruppen</translation>
 <translation id="7828344837949522075">Vorschlag anzeigen</translation>
 <translation id="7839994177130598711">Deine Familienmitglieder können jetzt über den Google Passwortmanager deinen Nutzernamen und dein Passwort verwenden, um sich auf <ph name="BEGIN_BOLD" /><ph name="WEBSITE" /><ph name="END_BOLD" /> anzumelden.</translation>
 <translation id="7841180087127694526">Nach kopiertem Text suchen</translation>
@@ -2360,7 +2343,6 @@ Du kannst „Level Up“ jederzeit wieder aktivieren.</translation>
 <translation id="8232956427053453090">Daten aufbewahren</translation>
 <translation id="8233237502828137700">Werbebanner schließen</translation>
 <translation id="823339794112333264">Mikrofon einschalten</translation>
-<translation id="8240217649914883113">Meinem Kalender hinzufügen</translation>
 <translation id="8244387390464017490">„Neuer Tab“ anpassen</translation>
 <translation id="8250920743982581267">Dokumente</translation>
 <translation id="8258734532103758067">Ich habe meine Daten exportiert</translation>
@@ -2630,7 +2612,6 @@ Du kannst „Level Up“ jederzeit wieder aktivieren.</translation>
 <translation id="9029650858822697271">Du wurdest abgemeldet</translation>
 <translation id="9030785788945687215">Gmail</translation>
 <translation id="9032405509996909363">Löschen der Browserdaten bestätigen</translation>
-<translation id="9038526468059454274">Zusammenfassen mit</translation>
 <translation id="9039373489628511875">Bandbreite</translation>
 <translation id="9042363670218758847">Wechsle zu einem Layout, das für die Schnellsuche entwickelt wurde</translation>
 <translation id="9042893549633094279">Datenschutz und Sicherheit</translation>

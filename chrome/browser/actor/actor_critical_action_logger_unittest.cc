@@ -16,7 +16,6 @@
 #include "base/test/test_future.h"
 #include "chrome/browser/actor/actor_keyed_service_factory.h"
 #include "chrome/browser/actor/actor_keyed_service_fake.h"
-#include "chrome/browser/actor/actor_surface_handle.h"
 #include "chrome/browser/actor/actor_task.h"
 #include "chrome/browser/actor/actor_task_options.h"
 #include "chrome/browser/actor/actor_test_util.h"
@@ -30,6 +29,7 @@
 #include "chrome/common/actor/action_result.h"
 #include "chrome/common/chrome_features.h"
 #include "chrome/test/base/chrome_render_view_host_test_harness.h"
+#include "components/actor/core/actor_surface_handle.h"
 #include "components/actor/core/task_id.h"
 #include "components/actor/core/task_source_info.h"
 #include "components/autofill/core/browser/integrators/actor/actor_form_filling_types.h"
@@ -666,6 +666,49 @@ TEST_F(ActorCriticalActionLoggerTest,
 
   actor_service().StopTaskForTesting(
       normal_task_id, actor::ActorTask::StoppedReason::kTaskComplete);
+}
+
+// Tests that `ShouldLogForTask()` returns true for a Glic task.
+TEST_F(ActorCriticalActionLoggerTest, ShouldLogForTaskReturnsTrueForGlicTask) {
+  TaskId task_id = CreateGlicTask();
+  ActorTask* task = actor_service().GetTask(task_id);
+  ASSERT_TRUE(task);
+
+  EXPECT_TRUE(ActorCriticalActionLogger::ShouldLogForTask(*task));
+
+  actor_service().StopTaskForTesting(
+      task_id, actor::ActorTask::StoppedReason::kTaskComplete);
+}
+
+// Tests that `ShouldLogForTask()` returns false for a task from an unsupported
+// source.
+TEST_F(ActorCriticalActionLoggerTest,
+       ShouldLogForTaskReturnsFalseForUnsupportedSource) {
+  TaskId task_id = actor_service().CreateTaskWithSourceInfoForTesting(
+      TaskSourceInfo(TaskSourceInfo::Client::kExperimentalActor, std::nullopt));
+  ActorTask* task = actor_service().GetTask(task_id);
+  ASSERT_TRUE(task);
+
+  EXPECT_FALSE(ActorCriticalActionLogger::ShouldLogForTask(*task));
+
+  actor_service().StopTaskForTesting(
+      task_id, actor::ActorTask::StoppedReason::kTaskComplete);
+}
+
+// Tests that `ShouldLogForTask()` returns false for a Glic task that skips
+// history recording.
+TEST_F(ActorCriticalActionLoggerTest,
+       ShouldLogForTaskReturnsFalseWhenSkippingHistoryRecording) {
+  ActorTaskOptions options;
+  options.skip_history_recording = true;
+  TaskId task_id = CreateGlicTask(std::move(options));
+  ActorTask* task = actor_service().GetTask(task_id);
+  ASSERT_TRUE(task);
+
+  EXPECT_FALSE(ActorCriticalActionLogger::ShouldLogForTask(*task));
+
+  actor_service().StopTaskForTesting(
+      task_id, actor::ActorTask::StoppedReason::kTaskComplete);
 }
 
 }  // namespace

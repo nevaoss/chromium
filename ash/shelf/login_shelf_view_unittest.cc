@@ -17,6 +17,7 @@
 #include "ash/login/mock_login_screen_client.h"
 #include "ash/login/ui/login_test_base.h"
 #include "ash/login/ui/views_utils.h"
+#include "ash/metrics/login_metrics_recorder.h"
 #include "ash/public/cpp/kiosk_app_menu.h"
 #include "ash/public/cpp/shelf_prefs.h"
 #include "ash/root_window_controller.h"
@@ -518,9 +519,9 @@ TEST_F(LoginShelfViewTest, ClickSignOutButton) {
             Shell::Get()->session_controller()->GetSessionState());
 
   NotifySessionStateChanged(SessionState::LOCKED);
+  EXPECT_EQ(0, GetSessionControllerClient()->request_sign_out_count());
   Click(LoginShelfView::kSignOut);
-  EXPECT_EQ(session_manager::SessionState::LOGIN_PRIMARY,
-            Shell::Get()->session_controller()->GetSessionState());
+  EXPECT_EQ(1, GetSessionControllerClient()->request_sign_out_count());
 }
 
 TEST_F(LoginShelfViewTest, ClickCancelButton) {
@@ -547,6 +548,69 @@ TEST_F(LoginShelfViewTest, ClickEnterpriseEnrollmentButton) {
 
   login_shelf_view_->SetLoginDialogState(OobeDialogState::USER_CREATION);
   Click(LoginShelfView::kEnterpriseEnrollment);
+}
+
+TEST_F(LoginShelfViewTest, ShouldShowOsMigrationButtonOnlyWhenAllowed) {
+  NotifySessionStateChanged(SessionState::LOGIN_PRIMARY);
+  EXPECT_FALSE(login_shelf_view_->GetViewByID(LoginShelfView::kOsMigration)
+                   ->GetVisible());
+
+  login_shelf_view_->ShowOsMigrationButton(/*show=*/true);
+  EXPECT_TRUE(login_shelf_view_->GetViewByID(LoginShelfView::kOsMigration)
+                  ->GetVisible());
+
+  login_shelf_view_->ShowOsMigrationButton(/*show=*/false);
+  EXPECT_FALSE(login_shelf_view_->GetViewByID(LoginShelfView::kOsMigration)
+                   ->GetVisible());
+}
+
+TEST_F(LoginShelfViewTest, ShouldShowOsMigrationButtonOnlyOnLoginScreen) {
+  login_shelf_view_->ShowOsMigrationButton(/*show=*/true);
+  EXPECT_FALSE(login_shelf_view_->GetViewByID(LoginShelfView::kOsMigration)
+                   ->GetVisible());
+
+  NotifySessionStateChanged(SessionState::LOGIN_PRIMARY);
+  EXPECT_TRUE(login_shelf_view_->GetViewByID(LoginShelfView::kOsMigration)
+                  ->GetVisible());
+
+  SimulateUserLogin(kRegularUserLoginInfo);
+  NotifySessionStateChanged(SessionState::LOCKED);
+  EXPECT_FALSE(login_shelf_view_->GetViewByID(LoginShelfView::kOsMigration)
+                   ->GetVisible());
+}
+
+TEST_F(LoginShelfViewTest, ShouldHideOsMigrationButtonWhenOobeDialogIsShown) {
+  login_shelf_view_->ShowOsMigrationButton(/*show=*/true);
+  SetUserCount(1);
+  NotifySessionStateChanged(SessionState::LOGIN_PRIMARY);
+  EXPECT_TRUE(login_shelf_view_->GetViewByID(LoginShelfView::kOsMigration)
+                  ->GetVisible());
+
+  login_shelf_view_->SetLoginDialogState(OobeDialogState::GAIA_SIGNIN);
+  EXPECT_FALSE(login_shelf_view_->GetViewByID(LoginShelfView::kOsMigration)
+                   ->GetVisible());
+
+  login_shelf_view_->SetLoginDialogState(OobeDialogState::NONE);
+  EXPECT_FALSE(login_shelf_view_->GetViewByID(LoginShelfView::kOsMigration)
+                   ->GetVisible());
+
+  login_shelf_view_->SetLoginDialogState(OobeDialogState::HIDDEN);
+  EXPECT_TRUE(login_shelf_view_->GetViewByID(LoginShelfView::kOsMigration)
+                  ->GetVisible());
+}
+
+TEST_F(LoginShelfViewTest, ClickOsMigrationButton) {
+  auto client = std::make_unique<MockLoginScreenClient>();
+  EXPECT_CALL(*client, ShowOsMigrationScreen());
+  base::HistogramTester histogram_tester;
+
+  login_shelf_view_->ShowOsMigrationButton(/*show=*/true);
+  NotifySessionStateChanged(SessionState::LOGIN_PRIMARY);
+  Click(LoginShelfView::kOsMigration);
+
+  histogram_tester.ExpectUniqueSample(
+      "Ash.Login.Login.UserClicks",
+      LoginMetricsRecorder::LoginScreenUserClickTarget::kOsMigrationButton, 1);
 }
 
 TEST_F(LoginShelfViewTest, TabGoesFromShelfToStatusAreaAndBackToShelf) {

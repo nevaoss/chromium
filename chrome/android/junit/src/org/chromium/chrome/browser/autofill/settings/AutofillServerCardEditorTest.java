@@ -80,11 +80,13 @@ import org.chromium.chrome.browser.settings.MainSettings;
 import org.chromium.chrome.browser.settings.SettingsActivity;
 import org.chromium.chrome.browser.settings.SettingsIntentUtil;
 import org.chromium.chrome.browser.settings.SettingsNavigationFactory;
+import org.chromium.chrome.browser.settings.search.SettingsIndexDataHolder;
 import org.chromium.components.autofill.VirtualCardEnrollmentLinkType;
 import org.chromium.components.autofill.VirtualCardEnrollmentState;
 import org.chromium.components.autofill.payments.LegalMessageLine;
 import org.chromium.components.browser_ui.settings.SettingsNavigation;
-import org.chromium.components.browser_ui.settings.search.SettingsIndexData;
+import org.chromium.components.prefs.PrefService;
+import org.chromium.components.user_prefs.UserPrefs;
 import org.chromium.ui.test.util.MockitoHelper;
 import org.chromium.url.GURL;
 
@@ -214,9 +216,11 @@ public class AutofillServerCardEditorTest {
         ProfileManagerUtilsJni.setInstanceForTesting(mProfileManagerUtilsJni);
         ChromeBrowserInitializer.setForTesting(mInitializer);
         ProfileManager.setLastUsedProfileForTesting(mProfile);
+        UserPrefs.setPrefServiceForTesting(mProfile, PrefService.createForTesting());
+        when(mProfile.getOriginalProfile()).thenReturn(mProfile);
         ActorKeyedServiceFactory.setForTesting(mActorKeyedService);
         AutofillImageFetcherFactory.setInstanceForTesting(mImageFetcher);
-        SettingsIndexData.createInstance().resetNeedsIndexing();
+        SettingsIndexDataHolder.getForProfile(mProfile).resetNeedsIndexing();
         MainSettings.setSkipPreferencesForTesting(true);
     }
 
@@ -225,7 +229,7 @@ public class AutofillServerCardEditorTest {
         if (mActivityScenario != null) {
             mActivityScenario.close();
         }
-        SettingsIndexData.reset();
+        SettingsIndexDataHolder.resetForTesting();
     }
 
     private void initEditor(CreditCard card) {

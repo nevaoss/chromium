@@ -529,7 +529,8 @@ TEST_F(CrostiniManagerTest, StopVmSuccess) {
 }
 
 TEST_F(CrostiniManagerTest, RegisterCreateOptions) {
-  guest_os::AddContainerToPrefs(profile_, crostini::DefaultContainerId(), {});
+  guest_os::AddContainerToPrefs(*profile_->GetPrefs(),
+                                crostini::DefaultContainerId(), {});
   CrostiniManager::RestartOptions options;
   options.container_username = "penguininadesert";
   options.disk_size_bytes = 9001;
@@ -541,7 +542,8 @@ TEST_F(CrostiniManagerTest, RegisterCreateOptions) {
 }
 
 TEST_F(CrostiniManagerTest, RegisterCreateOptions_FalseWhenExists) {
-  guest_os::AddContainerToPrefs(profile_, crostini::DefaultContainerId(), {});
+  guest_os::AddContainerToPrefs(*profile_->GetPrefs(),
+                                crostini::DefaultContainerId(), {});
   CrostiniManager::RestartOptions options;
   options.container_username = "penguininadesert";
   options.disk_size_bytes = 9001;
@@ -555,7 +557,8 @@ TEST_F(CrostiniManagerTest, RegisterCreateOptions_FalseWhenExists) {
 }
 
 TEST_F(CrostiniManagerTest, SetCreateOptionsUsed) {
-  guest_os::AddContainerToPrefs(profile_, crostini::DefaultContainerId(), {});
+  guest_os::AddContainerToPrefs(*profile_->GetPrefs(),
+                                crostini::DefaultContainerId(), {});
   CrostiniManager::RestartOptions options;
 
   options.container_username = "penguininadesert";
@@ -566,9 +569,9 @@ TEST_F(CrostiniManagerTest, SetCreateOptionsUsed) {
       crostini::DefaultContainerId(), options));
   crostini_manager()->SetCreateOptionsUsed(crostini::DefaultContainerId());
 
-  const base::Value* create_options =
-      guest_os::GetContainerPrefValue(profile_, crostini::DefaultContainerId(),
-                                      guest_os::prefs::kContainerCreateOptions);
+  const base::Value* create_options = guest_os::GetContainerPrefValue(
+      *profile_->GetPrefs(), crostini::DefaultContainerId(),
+      guest_os::prefs::kContainerCreateOptions);
   ASSERT_NE(create_options, nullptr);
 
   EXPECT_TRUE(
@@ -576,7 +579,8 @@ TEST_F(CrostiniManagerTest, SetCreateOptionsUsed) {
 }
 
 TEST_F(CrostiniManagerTest, FetchCreateOptions_MergesSharePaths) {
-  guest_os::AddContainerToPrefs(profile_, crostini::DefaultContainerId(), {});
+  guest_os::AddContainerToPrefs(*profile_->GetPrefs(),
+                                crostini::DefaultContainerId(), {});
   CrostiniManager::RestartOptions options;
   options.share_paths = {base::FilePath("ah"), base::FilePath("ah"),
                          base::FilePath("ah"), base::FilePath("ah")};
@@ -604,7 +608,8 @@ TEST_F(CrostiniManagerTest, FetchCreateOptions_MergesSharePaths) {
 }
 
 TEST_F(CrostiniManagerTest, FetchCreateOptions_FalseWhenUnused) {
-  guest_os::AddContainerToPrefs(profile_, crostini::DefaultContainerId(), {});
+  guest_os::AddContainerToPrefs(*profile_->GetPrefs(),
+                                crostini::DefaultContainerId(), {});
   CrostiniManager::RestartOptions options;
   options.container_username = "penguininadesert";
   options.disk_size_bytes = 9001;
@@ -624,7 +629,8 @@ TEST_F(CrostiniManagerTest, FetchCreateOptions_FalseWhenUnused) {
 }
 
 TEST_F(CrostiniManagerTest, FetchCreateOptions_TrueWhenUsed) {
-  guest_os::AddContainerToPrefs(profile_, crostini::DefaultContainerId(), {});
+  guest_os::AddContainerToPrefs(*profile_->GetPrefs(),
+                                crostini::DefaultContainerId(), {});
   CrostiniManager::RestartOptions options;
   options.container_username = "penguininadesert";
   options.disk_size_bytes = 9001;
@@ -1140,8 +1146,10 @@ TEST_F(CrostiniManagerRestartTest, RestartFinishesOnContainerCreatedError) {
 
   // This pref entry is currently retained for the default container id and
   // removed for other containers.
-  EXPECT_GE(guest_os::GetContainers(profile_, guest_os::VmType::TERMINA).size(),
-            1uL);
+  EXPECT_GE(
+      guest_os::GetContainers(*profile_->GetPrefs(), guest_os::VmType::TERMINA)
+          .size(),
+      1uL);
   EXPECT_GE(fake_concierge_client_->create_disk_image_call_count(), 1);
   EXPECT_GE(fake_concierge_client_->start_vm_call_count(), 1);
   ExpectRestarterUmaCount(1);
@@ -1152,8 +1160,10 @@ TEST_F(CrostiniManagerRestartTest,
   TestFuture<CrostiniResult> restart_future;
   RestartCrostini(container_id(), restart_future.GetCallback());
   EXPECT_EQ(restart_future.Get(), CrostiniResult::SUCCESS);
-  EXPECT_GE(guest_os::GetContainers(profile_, guest_os::VmType::TERMINA).size(),
-            1uL);
+  EXPECT_GE(
+      guest_os::GetContainers(*profile_->GetPrefs(), guest_os::VmType::TERMINA)
+          .size(),
+      1uL);
 
   TestFuture<CrostiniResult> stop_future;
   crostini_manager()->StopLxdContainer(container_id(),
@@ -1167,8 +1177,10 @@ TEST_F(CrostiniManagerRestartTest,
   EXPECT_EQ(failed_restart_future.Get(), CrostiniResult::UNKNOWN_ERROR);
 
   // Expect container wasn't removed from prefs.
-  EXPECT_GE(guest_os::GetContainers(profile_, guest_os::VmType::TERMINA).size(),
-            1uL);
+  EXPECT_GE(
+      guest_os::GetContainers(*profile_->GetPrefs(), guest_os::VmType::TERMINA)
+          .size(),
+      1uL);
 }
 
 TEST_F(CrostiniManagerRestartTest, TimeoutDuringContainerSetup) {
@@ -1709,6 +1721,188 @@ TEST_F(CrostiniManagerRestartTest, UninstallUnregistersContainers) {
 
   EXPECT_EQ(terminal_registry->List().size(), 0u);
   EXPECT_EQ(share_service->ListGuests().size(), 0u);
+}
+
+namespace {
+
+void ConfigureBaguetteEnvironment(Profile* profile,
+                                  ash::FakeConciergeClient* concierge_client) {
+  guest_os::AddContainerToPrefs(*profile->GetPrefs(),
+                                DefaultBaguetteContainerId(), {});
+
+  vm_tools::concierge::ListVmDisksResponse list_vm_disks_response;
+  list_vm_disks_response.set_success(true);
+  auto* image = list_vm_disks_response.add_images();
+  image->set_name(kCrostiniDefaultVmName);
+  image->set_image_type(vm_tools::concierge::DISK_IMAGE_RAW);
+  image->set_vm_type(
+      vm_tools::concierge::VmInfo_VmType::VmInfo_VmType_BAGUETTE);
+  concierge_client->set_list_vm_disks_response(list_vm_disks_response);
+
+  vm_tools::concierge::StartVmResponse start_vm_response;
+  start_vm_response.set_success(true);
+  start_vm_response.set_status(vm_tools::concierge::VM_STATUS_RUNNING);
+  start_vm_response.mutable_vm_info()->set_vm_type(
+      vm_tools::concierge::VmInfo_VmType::VmInfo_VmType_BAGUETTE);
+  start_vm_response.mutable_vm_info()->set_cid(3);
+  concierge_client->set_start_vm_response(start_vm_response);
+
+  vm_tools::concierge::SetUpVmUserResponse set_up_vm_user_response;
+  set_up_vm_user_response.set_success(true);
+  set_up_vm_user_response.set_username(
+      DefaultContainerUserNameForProfile(profile));
+  concierge_client->set_set_up_vm_user_response(set_up_vm_user_response);
+}
+
+void NotifyDefaultContainerStarted(Profile* profile,
+                                   ash::FakeCiceroneClient* cicerone_client) {
+  vm_tools::cicerone::ContainerStartedSignal signal;
+  signal.set_owner_id(CryptohomeIdForProfile(profile));
+  signal.set_vm_name(kCrostiniDefaultVmName);
+  signal.set_container_name(kCrostiniDefaultContainerName);
+  cicerone_client->NotifyContainerStarted(signal);
+}
+
+void ExpectOnlyToolsDlcInstalled() {
+  TestFuture<std::string_view, const dlcservice::DlcsWithContent&> dlc_future;
+  ash::DlcserviceClient::Get()->GetExistingDlcs(dlc_future.GetCallback());
+  const dlcservice::DlcsWithContent& dlcs = dlc_future.Get<1>();
+  ASSERT_EQ(dlcs.dlc_infos_size(), 1);
+  EXPECT_EQ(dlcs.dlc_infos(0).id(), kToolsDlcName);
+}
+
+void ExpectNoLxdContainerCalls(ash::FakeCiceroneClient* cicerone_client) {
+  EXPECT_EQ(cicerone_client->start_lxd_count(), 0);
+  EXPECT_EQ(cicerone_client->create_lxd_container_count(), 0);
+  EXPECT_EQ(cicerone_client->setup_lxd_container_user_count(), 0);
+  EXPECT_EQ(cicerone_client->start_lxd_container_count(), 0);
+}
+
+}  // namespace
+
+TEST_F(CrostiniManagerRestartTest,
+       RestartBaguetteColdBootWithDefaultContainerId) {
+  {
+    TestFuture<std::string_view, const dlcservice::DlcsWithContent&> dlc_future;
+    ash::DlcserviceClient::Get()->GetExistingDlcs(dlc_future.GetCallback());
+    EXPECT_TRUE(dlc_future.Get<1>().dlc_infos().empty());
+  }
+
+  ConfigureBaguetteEnvironment(profile(), fake_concierge_client_);
+  ASSERT_EQ(CrostiniManager::GetTerminaFlavor(profile()),
+            CrostiniManager::TerminaFlavor::BAGUETTE);
+
+  TestFuture<CrostiniResult> result_future;
+  TestRestartObserver observer;
+  crostini_manager()->RestartCrostini(DefaultContainerId(),
+                                      result_future.GetCallback(), &observer);
+
+  // Cold boot should wait for ContainerStartedSignal before finishing.
+  task_environment_.FastForwardBy(base::Seconds(2));
+  EXPECT_FALSE(result_future.IsReady());
+  EXPECT_EQ(observer.stages, (std::vector<mojom::InstallerState>{
+                                 mojom::InstallerState::kStart,
+                                 mojom::InstallerState::kInstallImageLoader,
+                                 mojom::InstallerState::kCreateDiskImage,
+                                 mojom::InstallerState::kStartTerminaVm,
+                                 mojom::InstallerState::kConfigureContainer,
+                             }));
+
+  NotifyDefaultContainerStarted(profile(), fake_cicerone_client_);
+  task_environment_.FastForwardBy(base::Seconds(4));
+
+  EXPECT_TRUE(result_future.IsReady());
+  EXPECT_EQ(result_future.Get(), CrostiniResult::SUCCESS);
+  ExpectOnlyToolsDlcInstalled();
+  EXPECT_GE(fake_concierge_client_->list_vm_disks_call_count(), 1);
+  EXPECT_EQ(fake_concierge_client_->create_disk_image_call_count(), 1);
+  EXPECT_EQ(fake_concierge_client_->start_vm_call_count(), 1);
+  EXPECT_EQ(fake_concierge_client_->set_up_vm_user_call_count(), 1);
+  EXPECT_EQ(fake_concierge_client_->last_set_up_vm_user_request().vm_name(),
+            kCrostiniDefaultVmName);
+  EXPECT_EQ(fake_concierge_client_->last_set_up_vm_user_request().username(),
+            DefaultContainerUserNameForProfile(profile()));
+  ExpectNoLxdContainerCalls(fake_cicerone_client_);
+}
+
+TEST_F(CrostiniManagerRestartTest,
+       RestartBaguettePreservesCustomUsernameAndWarmRestart) {
+  ConfigureBaguetteEnvironment(profile(), fake_concierge_client_);
+
+  CrostiniManager::RestartOptions create_options;
+  create_options.container_username = "customuser";
+  ASSERT_TRUE(crostini_manager()->RegisterCreateOptions(
+      DefaultBaguetteContainerId(), create_options));
+  crostini_manager()->SetCreateOptionsUsed(DefaultBaguetteContainerId());
+
+  // First (cold) restart via DefaultContainerId() waits for
+  // ContainerStartedSignal.
+  TestFuture<CrostiniResult> cold_future;
+  TestRestartObserver cold_observer;
+  crostini_manager()->RestartCrostini(
+      DefaultContainerId(), cold_future.GetCallback(), &cold_observer);
+  task_environment_.FastForwardBy(base::Seconds(2));
+  EXPECT_FALSE(cold_future.IsReady());
+
+  NotifyDefaultContainerStarted(profile(), fake_cicerone_client_);
+  task_environment_.FastForwardBy(base::Seconds(4));
+  EXPECT_EQ(cold_future.Get(), CrostiniResult::SUCCESS);
+  EXPECT_EQ(fake_concierge_client_->set_up_vm_user_call_count(), 1);
+  EXPECT_EQ(fake_concierge_client_->last_set_up_vm_user_request().username(),
+            "customuser");
+
+  // Second (warm) restart via DefaultContainerId() completes immediately
+  // without another ContainerStartedSignal while still taking the Baguette
+  // setup path.
+  TestFuture<CrostiniResult> warm_future;
+  TestRestartObserver warm_observer;
+  crostini_manager()->RestartCrostini(
+      DefaultContainerId(), warm_future.GetCallback(), &warm_observer);
+  task_environment_.RunUntilIdle();
+
+  EXPECT_TRUE(warm_future.IsReady());
+  EXPECT_EQ(warm_future.Get(), CrostiniResult::SUCCESS);
+  EXPECT_EQ(warm_observer.stages,
+            (std::vector<mojom::InstallerState>{
+                mojom::InstallerState::kStart,
+                mojom::InstallerState::kInstallImageLoader,
+                mojom::InstallerState::kCreateDiskImage,
+                mojom::InstallerState::kStartTerminaVm,
+                mojom::InstallerState::kConfigureContainer,
+            }));
+  EXPECT_EQ(fake_concierge_client_->start_vm_call_count(), 2);
+  EXPECT_EQ(fake_concierge_client_->set_up_vm_user_call_count(), 2);
+  EXPECT_EQ(fake_concierge_client_->last_set_up_vm_user_request().username(),
+            "customuser");
+  ExpectNoLxdContainerCalls(fake_cicerone_client_);
+}
+
+TEST_F(CrostiniManagerRestartTest, RestartBaguetteWithUnknownVmType) {
+  ConfigureBaguetteEnvironment(profile(), fake_concierge_client_);
+
+  TestFuture<CrostiniResult> result_future;
+  TestRestartObserver observer;
+  crostini_manager()->RestartCrostini(
+      guest_os::GuestId(kCrostiniDefaultVmName, kCrostiniDefaultContainerName),
+      result_future.GetCallback(), &observer);
+
+  task_environment_.FastForwardBy(base::Seconds(2));
+  EXPECT_FALSE(result_future.IsReady());
+  NotifyDefaultContainerStarted(profile(), fake_cicerone_client_);
+  task_environment_.FastForwardBy(base::Seconds(4));
+
+  EXPECT_TRUE(result_future.IsReady());
+  EXPECT_EQ(result_future.Get(), CrostiniResult::SUCCESS);
+  ExpectOnlyToolsDlcInstalled();
+  EXPECT_EQ(observer.stages, (std::vector<mojom::InstallerState>{
+                                 mojom::InstallerState::kStart,
+                                 mojom::InstallerState::kInstallImageLoader,
+                                 mojom::InstallerState::kCreateDiskImage,
+                                 mojom::InstallerState::kStartTerminaVm,
+                                 mojom::InstallerState::kConfigureContainer,
+                             }));
+  EXPECT_EQ(fake_concierge_client_->set_up_vm_user_call_count(), 1);
+  ExpectNoLxdContainerCalls(fake_cicerone_client_);
 }
 
 class CrostiniManagerEnterpriseReportingTest

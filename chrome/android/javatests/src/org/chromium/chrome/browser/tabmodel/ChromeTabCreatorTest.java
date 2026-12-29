@@ -44,6 +44,7 @@ import org.chromium.chrome.browser.multiwindow.MultiWindowUtils;
 import org.chromium.chrome.browser.tab.InterceptNavigationDelegateClientImpl;
 import org.chromium.chrome.browser.tab.Tab;
 import org.chromium.chrome.browser.tab.TabCreationState;
+import org.chromium.chrome.browser.tab.TabDestroyStatus;
 import org.chromium.chrome.browser.tab.TabLaunchType;
 import org.chromium.chrome.browser.tab.TabSelectionType;
 import org.chromium.chrome.test.ChromeJUnit4ClassRunner;
@@ -53,7 +54,6 @@ import org.chromium.chrome.test.transit.Journeys;
 import org.chromium.chrome.test.transit.page.WebPageStation;
 import org.chromium.chrome.test.util.ChromeTabUtils;
 import org.chromium.content_public.browser.LoadUrlParams;
-import org.chromium.content_public.browser.WebContents;
 import org.chromium.net.test.EmbeddedTestServer;
 import org.chromium.ui.base.DeviceFormFactor;
 import org.chromium.url.GURL;
@@ -97,21 +97,21 @@ public class ChromeTabCreatorTest {
     @DisableIf.Device(DeviceFormFactor.DESKTOP) // crbug.com/376371633
     public void testCreateNewTabInBackground() {
         final Tab fgTab = mPage.loadedTabElement.value();
+        final String url = mTestServer.getURL(TEST_PATH);
         Tab bgTab =
-                ThreadUtils.runOnUiThreadBlocking(
-                        () -> {
-                            return mActivityTestRule
-                                    .getActivity()
-                                    .getCurrentTabCreator()
-                                    .createNewTab(
-                                            new LoadUrlParams(mTestServer.getURL(TEST_PATH)),
-                                            TabLaunchType.FROM_LONGPRESS_BACKGROUND,
-                                            fgTab);
-                        });
+                mPage.runOnUiThreadTo(
+                                () ->
+                                        mActivityTestRule
+                                                .getActivity()
+                                                .getCurrentTabCreator()
+                                                .createNewTab(
+                                                        new LoadUrlParams(url),
+                                                        TabLaunchType.FROM_LONGPRESS_BACKGROUND,
+                                                        fgTab))
+                        .reach(mPage.backgroundTabLoaded(url));
 
         // Verify that the background tab is loaded.
         assertNotNull(bgTab.getView());
-        ChromeTabUtils.waitForTabPageLoaded(bgTab, mTestServer.getURL(TEST_PATH));
 
         // Both foreground and background do not request desktop sites.
         assertFalse(
@@ -661,11 +661,6 @@ public class ChromeTabCreatorTest {
                     }
 
                     @Override
-                    public WebContents getWebContents() {
-                        return null;
-                    }
-
-                    @Override
                     public ComponentName getComponentName() {
                         return null;
                     }
@@ -689,7 +684,9 @@ public class ChromeTabCreatorTest {
                     public void detachFromOriginalModel() {}
 
                     @Override
-                    public void destroy() {}
+                    public @TabDestroyStatus int destroy() {
+                        return TabDestroyStatus.NO_SHUTDOWN;
+                    }
                 };
 
         ThreadUtils.runOnUiThreadBlocking(

@@ -35,6 +35,7 @@
 #include "components/keyed_service/core/keyed_service.h"
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/web_contents.h"
+#include "services/metrics/public/cpp/ukm_source_id.h"
 
 class BrowserWindowInterface;
 class Profile;
@@ -50,7 +51,6 @@ class IdentityManager;
 
 namespace glic {
 
-class AuthController;
 class ContextualCueingService;
 class GlicActivityManager;
 class GlicActivityManagerImpl;
@@ -58,6 +58,7 @@ class LegacyGlicActivityManager;
 class GlicActorPolicyChecker;
 class GlicEnabling;
 class GlicMetrics;
+class GlicNetworkWarmupController;
 class GlicProfileManager;
 class GlicProviderSpec;
 class GlicShareImageHandler;
@@ -118,10 +119,6 @@ class GlicKeyedService : public KeyedService, public base::SupportsUserData {
 
   // Convenience method, may return nullptr.
   static GlicKeyedService* Get(content::BrowserContext* context);
-
-  // Returns whether NoWebview mode is enabled for `context`. Returns false if
-  // `context` is null, ineligible for Glic, or has NoWebview disabled.
-  static bool IsNoWebviewEnabled(content::BrowserContext* context);
 
   // KeyedService
   void Shutdown() override;
@@ -223,12 +220,30 @@ class GlicKeyedService : public KeyedService, public base::SupportsUserData {
       const std::optional<int32_t>& window_id,
       glic::mojom::WebClientHandler::CreateTabCallback callback);
 
+  // Called when an instance is shown, to record profile-level invocation and
+  // onboarding metrics. `source_id` is the UKM source of the tab it was
+  // invoked on.
+  void OnInstanceInvoked(mojom::InvocationSource source,
+                         ukm::SourceId source_id);
+
+  // Called when the FRE opt-in content is rendered to the user, to record the
+  // profile-level onboarding funnel step.
+  void OnFreOptInShown(ukm::SourceId source_id);
+
   // Called when the user accepts the consumer FRE to record profile-level
   // FRE-to-first-query metrics. Routed here so callers don't depend on
   // GlicMetrics directly.
   void OnFreAccepted();
 
-  void OnUserInputSubmitted(glic::mojom::WebClientMode mode);
+  // Called when the web client reports submitted user input, to record
+  // profile-level metrics and notify the user-input-submitted callbacks.
+  // `source_id` is the UKM source of the focused tab.
+  void OnUserInputSubmitted(glic::mojom::WebClientMode mode,
+                            ukm::SourceId source_id);
+
+  // Called when the web client reports a response stopped, to record
+  // profile-level first-response-after-FRE metrics.
+  void OnResponseStopped(mojom::ResponseStopCause cause);
 
   // Registers a callback to be called any time user input is submitted in the
   // client. This is used to update UI effects on tabs that are being shared
@@ -242,12 +257,6 @@ class GlicKeyedService : public KeyedService, public base::SupportsUserData {
   void ShareContextImage(tabs::TabInterface* tab,
                          content::RenderFrameHost* frame,
                          const ::GURL& src_url);
-
-  // Returns whether NoWebview mode is enabled for this profile.
-  bool IsNoWebviewEnabled() const;
-
-  // Null when IsNoWebviewEnabled() is true.
-  AuthController* GetAuthController() { return auth_controller_.get(); }
 
   void AddPreloadCallback(base::OnceCallback<void()> callback);
 
@@ -349,11 +358,9 @@ class GlicKeyedService : public KeyedService, public base::SupportsUserData {
   std::unique_ptr<LegacyGlicActivityManager> legacy_activity_manager_;
   std::unique_ptr<GlicShareImageHandler> share_image_handler_;
 
-  const bool is_no_webview_enabled_;
-  std::unique_ptr<AuthController> auth_controller_;
-
   GlicWarmingScheduler cold_warming_scheduler_;
   GlicWarmingScheduler gemini_web_warming_scheduler_;
+  std::unique_ptr<GlicNetworkWarmupController> network_warmup_controller_;
 
   base::OnceCallback<void()> preload_callback_;
 

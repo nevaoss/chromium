@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "base/auto_reset.h"
 #include "base/files/file_path.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/ref_counted.h"
@@ -54,14 +55,6 @@ class SHELL_DIALOGS_EXPORT SelectFileDialog
   };
 
   using Listener = SelectFileDialogListener;
-
-  // Sets the factory that creates SelectFileDialog objects, overriding default
-  // behaviour.
-  //
-  // This is optional and should only be used by components that have to live
-  // elsewhere in the tree due to layering violations. (For example, because of
-  // a dependency on chrome's extension system.)
-  static void SetFactory(std::unique_ptr<SelectFileDialogFactory> factory);
 
   // Creates a dialog box helper. This is an inexpensive wrapper around the
   // platform-native file selection dialog. |policy| is an optional class that
@@ -247,8 +240,8 @@ SelectFileDialog* CreateSelectFileDialog(
     SelectFileDialog::Listener* listener,
     std::unique_ptr<SelectFilePolicy> policy);
 
-// Sets ui::SelectFileDialogFactory for the duration of this object's lifetime,
-// restoring the previous factory (if any) upon destruction.
+// Overrides the file dialog factory for a test. Nested overrides must be
+// destroyed in reverse order.
 class SHELL_DIALOGS_EXPORT ScopedSetSelectFileDialogFactory {
  public:
   explicit ScopedSetSelectFileDialogFactory(
@@ -261,7 +254,10 @@ class SHELL_DIALOGS_EXPORT ScopedSetSelectFileDialogFactory {
       const ScopedSetSelectFileDialogFactory&) = delete;
 
  private:
-  std::unique_ptr<SelectFileDialogFactory> previous_factory_;
+  friend class SelectFileDialog;
+
+  std::unique_ptr<SelectFileDialogFactory> factory_;
+  base::AutoReset<ScopedSetSelectFileDialogFactory*> override_;
 };
 
 }  // namespace ui

@@ -859,10 +859,6 @@ class CONTENT_EXPORT ContentBrowserClient {
       BrowserContext* browser_context,
       const GURL& url);
 
-  // Returns true if the given |url| is for the initial WebUI scheme used
-  // by features like the WebUI reload button.
-  virtual bool IsInitialWebUIURL(const GURL& url);
-
   // Returns true if `url` is a Top Chrome WebUI, i.e. a WebUI that is part of
   // the embedder's browser UI rather than web content (e.g. Tab Search in
   // Chrome). A renderer process created for such a WebUI is treated specially;
@@ -895,6 +891,14 @@ class CONTENT_EXPORT ContentBrowserClient {
   // applies if it is set to a non-zero value.  Once this limit is exceeded,
   // existing processes will be reused whenever possible.
   virtual size_t GetMaxRendererProcessCountOverride();
+
+  // Allows the embedder to limit the number of renderer processes per shard in
+  // `browser_context` (see BrowserContext::SetSitesForEmbedderShard()). Only
+  // processes that are not locked to a site count towards the limit. Only
+  // applies if it is set to a non-zero value. Once a shard reaches the limit,
+  // existing processes will be reused whenever possible.
+  virtual size_t GetMaxRendererProcessCountPerShardOverride(
+      BrowserContext* browser_context);
 
   // Indicates whether a file path should be accessible via file URL given a
   // request from a browser context which lives within |profile_path|.

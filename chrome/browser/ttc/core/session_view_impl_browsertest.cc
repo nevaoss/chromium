@@ -10,14 +10,26 @@
 #include <utility>
 #include <vector>
 
+#include "base/auto_reset.h"
+#include "base/command_line.h"
 #include "base/containers/span.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/raw_ref.h"
+#include "base/test/bind.h"
 #include "base/test/run_until.h"
 #include "base/test/scoped_feature_list.h"
+#include "base/test/test_future.h"
 #include "build/build_config.h"
+#include "chrome/browser/actor/actor_keyed_service.h"
+#include "chrome/browser/actor/actor_test_util.h"
+#include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ttc/core/features.h"
+#include "chrome/browser/ttc/core/hotl/hotl_confirmation_args.h"
+#include "chrome/browser/ttc/core/hotl/hotl_manager.h"
+#include "chrome/browser/ttc/core/hotl/hotl_sound_player.h"
+#include "chrome/browser/ttc/core/hotl/hotl_validator.h"
 #include "chrome/browser/ttc/core/output_volume_monitor.h"
 #include "chrome/browser/ttc/core/overlay_controller.h"
 #include "chrome/browser/ttc/core/session_controller.h"
@@ -33,16 +45,24 @@
 #include "chrome/browser/ui/toasts/api/toast_id.h"
 #include "chrome/browser/ui/toasts/toast_controller.h"
 #include "chrome/browser/ui/toasts/toast_view.h"
+#include "chrome/browser/ui/views/ttc/ttc_confirmation_view.h"
 #include "chrome/browser/ui/views/ttc/ttc_voice_plate.h"
 #include "chrome/browser/ui/views/voice/waveform_mode.h"
 #include "chrome/browser/ui/views/voice/waveform_view.h"
 #include "chrome/grit/generated_resources.h"
 #include "chrome/test/base/ui_test_utils.h"
 #include "components/actor/core/actor_features.h"
+#include "components/tabs/public/tab_interface.h"
 #include "components/ttc/app/public/error_codes.h"
+#include "content/public/browser/navigation_controller.h"
+#include "content/public/browser/render_process_host.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_contents_delegate.h"
+#include "content/public/common/result_codes.h"
 #include "content/public/test/browser_test.h"
+#include "content/public/test/browser_test_utils.h"
+#include "content/public/test/no_renderer_crashes_assertion.h"
+#include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "third_party/blink/public/mojom/frame/fullscreen.mojom.h"
 #include "ui/base/l10n/l10n_util.h"
@@ -54,6 +74,7 @@
 #include "ui/views/interaction/element_tracker_views.h"
 #include "ui/views/interaction/interaction_test_util_views.h"
 #include "ui/views/view.h"
+#include "ui/views/views_switches.h"
 #include "ui/views/widget/widget.h"
 #include "url/gurl.h"
 
@@ -109,14 +130,15 @@ class SessionViewImplBrowserTest : public TtcInteractiveBrowserTestBase {
         id, BrowserElements::From(browser())->GetContext());
   }
 
-  // Tells the session's observers that the get_pointer tool reported `points`,
-  // as the tool does.
+  // Tells the session's observers that the get_pointer tool reported
+  // `points`, as the tool does.
   void ReportPointerLocations(base::span<const gfx::Point> points) {
     static_cast<SessionControllerImpl&>(session_controller())
         .NotifyPointerLocationsReported(points);
   }
 
-  // The marks of the points reported last.
+  // The marks of the points reported, less those that had faded out when
+  // points were last reported.
   const std::vector<std::unique_ptr<views::Widget>>& GetPointerMarks() {
     auto& controller =
         static_cast<SessionControllerImpl&>(session_controller());
@@ -133,9 +155,10 @@ class SessionViewImplBrowserTest : public TtcInteractiveBrowserTestBase {
   }
 
   // Whether the plate's top edge is inside the browser window, which in
-  // fullscreen is the screen. Only the bubble shadow (`kShadowBlur`) may extend
-  // past it, as with toasts in fullscreen. Uses the browser view's widget: on
-  // Mac immersive the top container lives in a separate overlay widget.
+  // fullscreen is the screen. Only the bubble shadow (`kShadowBlur`) may
+  // extend past it, as with toasts in fullscreen. Uses the browser view's
+  // widget: on Mac immersive the top container lives in a separate overlay
+  // widget.
   bool IsPlateTopInWindow() {
     const gfx::Rect window = GetBrowserView(kBrowserViewElementId)
                                  ->GetWidget()
@@ -143,6 +166,11 @@ class SessionViewImplBrowserTest : public TtcInteractiveBrowserTestBase {
     const int min_top = window.y() - views::BubbleBorder::kShadowBlur;
     return GetPlateBounds().y() >= min_top;
   }
+
+  int chime_count_ = 0;
+  base::AutoReset<base::RepeatingClosure> chime_override_ =
+      SetHotlAttentionChimeCallbackForTesting(
+          base::BindLambdaForTesting([this]() { ++chime_count_; }));
 };
 
 IN_PROC_BROWSER_TEST_F(SessionViewImplBrowserTest, StartSessionShowsUI) {
@@ -292,9 +320,9 @@ IN_PROC_BROWSER_TEST_F(SessionViewImplBrowserTest, DetachedTabMovesUI) {
   );
   // clang-format on
 
-  // Detaching a tab into a new window activates that window, which should bring
-  // the plate along. Done outside of a sequence because waiting on the new
-  // window blocks on a nested run loop.
+  // Detaching a tab into a new window activates that window, which should
+  // bring the plate along. Done outside of a sequence because waiting on the
+  // new window blocks on a nested run loop.
   ui_test_utils::BrowserCreatedObserver browser_created_observer;
   chrome::MoveTabsToNewWindow(browser(), {1});
   BrowserWindowInterface* const detached_browser =
@@ -412,6 +440,39 @@ IN_PROC_BROWSER_TEST_F(SessionViewImplPointerMarkBrowserTest,
                 gfx::Vector2d(30, 18));
 }
 
+// The marks of a report add to those that are still showing, so that the user
+// who says "compare this to that" sees both.
+IN_PROC_BROWSER_TEST_F(SessionViewImplPointerMarkBrowserTest,
+                       KeepsMarksThatAreStillShowing) {
+  RunTestSequence(StartSession(), WaitForShow(TtcVoicePlate::kViewElementId));
+  const gfx::Point origin = browser()
+                                ->tab_strip_model()
+                                ->GetActiveWebContents()
+                                ->GetContainerBounds()
+                                .origin();
+
+  const gfx::Point first[] = {gfx::Point(30, 18)};
+  ReportPointerLocations(first);
+  const gfx::Point second[] = {gfx::Point(60, 40)};
+  ReportPointerLocations(second);
+
+  ASSERT_EQ(GetPointerMarks().size(), 2u);
+  EXPECT_EQ(GetPointerMarks()[0]->GetWindowBoundsInScreen().CenterPoint(),
+            origin + gfx::Vector2d(30, 18));
+  EXPECT_EQ(GetPointerMarks()[1]->GetWindowBoundsInScreen().CenterPoint(),
+            origin + gfx::Vector2d(60, 40));
+
+  // A mark that has faded out goes when the next points are reported.
+  GetPointerMarks()[0]->Hide();
+  const gfx::Point third[] = {gfx::Point(90, 60)};
+  ReportPointerLocations(third);
+  ASSERT_EQ(GetPointerMarks().size(), 2u);
+  EXPECT_EQ(GetPointerMarks()[0]->GetWindowBoundsInScreen().CenterPoint(),
+            origin + gfx::Vector2d(60, 40));
+  EXPECT_EQ(GetPointerMarks()[1]->GetWindowBoundsInScreen().CenterPoint(),
+            origin + gfx::Vector2d(90, 60));
+}
+
 IN_PROC_BROWSER_TEST_F(SessionViewImplBrowserTest, ToastShowsOnError) {
   // clang-format off
   RunTestSequence(
@@ -448,15 +509,24 @@ IN_PROC_BROWSER_TEST_F(SessionViewImplBrowserTest, ToastShowsOnRestrictedPage) {
       StartSession(),
       EnsureNotPresent(toasts::ToastView::kToastViewId),
       Do([this]() {
-        ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(),
-                                                 GURL("chrome://settings/")));
+        // Start navigation without blocking on load completion: the toast opens
+        // on commit and auto-dismisses after 4s (unscaled by TestTimeouts), so
+        // waiting for a full WebUI load can outlast it on slow bots.
+        content::NavigationController::LoadURLParams params(
+            GURL("chrome://version/"));
+        params.transition_type = ui::PAGE_TRANSITION_TYPED;
+        browser()
+            ->tab_strip_model()
+            ->GetActiveWebContents()
+            ->GetController()
+            .LoadURLWithParams(params);
       }),
-      WaitForShow(toasts::ToastView::kToastViewId),
-      CheckResult(
-          [this]() {
-            return ToastController::From(browser())->GetCurrentToastId();
-          },
-          std::optional<ToastId>(ToastId::kTtcPageRestricted))
+      AfterShow(toasts::ToastView::kToastViewId,
+                [this]() {
+                  EXPECT_EQ(
+                      ToastController::From(browser())->GetCurrentToastId(),
+                      ToastId::kTtcPageRestricted);
+                })
   );
   // clang-format on
 }
@@ -536,8 +606,8 @@ IN_PROC_BROWSER_TEST_F(SessionViewImplSpeakerVolumeBrowserTest,
 }
 
 #if BUILDFLAG(IS_CHROMEOS)
-// Runs with the video conference tray off and on: Ash hides privacy indicators
-// for most apps when the tray is on, but not for TTC.
+// Runs with the video conference tray off and on: Ash hides privacy
+// indicators for most apps when the tray is on, but not for TTC.
 class SessionViewImplMicIndicatorBrowserTest
     : public SessionViewImplBrowserTest,
       public testing::WithParamInterface<bool> {
@@ -664,8 +734,8 @@ IN_PROC_BROWSER_TEST_F(SessionViewImplBrowserTest,
   // clang-format on
 }
 
-// Closing the plate's window moves the plate to the next tabbed window, not to
-// an open popup window.
+// Closing the plate's window moves the plate to the next tabbed window, not
+// to an open popup window.
 IN_PROC_BROWSER_TEST_F(SessionViewImplBrowserTest,
                        ClosingWindowMovesUIToNextTabbedWindow) {
   // clang-format off
@@ -820,6 +890,204 @@ IN_PROC_BROWSER_TEST_F(SessionViewImplBrowserTest, MuteButtonFollowsMicMuted) {
                       &voice::WaveformView::mode, voice::WaveformMode::kLive)
   );
   // clang-format on
+}
+
+class SessionViewImplConfirmationBrowserTest
+    : public SessionViewImplBrowserTest {
+ public:
+  static constexpr gfx::Rect kTargetBounds{10, 10, 50, 20};
+
+  void SetUpCommandLine(base::CommandLine* command_line) override {
+    SessionViewImplBrowserTest::SetUpCommandLine(command_line);
+    // The confirmation bubble uses input protection, which would swallow
+    // immediate synthetic test clicks right after ShowInactive().
+    command_line->AppendSwitch(
+        views::switches::kDisableInputEventActivationProtectionForTesting);
+  }
+
+ protected:
+  void RequestConfirmation(tabs::TabHandle tab,
+                           HotlValidator::ResultCallback callback,
+                           const gfx::Rect& target_bounds = kTargetBounds) {
+    const HotlConfirmationArgs args{.tab = tab, .target_bounds = target_bounds};
+    static_cast<SessionControllerImpl&>(session_controller())
+        .hotl_manager()
+        .RequestConfirmation(args, std::move(callback));
+  }
+
+  void RequestConfirmationOnActiveTab(
+      base::test::TestFuture<HotlValidator::Result>& future) {
+    // clang-format off
+    RunTestSequence(
+      Do([&]() {
+        RequestConfirmation(browser()->GetActiveTabInterface()->GetHandle(),
+                            future.GetCallback());
+      }),
+      InAnyContext(WaitForShow(TtcConfirmationView::kYesButtonElementId))
+    );
+    // clang-format on
+  }
+};
+
+IN_PROC_BROWSER_TEST_F(SessionViewImplConfirmationBrowserTest,
+                       ConfirmationYesApprovesAndNoDenies) {
+  actor::ActorJournalRecorder recorder(
+      actor::ActorKeyedService::Get(profile())->GetJournal());
+  base::test::TestFuture<HotlValidator::Result> approved;
+  base::test::TestFuture<HotlValidator::Result> denied;
+
+  // clang-format off
+  RunTestSequence(
+    StartSession(),
+    WaitForShow(TtcVoicePlate::kViewElementId)
+  );
+  // clang-format on
+  RequestConfirmationOnActiveTab(approved);
+  // clang-format off
+  RunTestSequence(
+    InAnyContext(PressButton(TtcConfirmationView::kYesButtonElementId)),
+    InAnyContext(WaitForHide(TtcConfirmationView::kYesButtonElementId))
+  );
+  // clang-format on
+  EXPECT_EQ(approved.Get(), HotlValidator::Result::kApproved);
+
+  RequestConfirmationOnActiveTab(denied);
+  // clang-format off
+  RunTestSequence(
+    InAnyContext(WaitForShow(TtcConfirmationView::kNoButtonElementId)),
+    InAnyContext(PressButton(TtcConfirmationView::kNoButtonElementId)),
+    InAnyContext(WaitForHide(TtcConfirmationView::kNoButtonElementId))
+  );
+  // clang-format on
+  EXPECT_EQ(denied.Get(), HotlValidator::Result::kDenied);
+  EXPECT_THAT(
+      recorder.GetEntries("TtcHotlPromptShown"),
+      testing::ElementsAre(
+          testing::Field(&actor::ActorJournalRecorder::Entry::details,
+                         testing::Contains(testing::Pair("shown", "true"))),
+          testing::Field(&actor::ActorJournalRecorder::Entry::details,
+                         testing::Contains(testing::Pair("shown", "true")))));
+  EXPECT_THAT(recorder.GetEntries("TtcHotlPromptHidden"), testing::SizeIs(2));
+  EXPECT_EQ(chime_count_, 2);
+  EXPECT_THAT(recorder.GetEntries("TtcHotlChimePlayed"), testing::SizeIs(2));
+}
+
+IN_PROC_BROWSER_TEST_F(SessionViewImplConfirmationBrowserTest,
+                       ConfirmationMissingOrInactiveTabFailsClosed) {
+  actor::ActorJournalRecorder recorder(
+      actor::ActorKeyedService::Get(profile())->GetJournal());
+  base::test::TestFuture<HotlValidator::Result> missing_tab;
+  // clang-format off
+  RunTestSequence(
+    StartSession(),
+    WaitForShow(TtcVoicePlate::kViewElementId)
+  );
+  // clang-format on
+
+  RequestConfirmation(tabs::TabHandle(), missing_tab.GetCallback());
+  EXPECT_EQ(missing_tab.Get(), HotlValidator::Result::kDenied);
+
+  base::test::TestFuture<HotlValidator::Result> empty_bounds;
+  RequestConfirmation(browser()->GetActiveTabInterface()->GetHandle(),
+                      empty_bounds.GetCallback(), gfx::Rect());
+  EXPECT_EQ(empty_bounds.Get(), HotlValidator::Result::kDenied);
+
+  tabs::TabHandle background_tab =
+      browser()->GetActiveTabInterface()->GetHandle();
+  ASSERT_TRUE(AddTabAtIndex(1, GURL("about:blank"), ui::PAGE_TRANSITION_TYPED));
+  ASSERT_FALSE(background_tab.Get()->IsActivated());
+
+  base::test::TestFuture<HotlValidator::Result> inactive_tab;
+  RequestConfirmation(background_tab, inactive_tab.GetCallback());
+  EXPECT_EQ(inactive_tab.Get(), HotlValidator::Result::kDenied);
+
+  tabs::TabHandle active_tab = browser()->GetActiveTabInterface()->GetHandle();
+  BrowserWindowInterface* popup = CreateBrowserForPopup(profile());
+  ui_test_utils::WaitForBrowserSetLastActive(popup);
+  base::test::TestFuture<HotlValidator::Result> inactive_window;
+  RequestConfirmation(active_tab, inactive_window.GetCallback());
+  EXPECT_EQ(inactive_window.Get(), HotlValidator::Result::kDenied);
+  EXPECT_THAT(
+      recorder.GetEntries("TtcHotlPromptShown"),
+      testing::AllOf(testing::SizeIs(4),
+                     testing::Each(testing::Field(
+                         &actor::ActorJournalRecorder::Entry::details,
+                         testing::Contains(testing::Pair("shown", "false"))))));
+  EXPECT_EQ(chime_count_, 0);
+  EXPECT_THAT(recorder.GetEntries("TtcHotlChimePlayed"), testing::IsEmpty());
+}
+
+IN_PROC_BROWSER_TEST_F(
+    SessionViewImplConfirmationBrowserTest,
+    ConfirmationCancelledOnTabSwitchNavigationAndWindowChange) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  ASSERT_TRUE(ui_test_utils::NavigateToURL(
+      browser(), embedded_test_server()->GetURL("/title1.html")));
+  // clang-format off
+  RunTestSequence(
+    StartSession(),
+    WaitForShow(TtcVoicePlate::kViewElementId)
+  );
+  // clang-format on
+
+  // Subframe navigation leaves the prompt open; primary main-frame navigation
+  // cancels it.
+  base::test::TestFuture<HotlValidator::Result> on_navigate;
+  RequestConfirmationOnActiveTab(on_navigate);
+  ASSERT_TRUE(content::ExecJs(
+      browser()->GetTabStripModel()->GetActiveWebContents(),
+      "const f = document.createElement('iframe'); f.src = '/title2.html';"
+      "document.body.appendChild(f);"));
+  EXPECT_FALSE(on_navigate.IsReady());
+  ASSERT_TRUE(ui_test_utils::NavigateToURL(
+      browser(), embedded_test_server()->GetURL("/title2.html")));
+  EXPECT_EQ(on_navigate.Get(), HotlValidator::Result::kDenied);
+
+  // Switching tabs cancels the confirmation.
+  base::test::TestFuture<HotlValidator::Result> on_tab_switch;
+  RequestConfirmationOnActiveTab(on_tab_switch);
+  ASSERT_TRUE(AddTabAtIndex(1, embedded_test_server()->GetURL("/title1.html"),
+                            ui::PAGE_TRANSITION_TYPED));
+  EXPECT_EQ(on_tab_switch.Get(), HotlValidator::Result::kDenied);
+
+  // Renderer termination cancels the confirmation.
+  base::test::TestFuture<HotlValidator::Result> on_crash;
+  RequestConfirmationOnActiveTab(on_crash);
+  {
+    content::ScopedAllowRendererCrashes allow_crashes;
+    browser()
+        ->GetTabStripModel()
+        ->GetActiveWebContents()
+        ->GetPrimaryMainFrame()
+        ->GetProcess()
+        ->Shutdown(content::RESULT_CODE_KILLED);
+    EXPECT_EQ(on_crash.Get(), HotlValidator::Result::kDenied);
+  }
+  ASSERT_TRUE(ui_test_utils::NavigateToURL(
+      browser(), embedded_test_server()->GetURL("/title1.html")));
+
+  // Activating another window (including a popup) cancels the confirmation.
+  base::test::TestFuture<HotlValidator::Result> on_popup;
+  RequestConfirmationOnActiveTab(on_popup);
+  BrowserWindowInterface* popup = CreateBrowserForPopup(profile());
+  ui_test_utils::WaitForBrowserSetLastActive(popup);
+  EXPECT_EQ(on_popup.Get(), HotlValidator::Result::kDenied);
+  CloseBrowserSynchronously(popup);
+  ui_test_utils::WaitForBrowserSetLastActive(browser());
+
+  // Ending the session hides an open confirmation cleanly without chiming
+  // again.
+  base::test::TestFuture<HotlValidator::Result> on_end;
+  RequestConfirmationOnActiveTab(on_end);
+  const int chimes_before_end = chime_count_;
+  // clang-format off
+  RunTestSequence(
+    Do([this]() { ttc_service().EndSession(); }),
+    InAnyContext(WaitForHide(TtcConfirmationView::kYesButtonElementId))
+  );
+  // clang-format on
+  EXPECT_FALSE(on_end.IsReady());
+  EXPECT_EQ(chime_count_, chimes_before_end);
 }
 
 }  // namespace

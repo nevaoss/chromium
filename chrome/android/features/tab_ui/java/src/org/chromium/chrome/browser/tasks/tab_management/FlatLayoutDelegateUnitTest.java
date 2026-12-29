@@ -463,7 +463,7 @@ public class FlatLayoutDelegateUnitTest {
 
     @Test
     public void testDidChangeTabGroupColor_NoOp() {
-        mDelegate.didChangeTabGroupColor(TAB_GROUP_ID, 1);
+        mDelegate.didChangeTabGroupColor(TabGroupId.fromRawToken(TAB_GROUP_ID), 1);
 
         // Flat layout does not display tab group headers, so no updates should occur.
         verifyNoInteractions(mMediator);
@@ -471,7 +471,7 @@ public class FlatLayoutDelegateUnitTest {
 
     @Test
     public void testDidChangeTabGroupCollapsed_NoOp() {
-        mDelegate.didChangeTabGroupCollapsed(TAB_GROUP_ID, true, false);
+        mDelegate.didChangeTabGroupCollapsed(TabGroupId.fromRawToken(TAB_GROUP_ID), true, false);
 
         // Flat layout does not display tab group headers, so no updates should occur.
         verifyNoInteractions(mMediator);
@@ -591,7 +591,9 @@ public class FlatLayoutDelegateUnitTest {
 
     @Test
     public void testDidRemoveTabGroup_NoOp() {
-        mDelegate.didRemoveTabGroup(TAB_GROUP_ID, TabGroupObserver.DidRemoveTabGroupReason.MERGE);
+        mDelegate.didRemoveTabGroup(
+                TabGroupId.fromRawToken(TAB_GROUP_ID),
+                TabGroupObserver.DidRemoveTabGroupReason.MERGE);
 
         // Flat layout does not display tab group headers, so no updates should occur.
         verify(mMediator).supportsTabGroups();

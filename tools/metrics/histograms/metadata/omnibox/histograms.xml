@@ -741,7 +741,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 
 <histogram
     name="Omnibox.AimEligibility.EligibilityRequestPrimaryAccountInCookieJar{RequestSource}"
-    enum="Boolean" expires_after="2027-04-04">
+    enum="Boolean" expires_after="2027-06-06">
   <owner>mahmadi@chromium.org</owner>
   <owner>manukh@chromium.org</owner>
   <owner>chrome-desktop-search@google.com</owner>
@@ -760,7 +760,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 
 <histogram
     name="Omnibox.AimEligibility.EligibilityRequestPrimaryAccountIndex{RequestSource}"
-    units="index" expires_after="2027-04-04">
+    units="index" expires_after="2027-06-06">
   <owner>mahmadi@chromium.org</owner>
   <owner>manukh@chromium.org</owner>
   <owner>chrome-desktop-search@google.com</owner>
@@ -1156,7 +1156,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="Omnibox.AsyncAutocompletionTime2.{Change}{Completed}"
-    units="ms" expires_after="2027-04-04">
+    units="ms" expires_after="2027-06-06">
   <owner>manukh@chromium.org</owner>
   <owner>jdonnelly@chromium.org</owner>
   <owner>chrome-desktop-search@google.com</owner>
@@ -1294,7 +1294,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="Omnibox.CharTypedToRepaintLatency" units="ms"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>manukh@chromium.org</owner>
   <owner>jdonnelly@chromium.org</owner>
   <owner>mpearson@chromium.org</owner>
@@ -2264,18 +2264,6 @@ Keep consistent with active providers. Doesn't need to include every provider in
   </summary>
 </histogram>
 
-<histogram name="Omnibox.GroupId.ToggledOn" enum="GroupId"
-    expires_after="2025-04-29">
-  <owner>mahmadi@google.com</owner>
-  <owner>chrome-desktop-search@google.com</owner>
-  <summary>
-    Counts the number of times a suggestion group ID is permitted to appear in
-    the results. This is recorded when the user makes a set of previously hidden
-    grouped suggestions, such as trending zero-suggest, visible in the omnibox
-    UI using the control in the grouped suggestions' header.
-  </summary>
-</histogram>
-
 <histogram name="Omnibox.InlineLocationSuggestion.Ask.ShownState"
     enum="OmniboxInlineLocationSuggestionShown" expires_after="2027-04-11">
   <owner>andypaicu@chromium.org</owner>
@@ -2740,7 +2728,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="Omnibox.MobileFusebox.AttachmentAbandoned" units="ms"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>skym@chromium.org</owner>
   <owner>chrome-mobile-search@google.com</owner>
   <summary>
@@ -2754,7 +2742,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 
 <histogram
     name="Omnibox.MobileFusebox.AttachmentAbandoned{FuseboxAttachmentButtonType}"
-    units="ms" expires_after="2027-04-04">
+    units="ms" expires_after="2027-06-06">
   <owner>skym@chromium.org</owner>
   <owner>chrome-mobile-search@google.com</owner>
   <summary>
@@ -2828,7 +2816,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="Omnibox.MobileFusebox.AttachmentFailed" units="ms"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>skym@chromium.org</owner>
   <owner>chrome-mobile-search@google.com</owner>
   <summary>
@@ -2840,7 +2828,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 
 <histogram
     name="Omnibox.MobileFusebox.AttachmentFailed{FuseboxAttachmentButtonType}"
-    units="ms" expires_after="2027-04-04">
+    units="ms" expires_after="2027-06-06">
   <owner>skym@chromium.org</owner>
   <owner>chrome-mobile-search@google.com</owner>
   <summary>
@@ -3091,7 +3079,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="Omnibox.MobileFusebox.AttachmentSucceeded" units="ms"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>skym@chromium.org</owner>
   <owner>chrome-mobile-search@google.com</owner>
   <summary>
@@ -3103,7 +3091,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 
 <histogram
     name="Omnibox.MobileFusebox.AttachmentSucceeded{FuseboxAttachmentButtonType}"
-    units="ms" expires_after="2027-04-04">
+    units="ms" expires_after="2027-06-06">
   <owner>skym@chromium.org</owner>
   <owner>chrome-mobile-search@google.com</owner>
   <summary>
@@ -3731,7 +3719,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="Omnibox.NonTrivialSuggestions.Precision.ByToolType.{ToolMode}"
-    enum="Boolean" expires_after="2027-03-21">
+    enum="Boolean" expires_after="2027-06-06">
   <owner>christianxu@chromium.org</owner>
   <owner>jdonnelly@chromium.org</owner>
   <owner>chrome-desktop-search@google.com</owner>
@@ -6039,7 +6027,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 
 <histogram
     name="Omnibox.ZeroSuggest.Precision.ByPageContext.{OmniboxPageContext}"
-    enum="Boolean" expires_after="2027-03-21">
+    enum="Boolean" expires_after="2027-06-06">
   <owner>khalidpeer@chromium.org</owner>
   <owner>chrome-desktop-search@google.com</owner>
   <summary>
@@ -6101,7 +6089,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="Omnibox.ZeroSuggest.Recall.ByPageContext.{OmniboxPageContext}"
-    enum="Boolean" expires_after="2027-03-21">
+    enum="Boolean" expires_after="2027-06-06">
   <owner>khalidpeer@chromium.org</owner>
   <owner>chrome-desktop-search@google.com</owner>
   <summary>
@@ -6340,7 +6328,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 
 <histogram
     name="Omnibox.{SearchPrefetch}.PrefetchEligibilityReason2.{NavigationOrSuggestionPrefetch}"
-    enum="SearchPrefetchEligibilityReason" expires_after="2027-04-04">
+    enum="SearchPrefetchEligibilityReason" expires_after="2027-06-06">
   <owner>ryansturm@chromium.org</owner>
   <owner>chrome-desktop-search@google.com</owner>
   <summary>
@@ -6359,7 +6347,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 
 <histogram
     name="Omnibox.{SearchPrefetch}.PrefetchFinalStatus.{NavigationOrSuggestionPrefetch}"
-    enum="SearchPrefetchStatus" expires_after="2027-04-04">
+    enum="SearchPrefetchStatus" expires_after="2027-06-06">
   <owner>ryansturm@chromium.org</owner>
   <owner>chrome-desktop-search@google.com</owner>
   <summary>
@@ -6377,7 +6365,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 
 <histogram
     name="Omnibox.{SearchPrefetch}.PrefetchServingReason2{PrerenderOrNavigation}"
-    enum="SearchPrefetchServingReason" expires_after="2027-04-04">
+    enum="SearchPrefetchServingReason" expires_after="2027-06-06">
   <owner>ryansturm@chromium.org</owner>
   <owner>lingqi@chromium.org</owner>
   <owner>chrome-desktop-search@google.com</owner>
@@ -6461,7 +6449,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="ShortcutsProvider.DatabaseSize.OldEntries" units="units"
-    expires_after="2027-01-17">
+    expires_after="2027-06-05">
   <owner>jdonnelly@chromium.org</owner>
   <owner>chrome-desktop-search@google.com</owner>
   <summary>
@@ -6484,7 +6472,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="ShortcutsProvider.DatabaseSize.OldEntriesPercentage"
-    units="10ths of a %" expires_after="2027-01-17">
+    units="10ths of a %" expires_after="2027-06-05">
   <owner>jdonnelly@chromium.org</owner>
   <owner>chrome-desktop-search@google.com</owner>
   <summary>
@@ -6498,7 +6486,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 
 <histogram
     name="ShortcutsProvider.DeletedOrInactiveKeywordEntryDeletions.OnInit"
-    units="units" expires_after="2027-01-17">
+    units="units" expires_after="2027-06-05">
   <owner>manukh@chromium.org</owner>
   <owner>chrome-desktop-search@google.com</owner>
   <summary>
@@ -6523,6 +6511,71 @@ Keep consistent with active providers. Doesn't need to include every provider in
     from `TemplateURLService` is received by `ShortcutsBackend`.
 
     See also ShortcutsProvider.DeletedOrInactiveKeywordEntryDeletions.OnInit.
+  </summary>
+</histogram>
+
+<histogram name="ShortcutsProvider.Init.BackgroundReadAndMapTime"
+    units="microseconds" expires_after="2027-06-01">
+  <owner>manukh@chromium.org</owner>
+  <owner>chrome-desktop-search@google.com</owner>
+  <summary>
+    Time spent on `ShortcutsBackend`'s background DB sequence inside
+    `InitInternal()` reading entries via `LoadShortcuts()` and populating the
+    in-memory lookup maps (subset of ShortcutsProvider.Init.BackgroundTotalTime,
+    excluding opening the DB).
+
+    Recorded once per profile load.
+
+    This histogram only records metrics on machines with high-resolution clocks.
+  </summary>
+</histogram>
+
+<histogram name="ShortcutsProvider.Init.BackgroundTotalTime"
+    units="microseconds" expires_after="2027-06-01">
+  <owner>manukh@chromium.org</owner>
+  <owner>chrome-desktop-search@google.com</owner>
+  <summary>
+    Time spent on `ShortcutsBackend`'s background DB sequence inside
+    `InitInternal()` opening the shortcuts SQLite database, loading all entries,
+    and building the in-memory lookup maps.
+
+    Includes ShortcutsProvider.Init.BackgroundReadAndMapTime.
+
+    Recorded once per profile load.
+
+    This histogram only records metrics on machines with high-resolution clocks.
+  </summary>
+</histogram>
+
+<histogram name="ShortcutsProvider.Init.TotalTime" units="ms"
+    expires_after="2027-06-01">
+  <owner>manukh@chromium.org</owner>
+  <owner>chrome-desktop-search@google.com</owner>
+  <summary>
+    Wall-clock time from `ShortcutsBackend::Init()` posting `InitInternal()` to
+    `ShortcutsBackend::InitCompleted()` completing on the UI thread (including
+    any startup task-scheduling deferral and background DB loading).
+
+    Includes ShortcutsProvider.Init.BackgroundTotalTime (which includes
+    ShortcutsProvider.Init.BackgroundReadAndMapTime) and
+    ShortcutsProvider.Init.UiThreadTime.
+
+    Recorded once per profile load.
+  </summary>
+</histogram>
+
+<histogram name="ShortcutsProvider.Init.UiThreadTime" units="microseconds"
+    expires_after="2027-06-01">
+  <owner>manukh@chromium.org</owner>
+  <owner>chrome-desktop-search@google.com</owner>
+  <summary>
+    Time spent on the UI thread inside `ShortcutsBackend::InitCompleted()`
+    swapping the loaded shortcut maps into place, notifying observers, computing
+    database size metrics, and scheduling expired entry cleanup.
+
+    Recorded once per profile load.
+
+    This histogram only records metrics on machines with high-resolution clocks.
   </summary>
 </histogram>
 
@@ -6553,6 +6606,19 @@ Keep consistent with active providers. Doesn't need to include every provider in
     confirm this, it may not be necessary to maintain both histograms.
 
     See also ShortcutsProvider.OldEntryDeletions.OnHistoryDeletions.
+  </summary>
+</histogram>
+
+<histogram name="ShortcutsProvider.Start.Initialized" enum="Boolean"
+    expires_after="2027-06-01">
+  <owner>manukh@chromium.org</owner>
+  <owner>chrome-desktop-search@google.com</owner>
+  <summary>
+    Whether `ShortcutsProvider` was already initialized when
+    `ShortcutsProvider::Start()` was called for a non-zero-suggest, non-empty
+    input. Recorded on every eligible `Start()` call when a `ShortcutsBackend`
+    is present (i.e., non-Incognito profiles). Tracks how often user typing
+    races ahead of shortcuts database initialization.
   </summary>
 </histogram>
 

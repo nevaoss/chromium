@@ -1310,7 +1310,6 @@
 <translation id="3196374699162453920">訂位代號</translation>
 <translation id="3196902089458890316">是否要一律分享相關分頁，以取得更實用的回覆？</translation>
 <translation id="3197136577151645743">可以要求偵測你使用這部裝置的時間</translation>
-<translation id="3201749168732432347">優惠和會員卡</translation>
 <translation id="3202497928925179914"><ph name="MANAGE_SYNC_FOCUSED_FRIENDLY_MATCH_TEXT" />；按下 Tab 鍵再按下 Enter 鍵即可在 Chrome 設定中管理要同步處理哪些資訊</translation>
 <translation id="3203025201812691413">網址不得留空</translation>
 <translation id="320323717674993345">取消付款</translation>
@@ -1501,6 +1500,7 @@
 <translation id="3525435918300186947">要允許控制 MIDI 裝置及重設程式嗎？</translation>
 <translation id="3527624163937328588">移除附件</translation>
 <translation id="3528171143076753409">伺服器憑證授權不可靠。</translation>
+<translation id="3530523231174451299">包含優惠碼和會員卡等資訊</translation>
 <translation id="3530944546672790857">{COUNT,plural, =0{在已同步的裝置上至少有 1 個項目}=1{1 個項目 (在已同步的裝置上還有更多項目)}other{# 個項目 (在已同步的裝置上還有更多項目)}}</translation>
 <translation id="3531366304259615706">使用螢幕鎖定功能</translation>
 <translation id="3531780078352352885">工作表</translation>

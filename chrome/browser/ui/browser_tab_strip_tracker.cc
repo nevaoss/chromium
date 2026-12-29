@@ -56,14 +56,12 @@ void BrowserTabStripTracker::MaybeTrackBrowser(
   TabStripModelChange::Insert insert;
   insert.contents.reserve(tab_strip_model->count());
   for (int i = 0; tabs::TabInterface* tab : *tab_strip_model) {
-    insert.contents.push_back({tab, tab->GetContents(), i});
+    insert.contents.push_back({tab, tab->GetContents(), i, tab->GetHandle()});
     ++i;
   }
 
   TabStripModelChange change(std::move(insert));
-  TabStripSelectionChange selection(
-      tab_strip_model->selection_model(),
-      tab_strip_model->selection_model().GetListSelectionModel());
+  TabStripSelectionChange selection(tab_strip_model->selection_model());
   tab_strip_model_observer_->OnTabStripModelChanged(tab_strip_model, change,
                                                     selection);
 }

@@ -70,6 +70,7 @@
 #include "chrome/browser/ui/views/app_menu/app_menu_block_button.h"
 #include "chrome/browser/ui/views/app_menu/app_menu_block_view.h"
 #include "chrome/browser/ui/views/app_menu/app_menu_chip_view.h"
+#include "chrome/browser/ui/views/app_menu/app_menu_context_menu_delegate.h"
 #include "chrome/browser/ui/views/app_menu/app_menu_drag_and_drop_delegate.h"
 #include "chrome/browser/ui/views/app_menu/app_menu_footer_button.h"
 #include "chrome/browser/ui/views/app_menu/app_menu_footer_view.h"
@@ -78,6 +79,7 @@
 #include "chrome/browser/ui/views/app_menu/app_menu_search_controller.h"
 #include "chrome/browser/ui/views/app_menu/app_menu_zoom_view.h"
 #include "chrome/browser/ui/views/app_menu/recent_tabs_dynamic_menu.h"
+#include "chrome/browser/ui/views/bookmarks/bookmark_context_menu.h"
 #include "chrome/browser/ui/views/chrome_layout_provider.h"
 #include "chrome/browser/user_education/user_education_service.h"
 #include "chrome/browser/user_education/user_education_service_factory.h"
@@ -6509,6 +6511,210 @@ TEST_F(ActionAppMenuTest, BookmarksDynamicMenuDragAndDrop) {
   menu.CloseMenu();
 }
 
+namespace {
+
+class MockAppMenuContextMenuDelegate : public AppMenuContextMenuDelegate {
+ public:
+  MOCK_METHOD(bool,
+              ShowContextMenu,
+              (actions::BaseAction * action,
+               views::Widget* parent_widget,
+               const gfx::Point& p,
+               ui::mojom::MenuSourceType source_type),
+              (override));
+};
+
+}  // namespace
+
+TEST_F(ActionAppMenuTest, ShowContextMenuDelegatesToContextMenuDelegate) {
+  base::MockCallback<base::RepeatingClosure> on_menu_closed;
+  ActionAppMenu menu(&mock_window_interface_, on_menu_closed.Get());
+  menu.RunMenu(button_->button_controller(), views::MenuRunner::NO_FLAGS);
+  ASSERT_TRUE(menu.IsShowing());
+
+  views::MenuItemView* root = menu.root_menu_item_for_testing();
+  ASSERT_TRUE(root);
+  views::MenuItemView* bookmarks_item =
+      root->GetMenuItemByID(kActionBookmarksSubmenu);
+  ASSERT_TRUE(bookmarks_item);
+
+  actions::BaseAction* bookmarks_action =
+      menu.GetActionForMenuItemForTesting(bookmarks_item);
+  ASSERT_TRUE(bookmarks_action);
+
+  testing::StrictMock<MockAppMenuContextMenuDelegate> mock_delegate;
+  bookmarks_action->SetProperty(
+      AppMenuActionItem::kContextMenuDelegateKey,
+      static_cast<AppMenuContextMenuDelegate*>(&mock_delegate));
+
+  menu.WillShowMenu(bookmarks_item);
+  views::MenuItemView* child_item =
+      root->GetMenuItemByID(kActionBookmarkThisTab);
+  ASSERT_TRUE(child_item);
+  actions::BaseAction* child_action =
+      menu.GetActionForMenuItemForTesting(child_item);
+  ASSERT_TRUE(child_action);
+
+  const gfx::Point point(42, 84);
+  EXPECT_CALL(mock_delegate,
+              ShowContextMenu(child_action, button_->GetWidget(), point,
+                              ui::mojom::MenuSourceType::kMouse))
+      .WillOnce(testing::Return(true));
+  EXPECT_TRUE(menu.ShowContextMenu(child_item, child_item->GetCommand(), point,
+                                   ui::mojom::MenuSourceType::kMouse));
+
+  // Unrelated command IDs return false.
+  EXPECT_FALSE(menu.ShowContextMenu(child_item, /*id=*/-1, point,
+                                    ui::mojom::MenuSourceType::kMouse));
+
+  bookmarks_action->SetProperty(
+      AppMenuActionItem::kContextMenuDelegateKey,
+      static_cast<AppMenuContextMenuDelegate*>(nullptr));
+
+  EXPECT_CALL(on_menu_closed, Run()).Times(1);
+  menu.CloseMenu();
+}
+
+TEST_F(ActionAppMenuTest, BookmarksDynamicMenuShowsContextMenu) {
+  ManagedBookmarkServiceFactory::GetInstance()->SetTestingFactory(
+      profile_.get(), ManagedBookmarkServiceFactory::GetDefaultFactory());
+  BookmarkModelFactory::GetInstance()->SetTestingFactory(
+      profile_.get(), BookmarkModelFactory::GetDefaultFactory());
+  BookmarkMergedSurfaceServiceFactory::GetInstance()->SetTestingFactory(
+      profile_.get(), BookmarkMergedSurfaceServiceFactory::GetDefaultFactory());
+
+  bookmarks::BookmarkModel* bookmark_model =
+      BookmarkModelFactory::GetForBrowserContext(profile_.get());
+  ASSERT_TRUE(bookmark_model);
+  bookmark_model->LoadEmptyForTest();
+
+  BookmarkMergedSurfaceService* bookmark_service =
+      BookmarkMergedSurfaceServiceFactory::GetForProfile(profile_.get());
+  ASSERT_TRUE(bookmark_service);
+  bookmark_service->LoadForTesting({});
+
+  const bookmarks::BookmarkNode* bar_node = bookmark_model->bookmark_bar_node();
+  bookmark_model->AddURL(bar_node, 0, u"Bookmark A",
+                         GURL("https://a.example.com"));
+  bookmark_model->AddFolder(bar_node, 1, u"Folder B");
+
+  base::MockCallback<base::RepeatingClosure> on_menu_closed;
+  ActionAppMenu menu(&mock_window_interface_, on_menu_closed.Get());
+  menu.RunMenu(button_->button_controller(), views::MenuRunner::NO_FLAGS);
+  ASSERT_TRUE(menu.IsShowing());
+
+  views::MenuItemView* root = menu.root_menu_item_for_testing();
+  ASSERT_TRUE(root);
+  views::MenuItemView* bookmarks_item =
+      root->GetMenuItemByID(kActionBookmarksSubmenu);
+  ASSERT_TRUE(bookmarks_item);
+  menu.WillShowMenu(bookmarks_item);
+
+  // The root "Bookmarks and lists" item and static items inside the submenu do
+  // not show a bookmark context menu.
+  EXPECT_FALSE(menu.ShowContextMenu(bookmarks_item,
+                                    bookmarks_item->GetCommand(), gfx::Point(),
+                                    ui::mojom::MenuSourceType::kMouse));
+  views::MenuItemView* bookmark_this_tab =
+      root->GetMenuItemByID(kActionBookmarkThisTab);
+  ASSERT_TRUE(bookmark_this_tab);
+  EXPECT_FALSE(
+      menu.ShowContextMenu(bookmark_this_tab, bookmark_this_tab->GetCommand(),
+                           gfx::Point(), ui::mojom::MenuSourceType::kMouse));
+
+  auto find_item = [](views::MenuItemView* parent,
+                      const std::u16string& title) -> views::MenuItemView* {
+    for (views::MenuItemView* item : parent->GetSubmenu()->GetMenuItems()) {
+      if (item->title() == title) {
+        return item;
+      }
+    }
+    return nullptr;
+  };
+
+  // Right-clicking a bookmark URL opens the BookmarkContextMenu.
+  views::MenuItemView* item_a = find_item(bookmarks_item, u"Bookmark A");
+  ASSERT_TRUE(item_a);
+  {
+    base::RunLoop run_loop;
+    BookmarkContextMenu::InstallPreRunCallback(run_loop.QuitClosure());
+    EXPECT_TRUE(menu.ShowContextMenu(item_a, item_a->GetCommand(),
+                                     gfx::Point(10, 20),
+                                     ui::mojom::MenuSourceType::kMouse));
+    run_loop.Run();
+  }
+
+  // Right-clicking a bookmark folder also opens the BookmarkContextMenu.
+  views::MenuItemView* folder_b = find_item(bookmarks_item, u"Folder B");
+  ASSERT_TRUE(folder_b);
+  {
+    base::RunLoop run_loop;
+    BookmarkContextMenu::InstallPreRunCallback(run_loop.QuitClosure());
+    EXPECT_TRUE(menu.ShowContextMenu(folder_b, folder_b->GetCommand(),
+                                     gfx::Point(10, 20),
+                                     ui::mojom::MenuSourceType::kMouse));
+    run_loop.Run();
+  }
+
+  EXPECT_CALL(on_menu_closed, Run()).Times(1);
+  menu.CloseMenu();
+}
+
+TEST_F(ActionAppMenuTest, BookmarkSearchResultShowsContextMenu) {
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitAndEnableFeature(features::kChroMenuSearch);
+
+  ManagedBookmarkServiceFactory::GetInstance()->SetTestingFactory(
+      profile_.get(), ManagedBookmarkServiceFactory::GetDefaultFactory());
+  BookmarkModelFactory::GetInstance()->SetTestingFactory(
+      profile_.get(), BookmarkModelFactory::GetDefaultFactory());
+  BookmarkMergedSurfaceServiceFactory::GetInstance()->SetTestingFactory(
+      profile_.get(), BookmarkMergedSurfaceServiceFactory::GetDefaultFactory());
+
+  bookmarks::BookmarkModel* bookmark_model =
+      BookmarkModelFactory::GetForBrowserContext(profile_.get());
+  ASSERT_TRUE(bookmark_model);
+  bookmark_model->LoadEmptyForTest();
+
+  BookmarkMergedSurfaceService* bookmark_service =
+      BookmarkMergedSurfaceServiceFactory::GetForProfile(profile_.get());
+  ASSERT_TRUE(bookmark_service);
+  bookmark_service->LoadForTesting({});
+
+  bookmark_model->AddURL(bookmark_model->bookmark_bar_node(), 0,
+                         u"UniqueSearchableBookmark",
+                         GURL("https://unique.example.com"));
+
+  base::MockCallback<base::RepeatingClosure> on_menu_closed;
+  ActionAppMenu menu(&mock_window_interface_, on_menu_closed.Get());
+  menu.RunMenu(button_->button_controller(), views::MenuRunner::NO_FLAGS);
+  ASSERT_TRUE(menu.IsShowing());
+
+  ASSERT_NE(menu.search_bar_for_testing(), nullptr);
+  menu.search_bar_for_testing()->SetText(u"UniqueSearchableBookmark");
+
+  views::MenuItemView* root = menu.root_menu_item_for_testing();
+  ASSERT_TRUE(root);
+  views::MenuItemView* bookmark_result = nullptr;
+  for (views::MenuItemView* item : root->GetSubmenu()->GetMenuItems()) {
+    if (item->title() == u"UniqueSearchableBookmark") {
+      bookmark_result = item;
+      break;
+    }
+  }
+  ASSERT_TRUE(bookmark_result);
+
+  base::RunLoop run_loop;
+  BookmarkContextMenu::InstallPreRunCallback(run_loop.QuitClosure());
+  EXPECT_TRUE(menu.ShowContextMenu(
+      bookmark_result, bookmark_result->GetCommand(), gfx::Point(10, 20),
+      ui::mojom::MenuSourceType::kMouse));
+  run_loop.Run();
+
+  EXPECT_CALL(on_menu_closed, Run()).Times(1);
+  menu.CloseMenu();
+}
+
 TEST_F(ActionAppMenuTest, RecentTabsByDateHistoryInSidePanel) {
   base::test::ScopedFeatureList scoped_feature_list;
   scoped_feature_list.InitAndEnableFeature(features::kByDateHistoryInSidePanel);
@@ -7247,6 +7453,87 @@ TEST_F(ActionAppMenuWithSearchTest,
                   "WrenchMenu.Search.SelectedResultPosition"),
               testing::ElementsAre(base::Bucket(0, 1), base::Bucket(1, 1),
                                    base::Bucket(2, 1), base::Bucket(3, 1)));
+  histogram_tester.ExpectUniqueSample(
+      "WrenchMenu.Search.SelectedResultMatchSource",
+      WrenchMenuSearchResultMatchSource::kExactTitle, 4);
+
+  EXPECT_CALL(on_menu_closed, Run()).Times(1);
+  menu.CloseMenu();
+}
+
+TEST_F(ActionAppMenuWithSearchTest, SearchResultSelectionRecordsMatchSource) {
+  class NoOpSearchDelegate : public AppMenuSearchController::Delegate {
+   public:
+    void ShowSearchResults(actions::ActionItem* results) override {}
+    void RestoreMenu() override {}
+    void OpenSettingsSearch(std::u16string_view query) override {}
+  };
+
+  auto custom_menu_root = actions::ActionItem::Builder().Build();
+  auto privacy_submenu =
+      actions::ActionItem::Builder().SetText(u"Privacy and security").Build();
+  privacy_submenu->AddChild(actions::ActionItem::Builder()
+                                .SetActionId(kActionClearBrowsingData)
+                                .SetText(u"Clear browsing data")
+                                .AddSynonyms({u"incognito"})
+                                .Build());
+  custom_menu_root->AddChild(std::move(privacy_submenu));
+
+  AppMenuSearchBarView local_search_bar;
+  NoOpSearchDelegate local_delegate;
+  AppMenuSearchController local_controller(custom_menu_root.get(),
+                                           &local_search_bar, &local_delegate);
+  local_controller.InitializeSearchIndex();
+
+  base::MockCallback<base::RepeatingClosure> on_menu_closed;
+  ActionAppMenu menu(&mock_window_interface_, on_menu_closed.Get());
+  menu.RunMenu(button_->button_controller(), views::MenuRunner::NO_FLAGS);
+  ASSERT_TRUE(menu.IsShowing());
+
+  const struct {
+    const char* label;
+    std::u16string_view query;
+    WrenchMenuSearchResultMatchSource expected_source;
+  } kCases[] = {
+      {"ExactTitle", u"browsing",
+       WrenchMenuSearchResultMatchSource::kExactTitle},
+      {"FuzzyTitle", u"brwsng", WrenchMenuSearchResultMatchSource::kFuzzyTitle},
+      {"SecondaryText", u"Privacy",
+       WrenchMenuSearchResultMatchSource::kSecondaryText},
+      {"Synonym", u"incognito", WrenchMenuSearchResultMatchSource::kSynonym},
+      {"MultiToken", u"data clear",
+       WrenchMenuSearchResultMatchSource::kMultiToken},
+  };
+
+  const views::View* const search_bar_row =
+      menu.search_bar_for_testing()->parent();
+  // Keep the displayed results tree alive until replaced or the menu closes.
+  std::unique_ptr<actions::ActionItem> active_results;
+  for (const auto& test_case : kCases) {
+    SCOPED_TRACE(test_case.label);
+    std::unique_ptr<actions::ActionItem> results =
+        local_controller.Search(test_case.query);
+    ASSERT_NE(results, nullptr);
+    menu.ShowSearchResults(results.get());
+    active_results = std::move(results);
+
+    views::MenuItemView* matched_row = nullptr;
+    for (views::MenuItemView* item :
+         menu.root_menu_item_for_testing()->GetSubmenu()->GetMenuItems()) {
+      if (item != search_bar_row &&
+          item->GetType() != views::MenuItemView::Type::kTitle) {
+        matched_row = item;
+        break;
+      }
+    }
+    ASSERT_NE(matched_row, nullptr);
+
+    base::HistogramTester histogram_tester;
+    menu.ExecuteCommand(matched_row->GetCommand(), ui::EF_NONE);
+    histogram_tester.ExpectUniqueSample(
+        "WrenchMenu.Search.SelectedResultMatchSource",
+        test_case.expected_source, 1);
+  }
 
   EXPECT_CALL(on_menu_closed, Run()).Times(1);
   menu.CloseMenu();
@@ -7275,6 +7562,8 @@ TEST_F(ActionAppMenuWithSearchTest,
                                     0);
   histogram_tester.ExpectTotalCount("WrenchMenu.Search.SelectedResultPosition",
                                     0);
+  histogram_tester.ExpectTotalCount(
+      "WrenchMenu.Search.SelectedResultMatchSource", 0);
 
   // Pinned notification click while search results are visible does not record
   // selection metrics or settle the query as selected.
@@ -7291,6 +7580,8 @@ TEST_F(ActionAppMenuWithSearchTest,
                                     0);
   histogram_tester.ExpectTotalCount("WrenchMenu.Search.SelectedResultPosition",
                                     0);
+  histogram_tester.ExpectTotalCount(
+      "WrenchMenu.Search.SelectedResultMatchSource", 0);
   histogram_tester.ExpectTotalCount(
       "WrenchMenu.Search.QueryLength.Chars.Selected", 0);
 

@@ -16,6 +16,8 @@
 #include "ash/annotator/annotations_overlay_controller.h"
 #include "ash/annotator/annotator_controller.h"
 #include "ash/app_list/app_list_controller_impl.h"
+#include "ash/capture_mode/capture_button_view.h"
+#include "ash/capture_mode/capture_label_view.h"
 #include "ash/capture_mode/capture_mode_bar_view.h"
 #include "ash/capture_mode/capture_mode_behavior.h"
 #include "ash/capture_mode/capture_mode_constants.h"
@@ -124,17 +126,21 @@
 #include "ui/gfx/geometry/insets.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/rect_conversions.h"
+#include "ui/gfx/geometry/rounded_corners_f.h"
 #include "ui/gfx/geometry/size_conversions.h"
 #include "ui/gfx/geometry/vector2d.h"
 #include "ui/gfx/image/image_unittest_util.h"
 #include "ui/gfx/native_ui_types.h"
 #include "ui/gfx/scoped_animation_duration_scale_mode.h"
 #include "ui/message_center/public/cpp/notification.h"
+#include "ui/shell_dialogs/select_file_dialog.h"
 #include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/test/test_widget_builder.h"
 #include "ui/views/view.h"
 #include "ui/views/widget/widget.h"
 #include "ui/wm/core/coordinate_conversion.h"
+#include "ui/wm/core/decoration_controller.h"
+#include "ui/wm/core/shadow_types.h"
 #include "ui/wm/core/window_modality_controller.h"
 #include "ui/wm/core/window_util.h"
 
@@ -6619,11 +6625,12 @@ class CaptureModeSettingsTestBase : public CaptureModeTestBase {
   // CaptureModeTestBase:
   void SetUp() override {
     CaptureModeTestBase::SetUp();
-    FakeFolderSelectionDialogFactory::Start();
+    dialog_factory_.emplace(
+        std::make_unique<FakeFolderSelectionDialogFactory>());
   }
 
   void TearDown() override {
-    FakeFolderSelectionDialogFactory::Stop();
+    dialog_factory_.reset();
     CaptureModeTestBase::TearDown();
   }
 
@@ -6639,6 +6646,9 @@ class CaptureModeSettingsTestBase : public CaptureModeTestBase {
         run_loop.QuitClosure());
     run_loop.Run();
   }
+
+ private:
+  std::optional<ui::ScopedSetSelectFileDialogFactory> dialog_factory_;
 };
 
 class CaptureModeSettingsTest
@@ -6680,10 +6690,31 @@ TEST_P(CaptureModeSettingsTest, SettingsMenuCenteredWithCaptureBar) {
               /*abs_error=*/1);
 }
 
+// Same as CaptureModeSettingsTest, but starts at the login screen, i.e. no user
+// is logged in.
+class CaptureModeSettingsNoSessionTest : public CaptureModeSettingsTest {
+ protected:
+  // CaptureModeSettingsTest:
+  void SetUpInitParams(AshTestHelper::InitParams& init_params) override {
+    CaptureModeSettingsTest::SetUpInitParams(init_params);
+    init_params.users.clear();
+  }
+};
+
+INSTANTIATE_TEST_SUITE_P(
+    ,
+    CaptureModeSettingsNoSessionTest,
+    testing::Combine(testing::Bool(), testing::Bool()),
+    [](const testing::TestParamInfo<
+        CaptureModeSettingsNoSessionTest::ParamType>& info) {
+      bool sunfish_enabled = std::get<0>(info.param);
+      bool scanner_enabled = std::get<1>(info.param);
+      return SunfishScannerTestName(sunfish_enabled, scanner_enabled);
+    });
+
 // Tests that it's possbile to take a screenshot using the keyboard shortcut at
 // the login screen without any crashes. https://crbug.com/1266728.
-TEST_P(CaptureModeSettingsTest, TakeScreenshotAtLoginScreen) {
-  ClearLogin();
+TEST_P(CaptureModeSettingsNoSessionTest, TakeScreenshotAtLoginScreen) {
   PressAndReleaseKey(ui::VKEY_MEDIA_LAUNCH_APP1, ui::EF_CONTROL_DOWN);
   WaitForCaptureFileToBeSaved();
 }
@@ -7887,6 +7918,52 @@ TEST_P(CaptureModeTest, FilenameFormatWithTwoSpaces) {
   base::FilePath path_12 =
       test_api.BuildPathNoExtension("Screenshot", timestamp);
   EXPECT_EQ(path_12.BaseName().value(), "Screenshot 2026-07-17 2.30.05 PM");
+}
+
+TEST_P(CaptureModeTest, WidgetDecorations) {
+  auto verify_decorations = [](views::Widget* widget,
+                               const gfx::RoundedCornersF& expected_corners) {
+    ASSERT_TRUE(widget);
+    SCOPED_TRACE(widget->GetName());
+    aura::Window* window = widget->GetNativeWindow();
+    ASSERT_TRUE(window);
+    EXPECT_EQ(wm::HighlightBorderType::kInside,
+              window->GetProperty(wm::kWindowHighlightBorderKey));
+    EXPECT_TRUE(Shell::Get()
+                    ->decoration_controller()
+                    ->IsHighlightBorderVisibleForWindow(window));
+    EXPECT_EQ(wm::kShadowElevationInactiveWindow,
+              window->GetProperty(wm::kShadowElevationKey));
+    auto* shadow = wm::DecorationController::GetShadowForWindow(window);
+    ASSERT_TRUE(shadow);
+    EXPECT_EQ(wm::kShadowElevationInactiveWindow, shadow->elevation());
+    auto* rounded_corners =
+        window->GetProperty(aura::client::kWindowRoundedCornersKey);
+    ASSERT_TRUE(rounded_corners);
+    EXPECT_EQ(expected_corners, *rounded_corners);
+  };
+
+  CaptureModeController::Get()->SetUserCaptureRegion(gfx::Rect(200, 200),
+                                                     /*by_user=*/true);
+  StartCaptureSession(CaptureModeSource::kRegion, CaptureModeType::kVideo);
+
+  verify_decorations(GetCaptureModeBarWidget(),
+                     capture_mode::kCaptureBarRoundedCorners);
+  verify_decorations(GetCaptureModeLabelWidget(),
+                     capture_mode::kCaptureLabelRoundedCorners);
+
+  CaptureModeSessionTestApi test_api;
+  auto* label_view = test_api.GetCaptureLabelView();
+  ASSERT_TRUE(label_view);
+  ASSERT_TRUE(label_view->IsRecordingTypeDropDownButtonVisible());
+  ClickOnView(label_view->capture_button_container()->drop_down_button(),
+              GetEventGenerator());
+  verify_decorations(test_api.GetRecordingTypeMenuWidget(),
+                     capture_mode::kRecordingTypeMenuRoundedCorners);
+
+  OpenSettingsView();
+  verify_decorations(GetCaptureModeSettingsWidget(),
+                     capture_mode::kSettingsMenuRoundedCorners);
 }
 
 INSTANTIATE_TEST_SUITE_P(

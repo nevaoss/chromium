@@ -2117,10 +2117,6 @@ LCDTextPreference WidgetBase::ComputeLCDTextPreference() const {
   return LCDTextPreference::kStronglyPreferred;
 }
 
-void WidgetBase::CountDroppedPointerDownForEventTiming(unsigned count) {
-  client_->CountDroppedPointerDownForEventTiming(count);
-}
-
 gfx::PointF WidgetBase::DIPsToBlinkSpace(const gfx::PointF& point) {
   // TODO(danakj): Should this use non-original scale factor so it changes under
   // emulation?

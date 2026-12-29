@@ -22,7 +22,6 @@
 #include "components/tab_groups/tab_group_visual_data.h"
 #include "components/tabs/public/tab_interface.h"
 #include "third_party/perfetto/include/perfetto/tracing/traced_value_forward.h"
-#include "ui/base/models/list_selection_model.h"
 
 class TabStripModel;
 namespace tabs {
@@ -75,6 +74,7 @@ class TabStripModelChange {
     void WriteIntoTrace(perfetto::TracedValue context) const;
 
     raw_ptr<tabs::TabInterface> tab = nullptr;
+    tabs::TabHandle handle;
     raw_ptr<content::WebContents> contents = nullptr;
     int index;
     TabRemovedReason remove_reason;
@@ -86,6 +86,7 @@ class TabStripModelChange {
     raw_ptr<tabs::TabInterface> tab = nullptr;
     raw_ptr<content::WebContents> contents = nullptr;
     int index;
+    tabs::TabHandle handle;
 
     void WriteIntoTrace(perfetto::TracedValue context) const;
   };
@@ -172,6 +173,7 @@ class TabStripModelChange {
     raw_ptr<content::WebContents> contents = nullptr;
     int from_index;
     int to_index;
+    tabs::TabHandle handle;
 
     void WriteIntoTrace(perfetto::TracedValue context) const;
   };
@@ -184,6 +186,7 @@ class TabStripModelChange {
     raw_ptr<content::WebContents> old_contents = nullptr;
     raw_ptr<content::WebContents> new_contents = nullptr;
     int index;
+    tabs::TabHandle handle;
 
     void WriteIntoTrace(perfetto::TracedValue context) const;
   };
@@ -221,35 +224,27 @@ struct TabStripSelectionChange {
 
   TabStripSelectionChange& operator=(const TabStripSelectionChange& other);
 
-  // Fill TabStripSelectionChange with given `state` and `model`. Note that
-  // `new_state`, `new_tab`, `new_contents`, and `new_model` will be filled too
-  // so that selection_changed() and active_tab_changed() won't return true.
-  TabStripSelectionChange(const tabs::TabStripModelSelectionState& state,
-                          const ui::ListSelectionModel& model);
+  // Fill TabStripSelectionChange with given `state`. Note that `new_state` will
+  // be filled too so that selection_changed() and active_tab_changed() won't
+  // return true.
+  explicit TabStripSelectionChange(
+      const tabs::TabStripModelSelectionState& state);
 
-  bool active_tab_changed() const {
-    // This could be `old_tab != new_tab`, except for tab discarding, where
-    // it's the same tab with different contents. Some observers want to
-    // treat tab discarding as a selection change, e.g. to update their
-    // observations.
-    return old_contents != new_contents;
-  }
+  bool active_tab_changed() const;
 
+  // Returns true if selected tabs were removed or if the active tab handle,
+  // anchor tab handle, or set of selected tab handles changed. Returns false
+  // when only tab indices shift (e.g., moving a tab or removing an unselected
+  // tab).
   bool selection_changed() const {
-    return selected_tabs_were_removed || old_model != new_model;
+    return selected_tabs_were_removed ||
+           old_state.active_tab_handle() != new_state.active_tab_handle() ||
+           old_state.anchor_tab_handle() != new_state.anchor_tab_handle() ||
+           old_state.selected_tabs() != new_state.selected_tabs();
   }
 
   tabs::TabStripModelSelectionState old_state;
   tabs::TabStripModelSelectionState new_state;
-
-  raw_ptr<tabs::TabInterface> old_tab = nullptr;
-  raw_ptr<tabs::TabInterface> new_tab = nullptr;
-
-  raw_ptr<content::WebContents> old_contents = nullptr;
-  raw_ptr<content::WebContents> new_contents = nullptr;
-
-  ui::ListSelectionModel old_model;
-  ui::ListSelectionModel new_model;
 
   bool selected_tabs_were_removed = false;
 
@@ -288,9 +283,16 @@ struct TabGroupChange {
   // The TabGroupVisualData that was changed at the specified group.
   struct VisualsChange : public Delta {
     VisualsChange();
+
+    VisualsChange(const VisualsChange&);
+    VisualsChange& operator=(const VisualsChange&);
+
     ~VisualsChange() override;
-    raw_ptr<const tab_groups::TabGroupVisualData> old_visuals = nullptr;
-    raw_ptr<const tab_groups::TabGroupVisualData> new_visuals = nullptr;
+
+    // Copies of the group's visuals before and after the change. Both are
+    // empty for the placeholder change sent when a group is first created.
+    std::optional<tab_groups::TabGroupVisualData> old_visuals;
+    std::optional<tab_groups::TabGroupVisualData> new_visuals;
   };
 
   struct CreateChange : public Delta {

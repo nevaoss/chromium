@@ -31,6 +31,7 @@
 #include "base/strings/string_view_util.h"
 #include "base/synchronization/lock.h"
 #include "base/task/sequenced_task_runner.h"
+#include "base/time/time.h"
 #include "base/timer/elapsed_timer.h"
 #include "base/trace_event/trace_event.h"
 #include "base/values.h"
@@ -384,7 +385,16 @@ int SSLClientSocketImpl::Connect(CompletionOnceCallback callback) {
   SSL_set_connect_state(ssl_.get());
 
   next_handshake_state_ = STATE_HANDSHAKE;
+  std::optional<base::ElapsedTimer> timer;
+  if (base::TimeTicks::IsHighResolution() &&
+      base::ShouldRecordSubsampledMetric(0.001)) {
+    timer.emplace();
+  }
   rv = DoHandshakeLoop(OK);
+  if (timer) {
+    base::UmaHistogramMicrosecondsTimes(
+        "Net.SSLClientSocketImpl.Connect.FirstStepDuration", timer->Elapsed());
+  }
   if (rv == ERR_IO_PENDING) {
     user_connect_callback_ = std::move(callback);
   } else {
@@ -992,31 +1002,8 @@ int SSLClientSocketImpl::DoHandshakeComplete(int result) {
   // in server_cert_.
   CHECK(ok);
 
-  SSLHandshakeDetails details;
-  if (SSL_version(ssl_.get()) < TLS1_3_VERSION) {
-    if (SSL_session_reused(ssl_.get())) {
-      details = SSLHandshakeDetails::kTLS12Resume;
-    } else if (SSL_in_false_start(ssl_.get())) {
-      details = SSLHandshakeDetails::kTLS12FalseStart;
-    } else {
-      details = SSLHandshakeDetails::kTLS12Full;
-    }
-  } else {
-    bool used_hello_retry_request = SSL_used_hello_retry_request(ssl_.get());
-    if (SSL_in_early_data(ssl_.get())) {
-      DCHECK(!used_hello_retry_request);
-      details = SSLHandshakeDetails::kTLS13Early;
-    } else if (SSL_session_reused(ssl_.get())) {
-      details = used_hello_retry_request
-                    ? SSLHandshakeDetails::kTLS13ResumeWithHelloRetryRequest
-                    : SSLHandshakeDetails::kTLS13Resume;
-    } else {
-      details = used_hello_retry_request
-                    ? SSLHandshakeDetails::kTLS13FullWithHelloRetryRequest
-                    : SSLHandshakeDetails::kTLS13Full;
-    }
-  }
-  UMA_HISTOGRAM_ENUMERATION("Net.SSLHandshakeDetails", details);
+  UMA_HISTOGRAM_ENUMERATION("Net.SSLHandshakeDetails",
+                            GetSSLHandshakeDetails(ssl_.get()));
 
   // Measure TLS connections that implement the renegotiation_info and EMS
   // extensions. TLS 1.3 is already patched for both bugs, so these functions

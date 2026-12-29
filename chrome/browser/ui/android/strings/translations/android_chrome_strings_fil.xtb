@@ -146,6 +146,7 @@ Para sa higit pang setting na gumagamit ng data para pahusayin ang iyong experie
 <translation id="1515901671075971249">Mga shortcut sa pag-navigate sa tab</translation>
 <translation id="1516966594427080024">Magbukas ng bagong window sa Incognito mode</translation>
 <translation id="152204906462707884">Mabilis na i-delete ang iyong history ng pag-browse at mas kontrolin ang privacy mo</translation>
+<translation id="1531038290222364269">Ipakita ang mga tab</translation>
 <translation id="153446405401665083">May available na bagong bersyon ng Chrome</translation>
 <translation id="1537160738459068682">Buksan ang Mga Element ng Mga Tool ng Developer</translation>
 <translation id="1540012742443808215">Kasalukuyang nasa itaas ang address bar</translation>
@@ -168,6 +169,7 @@ Ang taong may passphrase mo lang ang makakabasa ng iyong naka-encrypt na data. H
 <translation id="1600756129506222718"><ph name="TAB_TITLE" />, Nagshe-share na Tab</translation>
 <translation id="1601378265092360672">Kasama sa data ng pagba-browse ang iyong history ng pag-browse, cookies at iba pang data ng site, naka-cache na larawan at file, at nakabukas na tab</translation>
 <translation id="160275202205869636">Kapag naka-on, gagamitin at ise-save ang data sa Google Account mo. Kapag naka-off, ise-save lang ang data sa device na ito.</translation>
+<translation id="1620510694547887537">Camera</translation>
 <translation id="1628019612362412531">{NUM_SELECTED,plural, =1{Alisin ang 1 piniling item}one{Alisin ang # piniling item}other{Alisin ang # na piniling item}}</translation>
 <translation id="1639239467298939599">Naglo-load</translation>
 <translation id="1641113438599504367">Ligtas na Pagba-browse</translation>
@@ -579,6 +581,7 @@ Ang taong may passphrase mo lang ang makakabasa ng iyong naka-encrypt na data. H
 <translation id="3232754137068452469">Web App</translation>
 <translation id="3236059992281584593">1 minuto na lang ang natitira</translation>
 <translation id="3237087289225714896">Karaniwang pag-preload:</translation>
+<translation id="3242123554343253302">Magdagdag ng profile sa Chrome</translation>
 <translation id="3243650379537999343">Draw</translation>
 <translation id="3244271242291266297">MM</translation>
 <translation id="3245429137663807393">Kung nagbabahagi ka rin ng mga ulat ng paggamit sa Chrome, isasama sa mga ulat na iyon ang mga URL na binibisita mo</translation>
@@ -769,6 +772,7 @@ Ang taong may passphrase mo lang ang makakabasa ng iyong naka-encrypt na data. H
 <translation id="4024768890073681126">Pinapamahalaan ng iyong magulang ang browser mo</translation>
 <translation id="4027569221211770437">Folder na <ph name="FOLDER_TITLE" /></translation>
 <translation id="4034817413553209278">{HOURS,plural, =1{# oras}one{# oras}other{# na oras}}</translation>
+<translation id="4035877632587724847">Huwag payagan</translation>
 <translation id="4042941173059740150">Magpatuloy sa <ph name="SITE_ETLD_PLUS_ONE" /> gamit ang <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" /></translation>
 <translation id="4044708993631234325">Bottom sheet</translation>
 <translation id="4045441967987592849">Buksan ulit</translation>
@@ -1404,6 +1408,7 @@ Halimbawa, puwedeng tumugon ang ilang website sa kahilingang ito sa pamamagitan 
 <translation id="6411219469806822692">Hindi na maitataas pa. Subukang magsimula sa mas mataas na bahagi ng page.</translation>
 <translation id="6412215853589222273"><ph name="TAB_TITLE" />, Naka-multiselect na Tab</translation>
 <translation id="641643625718530986">I-print…</translation>
+<translation id="6421842534761702437">Piliin ang “Kapag nag-click ka lang” sa ilalim ng <ph name="EXTENSION_NAME" /> sa menu na ito para baguhin kung paano maa-access ng isang site ang iyong data.</translation>
 <translation id="6433501201775827830">Pumili ng iyong search engine</translation>
 <translation id="6434309073475700221">I-discard</translation>
 <translation id="6435307030888827407">Manatiling naka-sign out</translation>
@@ -2134,6 +2139,7 @@ Para baguhin ang setting na ito, <ph name="BEGIN_LINK" />i-delete ang data sa Ch
 <translation id="9027728231343310283">I-undo ang <ph name="SITE" /></translation>
 <translation id="9035378196785279980">Ilipat sa\u2026</translation>
 <translation id="9038316201889095704">Naka-disable ang Hanapin sa page habang may mga hindi na-save na pagbabago.</translation>
+<translation id="9038940927403120310">Pumasok o lumabas sa full screen</translation>
 <translation id="904146253922032365">Pindutin nang matagal para ipakita ang mga tab nang patayo</translation>
 <translation id="9042893549633094279">Privacy at seguridad</translation>
 <translation id="9047347135558855162">Mabilis na magsimula ng paghahanap sa Chrome</translation>

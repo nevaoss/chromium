@@ -66,6 +66,7 @@
 #import "ios/chrome/grit/ios_strings.h"
 #import "ios/public/provider/chrome/browser/bwg/gemini_api.h"
 #import "ios/public/provider/chrome/browser/intelligence/proto_wrappers/page_context_wrapper_api.h"
+#import "ios/web/public/browser_state.h"
 #import "ios/web/public/content_type_util.h"
 #import "ios/web/public/navigation/navigation_context.h"
 #import "ios/web/public/web_state.h"
@@ -78,6 +79,12 @@ namespace {
 
 // The maximum time to wait for full page load before timing out extraction.
 const base::TimeDelta kFullPageContextTimeout = base::Seconds(3);
+
+// Returns true if `web_state` belongs to an off-the-record browser state.
+bool IsWebStateOffTheRecord(web::WebState* web_state) {
+  return web_state && web_state->GetBrowserState() &&
+         web_state->GetBrowserState()->IsOffTheRecord();
+}
 
 // Returns true if `mime_type` represents an extractable web page (HTML or
 // Image).
@@ -286,20 +293,9 @@ GeminiPageContext* GeminiTabHelper::GetPartialPageContext(
 
   GeminiPageContext* context =
       gemini::CreatePartialPageContextForWebState(web_state_, is_eligible);
-  context.modelQualityClientID = ModelQualityClientIDForWebState(web_state_);
+  context.modelQualityClientID =
+      gemini::ModelQualityClientIDForWebState(web_state_);
   return context;
-}
-
-// static
-NSString* GeminiTabHelper::ModelQualityClientIDForWebState(
-    web::WebState* web_state) {
-  CHECK(web_state);
-  // `GeminiServiceFactory` returns null for off-the-record profiles.
-  GeminiService* gemini_service = GeminiServiceFactory::GetForProfile(
-      ProfileIOS::FromBrowserState(web_state->GetBrowserState()));
-  std::optional<std::string> client_id =
-      gemini_service ? gemini_service->GetModelQualityClientID() : std::nullopt;
-  return client_id ? base::SysUTF8ToNSString(*client_id) : nil;
 }
 
 bool GeminiTabHelper::ShouldBlockFloatyFromShowing() {
@@ -372,6 +368,9 @@ void GeminiTabHelper::SetLocationBarBadgeCommandsHandler(
 }
 
 bool GeminiTabHelper::IsGeminiAvailableForWebState() {
+  if (IsWebStateOffTheRecord(web_state_)) {
+    return false;
+  }
   if (IsInGeminiLiveMode()) {
     return true;
   }
@@ -388,6 +387,10 @@ bool GeminiTabHelper::IsContextualEntryPointAllowed() {
 }
 
 bool GeminiTabHelper::IsGeminiChatAvailableForWebState() {
+  if (IsWebStateOffTheRecord(web_state_)) {
+    return false;
+  }
+
   // With NextIA, all URLs are eligible, including when there's no web state.
   if (IsChromeNextIaEnabled()) {
     return true;
@@ -666,7 +669,7 @@ void GeminiTabHelper::OnPageContextWrapperResponse(
     PageContextWrapperCallbackResponse expected_page_context) {
   GeminiPageContext* gemini_page_context = [[GeminiPageContext alloc] init];
   gemini_page_context.modelQualityClientID =
-      ModelQualityClientIDForWebState(web_state_);
+      gemini::ModelQualityClientIDForWebState(web_state_);
   gemini_page_context.geminiPageContextComputationState =
       ios::provider::GeminiPageContextComputationState::kSuccess;
   std::unique_ptr<optimization_guide::proto::PageContext> page_context_proto =

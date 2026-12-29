@@ -68,6 +68,7 @@
 #include "third_party/blink/renderer/core/dom/events/event.h"
 #include "third_party/blink/renderer/core/dom/events/event_queue.h"
 #include "third_party/blink/renderer/core/dom/shadow_root.h"
+#include "third_party/blink/renderer/core/dom/slot_assignment_recalc_forbidden_scope.h"
 #include "third_party/blink/renderer/core/execution_context/agent.h"
 #include "third_party/blink/renderer/core/fileapi/url_file_api.h"
 #include "third_party/blink/renderer/core/frame/csp/content_security_policy.h"
@@ -96,6 +97,7 @@
 #include "third_party/blink/renderer/core/html/track/cue_timeline.h"
 #include "third_party/blink/renderer/core/html/track/html_track_element.h"
 #include "third_party/blink/renderer/core/html/track/loadable_text_track.h"
+#include "third_party/blink/renderer/core/html/track/text_track.h"
 #include "third_party/blink/renderer/core/html/track/text_track_container.h"
 #include "third_party/blink/renderer/core/html/track/text_track_list.h"
 #include "third_party/blink/renderer/core/html/track/video_track.h"
@@ -270,10 +272,7 @@ String BuildElementErrorMessage(const String& error) {
   // collection and aggregation of UA-specific-error codes from
   // MediaError.message by web apps. WebMediaPlayer::GetErrorMessage() should
   // similarly conform to this format.
-  StringBuilder builder;
-  builder.Append(String::FromLiteral<"MEDIA_ELEMENT_ERROR: ">());
-  builder.Append(error);
-  return builder.ToString();
+  return StrCat({"MEDIA_ELEMENT_ERROR: ", error});
 }
 
 class [[nodiscard]] AudioSourceProviderClientLockScope {
@@ -544,6 +543,11 @@ void HTMLMediaElement::DidMoveToNewDocument(Document& old_document) {
     // Incrementing the load event delay count so that destruction of
     // web_media_player_ can not cause load event dispatching in oldDocument.
     old_document.IncrementLoadEventDelayCount();
+  }
+
+  RemoveAllTextTracksFromStyleEngine(old_document);
+  if (isConnected()) {
+    AddRenderedTextTracksToStyleEngine();
   }
 
   RemoveElementFromDocumentMap(this, &old_document);
@@ -936,6 +940,7 @@ Node::InsertionNotificationRequest HTMLMediaElement::InsertedInto(
 
   HTMLElement::InsertedInto(insertion_point);
   if (insertion_point.isConnected()) {
+    AddRenderedTextTracksToStyleEngine();
     if (RuntimeEnabledFeatures::ContentVisibilityMediaPlaybackEnabled()) {
       if (auto* view = insertion_point.GetDocument().View()) {
         view->RegisterForLifecycleNotifications(this);
@@ -981,10 +986,13 @@ void HTMLMediaElement::RemovedFrom(ContainerNode& insertion_point) {
   if (auto* frame = insertion_point.GetDocument().GetFrame()) {
     frame->RemoveVisibilityObserver(this);
   }
-  if (insertion_point.isConnected() &&
-      RuntimeEnabledFeatures::ContentVisibilityMediaPlaybackEnabled()) {
-    if (auto* view = insertion_point.GetDocument().View()) {
-      view->UnregisterFromLifecycleNotifications(this);
+  if (insertion_point.isConnected()) {
+    RemoveAllTextTracksFromStyleEngine(insertion_point.GetDocument());
+    if (RuntimeEnabledFeatures::ContentVisibilityMediaPlaybackEnabled()) {
+      if (auto* view = insertion_point.GetDocument().View()) {
+        view->UnregisterFromLifecycleNotifications(this);
+        view->CancelOneShotPostLifecycleNotification(this);
+      }
     }
   }
 
@@ -2028,16 +2036,56 @@ void HTMLMediaElement::TextTrackModeChanged(TextTrack* track) {
     text_tracks_when_resource_selection_began_.push_back(track);
   }
 
-  if (track->IsRendered()) {
-    GetDocument().GetStyleEngine().AddTextTrack(track);
-  } else {
-    GetDocument().GetStyleEngine().RemoveTextTrack(track);
-  }
+  UpdateTextTrackStyleRegistration(*track);
 
   ConfigureTextTrackDisplay();
 
   DCHECK(textTracks()->Contains(track));
   textTracks()->ScheduleChangeEvent();
+}
+
+void HTMLMediaElement::TextTrackKindChanged(TextTrack* track) {
+  UpdateTextTrackStyleRegistration(*track);
+}
+
+void HTMLMediaElement::UpdateTextTrackStyleRegistration(TextTrack& track) {
+  StyleEngine& style_engine = GetDocument().GetStyleEngine();
+  if (isConnected() && GetDocument().IsActive() && track.IsRendered()) {
+    if (style_engine.AddTextTrack(track)) {
+      if (track.ClearMediaQueryRuleSets()) {
+        SetNeedsStyleRecalc(
+            kSubtreeStyleChange,
+            StyleChangeReasonForTracing::Create(style_change_reason::kShadow));
+      }
+    }
+  } else {
+    style_engine.RemoveTextTrack(track);
+  }
+}
+
+void HTMLMediaElement::AddRenderedTextTracksToStyleEngine() {
+  if (!text_tracks_ || !text_tracks_->length() || !GetDocument().IsActive()) {
+    return;
+  }
+  StyleEngine& style_engine = GetDocument().GetStyleEngine();
+  for (unsigned i = 0; i < text_tracks_->length(); ++i) {
+    TextTrack* track = text_tracks_->AnonymousIndexedGetter(i);
+    if (track->IsRendered()) {
+      if (style_engine.AddTextTrack(*track)) {
+        track->ClearMediaQueryRuleSets();
+      }
+    }
+  }
+}
+
+void HTMLMediaElement::RemoveAllTextTracksFromStyleEngine(Document& document) {
+  if (!text_tracks_ || !text_tracks_->length()) {
+    return;
+  }
+  StyleEngine& style_engine = document.GetStyleEngine();
+  for (unsigned i = 0; i < text_tracks_->length(); ++i) {
+    style_engine.RemoveTextTrack(*text_tracks_->AnonymousIndexedGetter(i));
+  }
 }
 
 void HTMLMediaElement::DisableAutomaticTextTrackSelection() {
@@ -3577,11 +3625,21 @@ void HTMLMediaElement::UpdateContentVisibilityState() {
 
   bool should_mute = false;
   if (isConnected()) {
-    // DOM mutation notifications (InsertedInto, RemovedFrom) run under
-    // SlotAssignmentRecalcForbiddenScope, where the flat-tree traversal below
-    // is not allowed. DidFinishPostLifecycleSteps recomputes the state once
-    // the tree is stable again.
-    if (GetDocument().IsSlotAssignmentRecalcForbidden()) {
+    // DOM mutation notifications (InsertedInto, RemovedFrom) and
+    // DisplayLockedStateChanged (during an ancestor frame's
+    // RunPostLifecycleSteps) run under SlotAssignmentRecalcForbiddenScope,
+    // where the flat-tree traversal below is not allowed.
+    // DidFinishPostLifecycleSteps recomputes the state once the tree is stable
+    // again; if this frame can be render-throttled (e.g. display-locked), the
+    // regular observer is suppressed, so request a one-shot kFireWhenThrottled
+    // notification.
+    if (SlotAssignmentRecalcForbiddenScope::IsForbidden()) {
+      if (LocalFrameView* frame_view = GetDocument().View();
+          frame_view && frame_view->CanThrottleRendering()) {
+        frame_view->RequestOneShotPostLifecycleNotification(
+            this, LocalFrameView::PostLifecycleNotificationBehavior::
+                      kFireWhenThrottled);
+      }
       return;
     }
     // A Picture-in-Picture video is presented in its own window, so a skipped
@@ -3871,6 +3929,9 @@ void HTMLMediaElement::DidAddTrackElement(HTMLTrackElement* track_element) {
     return;
 
   textTracks()->Append(text_track);
+  if (text_track->IsRendered()) {
+    UpdateTextTrackStyleRegistration(*text_track);
+  }
 
   // Do not schedule the track loading until parsing finishes so we don't start
   // before all tracks in the markup have been added.
@@ -3897,6 +3958,7 @@ void HTMLMediaElement::DidRemoveTrackElement(HTMLTrackElement* track_element) {
   // media element, then the user agent must remove the track element's
   // corresponding text track from the media element's list of text tracks.
   text_tracks_->Remove(text_track);
+  GetDocument().GetStyleEngine().RemoveTextTrack(*text_track);
 
   wtf_size_t index =
       text_tracks_when_resource_selection_began_.Find(text_track);
@@ -4494,6 +4556,7 @@ void HTMLMediaElement::
     media_player_observer_remote_set_->Value().Clear();
   }
 
+  is_encrypted_media_ = false;
   OnWebMediaPlayerCleared();
 }
 
@@ -5373,6 +5436,7 @@ void HTMLMediaElement::DidMediaMetadataChange(
   if (is_encrypted_media_changed) {
     UpdateVideoFrameAvailability();
   }
+  UpdateHardwareSecureVideoState();
 
   OnRemotePlaybackMetadataChange();
 }

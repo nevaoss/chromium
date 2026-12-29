@@ -66,6 +66,8 @@
 #import "ios/chrome/browser/data_sharing/model/data_sharing_service_factory.h"
 #import "ios/chrome/browser/default_browser/model/default_browser_interest_signals.h"
 #import "ios/chrome/browser/default_browser/model/promo_source.h"
+#import "ios/chrome/browser/default_browser/promo/model/default_browser_promo_scene_agent.h"
+#import "ios/chrome/browser/default_browser/promo/non_modal/model/non_modal_default_browser_promo_scheduler_scene_agent.h"
 #import "ios/chrome/browser/enterprise/data_protection/coordinator/data_protection_scene_agent.h"
 #import "ios/chrome/browser/enterprise/model/idle/idle_service.h"
 #import "ios/chrome/browser/enterprise/model/idle/idle_service_factory.h"
@@ -85,7 +87,6 @@
 #import "ios/chrome/browser/lens_overlay/model/lens_overlay_tab_helper.h"
 #import "ios/chrome/browser/level_up/model/level_up_scene_agent.h"
 #import "ios/chrome/browser/main/ui_bundled/browser_lifecycle_manager.h"
-#import "ios/chrome/browser/main/ui_bundled/default_browser_promo_scene_agent.h"
 #import "ios/chrome/browser/main/ui_bundled/incognito_blocker_scene_agent.h"
 #import "ios/chrome/browser/main/ui_bundled/ui_blocker_scene_agent.h"
 #import "ios/chrome/browser/main/ui_bundled/wrangled_browser.h"
@@ -110,7 +111,6 @@
 #import "ios/chrome/browser/screenshot/model/screenshot_delegate.h"
 #import "ios/chrome/browser/sessions/model/session_saving_scene_agent.h"
 #import "ios/chrome/browser/share_extension/model/share_extension_scene_agent.h"
-#import "ios/chrome/browser/shared/coordinator/default_browser_promo/non_modal_default_browser_promo_scheduler_scene_agent.h"
 #import "ios/chrome/browser/shared/coordinator/layout_guide/layout_guide_scene_agent.h"
 #import "ios/chrome/browser/shared/coordinator/scene/chrome_connection_options.h"
 #import "ios/chrome/browser/shared/coordinator/scene/scene_controller+OTRProfileDeletion.h"
@@ -584,7 +584,7 @@ UrlLoadParams UpdateParamsForDinoGame(UrlLoadParams params) {
 #pragma mark - NSObject
 
 - (void)dealloc {
-  CHECK(!self.browserLifecycleManager, base::NotFatalUntil::M152);
+  CHECK(!self.browserLifecycleManager);
 }
 
 #pragma mark - SceneStateObserver
@@ -1594,7 +1594,6 @@ UrlLoadParams UpdateParamsForDinoGame(UrlLoadParams params) {
   ChangeProfileReason reason;
   if (IsGoogleOneDeepLinkURL(net::GURLWithNSURL(context.context.URL),
                              nullptr)) {
-    CHECK(IsGoogleOneDeepLinkEnabled());
     reason = ChangeProfileReason::kForGoogleOneSettings;
   } else if ([self shareExtensionURLEligibleForAccountChange:context.context
                                                                  .URL]) {
@@ -1626,8 +1625,7 @@ UrlLoadParams UpdateParamsForDinoGame(UrlLoadParams params) {
       accountChanges++;
     } else {
       GURL googleOneGURL;
-      if (IsGoogleOneDeepLinkEnabled() &&
-          IsGoogleOneDeepLinkURL(net::GURLWithNSURL(context.URL),
+      if (IsGoogleOneDeepLinkURL(net::GURLWithNSURL(context.URL),
                                  &googleOneGURL)) {
         if (GoogleOneAccountFromURL(googleOneGURL).length > 0) {
           accountChanges++;
@@ -1658,8 +1656,7 @@ UrlLoadParams UpdateParamsForDinoGame(UrlLoadParams params) {
         [self shareExtensionURLEligibleForAccountChange:context.URL];
     GURL contextGURL = net::GURLWithNSURL(context.URL);
     GURL googleOneGURL;
-    BOOL isGoogleOne = IsGoogleOneDeepLinkEnabled() &&
-                       IsGoogleOneDeepLinkURL(contextGURL, &googleOneGURL);
+    BOOL isGoogleOne = IsGoogleOneDeepLinkURL(contextGURL, &googleOneGURL);
     if (!(isWidgetOrShare || isGoogleOne)) {
       continue;
     }

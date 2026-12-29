@@ -33,6 +33,7 @@
 
 #include "base/check_op.h"
 #include "base/compiler_specific.h"
+#include "base/containers/heap_array.h"
 #include "base/containers/span.h"
 #include "base/feature_list.h"
 #include "base/features.h"
@@ -44,6 +45,8 @@
 #include "base/strings/string_util.h"
 #include "base/types/to_address.h"
 #include "third_party/blink/public/common/features.h"
+#include "third_party/blink/renderer/platform/wtf/allocator/partitions.h"
+#include "third_party/blink/renderer/platform/wtf/atomic_operations.h"
 #include "third_party/blink/renderer/platform/wtf/text/atomic_string.h"
 #include "third_party/blink/renderer/platform/wtf/text/character_names.h"
 #include "third_party/blink/renderer/platform/wtf/text/string_buffer.h"
@@ -606,6 +609,28 @@ String TextCodecUtf8::Decode(base::span<const uint8_t> bytes,
       bytes.size() >= kDecodeMetricsMinInputBytes &&
           base::ShouldRecordSubsampledMetric(
               kDecodeMetricsSubsampleProbability));
+
+  // Under the V8 sandbox threat model, in-sandbox memory may be concurrently
+  // mutated by another thread while decoding (affecting both simdutf's
+  // multi-pass decode and the scalar path's multiple reads, such as
+  // base::FindFirstNonASCII() and DecodeNonAsciiSequence()). Copy into private
+  // out-of-sandbox memory once before decoding, using a stack buffer for small
+  // inputs to avoid heap allocation overhead.
+  constexpr size_t kSandboxStackCopyBytes = 4096;
+  STACK_UNINITIALIZED std::array<uint8_t, kSandboxStackCopyBytes>
+      sandbox_stack_copy;
+  base::HeapArray<uint8_t> sandbox_heap_copy;
+  if (Partitions::IsInV8Sandbox(bytes)) {
+    base::span<uint8_t> dst;
+    if (bytes.size() <= sandbox_stack_copy.size()) {
+      dst = base::span(sandbox_stack_copy).first(bytes.size());
+    } else {
+      sandbox_heap_copy = base::HeapArray<uint8_t>::Uninit(bytes.size());
+      dst = sandbox_heap_copy;
+    }
+    MemcpyFromUntrustedSharedMemory(dst, bytes);
+    bytes = dst;
+  }
 
   const bool do_flush = flush != FlushBehavior::kDoNotFlush;
   if (bytes.size() >= kSimdutfMinInputBytes && IsSimdutfEnabled()) {

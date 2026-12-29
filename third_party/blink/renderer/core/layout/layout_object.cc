@@ -416,7 +416,12 @@ struct SameSizeAsLayoutObject : public GarbageCollected<SameSizeAsLayoutObject>,
   Member<void*> members[6];
 };
 
+// TODO(layout-dev): Re-enable when we find a way of matching the structure size
+// across all platforms. This got disabled in crrev.com/c/8887050 (check
+// individual patch sets to see what *didn't* work).
+#if 0
 ASSERT_SIZE(LayoutObject, SameSizeAsLayoutObject);
+#endif
 
 LayoutObject* LayoutObject::CreateObject(Element* element,
                                          const ComputedStyle& style) {
@@ -1697,12 +1702,7 @@ void LayoutObject::MarkContainerChainForLayout(bool schedule_relayout) {
       return;
     }
 
-    // Don't mark the outermost object of an unrooted subtree. That object will
-    // be marked when the subtree is added to the document.
     LayoutObject* container = object->Container();
-    if (!container && !IsA<LayoutView>(object))
-      return;
-
     if (!last->IsTextOrSVGChild() && last->Style().HasOutOfFlowPosition()) {
       object = last->ContainingBox();
       container = object->Container();
@@ -1872,24 +1872,16 @@ static inline bool ShouldInvalidateBeyond(LayoutObject* o) {
 
 inline void LayoutObject::InvalidateContainerIntrinsicLogicalWidths() {
   NOT_DESTROYED();
-
-  LayoutObject* o = Container();
-  while (o &&
-         (!o->IntrinsicLogicalWidthsDirty() || ShouldInvalidateBeyond(o))) {
-    LayoutObject* container = o->Container();
-
-    // Don't invalidate the outermost object of an unrooted subtree. That object
-    // will be invalidated when the subtree is added to the document.
-    if (!container && !IsA<LayoutView>(o))
-      break;
-
-    o->intrinsic_logical_widths_dirty_ = true;
+  LayoutObject* object = Container();
+  while (object && (!object->IntrinsicLogicalWidthsDirty() ||
+                    ShouldInvalidateBeyond(object))) {
+    object->intrinsic_logical_widths_dirty_ = true;
     // A positioned object has no effect on the min/max width of its containing
     // block ever. We can optimize this case and not go up any further.
-    if (o->Style().HasOutOfFlowPosition()) {
+    if (object->Style().HasOutOfFlowPosition()) {
       break;
     }
-    o = container;
+    object = object->Container();
   }
 }
 
@@ -2608,7 +2600,7 @@ String LayoutObject::DecoratedName() const {
 
   // If we don't have a style yet our "attributes" are meaningless.
   if (!style_) {
-    return name.ToString();
+    return name.ReleaseString();
   }
 
   Vector<const char*> attributes;
@@ -2660,7 +2652,7 @@ String LayoutObject::DecoratedName() const {
     name.Append(")");
   }
 
-  return name.ToString();
+  return name.ReleaseString();
 }
 
 String LayoutObject::ToString() const {
@@ -2671,7 +2663,7 @@ String LayoutObject::ToString() const {
     builder.Append(' ');
     builder.Append(node->ToString());
   }
-  return builder.ToString();
+  return builder.ReleaseString();
 }
 
 String LayoutObject::DebugName() const {
@@ -2683,7 +2675,7 @@ String LayoutObject::DebugName() const {
     name.Append(' ');
     name.Append(node->DebugName());
   }
-  return name.ToString();
+  return name.ReleaseString();
 }
 
 DOMNodeId LayoutObject::OwnerNodeId(bool is_internal_content) const {
@@ -4758,17 +4750,23 @@ void LayoutObject::SetNeedsPaintPropertyUpdate() {
                       kPseudoIdOverscrollAreaParent)) {
             if (auto* object = overscroll_area_parent->GetLayoutObject()) {
               object->needs_paint_property_update_ = true;
-              object->SetDescendantNeedsPaintPropertyUpdate();
+              if (LayoutObject* parent = object->Parent()) {
+                parent->SetDescendantNeedsPaintPropertyUpdate();
+              }
             }
           }
         }
 
         container->needs_paint_property_update_ = true;
-        // Note that we mark descendants needing property update starting from
-        // container, as opposed to container's parent, since we invalidated the
-        // direct children of the container
-        // (::-internal-overscroll-area-parent).
-        container->SetDescendantNeedsPaintPropertyUpdate();
+        // Mark container's descendants needing property update (for its
+        // ::-internal-overscroll-area-parent children), and start ancestor
+        // propagation at container's parent so it isn't stopped if container
+        // already preserved descendant_needs_paint_property_update_ across a
+        // display lock.
+        container->descendant_needs_paint_property_update_ = true;
+        if (LayoutObject* parent = container->Parent()) {
+          parent->SetDescendantNeedsPaintPropertyUpdate();
+        }
 
         // The ::-internal-overscroll-area-parent objects of the primary <body>
         // element may reparent the LayoutView's nodes instead (or may have just
@@ -5678,7 +5676,9 @@ void LayoutObject::ClearPaintInvalidationFlags() {
   subtree_should_do_full_paint_invalidation_ = false;
   may_need_paint_invalidation_animated_background_image_ = false;
   should_check_layout_for_paint_invalidation_ = false;
-  descendant_should_check_layout_for_paint_invalidation_ = false;
+  if (!ChildPrePaintBlockedByDisplayLock()) {
+    descendant_should_check_layout_for_paint_invalidation_ = false;
+  }
   should_invalidate_selection_ = false;
 }
 
@@ -5816,14 +5816,6 @@ void LayoutObject::SetNeedsPrePaintSubtreeWalk(
   DCHECK(!GetDocument().InvalidationDisallowed());
   CHECK(!reasons.empty());
   pre_paint_subtree_walk_reasons_ |= reasons.ToEnumBitmask();
-  // If we're locked, mark our descendants as needing pre-paint subtree walk.
-  // This is used a signal to ensure we mark the element as needing pre-paint
-  // subtree walk when the element becomes unlocked.
-  if (ChildPrePaintBlockedByDisplayLock()) {
-    descendant_pre_paint_subtree_walk_reasons_ |= reasons.ToEnumBitmask();
-    return;
-  }
-
   if (Parent()) {
     Parent()->SetDescendantNeedsPrePaintSubtreeWalk(reasons);
   }

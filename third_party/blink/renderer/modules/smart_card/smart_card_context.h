@@ -92,6 +92,9 @@ class MODULES_EXPORT SmartCardContext final : public ScriptWrappable,
       const String& reader_name) const;
 
  private:
+  // Observes an in-progress SmartCardContext::Release() call.
+  class ReleaseOperation;
+
   // Sets the PC/SC operation that is in progress in this context.
   // CHECKs that there was no operation in progress.
   void SetOperationInProgress(ScriptPromiseResolverBase*);
@@ -114,9 +117,20 @@ class MODULES_EXPORT SmartCardContext final : public ScriptWrappable,
   void OnConnectDone(ScriptPromiseResolver<SmartCardConnectResult>* resolver,
                      const String& reader_name,
                      device::mojom::blink::SmartCardConnectResultPtr result);
+  void OnReleaseDone(ScriptPromiseResolver<IDLUndefined>* resolver,
+                     device::mojom::blink::SmartCardResultPtr result);
+  void OnReleaseObserverDisconnected(
+      ScriptPromiseResolver<IDLUndefined>* resolver);
 
   HeapMojoRemote<device::mojom::blink::SmartCardContext> scard_context_;
-  // The currently ongoing request, if any.
+  // The currently ongoing request, if any. Non-null while
+  // SmartCardContext.[[operationInProgress]] is true:
+  // https://wicg.github.io/web-smart-card/#smartcardcontext-operationinprogress
+  // Pending Mojo reply callbacks (and ReleaseOperation's observer disconnect
+  // handler) hold persistent references to this context or to one of its
+  // connections, so the context isn't garbage collected while an operation is
+  // in progress, as required by
+  // https://wicg.github.io/web-smart-card/#smartcardcontext-release
   Member<ScriptPromiseResolverBase> request_;
 
   // Whether request_ comes from a blink::SmartCardConnection.
@@ -126,6 +140,8 @@ class MODULES_EXPORT SmartCardContext final : public ScriptWrappable,
   // https://wicg.github.io/web-smart-card/#smartcardcontext-connections
   HeapLinkedHashSet<WeakMember<SmartCardConnection>> connections_;
 
+  // SmartCardContext.[[activeReaderTransactions]]:
+  // https://wicg.github.io/web-smart-card/#smartcardcontext-activereadertransactions
   // The connection that currently has an active transaction on a given reader.
   // It uses WeakMember to avoid preventing garbage collection of connections
   // that are no longer referenced by JS, although a pending transaction promise

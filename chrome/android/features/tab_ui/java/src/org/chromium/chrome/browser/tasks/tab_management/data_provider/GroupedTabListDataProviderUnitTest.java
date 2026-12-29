@@ -604,7 +604,9 @@ public class GroupedTabListDataProviderUnitTest extends TabListDataProviderTestB
         // The group is collapsed while the closure of TAB2 is pending.
         mCollapsed.put(TAB_GROUP_ID, /* value= */ true);
         mTabGroupObserver.didChangeTabGroupCollapsed(
-                TAB_GROUP_ID, /* isCollapsed= */ true, /* animate= */ false);
+                TabGroupId.fromRawToken(TAB_GROUP_ID),
+                /* isCollapsed= */ true,
+                /* animate= */ false);
         clearInvocations(mObserver);
 
         undoCloseTab(mTab2, /* modelIndex= */ 1);
@@ -921,7 +923,8 @@ public class GroupedTabListDataProviderUnitTest extends TabListDataProviderTestB
         groupTabs(TAB_GROUP_ID, mTab1, mTab2);
         setUpProviderWithTabs(/* supportsGroupExpansion= */ false, mTab1, mTab2);
 
-        mTabGroupObserver.didChangeTabGroupColor(TAB_GROUP_ID, TabGroupColorId.BLUE);
+        mTabGroupObserver.didChangeTabGroupColor(
+                TabGroupId.fromRawToken(TAB_GROUP_ID), TabGroupColorId.BLUE);
 
         verify(mObserver)
                 .onItemUpdated(
@@ -935,7 +938,8 @@ public class GroupedTabListDataProviderUnitTest extends TabListDataProviderTestB
     public void testDidChangeTabGroupColor_UnknownGroup_NoOps() {
         setUpProviderWithTabs(/* supportsGroupExpansion= */ false, mTab1);
 
-        mTabGroupObserver.didChangeTabGroupColor(TAB_GROUP_ID, TabGroupColorId.BLUE);
+        mTabGroupObserver.didChangeTabGroupColor(
+                TabGroupId.fromRawToken(TAB_GROUP_ID), TabGroupColorId.BLUE);
 
         verifyNoMoreInteractions(mObserver);
         assertItems(item(TAB1_ID));
@@ -947,7 +951,9 @@ public class GroupedTabListDataProviderUnitTest extends TabListDataProviderTestB
         setUpProviderWithTabs(/* supportsGroupExpansion= */ false, mTab1, mTab2);
 
         mTabGroupObserver.didChangeTabGroupCollapsed(
-                TAB_GROUP_ID, /* isCollapsed= */ false, /* animate= */ false);
+                TabGroupId.fromRawToken(TAB_GROUP_ID),
+                /* isCollapsed= */ false,
+                /* animate= */ false);
 
         verifyNoMoreInteractions(mObserver);
         assertItems(group(TAB_GROUP_ID, /* isSelected= */ false, /* isCollapsed= */ true));
@@ -965,7 +971,9 @@ public class GroupedTabListDataProviderUnitTest extends TabListDataProviderTestB
 
         mCollapsed.put(TAB_GROUP_ID, /* value= */ true);
         mTabGroupObserver.didChangeTabGroupCollapsed(
-                TAB_GROUP_ID, /* isCollapsed= */ true, /* animate= */ false);
+                TabGroupId.fromRawToken(TAB_GROUP_ID),
+                /* isCollapsed= */ true,
+                /* animate= */ false);
 
         verify(mObserver)
                 .onItemUpdated(
@@ -986,7 +994,9 @@ public class GroupedTabListDataProviderUnitTest extends TabListDataProviderTestB
 
         mCollapsed.put(TAB_GROUP_ID, /* value= */ false);
         mTabGroupObserver.didChangeTabGroupCollapsed(
-                TAB_GROUP_ID, /* isCollapsed= */ false, /* animate= */ false);
+                TabGroupId.fromRawToken(TAB_GROUP_ID),
+                /* isCollapsed= */ false,
+                /* animate= */ false);
 
         verify(mObserver)
                 .onItemUpdated(
@@ -1010,7 +1020,9 @@ public class GroupedTabListDataProviderUnitTest extends TabListDataProviderTestB
         setUpProviderWithTabs(/* supportsGroupExpansion= */ true, mTab1, mTab2);
 
         mTabGroupObserver.didChangeTabGroupCollapsed(
-                TAB_GROUP_ID, /* isCollapsed= */ true, /* animate= */ false);
+                TabGroupId.fromRawToken(TAB_GROUP_ID),
+                /* isCollapsed= */ true,
+                /* animate= */ false);
 
         verifyNoMoreInteractions(mObserver);
         assertItems(group(TAB_GROUP_ID, /* isSelected= */ false, /* isCollapsed= */ true));
@@ -1021,7 +1033,9 @@ public class GroupedTabListDataProviderUnitTest extends TabListDataProviderTestB
         setUpProviderWithTabs(/* supportsGroupExpansion= */ true, mTab1);
 
         mTabGroupObserver.didChangeTabGroupCollapsed(
-                TAB_GROUP_ID, /* isCollapsed= */ true, /* animate= */ false);
+                TabGroupId.fromRawToken(TAB_GROUP_ID),
+                /* isCollapsed= */ true,
+                /* animate= */ false);
 
         verifyNoMoreInteractions(mObserver);
         assertItems(item(TAB1_ID));

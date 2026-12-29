@@ -140,7 +140,7 @@ BASE_FEATURE(kWaylandTextInputV3, base::FEATURE_ENABLED_BY_DEFAULT);
 #endif  // BUILDFLAG(IS_WEBOS)
 
 // Controls whether Wayland session management protocol is enabled.
-BASE_FEATURE(kWaylandSessionManagement, base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kWaylandSessionManagement, base::FEATURE_ENABLED_BY_DEFAULT);
 
 // Controls whether external begin frames are driven by Wayland frame callbacks.
 BASE_FEATURE(kWaylandExternalBeginFrameSource,

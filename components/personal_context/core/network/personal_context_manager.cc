@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <memory>
 #include <optional>
+#include <string>
 #include <utility>
 
 #include "base/check.h"
@@ -41,20 +42,14 @@ constexpr char kContextMemoryServiceBaseUrl[] =
     "https://contextmemoryservice.pa.googleapis.com/v1";
 
 // Returns the base URL of the Context Memory Service. If the
-// `kContextMemoryServiceBaseUrlSwitch` is set, its value is returned. If the
-// `kContextMemoryServiceBaseUrlParam` feature parameter is set, its value is
-// returned. Otherwise, the production URL is returned.
+// `kContextMemoryServiceBaseUrlSwitch` is set, its value is returned.
+// Otherwise, the production URL is returned.
 GURL GetContextMemoryServiceBaseUrl() {
   base::CommandLine* command_line = base::CommandLine::ForCurrentProcess();
   if (command_line->HasSwitch(
           features::debug::kContextMemoryServiceBaseUrlSwitch)) {
     return GURL(command_line->GetSwitchValueASCII(
         features::debug::kContextMemoryServiceBaseUrlSwitch));
-  }
-  const std::string base_url_override =
-      features::debug::kContextMemoryServiceBaseUrlParam.Get();
-  if (!base_url_override.empty()) {
-    return GURL(base_url_override);
   }
 
   return GURL(kContextMemoryServiceBaseUrl);
@@ -121,10 +116,16 @@ void RecordFetchContextResultHistogram(proto::ContextMemoryFeature feature,
 
 void RecordFetchContextLatencyHistogram(proto::ContextMemoryFeature feature,
                                         base::TimeDelta latency) {
-  base::UmaHistogramMediumTimes(
+  const std::string name =
       base::StrCat({"PersonalContext.FetchContext.Latency.",
-                    GetStringNameForContextMemoryFeature(feature)}),
-      latency);
+                    GetStringNameForContextMemoryFeature(feature)});
+  // Project Resume requests take minutes, which is more than the 3 minutes
+  // that `UmaHistogramMediumTimes()` covers.
+  if (feature == proto::CONTEXT_MEMORY_FEATURE_PROJECT_RESUME) {
+    base::UmaHistogramLongTimes100(name, latency);
+    return;
+  }
+  base::UmaHistogramMediumTimes(name, latency);
 }
 
 void RecordFetchPiiEntitiesResultHistogram(proto::ContextMemoryFeature feature,

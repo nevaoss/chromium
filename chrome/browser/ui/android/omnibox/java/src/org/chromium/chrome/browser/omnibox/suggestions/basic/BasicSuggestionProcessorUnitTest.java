@@ -360,7 +360,9 @@ public class BasicSuggestionProcessorUnitTest {
         mProcessor.onNativeInitialized();
         for (int[] testCase : testCases) {
             createSearchSuggestion(testCase[0], "");
-            assertTrue(mModel.get(SuggestionViewProperties.IS_SEARCH_SUGGESTION));
+            assertEquals(
+                    SuggestionViewProperties.TextLine2ContentDisplayType.DESCRIPTION,
+                    mModel.get(SuggestionViewProperties.TEXT_LINE_2_CONTENT_DISPLAY_TYPE));
             assertSuggestionTypeAndIcon(testCase[0], testCase[1]);
         }
     }
@@ -390,7 +392,11 @@ public class BasicSuggestionProcessorUnitTest {
         mProcessor.onNativeInitialized();
         for (int[] testCase : testCases) {
             createUrlSuggestion(testCase[0], "");
-            assertFalse(mModel.get(SuggestionViewProperties.IS_SEARCH_SUGGESTION));
+            assertEquals(
+                    testCase[0] == OmniboxSuggestionType.DOCUMENT_SUGGESTION
+                            ? SuggestionViewProperties.TextLine2ContentDisplayType.DESCRIPTION
+                            : SuggestionViewProperties.TextLine2ContentDisplayType.URL,
+                    mModel.get(SuggestionViewProperties.TEXT_LINE_2_CONTENT_DISPLAY_TYPE));
             assertSuggestionTypeAndIcon(testCase[0], testCase[1]);
         }
     }
@@ -422,7 +428,11 @@ public class BasicSuggestionProcessorUnitTest {
         mProcessor.onNativeInitialized();
         for (int[] testCase : testCases) {
             createUrlSuggestion(testCase[0], "");
-            assertFalse(mModel.get(SuggestionViewProperties.IS_SEARCH_SUGGESTION));
+            assertEquals(
+                    testCase[0] == OmniboxSuggestionType.DOCUMENT_SUGGESTION
+                            ? SuggestionViewProperties.TextLine2ContentDisplayType.DESCRIPTION
+                            : SuggestionViewProperties.TextLine2ContentDisplayType.URL,
+                    mModel.get(SuggestionViewProperties.TEXT_LINE_2_CONTENT_DISPLAY_TYPE));
             assertSuggestionTypeAndIcon(testCase[0], testCase[1]);
         }
     }
@@ -443,7 +453,9 @@ public class BasicSuggestionProcessorUnitTest {
             mSuggestion = createSuggestionBuilder(testCase[0], "").addSubtype(143).build();
             mModel = mProcessor.createModel();
             mProcessor.populateModel(mInput, mSuggestion, mModel, 0);
-            assertTrue(mModel.get(SuggestionViewProperties.IS_SEARCH_SUGGESTION));
+            assertEquals(
+                    SuggestionViewProperties.TextLine2ContentDisplayType.DESCRIPTION,
+                    mModel.get(SuggestionViewProperties.TEXT_LINE_2_CONTENT_DISPLAY_TYPE));
             assertSuggestionTypeAndIcon(testCase[0], testCase[1]);
         }
     }
@@ -473,8 +485,8 @@ public class BasicSuggestionProcessorUnitTest {
                         Map.entry(IconType.PHOTO_SPARK, R.drawable.ic_photo_spark_24dp),
                         Map.entry(IconType.BOLT, R.drawable.bolt_24dp),
                         Map.entry(IconType.IMAGE_CREATE, R.drawable.image_create_24dp),
-                        Map.entry(
-                                IconType.PROMPT_SUGGESTION, R.drawable.ic_prompt_suggestion_24dp));
+                        Map.entry(IconType.PROMPT_SUGGESTION, R.drawable.ic_prompt_suggestion_24dp),
+                        Map.entry(IconType.SCHEDULE_AUTO, R.drawable.ic_schedule_auto_24dp));
 
         for (@IconType int iconType = IconType.MIN_VALUE;
                 iconType <= IconType.MAX_VALUE;
@@ -485,6 +497,24 @@ public class BasicSuggestionProcessorUnitTest {
                     (int) resourceMap.get(iconType),
                     mProcessor.getFallbackIconFromIconType(iconType));
         }
+    }
+
+    @Test
+    public void scheduleAutoTypeIcon_replacesHistoryIconOfPersonalizedSuggestion() {
+        mProcessor.onNativeInitialized();
+        mSuggestion =
+                createSuggestionBuilder(
+                                OmniboxSuggestionType.SEARCH_SUGGEST_PERSONALIZED,
+                                "quadratic formula calculator")
+                        .setIsSearch(true)
+                        .setIconType(SuggestTemplateInfo.IconType.SCHEDULE_AUTO)
+                        .build();
+        mModel = mProcessor.createModel();
+        mProcessor.populateModel(mInput, mSuggestion, mModel, 0);
+
+        OmniboxDrawableState icon = mModel.get(BaseSuggestionViewProperties.ICON);
+        assertEquals(R.drawable.ic_schedule_auto_24dp, icon.resourceIdForTesting);
+        assertTrue(icon.allowTint);
     }
 
     @Test
@@ -514,6 +544,50 @@ public class BasicSuggestionProcessorUnitTest {
         assertEquals(1, actions.size());
         final OmniboxDrawableState iconState = actions.get(0).icon;
         assertEquals(R.drawable.btn_suggestion_refine_up, iconState.resourceIdForTesting);
+    }
+
+    @Test
+    public void navigationArrow_replacesRefineButton() {
+        mProcessor.onNativeInitialized();
+        var template =
+                SuggestTemplateInfo.newBuilder()
+                        .setActionIcon(SuggestTemplateInfo.ActionIconType.NAVIGATION_ARROW)
+                        .build();
+        mSuggestion =
+                createSuggestionBuilder(OmniboxSuggestionType.SEARCH_SUGGEST, "query")
+                        .setIsSearch(true)
+                        .setSerializedSuggestTemplate(template.toByteArray())
+                        .build();
+        mModel = mProcessor.createModel();
+        mProcessor.populateModel(mInput, mSuggestion, mModel, 0);
+
+        // Nothing on the right reacts to taps, so tapping the arrow opens the suggestion.
+        assertNull(mModel.get(BaseSuggestionViewProperties.ACTION_BUTTONS));
+        OmniboxDrawableState arrow = mModel.get(BaseSuggestionViewProperties.END_ICON);
+        assertNotNull(arrow);
+        assertEquals(R.drawable.outline_chevron_right_24dp, arrow.resourceIdForTesting);
+        assertTrue(arrow.allowTint);
+    }
+
+    @Test
+    public void navigationArrow_shownForNonRefineableSuggestions() {
+        mProcessor.onNativeInitialized();
+        var template =
+                SuggestTemplateInfo.newBuilder()
+                        .setActionIcon(SuggestTemplateInfo.ActionIconType.NAVIGATION_ARROW)
+                        .build();
+        mSuggestion =
+                createSuggestionBuilder(OmniboxSuggestionType.SEARCH_WHAT_YOU_TYPED, "query")
+                        .setIsSearch(true)
+                        .setSerializedSuggestTemplate(template.toByteArray())
+                        .build();
+        assertFalse(mSuggestion.isRefineable());
+        mModel = mProcessor.createModel();
+        mProcessor.populateModel(mInput, mSuggestion, mModel, 0);
+
+        OmniboxDrawableState arrow = mModel.get(BaseSuggestionViewProperties.END_ICON);
+        assertNotNull(arrow);
+        assertEquals(R.drawable.outline_chevron_right_24dp, arrow.resourceIdForTesting);
     }
 
     @Test
@@ -641,14 +715,14 @@ public class BasicSuggestionProcessorUnitTest {
     public void vectorIcons_shownAsMediumIconsWhenEnabled() {
         mProcessor.onNativeInitialized();
         mIsBookmarked.mState = true;
-        int sizeDp = mResourceProvider.getEdgeSizeDp(IconSize.MEDIUM);
+        int sizePx = mResourceProvider.getEdgeSize(IconSize.MEDIUM);
         doReturn(new BitmapDrawable(ContextUtils.getApplicationContext().getResources(), mBitmap))
                 .when(mImageSupplier)
-                .getVectorIcon(any(), eq(true), eq(sizeDp));
+                .getVectorIcon(any(), eq(true), eq(sizePx));
 
         createUrlSuggestion(OmniboxSuggestionType.URL_WHAT_YOU_TYPED, "");
 
-        verify(mImageSupplier).getVectorIcon(eq(mSuggestion), eq(true), eq(sizeDp));
+        verify(mImageSupplier).getVectorIcon(eq(mSuggestion), eq(true), eq(sizePx));
         OmniboxDrawableState icon = mModel.get(BaseSuggestionViewProperties.ICON);
         assertNotNull(icon);
         assertEquals(IconSize.MEDIUM, icon.size);
@@ -660,10 +734,10 @@ public class BasicSuggestionProcessorUnitTest {
     @EnableFeatures(OmniboxFeatureList.OMNIBOX_NATIVE_VECTOR_ICONS)
     public void vectorIcons_doNotOverrideSuggestionImages() {
         mProcessor.onNativeInitialized();
-        int sizeDp = mResourceProvider.getEdgeSizeDp(IconSize.MEDIUM);
+        int sizePx = mResourceProvider.getEdgeSize(IconSize.MEDIUM);
         doReturn(new BitmapDrawable(ContextUtils.getApplicationContext().getResources(), mBitmap))
                 .when(mImageSupplier)
-                .getVectorIcon(any(), eq(false), eq(sizeDp));
+                .getVectorIcon(any(), eq(false), eq(sizePx));
         // Simulate an image served synchronously from the in-memory cache.
         Drawable image = new ColorDrawable(0xFF0000FF);
         doAnswer(
@@ -714,6 +788,15 @@ public class BasicSuggestionProcessorUnitTest {
         mProcessor.populateModel(mInput, mSuggestion, mModel, 0);
 
         verify(mImageSupplier, never()).getVectorIcon(any(), anyBoolean(), anyInt());
+    }
+
+    @Test
+    public void populateModel_documentSuggestionSetsDescriptionChoice() {
+        createUrlSuggestion(OmniboxSuggestionType.DOCUMENT_SUGGESTION, "Doc");
+
+        assertEquals(
+                SuggestionViewProperties.TextLine2ContentDisplayType.DESCRIPTION,
+                mModel.get(SuggestionViewProperties.TEXT_LINE_2_CONTENT_DISPLAY_TYPE));
     }
 
     @Test

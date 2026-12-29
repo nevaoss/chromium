@@ -11,6 +11,7 @@
 #include "base/containers/flat_set.h"
 #include "base/memory/raw_ptr.h"
 #include "base/no_destructor.h"
+#include "base/notreached.h"
 #include "base/scoped_multi_source_observation.h"
 #include "ui/aura/client/aura_constants.h"
 #include "ui/aura/env.h"
@@ -73,6 +74,20 @@ bool IsFullscreenOrMaximized(const aura::Window* window) {
       window->GetProperty(aura::client::kShowStateKey);
   return show_state == ui::mojom::WindowShowState::kFullscreen ||
          show_state == ui::mojom::WindowShowState::kMaximized;
+}
+
+ui::decoration::HighlightBorder::InsetsType ToHighlightBorderInsetsType(
+    HighlightBorderType type) {
+  switch (type) {
+    case HighlightBorderType::kInside:
+      return ui::decoration::HighlightBorder::InsetsType::kNoInsets;
+    case HighlightBorderType::kCentered:
+      return ui::decoration::HighlightBorder::InsetsType::kHalfInsets;
+    case HighlightBorderType::kOutside:
+      return ui::decoration::HighlightBorder::InsetsType::kFullInsets;
+    case HighlightBorderType::kNone:
+      NOTREACHED();
+  }
 }
 
 }  // namespace
@@ -237,14 +252,9 @@ void DecorationController::Impl::OnWindowPropertyChanged(aura::Window* window,
   bool decoration_will_change = false;
   if (key == kShadowElevationKey) {
     decoration_will_change = window->GetProperty(kShadowElevationKey) != old;
-  } else if (key == kWindowHasHighlightBorderKey) {
-    decoration_will_change =
-        window->GetProperty(kWindowHasHighlightBorderKey) !=
-        static_cast<bool>(old);
-  } else if (key == kWindowHighlightBorderInsetsKey) {
-    decoration_will_change =
-        window->GetProperty(kWindowHighlightBorderInsetsKey) !=
-        static_cast<ui::decoration::HighlightBorder::InsetsType>(old);
+  } else if (key == kWindowHighlightBorderKey) {
+    decoration_will_change = window->GetProperty(kWindowHighlightBorderKey) !=
+                             static_cast<HighlightBorderType>(old);
   } else if (key == aura::client::kShowStateKey) {
     decoration_will_change = window->GetProperty(aura::client::kShowStateKey) !=
                              static_cast<ui::mojom::WindowShowState>(old);
@@ -348,7 +358,8 @@ bool DecorationController::Impl::ShouldShowHighlightBorderForWindow(
     return false;
   }
 
-  return window->GetProperty(kWindowHasHighlightBorderKey);
+  return window->GetProperty(kWindowHighlightBorderKey) !=
+         HighlightBorderType::kNone;
 }
 
 void DecorationController::Impl::OnWindowOcclusionChanged(
@@ -410,12 +421,14 @@ void DecorationController::Impl::HandlePossibleDecorationVisibilityChange(
       decoration->GetSourceAs<ui::decoration::ShadowWithHighlightBorder>();
   CHECK(source);
 
+  const bool had_shadow = source->shadow()->elevation() > 0;
   source->shadow()->SetElevation(
       should_show_shadow ? GetShadowElevationForActiveState(window) : 0);
 
   if (should_show_highlight_border) {
     const ui::decoration::HighlightBorder::InsetsType insets_type =
-        window->GetProperty(kWindowHighlightBorderInsetsKey);
+        ToHighlightBorderInsetsType(
+            window->GetProperty(kWindowHighlightBorderKey));
     if (!source->highlight_border()) {
       source->SetHighlightBorder(
           std::make_unique<ui::decoration::HighlightBorder>(
@@ -426,6 +439,10 @@ void DecorationController::Impl::HandlePossibleDecorationVisibilityChange(
       }
     } else {
       source->highlight_border()->SetInsetsType(insets_type);
+      const bool has_shadow = source->shadow()->elevation() > 0;
+      if (had_shadow != has_shadow && delegate_) {
+        delegate_->ApplyColorThemeToWindowDecoration(window);
+      }
     }
   } else if (source->highlight_border()) {
     source->SetHighlightBorder(nullptr);
@@ -549,10 +566,13 @@ DecorationController::GenerateShadowColorsMap(
 }
 
 std::pair<SkColor, SkColor> DecorationController::GetHighlightBorderColors(
-    const ui::ColorProvider* color_provider) {
+    const ui::ColorProvider* color_provider,
+    bool has_shadow) {
 #if BUILDFLAG(IS_CHROMEOS)
   return {color_provider->GetColor(ui::kColorCrosSystemHighlight),
-          color_provider->GetColor(ui::kColorCrosSystemHighlightBorder1)};
+          color_provider->GetColor(has_shadow
+                                       ? ui::kColorCrosSystemHighlightBorder1
+                                       : ui::kColorCrosSystemHighlightBorder)};
 #else
   return {kDefaultHighlightColor, kDefaultBorderColor};
 #endif

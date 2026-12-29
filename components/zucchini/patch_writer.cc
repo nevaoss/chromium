@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <utility>
 
 #include "base/numerics/checked_math.h"
 #include "base/numerics/safe_conversions.h"
@@ -71,6 +72,7 @@ EquivalenceSink::EquivalenceSink(const std::vector<uint8_t>& src_skip,
     : src_skip_(src_skip), dst_skip_(dst_skip), copy_count_(copy_count) {}
 
 EquivalenceSink::EquivalenceSink(EquivalenceSink&&) = default;
+EquivalenceSink& EquivalenceSink::operator=(EquivalenceSink&&) = default;
 EquivalenceSink::~EquivalenceSink() = default;
 
 void EquivalenceSink::PutNext(const Equivalence& equivalence) {
@@ -115,6 +117,7 @@ ExtraDataSink::ExtraDataSink(const std::vector<uint8_t>& extra_data)
     : extra_data_(extra_data) {}
 
 ExtraDataSink::ExtraDataSink(ExtraDataSink&&) = default;
+ExtraDataSink& ExtraDataSink::operator=(ExtraDataSink&&) = default;
 ExtraDataSink::~ExtraDataSink() = default;
 
 void ExtraDataSink::PutNext(ConstBufferView region) {
@@ -137,6 +140,7 @@ RawDeltaSink::RawDeltaSink(const std::vector<uint8_t>& raw_delta_skip,
     : raw_delta_skip_(raw_delta_skip), raw_delta_diff_(raw_delta_diff) {}
 
 RawDeltaSink::RawDeltaSink(RawDeltaSink&&) = default;
+RawDeltaSink& RawDeltaSink::operator=(RawDeltaSink&&) = default;
 RawDeltaSink::~RawDeltaSink() = default;
 
 void RawDeltaSink::PutNext(const RawDeltaUnit& delta) {
@@ -168,6 +172,8 @@ ReferenceDeltaSink::ReferenceDeltaSink(
     : reference_delta_(reference_delta) {}
 
 ReferenceDeltaSink::ReferenceDeltaSink(ReferenceDeltaSink&&) = default;
+ReferenceDeltaSink& ReferenceDeltaSink::operator=(ReferenceDeltaSink&&) =
+    default;
 ReferenceDeltaSink::~ReferenceDeltaSink() = default;
 
 void ReferenceDeltaSink::PutNext(int32_t diff) {
@@ -189,6 +195,7 @@ TargetSink::TargetSink(const std::vector<uint8_t>& extra_targets)
     : extra_targets_(extra_targets) {}
 
 TargetSink::TargetSink(TargetSink&&) = default;
+TargetSink& TargetSink::operator=(TargetSink&&) = default;
 TargetSink::~TargetSink() = default;
 
 void TargetSink::PutNext(uint32_t target) {
@@ -216,6 +223,8 @@ PatchElementWriter::PatchElementWriter(ElementMatch element_match)
     : element_match_(element_match) {}
 
 PatchElementWriter::PatchElementWriter(PatchElementWriter&&) = default;
+PatchElementWriter& PatchElementWriter::operator=(PatchElementWriter&&) =
+    default;
 PatchElementWriter::~PatchElementWriter() = default;
 
 size_t PatchElementWriter::SerializedSize() const {
@@ -272,7 +281,7 @@ EnsemblePatchWriter::EnsemblePatchWriter(ConstBufferView old_image,
   header_.new_crc = CalculateCrc32(new_image);
 }
 
-void EnsemblePatchWriter::AddElement(PatchElementWriter&& patch_element) {
+void EnsemblePatchWriter::AddElement(PatchElementWriter patch_element) {
   DCHECK(patch_element.new_element().offset == current_dst_offset_);
   current_dst_offset_ = patch_element.new_element().EndOffset();
   elements_.push_back(std::move(patch_element));

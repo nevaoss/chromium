@@ -96,11 +96,23 @@ IN_PROC_BROWSER_TEST_F(WebUiToolbarReducedMotionJsTest, AppMenuButton) {
 }
 
 IN_PROC_BROWSER_TEST_F(WebUiToolbarNoReducedMotionJsTest, AvatarButton) {
-  RunTest("webui_toolbar/avatar_button_test.js", "mocha.run();");
+  RunTest("webui_toolbar/avatar_button_test.js",
+          "runMochaSuite('AvatarButtonTest')");
 }
 
 IN_PROC_BROWSER_TEST_F(WebUiToolbarReducedMotionJsTest, AvatarButton) {
-  RunTest("webui_toolbar/avatar_button_test.js", "mocha.run();");
+  RunTest("webui_toolbar/avatar_button_test.js",
+          "runMochaSuite('AvatarButtonTest')");
+}
+
+IN_PROC_BROWSER_TEST_F(WebUiToolbarNoForcedColorsJsTest, AvatarButton) {
+  RunTest("webui_toolbar/avatar_button_test.js",
+          "runMochaSuite('AvatarButtonNoForcedColorsTest')");
+}
+
+IN_PROC_BROWSER_TEST_F(WebUiToolbarForcedColorsJsTest, AvatarButton) {
+  RunTest("webui_toolbar/avatar_button_test.js",
+          "runMochaSuite('AvatarButtonForcedColorsTest')");
 }
 
 IN_PROC_BROWSER_TEST_F(WebUiToolbarNoReducedMotionJsTest, BackForwardButton) {
@@ -147,11 +159,19 @@ IN_PROC_BROWSER_TEST_F(WebUiToolbarJsTest, Extensions) {
   RunTest("webui_toolbar/extensions_test.js", "mocha.run();");
 }
 
-IN_PROC_BROWSER_TEST_F(WebUiToolbarJsTest, LocationBar) {
+IN_PROC_BROWSER_TEST_F(WebUiToolbarNoReducedMotionJsTest, LocationBar) {
   RunTest("webui_toolbar/location_bar_test.js", "mocha.run();");
 }
 
-IN_PROC_BROWSER_TEST_F(WebUiToolbarJsTest, LocationIcon) {
+IN_PROC_BROWSER_TEST_F(WebUiToolbarReducedMotionJsTest, LocationBar) {
+  RunTest("webui_toolbar/location_bar_test.js", "mocha.run();");
+}
+
+IN_PROC_BROWSER_TEST_F(WebUiToolbarNoReducedMotionJsTest, LocationIcon) {
+  RunTest("webui_toolbar/location_icon_test.js", "mocha.run();");
+}
+
+IN_PROC_BROWSER_TEST_F(WebUiToolbarReducedMotionJsTest, LocationIcon) {
   RunTest("webui_toolbar/location_icon_test.js", "mocha.run();");
 }
 
@@ -165,7 +185,12 @@ IN_PROC_BROWSER_TEST_F(WebUiToolbarJsTest, IconFromTable) {
 #else
 #define MAYBE_PermissionChip PermissionChip
 #endif
-IN_PROC_BROWSER_TEST_F(WebUiToolbarJsTest, MAYBE_PermissionChip) {
+IN_PROC_BROWSER_TEST_F(WebUiToolbarNoReducedMotionJsTest,
+                       MAYBE_PermissionChip) {
+  RunTest("webui_toolbar/permission_chip_test.js", "mocha.run();");
+}
+
+IN_PROC_BROWSER_TEST_F(WebUiToolbarReducedMotionJsTest, MAYBE_PermissionChip) {
   RunTest("webui_toolbar/permission_chip_test.js", "mocha.run();");
 }
 

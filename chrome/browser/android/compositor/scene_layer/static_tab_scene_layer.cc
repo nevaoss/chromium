@@ -13,7 +13,9 @@
 #include "chrome/browser/android/compositor/layer_title_cache.h"
 #include "chrome/browser/android/compositor/tab_content_manager.h"
 #include "chrome/browser/android/tab_android.h"
+#include "components/viz/common/quads/offset_tag.h"
 #include "content/public/browser/web_contents.h"
+#include "third_party/jni_zero/jni_zero.h"
 #include "ui/android/view_android.h"
 
 // Must come after all headers that specialize FromJniType() / ToJniType().
@@ -44,13 +46,12 @@ SkColor StaticTabSceneLayer::GetBackgroundColor() {
   return background_color_;
 }
 
-void StaticTabSceneLayer::UpdateTabLayer(JNIEnv* env,
-                                         int32_t id,
+void StaticTabSceneLayer::UpdateTabLayer(int32_t id,
                                          bool can_use_live_layer,
                                          int32_t default_background_color,
                                          float x,
                                          float y,
-                                         const JavaRef<jobject>& joffset_tag) {
+                                         const viz::OffsetTag& offset_tag) {
   DCHECK(tab_content_manager_)
       << "TabContentManager must be set before updating the layer";
 
@@ -78,8 +79,7 @@ void StaticTabSceneLayer::UpdateTabLayer(JNIEnv* env,
   content_layer_->layer()->SetPosition(gfx::PointF(x, y));
   content_layer_->layer()->SetIsDrawable(true);
 
-  viz::OffsetTag tag = cc::android::FromJavaOffsetTag(env, joffset_tag);
-  content_layer_->layer()->SetOffsetTag(tag);
+  content_layer_->layer()->SetOffsetTag(offset_tag);
 }
 
 void StaticTabSceneLayer::SetTabContentManager(
@@ -89,13 +89,13 @@ void StaticTabSceneLayer::SetTabContentManager(
   }
 }
 
-static int64_t JNI_StaticTabSceneLayer_Init(JNIEnv* env,
-                                            const JavaRef<jobject>& jobj,
-                                            bool can_use_thumbnail) {
+static jni_zero::JniRawPtr<StaticTabSceneLayer> JNI_StaticTabSceneLayer_Init(
+    JNIEnv* env,
+    const JavaRef<jobject>& jobj,
+    bool can_use_thumbnail) {
   // This will automatically bind to the Java object and pass ownership there.
-  StaticTabSceneLayer* scene_layer =
-      new StaticTabSceneLayer(env, jobj, can_use_thumbnail);
-  return reinterpret_cast<intptr_t>(scene_layer);
+  return jni_zero::MakeRaw(
+      new StaticTabSceneLayer(env, jobj, can_use_thumbnail));
 }
 
 }  // namespace android

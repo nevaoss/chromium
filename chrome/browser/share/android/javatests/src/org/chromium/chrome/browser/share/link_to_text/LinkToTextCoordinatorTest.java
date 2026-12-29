@@ -33,6 +33,7 @@ import org.chromium.base.TriState;
 import org.chromium.base.test.BaseRobolectricTestRunner;
 import org.chromium.base.test.util.Features.DisableFeatures;
 import org.chromium.base.test.util.Features.EnableFeatures;
+import org.chromium.blink.mojom.TextFragmentReceiver;
 import org.chromium.chrome.R;
 import org.chromium.chrome.browser.flags.ChromeFeatureList;
 import org.chromium.chrome.browser.share.ChromeShareExtras;
@@ -119,6 +120,10 @@ public class LinkToTextCoordinatorTest {
                             return new GURL((String) invocation.getArguments()[0]);
                         });
         doNothing().when(mShareCallback).showShareSheet(any(), any(), anyLong());
+        RenderFrameHost defaultMainFrame = Mockito.mock(RenderFrameHost.class);
+        when(defaultMainFrame.isOutermostMainFrame()).thenReturn(true);
+        when(mWebContents.getMainFrame()).thenReturn(defaultMainFrame);
+        when(mWebContents.getFocusedFrame()).thenReturn(defaultMainFrame);
         when(mTab.getWebContents()).thenReturn(mWebContents);
         when(mTab.getWindowAndroid()).thenReturn(mWindow);
         when(mTab.getContext()).thenReturn(mActivity);
@@ -272,6 +277,32 @@ public class LinkToTextCoordinatorTest {
         // Check that histogram will be recorded correctly.
         verify(mLinkToTextBridge, times(1))
                 .logFailureMetrics(any(), eq(LinkGenerationError.BLOCK_LIST));
+    }
+
+    @Test
+    public void shareLinkToTextTest_SubframeInExtrasWithFocusedMainFrame_FailsWithIframeError() {
+        RenderFrameHost mainFrame = Mockito.mock(RenderFrameHost.class);
+        RenderFrameHost subframe = Mockito.mock(RenderFrameHost.class);
+        when(mainFrame.isOutermostMainFrame()).thenReturn(true);
+        when(mWebContents.getMainFrame()).thenReturn(mainFrame);
+        // Simulate subframe transferring focus to the main frame before Share is tapped.
+        when(mWebContents.getFocusedFrame()).thenReturn(mainFrame);
+
+        ChromeShareExtras subframeShareExtras =
+                new ChromeShareExtras.Builder().setRenderFrameHost(subframe).build();
+        mLinkToTextCoordinator.initLinkToTextCoordinator(
+                mTab,
+                mShareCallback,
+                subframeShareExtras,
+                SHARE_START_TIME,
+                VISIBLE_URL,
+                SELECTED_TEXT,
+                false);
+        mLinkToTextCoordinator.shareLinkToText();
+
+        checkShowsShareSheetWithNoLink();
+        verify(mLinkToTextBridge, times(1))
+                .logFailureMetrics(any(), eq(LinkGenerationError.I_FRAME));
     }
 
     @Test
@@ -565,6 +596,7 @@ public class LinkToTextCoordinatorTest {
         when(mTab.getUrl()).thenReturn(JUnitTestGURLs.EXAMPLE_URL);
 
         RenderFrameHost renderFrameHost = Mockito.mock(RenderFrameHost.class);
+        when(renderFrameHost.isOutermostMainFrame()).thenReturn(true);
         when(mWebContents.getMainFrame()).thenReturn(renderFrameHost);
         when(mWebContents.getFocusedFrame()).thenReturn(renderFrameHost);
 
@@ -631,6 +663,7 @@ public class LinkToTextCoordinatorTest {
         when(mTab.getUrl()).thenReturn(JUnitTestGURLs.EXAMPLE_URL);
 
         RenderFrameHost renderFrameHost = Mockito.mock(RenderFrameHost.class);
+        when(renderFrameHost.isOutermostMainFrame()).thenReturn(true);
         when(mWebContents.getMainFrame()).thenReturn(renderFrameHost);
         when(mWebContents.getFocusedFrame()).thenReturn(renderFrameHost);
 
@@ -654,6 +687,7 @@ public class LinkToTextCoordinatorTest {
         when(mTab.getUrl()).thenReturn(JUnitTestGURLs.EXAMPLE_URL);
 
         RenderFrameHost renderFrameHost = Mockito.mock(RenderFrameHost.class);
+        when(renderFrameHost.isOutermostMainFrame()).thenReturn(true);
         when(mWebContents.getMainFrame()).thenReturn(renderFrameHost);
         when(mWebContents.getFocusedFrame()).thenReturn(renderFrameHost);
 
@@ -679,6 +713,7 @@ public class LinkToTextCoordinatorTest {
         when(mTab.getUrl()).thenReturn(JUnitTestGURLs.EXAMPLE_URL);
 
         RenderFrameHost renderFrameHost = Mockito.mock(RenderFrameHost.class);
+        when(renderFrameHost.isOutermostMainFrame()).thenReturn(true);
         when(mWebContents.getMainFrame()).thenReturn(renderFrameHost);
         when(mWebContents.getFocusedFrame()).thenReturn(renderFrameHost);
 
@@ -706,6 +741,7 @@ public class LinkToTextCoordinatorTest {
         when(mTab.getUrl()).thenReturn(JUnitTestGURLs.EXAMPLE_URL);
 
         RenderFrameHost renderFrameHost = Mockito.mock(RenderFrameHost.class);
+        when(renderFrameHost.isOutermostMainFrame()).thenReturn(true);
         when(mWebContents.getMainFrame()).thenReturn(renderFrameHost);
         when(mWebContents.getFocusedFrame()).thenReturn(renderFrameHost);
 
@@ -727,5 +763,75 @@ public class LinkToTextCoordinatorTest {
 
         mCallbackCaptor.getValue().onResult(JUnitTestGURLs.EXAMPLE_URL);
         checkShowsShareSheetWithLink(JUnitTestGURLs.EXAMPLE_URL.getSpec() + "#:~:text=selector");
+    }
+
+    @Test
+    public void shareLinkToTextTest_Reshare_SubframeIgnored() {
+        RenderFrameHost mainFrame = Mockito.mock(RenderFrameHost.class);
+        RenderFrameHost subframe = Mockito.mock(RenderFrameHost.class);
+        when(mainFrame.isOutermostMainFrame()).thenReturn(true);
+        when(mWebContents.getMainFrame()).thenReturn(mainFrame);
+
+        ChromeShareExtras subframeReshareExtras =
+                new ChromeShareExtras.Builder()
+                        .setIsReshareHighlightedText(true)
+                        .setRenderFrameHost(subframe)
+                        .build();
+        mLinkToTextCoordinator.initLinkToTextCoordinator(
+                mTab,
+                mShareCallback,
+                subframeReshareExtras,
+                SHARE_START_TIME,
+                VISIBLE_URL,
+                "",
+                false);
+        setReshareRemoteRequestResults("selector");
+        mLinkToTextCoordinator.shareLinkToText();
+
+        verify(mLinkToTextCoordinator, times(0)).reshareHighlightedText();
+        verify(mShareCallback, times(0)).showShareSheet(any(), any(), anyLong());
+    }
+
+    @Test
+    public void shareLinkToTextTest_Reshare_BlocklistUrlIgnored() {
+        mLinkToTextCoordinator.initLinkToTextCoordinator(
+                mTab,
+                mShareCallback,
+                mReshareChromeShareExtras,
+                SHARE_START_TIME,
+                BLOCKLIST_URL,
+                "",
+                false);
+        setReshareRemoteRequestResults("selector");
+        mLinkToTextCoordinator.shareLinkToText();
+
+        verify(mLinkToTextCoordinator, times(0)).reshareHighlightedText();
+        verify(mShareCallback, times(0)).showShareSheet(any(), any(), anyLong());
+    }
+
+    @Test
+    public void getExistingSelectorsForMainFrame_QueriesOnlyMainFrame() {
+        RenderFrameHost mainFrame = Mockito.mock(RenderFrameHost.class);
+        TextFragmentReceiver.Proxy mainProducer = Mockito.mock(TextFragmentReceiver.Proxy.class);
+        when(mWebContents.getMainFrame()).thenReturn(mainFrame);
+        when(mainFrame.isRenderFrameLive()).thenReturn(true);
+        when(mainFrame.getInterfaceToRendererFrame(TextFragmentReceiver.MANAGER))
+                .thenReturn(mainProducer);
+        Mockito.doAnswer(
+                        invocation -> {
+                            TextFragmentReceiver.GetExistingSelectors_Response response =
+                                    invocation.getArgument(0);
+                            response.call(new String[] {"sel1", "sel2"});
+                            return null;
+                        })
+                .when(mainProducer)
+                .getExistingSelectors(any());
+
+        String[] result = new String[1];
+        LinkToTextHelper.getExistingSelectorsForMainFrame(mTab, s -> result[0] = s);
+
+        Assert.assertEquals("sel1&text=sel2", result[0]);
+        verify(mainFrame, times(0)).getAllRenderFrameHosts();
+        verify(mainProducer, times(1)).close();
     }
 }

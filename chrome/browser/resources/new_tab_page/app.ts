@@ -129,6 +129,9 @@ const COMPOSEBOX_INERT_ALLOWLIST = [
   '#searchboxContainer',
   '#voiceSearchDialog',
 ];
+// NTP contents that share the focus-mode translate transition in app.css.
+const FOCUS_MODE_CONTENT_SELECTOR =
+    '#logo, #searchboxContainer, ntp-action-chips, #mostVisited';
 
 export const CUSTOMIZE_CHROME_BUTTON_ELEMENT_ID =
     'CustomizeButtonsHandler::kCustomizeChromeButtonElementId';
@@ -481,7 +484,9 @@ export class AppElement extends AppElementBase {
   protected accessor rhsWidth_: number|null = null;
   protected accessor activePresetId_: string = '';
   protected accessor presets_: PresetItem[] = [];
-  protected accessor focusModeEnabled_: boolean = false;
+  protected accessor focusModeEnabled_: boolean = this.widgetPlatformEnabled_ &&
+      loadTimeData.valueExists('focusModeEnabled') &&
+      loadTimeData.getBoolean('focusModeEnabled');
 
   private voiceSearchActivatedByKeyboard_: boolean = false;
   private accessor selectedCustomizeDialogPage_: string|null = null;
@@ -503,6 +508,7 @@ export class AppElement extends AppElementBase {
   private setCustomizeChromeSidePanelVisibilityListener_: number|null = null;
   private setWallpaperSearchButtonVisibilityListener_: number|null = null;
   private footerVisibilityUpdatedListener_: number|null = null;
+  private setFocusModeEnabledListenerId_: number|null = null;
   private eventTracker_: EventTracker = new EventTracker();
   private shouldPrintPerformance_: boolean = false;
   private backgroundImageLoadStartEpoch_: number = 0;
@@ -572,6 +578,8 @@ export class AppElement extends AppElementBase {
 
   override connectedCallback() {
     super.connectedCallback();
+    this.toggleAttribute(
+        'widget-platform-enabled', this.widgetPlatformEnabled_);
     if (!this.enableThreadsRail_) {
       realboxCanShowSecondarySideMediaQueryList.addEventListener(
           'change', this.onRealboxCanShowSecondarySideChanged_);
@@ -646,8 +654,13 @@ export class AppElement extends AppElementBase {
                                                   }));
               });
       this.widgetPlatformHandler_.updateWidgetPlatformState();
+      this.setFocusModeEnabledListenerId_ =
+          this.widgetPlatformCallbackRouter_.setFocusModeEnabled.addListener(
+              enabled => {
+                this.focusModeEnabled_ = enabled;
+              });
+      this.widgetPlatformHandler_.updateFocusModeEnabled();
     }
-
     // Open Customize Chrome if there are Customize Chrome URL params.
     if (this.showCustomize_) {
       this.setCustomizeChromeSidePanelVisible_(this.showCustomize_);
@@ -723,6 +736,11 @@ export class AppElement extends AppElementBase {
       this.widgetPlatformCallbackRouter_.removeListener(
           this.setWidgetPlatformStateListenerId_);
       this.setWidgetPlatformStateListenerId_ = null;
+    }
+    if (this.setFocusModeEnabledListenerId_ !== null) {
+      this.widgetPlatformCallbackRouter_?.removeListener(
+          this.setFocusModeEnabledListenerId_);
+      this.setFocusModeEnabledListenerId_ = null;
     }
     this.eventTracker_.removeAll();
   }
@@ -1163,23 +1181,24 @@ export class AppElement extends AppElementBase {
         this.shadowRoot.querySelector<NtpComposeboxElement>('#composebox');
     assert(composebox);
     if (this.composeboxOutsideClickEnabled_) {
-      if (this.shouldLeaveAimModeOnOutsideClick_(composebox)) {
-        composebox.resetToolsAndModels();
+      if (this.shouldCloseComposeboxOnOutsideClick_(composebox)) {
+        composebox.closeComposebox();
+      } else {
+        this.composeboxFocused_ = false;
       }
-      this.composeboxFocused_ = false;
     } else {
       composebox.closeComposebox();
     }
   }
 
-  // The composebox stays open on an outside click to keep its content. With
-  // no content, the user is done with it, so leave AI Mode as closing would.
-  // Skipped while submitting, since submitting empties the composebox and the
-  // submitted query may still need the model.
-  private shouldLeaveAimModeOnOutsideClick_(composebox: NtpComposeboxElement):
-      boolean {
+  // With dynamic AIM fulfillment, an empty composebox that will not fulfill in
+  // AI Mode closes on an outside click so the user returns to the regular
+  // searchbox and its ZPS. A composebox that will fulfill in AI Mode or has
+  // content stays open (unfocused) and clears its suggestions.
+  private shouldCloseComposeboxOnOutsideClick_(
+      composebox: NtpComposeboxElement): boolean {
     return composebox.dynamicAimFulfillmentEnabled &&
-        composebox.willFulfillInAim && !composebox.submitting &&
+        !composebox.willFulfillInAim && !composebox.submitting &&
         !composebox.hasContent();
   }
 
@@ -2012,11 +2031,46 @@ export class AppElement extends AppElementBase {
   }
 
   protected onPresetSelected_(e: CustomEvent<{presetId: string}>) {
-    this.widgetPlatformHandler_?.setActiveWidgetPreset(e.detail.presetId);
+    this.widgetPlatformHandler_?.setActiveWidgetPreset(
+        e.detail.presetId, /*previewing=*/ false);
   }
 
-  protected onFocusModeChanged_(e: CustomEvent<{focusMode: boolean}>) {
+  protected async onFocusModeChanged_(e: CustomEvent<{focusMode: boolean}>) {
+    const scrollOffset = e.detail.focusMode && !this.focusModeEnabled_ ?
+        this.$.rhsContent.scrollTop :
+        0;
     this.focusModeEnabled_ = e.detail.focusMode;
+    this.widgetPlatformHandler_?.setFocusModeEnabled(e.detail.focusMode);
+    if (scrollOffset <= 0) {
+      return;
+    }
+
+    await this.updateComplete;
+    if (!this.focusModeEnabled_ || !this.isConnected) {
+      return;
+    }
+    this.$.rhsContent.scrollTop = 0;
+
+    const elements =
+        Array
+            .from(this.shadowRoot.querySelectorAll<HTMLElement>(
+                FOCUS_MODE_CONTENT_SELECTOR))
+            .filter(
+                el => !el.hidden &&
+                    getComputedStyle(el).transitionProperty !== 'none');
+    for (const el of elements) {
+      el.style.transition = 'none';
+      el.style.translate = `0 -${scrollOffset}px`;
+    }
+    for (const el of elements) {
+      // Force style recalc so Blink commits the starting translate before
+      // re-enabling transitions.
+      el.getBoundingClientRect();
+    }
+    for (const el of elements) {
+      el.style.transition = '';
+      el.style.translate = '';
+    }
   }
 
   private hasRealboxOverride(action?: FuseboxAction): boolean {

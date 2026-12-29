@@ -95,7 +95,7 @@ public class VerticalTabGroupSpineDecorationUnitTest {
 
     @Test
     public void testDidChangeTabGroupColor_InvalidatesRecyclerView() {
-        Token groupId = new Token(1L, 2L);
+        TabGroupId groupId = TabGroupId.generateNew();
 
         mSpineDecoration.onDraw(mCanvas, mParent, mState);
 
@@ -221,7 +221,7 @@ public class VerticalTabGroupSpineDecorationUnitTest {
         setUpChild(nextTop, /* bottom= */ 400, nextTranslationY, /* childIndex= */ 2);
 
         // Trigger expand
-        observer.didChangeTabGroupCollapsed(groupId, isCollapsing, true);
+        observer.didChangeTabGroupCollapsed(TabGroupId.fromRawToken(groupId), isCollapsing, true);
 
         mSpineDecoration.onDraw(mCanvas, mParent, mState);
 

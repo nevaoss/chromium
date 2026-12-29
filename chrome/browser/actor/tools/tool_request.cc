@@ -7,10 +7,10 @@
 #include <optional>
 
 #include "base/notimplemented.h"
-#include "chrome/browser/actor/actor_surface.h"
 #include "chrome/browser/actor/execution_engine_dispatcher.h"
 #include "chrome/browser/actor/tools/registry/tool_definition.h"
 #include "chrome/browser/actor/tools/tool.h"
+#include "components/actor/core/actor_surface.h"
 #include "content/public/browser/web_contents.h"
 
 namespace actor {
@@ -58,6 +58,10 @@ ActorSurfaceHandle ToolRequest::GetActorSurfaceHandle() const {
 
 std::string ToolRequest::JournalEvent() const {
   return std::string(Name());
+}
+
+bool ToolRequest::SkipsSideEffects() const {
+  return false;
 }
 
 // Defaults to true because most tools interact with a WebContents.

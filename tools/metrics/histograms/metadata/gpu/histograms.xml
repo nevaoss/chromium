@@ -533,8 +533,6 @@ chromium-metrics-reviews@google.com.
 <histogram name="GPU.CanvasOopRaster.OopRasterAndGpuAcceleration"
     enum="CanvasOopRasterAndGpuAcceleration" expires_after="2026-06-28">
   <owner>vasilyt@chromium.org</owner>
-  <owner>nazabris@microsoft.com</owner>
-  <owner>jochin@microsoft.com</owner>
   <summary>
     Records, during GPU process initialization, the combination of the following
     two features being enabled/disabled: 1) Accelerated 2D Canvas 2) OOP
@@ -1052,46 +1050,6 @@ chromium-metrics-reviews@google.com.
   <owner>zmo@chromium.org</owner>
   <owner>chrome-gpu-metric-alerts@chromium.org</owner>
   <summary>The display type used to ask for an EGLDisplay.</summary>
-</histogram>
-
-<histogram name="GPU.EnsureWorkVisibleDuration" units="microseconds"
-    expires_after="2025-11-16">
-  <owner>alemate@chromium.org</owner>
-  <owner>magchen@chromium.org</owner>
-  <owner>oshima@chromium.org</owner>
-  <summary>
-    Records the duration of EnsureWorkVisible GPU call. Since it's blocking UI
-    thread we want to measure it, and this histogram must be active as long as
-    this call is still blocking.
-
-    Warning: This metric may include reports from clients with low-resolution
-    clocks (i.e. on Windows, ref. |TimeTicks::IsHighResolution()|). Such reports
-    will cause this metric to have an abnormal distribution.
-
-    One some clients this metric will be logged only one time out of one
-    thousand to reduce the overhead of taking the metric.
-  </summary>
-</histogram>
-
-<histogram name="GPU.EnsureWorkVisibleDurationLowRes" units="ms"
-    expires_after="2025-11-16">
-  <owner>alemate@chromium.org</owner>
-  <owner>magchen@chromium.org</owner>
-  <owner>oshima@chromium.org</owner>
-  <summary>
-    Records the duration of EnsureWorkVisible GPU call. Since it's blocking UI
-    thread we want to measure it, and this histogram must be active as long as
-    this call is still blocking.
-
-    This is a sister histogram to GPU.EnsureWorkVisibleDuration. The former is
-    our target goal. However it's custom buckets do not have enough granularity
-    to measure improvement steps. This metric will instead cap at 5s, and allow
-    the buckets to give us better visibility into the 15ms-250ms interval
-    ranges. We will use this one until we improve the blocking call.
-
-    One some clients this metric will be logged only one time out of one
-    thousand to reduce the overhead of taking the metric.
-  </summary>
 </histogram>
 
 <histogram name="GPU.EstablishGpuChannel.Browser.{InitOrRegular}AsyncLatency"
@@ -1747,7 +1705,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="GPU.PersistentCache.{GpuPersistentCacheType}.Store"
-    units="microseconds" expires_after="2027-04-04">
+    units="microseconds" expires_after="2027-06-06">
   <owner>kylechar@chromium.org</owner>
   <owner>chrome-gpu-metric-alerts@chromium.org</owner>
   <owner>mdb.webgpu-dev-team@google.com</owner>
@@ -1844,6 +1802,19 @@ chromium-metrics-reviews@google.com.
     compositing will also run as part of the GPU process.
 
     Note this was expired from 2024-12-08 to 2015-03-13.
+  </summary>
+</histogram>
+
+<histogram name="GPU.RasterDecoder.BeginRasterWriteAccessSuccess"
+    enum="BooleanSuccess" expires_after="2027-06-03">
+  <owner>mjzhang@chromium.org</owner>
+  <owner>vasilyt@chromium.org</owner>
+  <owner>chrome-gpu-metric-alerts@chromium.org</owner>
+  <summary>
+    Records whether acquiring a scoped write access to the destination
+    SharedImage via BeginScopedWriteAccess() succeeds in
+    RasterDecoderImpl::DoBeginRasterCHROMIUM(). Recorded on every
+    BeginRasterCHROMIUM command that reaches BeginScopedWriteAccess().
   </summary>
 </histogram>
 
@@ -2249,7 +2220,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="GPU.{GraphiteDawnOrWebGPU}.Create{Module}Success"
-    enum="Boolean" expires_after="2027-04-04">
+    enum="Boolean" expires_after="2027-06-06">
   <owner>enga@chromium.org</owner>
   <owner>mdb.webgpu-dev-team@google.com</owner>
   <summary>
@@ -2261,7 +2232,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="GPU.{GraphiteDawnOrWebGPU}.Create{Module}US"
-    units="microseconds" expires_after="2027-04-04">
+    units="microseconds" expires_after="2027-06-06">
   <owner>enga@chromium.org</owner>
   <owner>mdb.webgpu-dev-team@google.com</owner>
   <summary>
@@ -2665,7 +2636,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Viz.DelegatedCompositing.Status" enum="DelegatedStatus"
-    expires_after="2027-04-07">
+    expires_after="2027-06-06">
   <owner>jonross@chromium.org</owner>
   <owner>chrome-gpu-metric-alerts@chromium.org</owner>
   <summary>

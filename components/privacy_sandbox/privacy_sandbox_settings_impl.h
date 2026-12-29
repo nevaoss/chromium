@@ -16,9 +16,6 @@ class PrefService;
 namespace content_settings {
 class CookieSettings;
 }
-namespace privacy_sandbox_test_util {
-class PrivacySandboxSettingsTestPeer;
-}
 
 namespace privacy_sandbox {
 
@@ -43,30 +40,6 @@ class PrivacySandboxSettingsImpl : public PrivacySandboxSettings {
       const url::Origin& destination_origin) const override;
 
  private:
-  friend class PrivacySandboxAttestations;
-  // NOTE: Do not add any new friend classes for testing; tests that need
-  // access to private functions / variables should go through this peer class.
-  friend class privacy_sandbox_test_util::PrivacySandboxSettingsTestPeer;
-
-  // These values are persisted to logs. Entries should not be renumbered and
-  // numeric values should never be reused.
-  enum class Status {
-    kAllowed = 0,
-    kRestricted = 1,
-    kIncognitoProfile = 2,
-    kApisDisabled = 3,
-    kSiteDataAccessBlocked = 4,
-    kMismatchedConsent = 5,
-    kAttestationFailed = 6,
-    kAttestationsFileNotYetReadyNOLONGERRECORDED = 7,
-    kAttestationsDownloadedNotYetLoaded = 8,
-    kAttestationsFileCorrupt = 9,
-    kJoiningTopFrameBlocked = 10,
-    kAttestationsFileNotYetChecked = 12,
-    kAttestationsFileNotPresent = 13,
-    kMaxValue = kAttestationsFileNotPresent,
-  };
-
   raw_ptr<HostContentSettingsMap> host_content_settings_map_;
   scoped_refptr<content_settings::CookieSettings> cookie_settings_;
   raw_ptr<PrefService> pref_service_;

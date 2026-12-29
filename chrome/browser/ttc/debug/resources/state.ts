@@ -4,12 +4,60 @@
 
 // Page state of chrome://ttc-internals: what the browser has sent so far.
 
-import type {Snapshot} from './ttc_debug.mojom-webui.js';
+import type {Snapshot, TimelineEvent} from './ttc_debug.mojom-webui.js';
+
+// Lists that need to be rebuilt on the next animation frame.
+interface DirtyLists {
+  events: boolean;
+}
 
 interface PageState {
+  connected: boolean;
+  // Whether a RequestState() reply is pending. Updates are ignored meanwhile,
+  // because the reply includes them.
+  awaitingState: boolean;
   snapshot: Snapshot|null;
+  events: TimelineEvent[];
+  dirty: DirtyLists;
 }
 
 export const state: PageState = {
+  connected: false,
+  awaitingState: false,
   snapshot: null,
+  events: [],
+  dirty: {
+    events: true,
+  },
 };
+
+export function markAllDirty() {
+  state.dirty = {
+    events: true,
+  };
+}
+
+let frameCallback = () => {};
+let frameRequested = false;
+
+// Sets what runs in each requested animation frame.
+export function setFrameCallback(callback: () => void) {
+  frameCallback = callback;
+}
+
+// Requests an animation frame to render what changed, so that a burst of
+// changes renders once. Frames are only requested when something changed.
+export function scheduleRender() {
+  if (frameRequested) {
+    return;
+  }
+  frameRequested = true;
+  requestAnimationFrame(() => {
+    frameRequested = false;
+    frameCallback();
+  });
+}
+
+export function hasSession(): boolean {
+  return !!state.snapshot && state.snapshot.hasSession;
+}

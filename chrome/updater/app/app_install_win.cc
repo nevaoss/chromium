@@ -480,10 +480,15 @@ class AppInstallControllerImpl : public AppInstallController,
   // Registers the app and installs it with the offline installer that
   // `install_info` describes. If the OS doesn't meet
   // `install_info.requirements`, fails the install with an "OS not supported"
-  // message instead. `install_info.install_data` is the install data from the
+  // message instead, and if `install_info` has no installer, fails it with an
+  // install error. `install_info.install_data` is the install data from the
   // app args, if any, else the manifest's.
   void DoInstallAppOffline(OfflineInstallInfo install_info);
   void HandleOsNotSupported();
+
+  // Fails the install because the offline install has no installer.
+  void HandleInstallerNotFound();
+
   void InstallComplete(UpdateService::Result result);
 
   // Returns the thread id of the thread which owns the progress window.
@@ -505,6 +510,13 @@ class AppInstallControllerImpl : public AppInstallController,
   // name is displayed by the UI and it must be localized.
   std::string app_id_;
   std::u16string app_name_;
+
+  // The version of `app_id_` installed when the install started, or an invalid
+  // version if the app wasn't installed.
+  base::Version initial_version_;
+
+  // True if the install runs the installer from an offline manifest.
+  bool is_offline_install_ = false;
 
   // The out-of-process service used for making RPC calls to install the app.
   scoped_refptr<UpdateService> update_service_;
@@ -641,6 +653,7 @@ void AppInstallControllerImpl::PreInstallApp(
   app_id_ = app_id;
   app_name_ = base::UTF8ToUTF16(app_name);
   callback_ = std::move(callback);
+  initial_version_ = GetInstalledAppVersion(GetUpdaterScope(), app_id_);
 
   PostLoadLogo();
 }
@@ -682,6 +695,7 @@ void AppInstallControllerImpl::InstallAppOffline(
     base::OnceCallback<void(int)> callback) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
 
+  is_offline_install_ = true;
   PreInstallApp(app_id, app_name, std::move(callback));
 
   base::ThreadPool::PostTaskAndReplyWithResult(
@@ -712,6 +726,11 @@ void AppInstallControllerImpl::DoInstallAppOffline(
 
   if (!IsOsSupported(install_info.requirements)) {
     HandleOsNotSupported();
+    return;
+  }
+
+  if (install_info.installer_path.empty()) {
+    HandleInstallerNotFound();
     return;
   }
 
@@ -800,32 +819,36 @@ void AppInstallControllerImpl::HandleOsNotSupported() {
   InstallComplete(UpdateService::Result::kInstallFailed);
 }
 
+void AppInstallControllerImpl::HandleInstallerNotFound() {
+  VLOG(1) << "No offline installer for " << app_id_;
+  UpdateService::UpdateState update_state;
+  update_state.app_id = app_id_;
+  update_state.state = UpdateService::UpdateState::State::kUpdateError;
+  update_state.error_category = UpdateService::ErrorCategory::kInstall;
+  // These are the codes that the updater reports when an update response
+  // doesn't name an installer.
+  update_state.error_code = GOOPDATEINSTALL_E_FILENAME_INVALID;
+  update_state.extra_code1 = kErrorMissingInstallParams;
+  observer_completion_info_ =
+      HandleInstallResult(update_state, /*is_app_installed=*/false,
+                          base::UTF8ToWide(GetTagLanguage()));
+  InstallComplete(UpdateService::Result::kInstallFailed);
+}
+
 void AppInstallControllerImpl::InstallComplete(UpdateService::Result result) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   VLOG(1) << __func__;
 
-  // Create a best-effort `UpdateState` instance if one is not available because
-  // state change callbacks were never posted for this install. This happens if
-  // the execution path returns early, before it has reached the state machine
-  // of the component in the `update_client`.
+  // Make a best-effort result if none is available because no final state
+  // arrived. This happens if the execution path returns early, before it
+  // reaches the state machine of the component in `update_client`, or if the
+  // final state was lost over RPC.
   if (!observer_completion_info_.has_value()) {
-    UpdateService::UpdateState update_state;
-    update_state.app_id = app_id_;
-    update_state.state = UpdateService::UpdateState::State::kUpdateError;
-    update_state.error_code = std::to_underlying(result);
-    update_state.error_category = [result] {
-      switch (result) {
-        case UpdateService::Result::kUpdateCheckFailed:
-          return UpdateService::ErrorCategory::kUpdateCheck;
-        case UpdateService::Result::kInstallFailed:
-          return UpdateService::ErrorCategory::kInstall;
-        default:
-          return UpdateService::ErrorCategory::kService;
-      }
-    }();
-    observer_completion_info_ =
-        HandleInstallResult(update_state, /*is_app_installed=*/false,
-                            base::UTF8ToWide(GetTagLanguage()));
+    observer_completion_info_ = HandleInstallResult(
+        MakeUpdateStateForResult(
+            app_id_, result, is_offline_install_, initial_version_,
+            GetInstalledAppVersion(GetUpdaterScope(), app_id_)),
+        /*is_app_installed=*/false, base::UTF8ToWide(GetTagLanguage()));
   }
   update_service_ = nullptr;
   CHECK(observer_completion_info_.has_value());
@@ -1293,6 +1316,23 @@ CompletionCodes GetAppCompletionCode(int error_code, bool has_launch_command) {
   }
 }
 
+// Returns true if `update_state` reports a canceled install.
+bool IsCanceled(const UpdateService::UpdateState& update_state) {
+  return update_state.error_category ==
+             UpdateService::ErrorCategory::kService &&
+         update_state.error_code ==
+             std::to_underlying(update_client::ServiceError::CANCELLED);
+}
+
+// Returns true if the update server reported that the app doesn't support the
+// OS.
+bool IsOsNotSupported(const UpdateService::UpdateState& update_state) {
+  return update_state.error_category ==
+             UpdateService::ErrorCategory::kUpdateCheck &&
+         update_state.error_code ==
+             std::to_underlying(update_client::ProtocolError::OS_NOT_SUPPORTED);
+}
+
 // Returns the `ObserverCompletionInfo::apps_info` entry for `update_state`,
 // with `error_code` as its error code. The entry names the updater if the
 // install didn't start. `update_state.state` must be `kUpdated`, `kNoUpdate`,
@@ -1322,6 +1362,7 @@ AppCompletionInfo MakeAppCompletionInfo(
               error_code, !update_state.installer_cmd_line.empty()),
           .error_code = error_code,
           .extra_code1 = update_state.extra_code1,
+          .is_canceled = IsCanceled(update_state),
           .post_install_launch_command_line = update_state.installer_cmd_line,
       };
       VLOG(1) << app_info.app_id << " installation completed: error category["
@@ -1483,10 +1524,15 @@ ObserverCompletionInfo HandleInstallResult(
       break;
     case UpdateService::UpdateState::State::kUpdateError:
       completion_code = CompletionCodes::COMPLETION_CODE_ERROR;
-      completion_text =
-          GetLocalizedString(IDS_INSTALL_UPDATER_FAILED_BASE, lang);
+      completion_text = GetLocalizedString(
+          IsCanceled(update_state) ? IDS_SERVICE_ERROR_CANCELLED_BASE
+                                   : IDS_INSTALL_UPDATER_FAILED_BASE,
+          lang);
       if (error_code == kErrorOk) {
         error_code = kErrorNoErrorCode;
+      } else if (IsOsNotSupported(update_state)) {
+        // Report the same code as an offline install for an unsupported OS.
+        error_code = GOOPDATE_E_OS_NOT_SUPPORTED;
       }
       VLOG(1) << "Updater error: " << error_code << ".";
       break;
@@ -1551,6 +1597,53 @@ int GetInstallExitCode(base::optional_ref<const ObserverCompletionInfo> info) {
   // install succeeds because the app stays installed. Other failed installs
   // must not exit with `kErrorOk`, which reports success.
   return app_info.is_noupdate ? kErrorOk : kErrorNoErrorCode;
+}
+
+UpdateService::UpdateState MakeUpdateStateForResult(
+    const std::string& app_id,
+    UpdateService::Result result,
+    bool is_offline_install,
+    const base::Version& initial_version,
+    const base::Version& installed_version) {
+  UpdateService::UpdateState update_state;
+  update_state.app_id = app_id;
+  update_state.state = UpdateService::UpdateState::State::kUpdateError;
+  update_state.error_code = std::to_underlying(result);
+  switch (result) {
+    case UpdateService::Result::kSuccess:
+      // An offline install reports `kSuccess` only if the installer succeeded,
+      // but an online install can report it even if the app's install failed.
+      // A version increase counts as success even if another client installed
+      // the app meanwhile.
+      if (is_offline_install || (IsInstalledVersion(installed_version) &&
+                                 (!IsInstalledVersion(initial_version) ||
+                                  installed_version > initial_version))) {
+        update_state.state = UpdateService::UpdateState::State::kUpdated;
+      } else {
+        update_state.error_category = UpdateService::ErrorCategory::kUnknown;
+      }
+      break;
+    case UpdateService::Result::kUpdateCheckFailed:
+      update_state.error_category = UpdateService::ErrorCategory::kUpdateCheck;
+      break;
+    case UpdateService::Result::kInstallFailed:
+      update_state.error_category = UpdateService::ErrorCategory::kInstall;
+      break;
+    case UpdateService::Result::kUpdateCanceled:
+      // Match the update service's cancellation error, so that
+      // `HandleInstallResult()` sets `is_canceled` and the install exits with
+      // `ServiceError::CANCELLED`.
+      update_state.error_category = UpdateService::ErrorCategory::kService;
+      update_state.error_code =
+          std::to_underlying(update_client::ServiceError::CANCELLED);
+      break;
+    default:
+      // Use `kUnknown`, not `kService`: some `Result` values equal
+      // `ServiceError` values (`kRetryLater` equals `ServiceError::CANCELLED`).
+      update_state.error_category = UpdateService::ErrorCategory::kUnknown;
+      break;
+  }
+  return update_state;
 }
 
 scoped_refptr<App> MakeAppInstall(bool is_silent_install) {

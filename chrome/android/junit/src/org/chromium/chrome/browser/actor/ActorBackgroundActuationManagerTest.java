@@ -7,6 +7,7 @@ package org.chromium.chrome.browser.actor;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -68,9 +69,11 @@ import org.chromium.chrome.browser.tabwindow.TabWindowManager;
 import org.chromium.ui.base.ActivityWindowAndroid;
 import org.chromium.url.GURL;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 /** Unit tests for {@link ActorBackgroundActuationManager}. */
@@ -660,6 +663,9 @@ public class ActorBackgroundActuationManagerTest {
 
     @Test
     public void testProvisionBackgroundTabForTask_Success() {
+        ActorTask task = mock(ActorTask.class);
+        when(task.isUnderActorControl()).thenReturn(true);
+        when(mActorKeyedService.getTask(123)).thenReturn(task);
         var watcher =
                 HistogramWatcher.newSingleRecordWatcher(
                         ActorMetrics.ACTOR_BACKGROUND_ACTUATION_TAB_CREATED_IN_BACKGROUND,
@@ -702,6 +708,7 @@ public class ActorBackgroundActuationManagerTest {
         when(task.isUnderActorControl()).thenReturn(true);
         when(task.getTabs()).thenReturn(Collections.singleton(100));
         when(mActorKeyedService.getActiveTasks()).thenReturn(Collections.singletonList(task));
+        when(mActorKeyedService.getTask(123)).thenReturn(task);
 
         when(mTabModel.getTabCreator()).thenReturn(mTabCreator);
         mManager.transitionActiveTasksToBackground(mTabModelSelector);
@@ -768,6 +775,110 @@ public class ActorBackgroundActuationManagerTest {
         verify(mOffscreenRenderingManager).stopOffscreenRendering(mTab);
         verify(mTab).destroy();
         verify(callback).onResult(null);
+    }
+
+    @Test
+    public void
+            testProvisionBackgroundTabForTask_TaskNotUnderActorControlWhileInFlight_DestroysTab() {
+        ActorTask task = mock(ActorTask.class);
+        when(task.isUnderActorControl()).thenReturn(false);
+        when(mActorKeyedService.getTask(123)).thenReturn(task);
+
+        @SuppressWarnings("unchecked")
+        Callback<Tab> callback = mock(Callback.class);
+        mManager.provisionBackgroundTabForTask(mProfile, 123, callback);
+        triggerPageLoadFinished();
+
+        verify(mOffscreenRenderingManager).stopOffscreenRendering(mTab);
+        verify(mTab).destroy();
+        verify(callback).onResult(null);
+        assertFalse(mManager.hasBackgroundSessionForTask(123));
+    }
+
+    @Test
+    public void testProvisionBackgroundTabForTask_ManagerDestroyedWhileInFlight_DestroysTab() {
+        ActorTask task = mock(ActorTask.class);
+        when(task.isUnderActorControl()).thenReturn(true);
+        when(mActorKeyedService.getTask(123)).thenReturn(task);
+
+        @SuppressWarnings("unchecked")
+        Callback<Tab> callback = mock(Callback.class);
+        mManager.provisionBackgroundTabForTask(mProfile, 123, callback);
+        mManager.destroy();
+        triggerPageLoadFinished();
+
+        verify(mOffscreenRenderingManager).stopOffscreenRendering(mTab);
+        verify(mTab).destroy();
+        verify(callback).onResult(null);
+        assertFalse(mManager.hasBackgroundSessionForTask(123));
+    }
+
+    @Test
+    public void testProvisionBackgroundTabForTask_TaskRemovedWhileInFlight_DestroysTab() {
+        when(mActorKeyedService.getTask(123)).thenReturn(null);
+
+        @SuppressWarnings("unchecked")
+        Callback<Tab> callback = mock(Callback.class);
+        mManager.provisionBackgroundTabForTask(mProfile, 123, callback);
+        triggerPageLoadFinished();
+
+        verify(mOffscreenRenderingManager).stopOffscreenRendering(mTab);
+        verify(mTab).destroy();
+        verify(callback).onResult(null);
+        assertFalse(mManager.hasBackgroundSessionForTask(123));
+    }
+
+    @Test
+    public void testDiscardBackgroundTabForTask_RemovesSessionAndDestroysTab() {
+        ActorTask task = mock(ActorTask.class);
+        when(task.isUnderActorControl()).thenReturn(true);
+        when(mActorKeyedService.getTask(123)).thenReturn(task);
+
+        List<TabObserver> tabObservers = new ArrayList<>();
+        doAnswer(
+                        inv -> {
+                            tabObservers.add(inv.getArgument(0));
+                            return null;
+                        })
+                .when(mTab)
+                .addObserver(any());
+        doAnswer(
+                        inv -> {
+                            for (TabObserver observer : new ArrayList<>(tabObservers)) {
+                                observer.onDestroyed(mTab);
+                            }
+                            return null;
+                        })
+                .when(mTab)
+                .destroy();
+
+        @SuppressWarnings("unchecked")
+        Callback<Tab> callback = mock(Callback.class);
+        mManager.provisionBackgroundTabForTask(mProfile, 123, callback);
+        triggerPageLoadFinished();
+        assertTrue(mManager.hasBackgroundSessionForTask(123));
+
+        mManager.discardBackgroundTabForTask(mProfile, 123, mTab);
+
+        assertFalse(mManager.hasBackgroundSessionForTask(123));
+        verify(mOffscreenRenderingManager).stopOffscreenRendering(mTab);
+        verify(mTab).destroy();
+        BackgroundTabPool pool = BackgroundTabPoolManager.acquire(mProfile);
+        try {
+            assertNull(pool.getLiveTab(TAB_ID));
+        } finally {
+            BackgroundTabPoolManager.release(pool);
+        }
+    }
+
+    @Test
+    public void testDiscardBackgroundTabForTask_AttachedToTabModel_DoesNotDestroy() {
+        when(mTab.hasParentCollection()).thenReturn(true);
+
+        mManager.discardBackgroundTabForTask(mProfile, 123, mTab);
+
+        verify(mOffscreenRenderingManager, never()).stopOffscreenRendering(mTab);
+        verify(mTab, never()).destroy();
     }
 
     @Test
@@ -957,6 +1068,9 @@ public class ActorBackgroundActuationManagerTest {
 
     @Test
     public void testHasBackgroundSessionForTask_TaskScopedSession() {
+        ActorTask task = mock(ActorTask.class);
+        when(task.isUnderActorControl()).thenReturn(true);
+        when(mActorKeyedService.getTask(500)).thenReturn(task);
         @SuppressWarnings("unchecked")
         Callback<Tab> callback = mock(Callback.class);
         mManager.provisionBackgroundTabForTask(mProfile, 500, callback);
@@ -1266,6 +1380,9 @@ public class ActorBackgroundActuationManagerTest {
 
     @Test
     public void testProvisionBackgroundTabForTask_RecordsBackgroundExecutionDuration() {
+        ActorTask task = mock(ActorTask.class);
+        when(task.isUnderActorControl()).thenReturn(true);
+        when(mActorKeyedService.getTask(500)).thenReturn(task);
         ActorForegroundServiceController controller = mock(ActorForegroundServiceController.class);
         when(controller.hasBackgroundSessionForTask(anyInt()))
                 .thenAnswer(inv -> mManager.hasBackgroundSessionForTask(inv.getArgument(0)));

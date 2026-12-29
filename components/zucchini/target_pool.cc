@@ -5,25 +5,29 @@
 #include "components/zucchini/target_pool.h"
 
 #include <algorithm>
+#include <deque>
 #include <iterator>
 #include <utility>
 
 #include "base/check.h"
 #include "components/zucchini/algorithm.h"
 #include "components/zucchini/equivalence_map.h"
+#include "components/zucchini/image_utils.h"
 
 namespace zucchini {
 
 TargetPool::TargetPool() = default;
 
-TargetPool::TargetPool(std::deque<offset_t>&& targets) {
+TargetPool::TargetPool(std::deque<offset_t> targets) {
   DCHECK(targets_.empty());
   DCHECK(std::is_sorted(targets.begin(), targets.end()));
   targets_ = std::move(targets);
 }
 
 TargetPool::TargetPool(TargetPool&&) = default;
+TargetPool& TargetPool::operator=(TargetPool&&) = default;
 TargetPool::TargetPool(const TargetPool&) = default;
+TargetPool& TargetPool::operator=(const TargetPool&) = default;
 TargetPool::~TargetPool() = default;
 
 void TargetPool::InsertTargets(const std::vector<offset_t>& targets) {
@@ -51,7 +55,7 @@ void TargetPool::InsertTargets(const std::vector<Reference>& references) {
   SortAndUniquify(&targets_);
 }
 
-void TargetPool::InsertTargets(ReferenceReader&& references) {
+void TargetPool::InsertTargets(ReferenceReader& references) {
   for (auto ref = references.GetNext(); ref.has_value();
        ref = references.GetNext()) {
     targets_.push_back(ref->target);

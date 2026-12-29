@@ -33,6 +33,7 @@ Niektoré funkcie nemusia byť k dispozícii a zmeny vykonané v predvoľbách s
 <translation id="1278833599417554002">Znova spustiť a aktualizovať Chrome</translation>
 <translation id="1289911795790071537">Otvoriť vyhľadávanie v Chrome</translation>
 <translation id="1290883685122687410">Chyba nastavenia: <ph name="METAINSTALLER_EXIT_CODE" />. <ph name="WINDOWS_ERROR" /></translation>
+<translation id="1294709357058979305">Ak chcete používať tento profil s funkciou Vyhľadávanie v Chrome, otvorte Chrome a prihláste sa</translation>
 <translation id="1330562121671411446">Rozpoznať jazyk</translation>
 <translation id="1333654552732143316">Spustiť prehliadač Chrome</translation>
 <translation id="1341711321000856656">Môžete si zobraziť heslá z iného profilu Chromu</translation>
@@ -227,6 +228,7 @@ Ak stránka nefunguje podľa očakávaní, skúste optimalizáciu povoliť.</tra
 <translation id="3100998948628680988">Pomenujte svoj profil Chromu</translation>
 <translation id="310459126943037700">Úlohy sa nepodarilo dokončiť.</translation>
 <translation id="3112458742631356345">Chrome toto sťahovanie zablokoval, pretože používatelia tento súbor bežne nesťahujú a môže byť nebezpečný</translation>
+<translation id="3119234755690025886">Zobraziť odkazy na weby v Chrome</translation>
 <translation id="3119573284443908657">Chrome toto sťahovanie zablokoval, pretože daný súbor archívu obsahuje ďalšie súbory, v ktorých môže byť skrytý malvér</translation>
 <translation id="3124332159330678621">Prispôsobte si Chrome a dajte mu nový vzhľad</translation>
 <translation id="3125851611828811913">Vyhľadávajte a pýtajte sa odkiaľkoľvek, dokonca aj vtedy, keď je Chrome minimalizovaný. Umožňuje Chromu fungovať na pozadí.</translation>
@@ -637,12 +639,13 @@ Prehliadač Google Chrome nedokáže obnoviť vaše nastavenia.</translation>
 <translation id="7140653346177713799">{COUNT,plural, =0{K dispozícii je aktualizácia pre Chrome, ktorá bude použitá po najbližšom novom spustení.}=1{K dispozícii je aktualizácia pre Chrome, ktorá bude použitá po najbližšom novom spustení. Vaše okno inkognito sa neotvorí.}few{K dispozícii je aktualizácia pre Chrome, ktorá bude použitá po najbližšom novom spustení. Vaše # okná inkognito sa neotvoria.}many{K dispozícii je aktualizácia pre Chrome, ktorá bude použitá po najbližšom novom spustení. Your # Incognito windows won't reopen.}other{K dispozícii je aktualizácia pre Chrome, ktorá bude použitá po najbližšom novom spustení. Vašich # okien inkognito sa neotvorí.}}</translation>
 <translation id="7161904924553537242">Víta vás prehľadávač Google Chrome</translation>
 <translation id="7193885263065350793">Ak sa Chrome nebude používať <ph name="TIMEOUT_DURATION" />, vaša organizácia ho zavrie.</translation>
+<translation id="7194833607346290233">Získajte viac uložených informácií z Chromu</translation>
 <translation id="7274402351400635015">Chrome môžete kedykoľvek použiť kliknutím na odkazy v správach, dokumentoch a ďalších aplikáciách. Bude pripnutý aj na paneli aplikácií.</translation>
 <translation id="7285616922384953075">Chrome spravuje <ph name="MANAGER" /></translation>
 <translation id="7285990705317078173">Stiahnite si Chrome do telefónu, aby ste mohli sledovať ceny a dostávať upozornenia, keď cena na niektorom webe klesne</translation>
 <translation id="7288567540154601580">Karty a rozšírenia</translation>
 <translation id="7290997427370476749">Tlačidlom Panel Vyhľadávania Google na paneli s nástrojmi môžete znova otvoriť panel Vyhľadávania Google a klásť otázky počas prehliadania</translation>
-<translation id="7299899569525778554">Vyhľadávanie v počítači</translation>
+<translation id="7299899569525778554">Vyhľadávanie z pracovnej plochy</translation>
 <translation id="7302361266603927550">Niektoré údaje Chromu zatiaľ neboli uložené vo vašom účte Google. Pred odhlásením skúste počkať niekoľko minút. Ak sa odhlásite teraz, tieto údaje budú odstránené.</translation>
 <translation id="7306401458628386911">Začnite prehliadať okamžite: Chrome sa teraz môže spúšťať pri spustení systému Windows.</translation>
 <translation id="7352651011704765696">Niečo sa pokazilo</translation>
@@ -788,6 +791,7 @@ Nové záložky sa nebudú môcť ukladať do vášho účtu, kým niektoré neo
 <translation id="8533056045953418157">Nastavte si Google Chrome ako predvolený zobrazovač súborov PDF</translation>
 <translation id="854593887324189900">Vyhľadať tento obrázok pomocou funkcie Google Lens</translation>
 <translation id="8555465886620020932">Chyba služby: <ph name="SERVICE_ERROR" />.</translation>
+<translation id="8563392812123748563">Keď budete vo všetkých svojich zariadeniach používať v Chrome rovnaký účet, budete mať k dispozícii viac svojich údajov a budete môcť pokračovať tam, kde ste prestali.</translation>
 <translation id="8564408666201523086">Podarilo sa. Teraz môžete pri prehliadaní jednoducho klásť otázky pomocou Vyhľadávania Google na bočnom paneli</translation>
 <translation id="856656450041460113">Vyhľadať v zozname jazykov</translation>
 <translation id="8568499811906962479">Panel Vyhľadávania Google si môžete pripnúť, aby ste mohli pri prehliadaní klásť otázky</translation>
@@ -857,6 +861,7 @@ Nové záložky sa nebudú môcť ukladať do vášho účtu, kým niektoré neo
 <translation id="911206726377975832">Chcete tiež odstrániť svoje údaje prehliadania?</translation>
 <translation id="9138603949443464873">Ak chcete zmeny použiť, spustite Chrome znova</translation>
 <translation id="9148058034647219655">Ukončiť</translation>
+<translation id="9199638038421375114">Svoj účet v Chrome môžete kedykoľvek spravovať v tejto ponuke.</translation>
 <translation id="9210313013767007472"><ph name="USER_NAME_OR_EMAIL" />. Členstvo Google.</translation>
 <translation id="922152298093051471">Prispôsobiť Chrome</translation>
 <translation id="93760716455950538">Reštartujte Chrome OS Flex</translation>

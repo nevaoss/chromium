@@ -53,6 +53,7 @@
 #include "third_party/blink/renderer/core/css/pending_sheet_type.h"
 #include "third_party/blink/renderer/core/css/random_caching_key.h"
 #include "third_party/blink/renderer/core/css/resolver/match_request.h"
+#include "third_party/blink/renderer/core/css/resolver/media_query_result.h"
 #include "third_party/blink/renderer/core/css/resolver/style_resolver_utils.h"
 #include "third_party/blink/renderer/core/css/rule_feature_set.h"
 #include "third_party/blink/renderer/core/css/style_image_cache.h"
@@ -71,6 +72,7 @@
 #include "third_party/blink/renderer/platform/graphics/color.h"
 #include "third_party/blink/renderer/platform/heap/collection_support/heap_hash_map.h"
 #include "third_party/blink/renderer/platform/heap/collection_support/heap_hash_set.h"
+#include "third_party/blink/renderer/platform/heap/collection_support/heap_vector.h"
 #include "third_party/blink/renderer/platform/heap/garbage_collected.h"
 #include "third_party/blink/renderer/platform/loader/fetch/render_blocking_behavior.h"
 #include "third_party/blink/renderer/platform/wtf/allocator/allocator.h"
@@ -162,8 +164,7 @@ class CORE_EXPORT StyleEngine final : public GarbageCollected<StyleEngine>,
 
    public:
     explicit DOMRemovalScope(StyleEngine& engine)
-        : forbid_slot_recalc_(engine.GetDocument()),
-          in_removal_(&engine.in_dom_removal_, true) {}
+        : in_removal_(&engine.in_dom_removal_, true) {}
 
    private:
     // Recalculating slot assignment during DOM/flat-tree removal can reassign
@@ -269,8 +270,12 @@ class CORE_EXPORT StyleEngine final : public GarbageCollected<StyleEngine>,
     return inspector_style_sheet_list_;
   }
 
-  void AddTextTrack(TextTrack*);
-  void RemoveTextTrack(TextTrack*);
+  // Registers a TextTrack owned by a connected node in this active document so
+  // embedded WebVTT @media rules are invalidated when media values change.
+  // Returns true if the track was not already registered.
+  bool AddTextTrack(TextTrack&);
+  // Idempotently unregisters a TextTrack from this StyleEngine.
+  void RemoveTextTrack(TextTrack&);
 
   // An Element with no tag name, IDs, classes (etc), as described by the
   // WebVTT spec:
@@ -956,9 +961,10 @@ class CORE_EXPORT StyleEngine final : public GarbageCollected<StyleEngine>,
     return *document_style_sheet_collection_;
   }
 
-  void PrepareUpdateActiveStyleSheetsInShadow(
-      TreeScope*,
-      UnorderedTreeScopeSet& tree_scopes_removed);
+  void PrepareActiveStyleSheetsAndUpdateMixins(
+      TreeScope&,
+      const MediaQueryEvaluator&,
+      UnorderedTreeScopeSet& scopes_with_changed_mixins);
 
   bool ShouldSkipInvalidationFor(const Element&) const;
   bool IsSubtreeAndSiblingsStyleDirty(const Element&) const;

@@ -45,6 +45,7 @@
 #include "chrome/browser/new_tab_page/microsoft_auth/microsoft_auth_service_factory.h"
 #include "chrome/browser/new_tab_page/modules/modules_constants.h"
 #include "chrome/browser/new_tab_page/modules/new_tab_page_modules.h"
+#include "chrome/browser/new_tab_page/modules/widget_platform/widget_platform_page_handler.h"
 #include "chrome/browser/new_tab_page/new_tab_page_util.h"
 #include "chrome/browser/new_tab_page/prefs/ntp_pref_names.h"
 #include "chrome/browser/optimization_guide/optimization_guide_keyed_service.h"
@@ -86,6 +87,7 @@
 #include "components/prefs/scoped_user_pref_update.h"
 #include "components/search/ntp_features.h"
 #include "components/search_engines/template_url_service.h"
+#include "components/search_provider_logos/google_logo_api.h"
 #include "components/search_provider_logos/logo_service.h"
 #include "components/search_provider_logos/switches.h"
 #include "components/segmentation_platform/public/constants.h"
@@ -510,18 +512,20 @@ NewTabPageHandler::NewTabPageHandler(
   }
 
   pref_change_registrar_.Init(profile_->GetPrefs());
-  pref_change_registrar_.Add(
-      prefs::kNtpModulesVisible,
-      base::BindRepeating(&NewTabPageHandler::UpdateDisabledModules,
-                          base::Unretained(this)));
-  pref_change_registrar_.Add(
-      prefs::kNtpDisabledModules,
-      base::BindRepeating(&NewTabPageHandler::UpdateDisabledModules,
-                          base::Unretained(this)));
-  pref_change_registrar_.Add(
-      prefs::kNtpHiddenModules,
-      base::BindRepeating(&NewTabPageHandler::UpdateDisabledModules,
-                          base::Unretained(this)));
+  if (!base::FeatureList::IsEnabled(ntp_features::kNtpWidgetPlatform)) {
+    pref_change_registrar_.Add(
+        prefs::kNtpModulesVisible,
+        base::BindRepeating(&NewTabPageHandler::UpdateDisabledModules,
+                            base::Unretained(this)));
+    pref_change_registrar_.Add(
+        prefs::kNtpDisabledModules,
+        base::BindRepeating(&NewTabPageHandler::UpdateDisabledModules,
+                            base::Unretained(this)));
+    pref_change_registrar_.Add(
+        prefs::kNtpHiddenModules,
+        base::BindRepeating(&NewTabPageHandler::UpdateDisabledModules,
+                            base::Unretained(this)));
+  }
 
 #if !BUILDFLAG(IS_ANDROID)
   // `kSeedColorChangeCount` is registered by ThemeColorPickerHandler, which is
@@ -661,19 +665,23 @@ void NewTabPageHandler::SetModulesDisabled(
     return;
   }
 
-  ScopedListPrefUpdate update(profile_->GetPrefs(), prefs::kNtpDisabledModules);
-  base::ListValue& list = update.Get();
-  for (const auto& module_id : module_ids) {
-    if (disabled) {
-      if (!list.contains(module_id)) {
-        list.Append(module_id);
+  if (base::FeatureList::IsEnabled(ntp_features::kNtpWidgetPlatform)) {
+    ntp::SetWidgetModulesDisabled(profile_->GetPrefs(), module_ids, disabled);
+  } else {
+    ScopedListPrefUpdate update(profile_->GetPrefs(),
+                                prefs::kNtpDisabledModules);
+    base::ListValue& list = update.Get();
+    for (const auto& module_id : module_ids) {
+      if (disabled) {
+        if (!list.contains(module_id)) {
+          list.Append(module_id);
+        }
+      } else {
+        list.EraseValue(base::Value(module_id));
       }
-    } else {
-      list.EraseValue(base::Value(module_id));
     }
+    DisableModuleListAutoRemoval(profile_, module_ids);
   }
-
-  DisableModuleListAutoRemoval(profile_, module_ids);
 
   // We're not recording a user interaction if the modules were disabled due to
   // feature optimization auto removal.
@@ -716,7 +724,9 @@ void NewTabPageHandler::UpdateDisabledModules() {
 
 void NewTabPageHandler::OnModulesLoadedWithData(
     const std::vector<std::string>& module_ids) {
-  UpdateModulesStaleness(profile_, module_ids);
+  if (!base::FeatureList::IsEnabled(ntp_features::kNtpWidgetPlatform)) {
+    UpdateModulesStaleness(profile_, module_ids);
+  }
 
   for (const auto& module_id : module_ids) {
     IncrementDictPrefKeyCount(prefs::kNtpModulesLoadedCountDict, module_id);
@@ -790,10 +800,12 @@ void NewTabPageHandler::GetModulesEligibleForRemoval(
   callback = mojo::WrapCallbackWithDefaultInvokeIfNotRun(
       std::move(callback), std::vector<std::string>());
 
-  // (1) Skip modules removal if the feature flag is not enabled.
+  // (1) Skip modules removal if the feature flag is not enabled or when the
+  // widget platform is enabled (widgets are out of scope for auto-removal).
   std::vector<std::string> removal_eligible_module_ids;
   if (!base::FeatureList::IsEnabled(
-          ntp_features::kNtpFeatureOptimizationModuleRemoval)) {
+          ntp_features::kNtpFeatureOptimizationModuleRemoval) ||
+      base::FeatureList::IsEnabled(ntp_features::kNtpWidgetPlatform)) {
     return;
   }
 
@@ -1266,6 +1278,7 @@ void NewTabPageHandler::Fetch(const GURL& url,
             "String identifiying todays doodle or promo and token identifying "
             "a single interaction session. Data does not contain PII."
           destination: GOOGLE_OWNED_SERVICE
+          legacy_api_url: "https://www.google.com/"
         }
         policy {
           cookies_allowed: NO
@@ -1310,35 +1323,24 @@ void NewTabPageHandler::OnLogFetchResult(OnDoodleImageRenderedCallback callback,
                                          bool success,
                                          std::optional<std::string> body) {
   CHECK(!success || body);
-  if (!success || body->size() < 4 || body->substr(0, 4) != ")]}'") {
-    std::move(callback).Run("", std::nullopt, "");
-    return;
-  }
-  auto value = base::JSONReader::Read(body->substr(4),
-                                      base::JSON_PARSE_CHROMIUM_EXTENSIONS);
-  if (!value.has_value()) {
+  if (!success) {
     std::move(callback).Run("", std::nullopt, "");
     return;
   }
 
-  base::DictValue& dict = value->GetDict();
-  auto* target_url_params_value =
-      dict.FindStringByDottedPath("ddllog.target_url_params");
-  auto target_url_params =
-      target_url_params_value ? *target_url_params_value : "";
-  auto* interaction_log_url_value =
-      dict.FindStringByDottedPath("ddllog.interaction_log_url");
-  auto interaction_log_url =
-      interaction_log_url_value
-          ? std::optional<GURL>(
-                GURL(TemplateURLServiceFactory::GetForProfile(profile_)
-                         ->search_terms_data()
-                         .GoogleBaseURLValue())
-                    .Resolve(*interaction_log_url_value))
-          : std::nullopt;
-  auto* encoded_ei_value = dict.FindStringByDottedPath("ddllog.encoded_ei");
-  auto encoded_ei = encoded_ei_value ? *encoded_ei_value : "";
-  std::move(callback).Run(target_url_params, interaction_log_url, encoded_ei);
+  const GURL base_url(TemplateURLServiceFactory::GetForProfile(profile_)
+                          ->search_terms_data()
+                          .GoogleBaseURLValue());
+  std::optional<search_provider_logos::DoodleLogResponse> parsed =
+      search_provider_logos::ParseDoodleLogResponse(base_url, *body);
+  if (!parsed) {
+    std::move(callback).Run("", std::nullopt, "");
+    return;
+  }
+
+  std::move(callback).Run(parsed->target_url_params.value_or(""),
+                          parsed->interaction_log_url,
+                          parsed->encoded_ei.value_or(""));
 }
 
 ntp_tiles::TileType NewTabPageHandler::GetTileType() const {
@@ -1388,7 +1390,9 @@ void NewTabPageHandler::MaybeShowWebstoreToast() {
 #endif  // !BUILDFLAG(IS_ANDROID)
 
 void NewTabPageHandler::RecordModuleInteraction(const std::string& module_id) {
-  DisableModuleAutoRemoval(profile_, module_id);
+  if (!base::FeatureList::IsEnabled(ntp_features::kNtpWidgetPlatform)) {
+    DisableModuleAutoRemoval(profile_, module_id);
+  }
   IncrementDictPrefKeyCount(prefs::kNtpModulesInteractedCountDict, module_id);
 }
 

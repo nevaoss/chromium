@@ -83,7 +83,8 @@ const CSSValue* SVGAnimatedPathLength::CssValue() const {
   // originating from animation probably ought to be clamped to the valid
   // range.
   if (CurrentValue()->Value() < 0 || !IsSpecified() ||
-      !HasValidContentAttribute()) {
+      (!RuntimeEnabledFeatures::SvgLengthNegativeValueHandlingEnabled() &&
+       !HasValidContentAttribute())) {
     return CSSIdentifierValue::Create(CSSValueID::kNone);
   }
   return CSSNumericLiteralValue::Create(CurrentValue()->Value(),
@@ -195,7 +196,7 @@ bool SVGGeometryElement::isPointInStroke(const DOMPointInit* point) const {
   }
 
   StrokeData stroke_data;
-  SVGLayoutSupport::ApplyStrokeStyleToStrokeData(
+  svg_layout_support::ApplyStrokeStyleToStrokeData(
       stroke_data, style, layout_shape, PathLengthScaleFactor());
 
   // Path::StrokeContains will reject points with a non-finite component.
@@ -285,7 +286,8 @@ float SVGGeometryElement::AuthorPathLength() const {
   }
   // Read from the animated SVG attribute directly.
   if (!path_length_ || !path_length_->IsSpecified() ||
-      !path_length_->HasValidContentAttribute()) {
+      (!RuntimeEnabledFeatures::SvgLengthNegativeValueHandlingEnabled() &&
+       !path_length_->HasValidContentAttribute())) {
     return std::numeric_limits<float>::quiet_NaN();
   }
   float author_path_length = path_length_->CurrentValue()->Value();

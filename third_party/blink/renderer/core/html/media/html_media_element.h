@@ -339,6 +339,7 @@ class CORE_EXPORT HTMLMediaElement
   void TextTrackReadyStateChanged(TextTrack*);
 
   void TextTrackModeChanged(TextTrack*);
+  void TextTrackKindChanged(TextTrack*);
   void DisableAutomaticTextTrackSelection();
 
   // EventTarget function.
@@ -787,8 +788,12 @@ class CORE_EXPORT HTMLMediaElement
 
   void UpdateControlsVisibility();
   virtual void UpdateVideoFrameAvailability() {}
+  virtual void UpdateHardwareSecureVideoState() {}
 
   TextTrackContainer& EnsureTextTrackContainer();
+  void UpdateTextTrackStyleRegistration(TextTrack&);
+  void AddRenderedTextTracksToStyleEngine();
+  void RemoveAllTextTracksFromStyleEngine(Document&);
 
   void ChangeNetworkStateFromLoadingToIdle();
 

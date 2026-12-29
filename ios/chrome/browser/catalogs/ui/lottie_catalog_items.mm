@@ -207,13 +207,6 @@ NSArray<LottieCatalogItem*>* LensItems() {
   return @[ lens, searchWithLens ];
 }
 
-// Returns the Best Features item of the Tab Groups animation.
-LottieCatalogItem* TabGroupsItem() {
-  LottieCatalogItem* tabGroups = BestFeaturesItem(@"tab_groups");
-  SetStandardColorProviders(tabGroups);
-  return tabGroups;
-}
-
 // Returns the Best Features items.
 NSArray<LottieCatalogItem*>* BestFeaturesItems() {
   NSMutableArray<LottieCatalogItem*>* items = [NSMutableArray array];
@@ -221,7 +214,6 @@ NSArray<LottieCatalogItem*>* BestFeaturesItems() {
   [items addObjectsFromArray:PasswordsItems()];
   [items addObjectsFromArray:SafeBrowsingItems()];
   [items addObjectsFromArray:LensItems()];
-  [items addObject:TabGroupsItem()];
   return items;
 }
 
@@ -244,8 +236,9 @@ NSArray<LottieCatalogItem*>* CredentialProviderPromoItems() {
 // Source: `default_browser/promo/ui/
 // default_browser_instructions_view_controller.mm`.
 
-// Returns the color provider of the iPad Default Browser animations.
-NSDictionary<NSString*, UIColor*>* DefaultBrowserIpadColorProvider() {
+// Returns the color provider of the Default Browser animations using dynamic
+// colors.
+NSDictionary<NSString*, UIColor*>* DefaultBrowserColorProvider() {
   return @{
     kSeparatorColor : [UIColor colorNamed:kSeparatorColor],
     kBlueColor : [UIColor colorNamed:kBlueColor],
@@ -255,6 +248,20 @@ NSDictionary<NSString*, UIColor*>* DefaultBrowserIpadColorProvider() {
         [UIColor colorNamed:kGroupedPrimaryBackgroundColor],
     kGroupedSecondaryBackgroundColor :
         [UIColor colorNamed:kGroupedSecondaryBackgroundColor],
+    kSecondaryBackgroundColor : [UIColor colorNamed:kSecondaryBackgroundColor],
+    kBlue600Color : [UIColor colorNamed:kBlue600Color],
+    kBlue700Color : [UIColor colorNamed:kBlue700Color],
+    kGrey300Color : [UIColor colorNamed:kGrey300Color],
+    kPrimaryBackgroundColor : [UIColor colorNamed:kPrimaryBackgroundColor],
+    kDarkerScrimBackgroundColor :
+        [UIColor colorNamed:kDarkerScrimBackgroundColor],
+    kTextPrimaryColor : [UIColor colorNamed:kTextPrimaryColor],
+    // The chevron fill already has ~30% opacity in the Lottie JSON (for What's
+    // New), so strip the color's alpha to avoid multiplying it twice.
+    kLensOverlayConsentDialogAnimationPlayerButtonColor : [[UIColor
+        colorNamed:kLensOverlayConsentDialogAnimationPlayerButtonColor]
+        colorWithAlphaComponent:1.0],
+    @"IDS_BROWSER_APP" : [UIColor colorNamed:kTextPrimaryColor],
     @"IDS_CHROME" : [UIColor colorNamed:kTextPrimaryColor],
     @"IDS_CHROME_SECONDARY" : [UIColor colorNamed:kTextSecondaryColor],
     @"IDS_DEFAULT_BROWSER_APP" : [UIColor colorNamed:kTextPrimaryColor],
@@ -267,25 +274,23 @@ NSArray<LottieCatalogItem*>* DefaultBrowserItems() {
   UIColor* backgroundColor = [UIColor colorNamed:kGrey100Color];
   NSMutableArray<LottieCatalogItem*>* items = [NSMutableArray array];
   for (NSString* name in @[
-         @"default_browser_animation", @"default_browser_animation_darkmode",
+         @"default_browser_animation_darkmode",
          @"default_browser_animation_rtl",
-         @"default_browser_animation_rtl_darkmode",
-         @"default_browser_default_apps_animation",
-         @"default_browser_default_apps_animation_darkmode",
-         @"default_browser_default_apps_animation_rtl",
-         @"default_browser_default_apps_animation_rtl_darkmode"
+         @"default_browser_animation_rtl_darkmode"
        ]) {
     [items addObject:CatalogItemWithBackground(name, kDefaultBrowserFeature,
                                                backgroundColor)];
   }
-  // The iPad animations use dynamic colors.
+  // These animations use dynamic colors.
   for (NSString* name in @[
-         @"default_browser_animation_ipad",
-         @"default_browser_animation_rtl_ipad"
+         @"default_browser_animation", @"default_browser_animation_ipad",
+         @"default_browser_animation_rtl_ipad",
+         @"default_browser_default_apps_animation",
+         @"default_browser_default_apps_animation_rtl"
        ]) {
     LottieCatalogItem* item = CatalogItemWithBackground(
         name, kDefaultBrowserFeature, backgroundColor);
-    SetColorProvider(item, DefaultBrowserIpadColorProvider());
+    SetColorProvider(item, DefaultBrowserColorProvider());
     [items addObject:item];
   }
   return items;

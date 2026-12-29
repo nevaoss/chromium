@@ -5,11 +5,16 @@
 package org.chromium.chrome.test.transit.toolbar;
 
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
+import static androidx.test.espresso.matcher.ViewMatchers.withContentDescription;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 
 import static org.hamcrest.CoreMatchers.allOf;
 
+import static org.chromium.base.test.transit.ViewSpec.viewSpec;
+import static org.chromium.build.NullUtil.assertNonNull;
+
 import android.view.View;
+import android.widget.ImageView;
 
 import org.chromium.base.test.transit.Facility;
 import org.chromium.base.test.transit.OptionalViewElement;
@@ -17,24 +22,26 @@ import org.chromium.base.test.transit.ViewElement;
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.chrome.R;
 import org.chromium.chrome.browser.toolbar.top.ToolbarControlContainer;
+import org.chromium.chrome.test.transit.browser_controls.BrowserControlsOffsetCondition;
 import org.chromium.chrome.test.transit.page.CtaPageStation;
 
 /**
- * The browsing toolbar, shown and interactable.
+ * The browsing toolbar, fully shown and interactable.
  *
  * <p>Entered by default with every {@link CtaPageStation}.
  */
 @NullMarked
 public class ToolbarFacility extends Facility<CtaPageStation> {
     public final ViewElement<ToolbarControlContainer> toolbarElement;
-    public final ViewElement<View> tabSwitcherButtonElement;
+    public final ViewElement<ImageView> tabSwitcherButtonElement;
     public final ViewElement<View> menuButtonElement;
     public final OptionalViewElement<View> homeButtonElement;
     public final OptionalViewElement<View> optionalToolbarMicButtonElement;
+    public final OptionalViewElement<View> optionalToolbarShareButtonElement;
     public final OptionalViewElement<View> signinButtonElement;
 
     public ToolbarFacility() {
-        super("ToolbarFacility");
+        super();
 
         // TODO(crbug.com/41497463): These should be scoped, but for now they need to be unscoped
         // since they unintentionally still exist in the non-Hub tab switcher. They are mostly
@@ -49,7 +56,7 @@ public class ToolbarFacility extends Facility<CtaPageStation> {
         // bottom bar.
         tabSwitcherButtonElement =
                 declareView(
-                        View.class,
+                        ImageView.class,
                         allOf(withId(R.id.tab_switcher_button), isDisplayed()),
                         ViewElement.unscopedOption());
 
@@ -67,9 +74,21 @@ public class ToolbarFacility extends Facility<CtaPageStation> {
 
         // The optional toolbar mic button specifically.
         optionalToolbarMicButtonElement = declareOptionalView(CtaPageStation.TOOLBAR_MIC_BUTTON);
+        optionalToolbarShareButtonElement =
+                declareOptionalView(
+                        viewSpec(
+                                withId(R.id.optional_toolbar_button),
+                                withContentDescription(R.string.share)));
 
         // The sign-in button only appears when the toolbar sign-in button feature is enabled.
         signinButtonElement =
                 declareOptionalView(withId(R.id.signin_button), ViewElement.unscopedOption());
+    }
+
+    @Override
+    public void declareExtraElements() {
+        declareEnterCondition(
+                BrowserControlsOffsetCondition.shown(
+                        assertNonNull(mHostStation.getActivityElement())));
     }
 }

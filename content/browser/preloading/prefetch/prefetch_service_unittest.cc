@@ -48,6 +48,7 @@
 #include "content/browser/preloading/prefetch/prefetch_container.h"
 #include "content/browser/preloading/prefetch/prefetch_document_manager.h"
 #include "content/browser/preloading/prefetch/prefetch_features.h"
+#include "content/browser/preloading/prefetch/prefetch_handle_impl.h"
 #include "content/browser/preloading/prefetch/prefetch_match_resolver.h"
 #include "content/browser/preloading/prefetch/prefetch_params.h"
 #include "content/browser/preloading/prefetch/prefetch_request.h"
@@ -3203,9 +3204,6 @@ TEST_P(PrefetchServiceTest, PrefetchEligibleRedirect) {
   histogram_tester().ExpectUniqueSample(
       "PrefetchProxy.Redirect.Result",
       PrefetchRedirectResult::kSuccessRedirectFollowed, 1);
-  histogram_tester().ExpectUniqueSample(
-      "PrefetchProxy.Redirect.NetworkContextStateTransition",
-      PrefetchRedirectNetworkContextTransition::kIsolatedToIsolated, 1);
 
   MakeResponseAndWait(net::HTTP_OK, net::OK, kHTMLMimeType,
                       /*use_prefetch_proxy=*/true,
@@ -3248,9 +3246,6 @@ TEST_P(PrefetchServiceTest, IneligibleRedirectCookies) {
   histogram_tester().ExpectUniqueSample(
       "PrefetchProxy.Redirect.Result",
       PrefetchRedirectResult::kFailedIneligible, 1);
-  histogram_tester().ExpectUniqueSample(
-      "PrefetchProxy.Redirect.NetworkContextStateTransition",
-      PrefetchRedirectNetworkContextTransition::kIsolatedToIsolated, 1);
 
   ExpectPrefetchFailedBeforeResponseReceived(
       PrefetchStatus::kPrefetchFailedIneligibleRedirect,
@@ -3288,9 +3283,6 @@ TEST_P(PrefetchServiceTest, IneligibleRedirectServiceWorker) {
   histogram_tester().ExpectUniqueSample(
       "PrefetchProxy.Redirect.Result",
       PrefetchRedirectResult::kFailedIneligible, 1);
-  histogram_tester().ExpectUniqueSample(
-      "PrefetchProxy.Redirect.NetworkContextStateTransition",
-      PrefetchRedirectNetworkContextTransition::kIsolatedToIsolated, 1);
 
   ExpectPrefetchFailedBeforeResponseReceived(
       PrefetchStatus::kPrefetchFailedIneligibleRedirect);
@@ -3319,8 +3311,6 @@ TEST_P(PrefetchServiceTest, InvalidRedirect) {
   histogram_tester().ExpectUniqueSample(
       "PrefetchProxy.Redirect.Result",
       PrefetchRedirectResult::kFailedInvalidResponseCode, 1);
-  histogram_tester().ExpectTotalCount(
-      "PrefetchProxy.Redirect.NetworkContextStateTransition", 0);
 
   ExpectPrefetchFailedBeforeResponseReceived(
       PrefetchStatus::kPrefetchFailedInvalidRedirect);
@@ -3354,9 +3344,6 @@ TEST_P(PrefetchServiceTest, PrefetchSameOriginEligibleRedirect) {
   histogram_tester().ExpectUniqueSample(
       "PrefetchProxy.Redirect.Result",
       PrefetchRedirectResult::kSuccessRedirectFollowed, 1);
-  histogram_tester().ExpectUniqueSample(
-      "PrefetchProxy.Redirect.NetworkContextStateTransition",
-      PrefetchRedirectNetworkContextTransition::kDefaultToDefault, 1);
 
   MakeResponseAndWait(net::HTTP_OK, net::OK, kHTMLMimeType,
                       /*use_prefetch_proxy=*/false,
@@ -3398,9 +3385,6 @@ TEST_P(PrefetchServiceTest,
   histogram_tester().ExpectUniqueSample(
       "PrefetchProxy.Redirect.Result",
       PrefetchRedirectResult::kFailedIneligible, 1);
-  histogram_tester().ExpectUniqueSample(
-      "PrefetchProxy.Redirect.NetworkContextStateTransition",
-      PrefetchRedirectNetworkContextTransition::kDefaultToDefault, 1);
 
   ExpectPrefetchFailedBeforeResponseReceived(
       PrefetchStatus::kPrefetchFailedIneligibleRedirect);
@@ -3439,9 +3423,6 @@ TEST_P(PrefetchServiceTest, RedirectDefaultToIsolatedNetworkContextTransition) {
   histogram_tester().ExpectUniqueSample(
       "PrefetchProxy.Redirect.Result",
       PrefetchRedirectResult::kSuccessRedirectFollowed, 1);
-  histogram_tester().ExpectUniqueSample(
-      "PrefetchProxy.Redirect.NetworkContextStateTransition",
-      PrefetchRedirectNetworkContextTransition::kDefaultToIsolated, 1);
 
   MakeResponseAndWait(net::HTTP_OK, net::OK, kHTMLMimeType,
                       /*use_prefetch_proxy=*/false,
@@ -3485,9 +3466,6 @@ TEST_P(PrefetchServiceTest,
   histogram_tester().ExpectUniqueSample(
       "PrefetchProxy.Redirect.Result",
       PrefetchRedirectResult::kSuccessRedirectFollowed, 1);
-  histogram_tester().ExpectUniqueSample(
-      "PrefetchProxy.Redirect.NetworkContextStateTransition",
-      PrefetchRedirectNetworkContextTransition::kDefaultToIsolated, 1);
 
   MakeResponseAndWait(net::HTTP_OK, net::OK, kHTMLMimeType,
                       /*use_prefetch_proxy=*/false,
@@ -3532,9 +3510,6 @@ TEST_P(PrefetchServiceTest, RedirectIsolatedToDefaultNetworkContextTransition) {
   histogram_tester().ExpectUniqueSample(
       "PrefetchProxy.Redirect.Result",
       PrefetchRedirectResult::kSuccessRedirectFollowed, 1);
-  histogram_tester().ExpectUniqueSample(
-      "PrefetchProxy.Redirect.NetworkContextStateTransition",
-      PrefetchRedirectNetworkContextTransition::kIsolatedToDefault, 1);
 
   MakeResponseAndWait(net::HTTP_OK, net::OK, kHTMLMimeType,
                       /*use_prefetch_proxy=*/false,
@@ -3585,9 +3560,6 @@ TEST_P(PrefetchServiceTest, RedirectNetworkContextTransitionBlockUntilHead) {
   histogram_tester().ExpectUniqueSample(
       "PrefetchProxy.Redirect.Result",
       PrefetchRedirectResult::kSuccessRedirectFollowed, 1);
-  histogram_tester().ExpectUniqueSample(
-      "PrefetchProxy.Redirect.NetworkContextStateTransition",
-      PrefetchRedirectNetworkContextTransition::kDefaultToIsolated, 1);
 
   // Once the final response to the prefetch is received, then callback given to
   // |GetPrefetchToServe| should be run.
@@ -3637,8 +3609,6 @@ TEST_P(PrefetchServiceTest, RedirectInsufficientReferrerPolicy) {
   histogram_tester().ExpectUniqueSample(
       "PrefetchProxy.Redirect.Result",
       PrefetchRedirectResult::kFailedInsufficientReferrerPolicy, 1);
-  histogram_tester().ExpectTotalCount(
-      "PrefetchProxy.Redirect.NetworkContextStateTransition", 0);
 
   ExpectPrefetchFailedBeforeResponseReceived(
       PrefetchStatus::kPrefetchFailedInvalidRedirect);
@@ -5790,6 +5760,12 @@ class PrefetchServiceIsPrefetchStaleTest : public PrefetchServiceTest {
     CHECK(prefetch_container);
     EXPECT_EQ(prefetch_container->GetLoadState(),
               PrefetchContainer::LoadState::kStarted);
+    EXPECT_FALSE(prefetch_container->GetStalenessAtomicState()->IsStale());
+    if constexpr (std::is_same_v<HandleOrContainerType, PrefetchHandle>) {
+      EXPECT_EQ(static_cast<PrefetchHandleImpl*>(handle_or_container.get())
+                    ->GetStalenessAtomicStateForTesting(),
+                prefetch_container->GetStalenessAtomicState());
+    }
     CheckIsStale(*handle_or_container, false);
     return {std::move(handle_or_container), prefetch_container};
   }
@@ -5838,6 +5814,11 @@ class PrefetchServiceIsPrefetchStaleTest : public PrefetchServiceTest {
     auto [merged_handle, existing_container] =
         MakeUnstartedHandleFromEmbedder<HandleOrContainerType>(kUrl);
     EXPECT_EQ(existing_container.get(), prefetch_container.get());
+    if constexpr (std::is_same_v<HandleOrContainerType, PrefetchHandle>) {
+      EXPECT_EQ(static_cast<PrefetchHandleImpl*>(merged_handle.get())
+                    ->GetStalenessAtomicStateForTesting(),
+                nullptr);
+    }
     CheckIsStale(*merged_handle, true);
     CheckIsStale(*handle, false);
   }
@@ -5852,6 +5833,13 @@ class PrefetchServiceIsPrefetchStaleTest : public PrefetchServiceTest {
     ASSERT_TRUE(ineligible_container);
     ASSERT_EQ(ineligible_container->GetLoadState(),
               PrefetchContainer::LoadState::kFailedIneligible);
+    EXPECT_TRUE(ineligible_container->GetStalenessAtomicState()->IsStale());
+    if constexpr (std::is_same_v<HandleOrContainerType, PrefetchHandle>) {
+      EXPECT_EQ(
+          static_cast<PrefetchHandleImpl*>(ineligible_handle_or_container.get())
+              ->GetStalenessAtomicStateForTesting(),
+          ineligible_container->GetStalenessAtomicState());
+    }
 
     CheckIsStale(*ineligible_handle_or_container, true);
   }
@@ -7965,13 +7953,6 @@ class RecordingPrefetchContainerObserver final
               PrefetchContainer::LoadState::kFailed);
     AddEvent(Event::kObserverOnPrefetchCompletedOrFailed);
   }
-  void OnPrefetchStale(const PrefetchContainer& prefetch_container) override {
-    CHECK_EQ(&prefetch_container, prefetch_container_.get());
-    CHECK(prefetch_container.IsPrefetchStale() ||
-          prefetch_container.is_in_dtor());
-    // TODO(crbug.com/551306029): Revisit what and how to record here once
-    // `OnPrefetchStale()` has complete notification semantics.
-  }
 
   base::WeakPtr<PrefetchContainer> prefetch_container_;
   std::vector<Event> actual_output_event_sequence_;
@@ -8624,7 +8605,7 @@ class PrefetchServiceAddPrefetchContainerTest
         {features::kPrerender2FallbackPrefetchSpecRules}, {});
   }
 
-  base::WeakPtr<PrefetchContainer> CreateSpeculationRulesPrefetchContainer(
+  std::unique_ptr<const PrefetchRequest> CreateSpeculationRulesPrefetchRequest(
       const blink::DocumentToken& document_token,
       const GURL& prefetch_url,
       PreloadingType planned_max_preloading_type) {
@@ -8647,7 +8628,7 @@ class PrefetchServiceAddPrefetchContainerTest
 
     attempt->SetSpeculationEagerness(prefetch_type.GetEagerness());
 
-    auto prefetch_request = PrefetchRequest::CreateRendererInitiated(
+    return PrefetchRequest::CreateRendererInitiated(
         *main_rfhi(), document_token, prefetch_url, std::move(prefetch_type),
         blink::mojom::Referrer(), std::make_optional(SpeculationRulesTags()),
         /*no_vary_search_hint=*/std::nullopt,
@@ -8655,9 +8636,16 @@ class PrefetchServiceAddPrefetchContainerTest
         /*prefetch_document_manager=*/nullptr,
         PreloadPipelineInfo::Create(planned_max_preloading_type),
         attempt->GetWeakPtr());
+  }
+
+  base::WeakPtr<PrefetchContainer> CreateSpeculationRulesPrefetchContainer(
+      const blink::DocumentToken& document_token,
+      const GURL& prefetch_url,
+      PreloadingType planned_max_preloading_type) {
     return prefetch_service()
         .AddPrefetchRequestWithoutStartingPrefetchForTesting(
-            std::move(prefetch_request));
+            CreateSpeculationRulesPrefetchRequest(document_token, prefetch_url,
+                                                  planned_max_preloading_type));
   }
 
  private:
@@ -8787,6 +8775,110 @@ TEST_P(PrefetchServiceAddPrefetchContainerTest,
 
     ASSERT_EQ(attempt1, prefetch_container->request().attempt());
   }
+}
+
+TEST_P(PrefetchServiceAddPrefetchContainerTest,
+       ConflictResolutionAndUnifiedDeduplication) {
+  NavigateAndCommit(GURL("https://example.com"));
+  MakePrefetchService(
+      std::make_unique<testing::NiceMock<MockPrefetchServiceDelegate>>());
+  blink::DocumentToken document_token;
+  const GURL kUrl("https://example.com/page");
+
+  // This test checks the behavior of:
+  // - The current conflict resolution in
+  //   `PrefetchService::AddPrefetchRequestInternal()` (controlled by its
+  //   `Action`), and
+  // - The unified deduplication to be placed around
+  //   `PrefetchService::AddPrefetchRequestInternal()`.
+  //
+  // This test goes/will go through both by triggering
+  // `PrefetchService::AddPrefetchRequestWithHandle()`.
+  //
+  // The results of conflict resolution/deduplication are observed via
+  // `total_requests()` (the cumulative number of network requests, either as a
+  // PrePrefetch or main-thread prefetch depending on
+  // `force_off_the_main_thread`).
+  //
+  // The force-OMT path is triggered BEFORE conflict resolution in
+  // `PrefetchService::AddPrefetchRequestInternal()`, so `total_requests()`
+  // differs when `force_off_the_main_thread` is enabled.
+
+  // 1. Scenario for `kTakeOldWithMigration`: two prefetches with the same URL
+  // are merged, and a handle with `!IsAlive()` is returned for the second
+  // request.
+  std::unique_ptr<PrefetchHandle> handle1 =
+      prefetch_service().AddPrefetchRequestWithHandle(
+          CreateSpeculationRulesPrefetchRequest(document_token, kUrl,
+                                                PreloadingType::kPrefetch));
+  task_environment()->RunUntilIdle();
+  ASSERT_TRUE(handle1->IsAlive());
+  base::WeakPtr<PrefetchContainer> prefetch_container1;
+  {
+    std::vector<std::pair<GURL, base::WeakPtr<PrefetchContainer>>> prefetches =
+        prefetch_service().GetAllForUrlWithoutRefAndQueryForTesting(
+            PrefetchKey(document_token, kUrl));
+    ASSERT_EQ(1u, prefetches.size());
+    prefetch_container1 = prefetches[0].second;
+  }
+  ASSERT_TRUE(prefetch_container1);
+  EXPECT_EQ(prefetch_container1->IsConstructedFromPrePrefetch(),
+            GetParam().force_off_the_main_thread);
+  PreloadingAttempt* attempt1 = prefetch_container1->request().attempt();
+  EXPECT_EQ(test_url_loader_factory_.total_requests(), 1u);
+
+  std::unique_ptr<PrefetchHandle> handle2 =
+      prefetch_service().AddPrefetchRequestWithHandle(
+          CreateSpeculationRulesPrefetchRequest(document_token, kUrl,
+                                                PreloadingType::kPrefetch));
+  task_environment()->RunUntilIdle();
+  EXPECT_FALSE(handle2->IsAlive());
+  ASSERT_TRUE(handle1->IsAlive());
+  ASSERT_TRUE(prefetch_container1);
+  EXPECT_EQ(attempt1, prefetch_container1->request().attempt());
+  // For the force-OMT path: it doesn't perform deduplication before sending
+  // network requests, so we observe two network requests here. Still, the two
+  // requests are deduplicated via conflict resolution in
+  // `AddPrefetchRequestInternal()` upon promotion, leaving one merged
+  // `PrefetchContainer` with `!handle2->IsAlive()`.
+  // TODO(crbug.com/577560692): Update this to `1u` once the force-OMT path
+  // goes through unified deduplication before sending network requests.
+  EXPECT_EQ(test_url_loader_factory_.total_requests(),
+            GetParam().force_off_the_main_thread ? 2u : 1u);
+
+  // 2. Scenario for `kReplaceOldWithNew`: an existing `PrefetchContainer` with
+  // the same URL (`prefetch_container1`) is not servable, so a new prefetch
+  // network request is issued while evicting the existing one.
+  MakeResponseAndWait(net::HTTP_INTERNAL_SERVER_ERROR, net::OK, kHTMLMimeType,
+                      /*use_prefetch_proxy=*/false, {}, "");
+  ASSERT_TRUE(prefetch_container1);
+  EXPECT_EQ(prefetch_container1->GetMatchResolverAction().ToServableState(),
+            PrefetchServableState::kNotServable);
+
+  std::unique_ptr<PrefetchHandle> handle3 =
+      prefetch_service().AddPrefetchRequestWithHandle(
+          CreateSpeculationRulesPrefetchRequest(document_token, kUrl,
+                                                PreloadingType::kPrefetch));
+  task_environment()->RunUntilIdle();
+  EXPECT_FALSE(handle1->IsAlive());
+  EXPECT_FALSE(prefetch_container1);
+  ASSERT_TRUE(handle3->IsAlive());
+  base::WeakPtr<PrefetchContainer> prefetch_container3;
+  {
+    std::vector<std::pair<GURL, base::WeakPtr<PrefetchContainer>>> prefetches =
+        prefetch_service().GetAllForUrlWithoutRefAndQueryForTesting(
+            PrefetchKey(document_token, kUrl));
+    ASSERT_EQ(1u, prefetches.size());
+    prefetch_container3 = prefetches[0].second;
+  }
+  ASSERT_TRUE(prefetch_container3);
+  EXPECT_NE(attempt1, prefetch_container3->request().attempt());
+  EXPECT_EQ(prefetch_container3->IsConstructedFromPrePrefetch(),
+            GetParam().force_off_the_main_thread);
+  // One new network request is observed for `handle3`; regardless of whether
+  // the force-OMT path is used, the request is not deduplicated.
+  EXPECT_EQ(test_url_loader_factory_.total_requests(),
+            GetParam().force_off_the_main_thread ? 3u : 2u);
 }
 
 // Tests behavior of concurrent prefetches.

@@ -45,12 +45,13 @@ import org.chromium.chrome.test.transit.browser_controls.BrowserControlsFacility
 import org.chromium.chrome.test.transit.browser_controls.BrowserControlsOffsetCondition;
 import org.chromium.chrome.test.transit.browser_controls.BrowserControlsPositionCondition;
 import org.chromium.chrome.test.transit.page.BasePageStation;
-import org.chromium.chrome.test.transit.page.FrameInfoUpdatedCondition;
 import org.chromium.chrome.test.transit.page.PageLoadCallbackCondition;
 import org.chromium.chrome.test.transit.page.WebContentsPresentCondition;
 import org.chromium.chrome.test.transit.page.WebPageStation;
 import org.chromium.chrome.test.transit.testhtmls.TopBottomLinksPageStation;
+import org.chromium.chrome.test.transit.testhtmls.TopBottomLinksPageStation.TopFacility;
 import org.chromium.content_public.browser.WebContents;
+import org.chromium.content_public.browser.test.transit.FrameInfoUpdatedCondition;
 import org.chromium.content_public.browser.test.util.JavaScriptUtils;
 import org.chromium.content_public.browser.test.util.TouchCommon;
 import org.chromium.third_party.android.swiperefresh.SwipeRefreshLayout;
@@ -149,11 +150,21 @@ public class BrowserControlsPTTest {
     @Restriction(DeviceFormFactor.PHONE_OR_TABLET)
     @DisabledTest(message = "https://crbug.com/471837397")
     public void topControlsScroll() {
-        BrowserControlsFacility.waitForBrowserControlsToBeMoveable(mPage);
+        // Scroll less than the page can, so a retried drag still has room to hide the controls.
+        float stride = 2f * mActivity.getBrowserControlsManager().getTopControlsHeight();
 
-        var bottomFacility =
-                mPage.topFacility.scrollToBottom(BrowserControlsFacility.scrolledOff());
-        bottomFacility.scrollToTop(BrowserControlsFacility.shown());
+        var scrolledOff =
+                mPage.scrollPageDownWithGestureTo(stride)
+                        .withRetry()
+                        .exitFacilityAnd(mPage.topFacility)
+                        .reach(BrowserControlsFacility.scrolledOffWithToolbar(mPage));
+        mPage.scrollPageUpWithGestureTo()
+                .withRetry()
+                .enterFacilityAnd(new TopFacility())
+                .reach(scrolledOff.shownWithToolbar());
+
+        // The new toolbar can be used.
+        mPage.openTabSwitcherActionMenu().selectNewTab();
     }
 
     @Test
@@ -183,7 +194,7 @@ public class BrowserControlsPTTest {
         mPage.runTo(() -> dragVerticallyInVisibleViewport(mActivity, /* dragDown= */ false))
                 .withRetry()
                 .exitFacilityAnd(mPage.topFacility)
-                .enterFacility(BrowserControlsFacility.scrolledOff());
+                .reach(BrowserControlsFacility.scrolledOffWithToolbar(mPage));
 
         // Same-origin link navigation keeps top controls scrolled off on the new page (scrollY==0).
         // Click via DOM rather than touch because edge-to-edge places #bottom_link behind the

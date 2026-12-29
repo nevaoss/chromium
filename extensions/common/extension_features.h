@@ -151,6 +151,10 @@ BASE_DECLARE_FEATURE(kApiDesktopAndroidNativeMessagingBypassExtensionAllowlist);
 // `chrome.sidebar` API.
 BASE_DECLARE_FEATURE(kApiSidebar);
 
+// Controls the availability of the `agent` manifest key and the `chrome.agent`
+// API.
+BASE_DECLARE_FEATURE(kApiAgent);
+
 ///////////////////////////////////////////////////////////////////////////////
 // Other Features
 ///////////////////////////////////////////////////////////////////////////////
@@ -442,14 +446,6 @@ BASE_DECLARE_FEATURE(kWebRequestSecurityInfo);
 // avoids unnecessary performance overhead and restores navigation
 // optimizations like preconnect.
 BASE_DECLARE_FEATURE(kOptimizeWebRequestProxy);
-
-// When enabled, the browser dispatches blocking webRequest events once per
-// renderer context (using the parent event name) instead of once per listener
-// (using per-listener synthetic sub-event names). The renderer matches
-// listeners itself, reports each blocking listener's response via the
-// `webRequestInternal.eventHandled` function, and signals completion with a
-// single `WebRequestHost.EventHandlingDone` mojo call per target.
-BASE_DECLARE_FEATURE(kWebRequestPerContextEventDispatch);
 
 // If enabled, `HashedExtensionId` uses SHA-256 hashes instead of SHA-1.
 BASE_DECLARE_FEATURE(kUseSha256ForExtensionHashes);

@@ -799,9 +799,12 @@ public class GroupedLayoutDelegateUnitTest {
         PropertyModel model = createAndAddPropertyModel(Tab.INVALID_TAB_ID);
         setupGetIndexAndTabForTabGroupId(TAB_GROUP_ID, index, mTab1);
 
-        mDelegate.didChangeTabGroupColor(TAB_GROUP_ID, TabGroupColorId.BLUE);
+        mDelegate.didChangeTabGroupColor(
+                TabGroupId.fromRawToken(TAB_GROUP_ID), TabGroupColorId.BLUE);
 
-        verify(mMediator).updateTabGroupProperties(model, TAB_GROUP_ID, TabGroupColorId.BLUE);
+        verify(mMediator)
+                .updateTabGroupProperties(
+                        model, TabGroupId.fromRawToken(TAB_GROUP_ID), TabGroupColorId.BLUE);
         verify(mMediator).updateDescriptionString(model);
         verify(mMediator).updateActionButtonDescriptionString(mTab1, model);
         verify(mMediator).updateThumbnailFetcher(model, TAB1_ID);
@@ -811,14 +814,15 @@ public class GroupedLayoutDelegateUnitTest {
     public void testDidChangeTabGroupColor_NotFound() {
         setupGetIndexAndTabForTabGroupIdNotFound(TAB_GROUP_ID);
 
-        mDelegate.didChangeTabGroupColor(TAB_GROUP_ID, TabGroupColorId.BLUE);
+        mDelegate.didChangeTabGroupColor(
+                TabGroupId.fromRawToken(TAB_GROUP_ID), TabGroupColorId.BLUE);
 
         verify(mMediator, never()).updateTabGroupProperties(any(), any(), anyInt());
     }
 
     @Test
     public void testDidChangeTabGroupCollapsed_NoOp() {
-        mDelegate.didChangeTabGroupCollapsed(TAB_GROUP_ID, true, false);
+        mDelegate.didChangeTabGroupCollapsed(TabGroupId.fromRawToken(TAB_GROUP_ID), true, false);
         verifyNoInteractions(mMediator);
     }
 
@@ -1008,14 +1012,15 @@ public class GroupedLayoutDelegateUnitTest {
         // Before onTabGroupRemoving, didMoveTabOutOfGroup updates the card.
         // With onTabGroupRemoving(TAB_GROUP_ID), updating the old group is suppressed,
         // but adding the card for the newly ungrouped tab still occurs.
-        delegate.onTabGroupRemoving(TAB_GROUP_ID);
+        delegate.onTabGroupRemoving(TabGroupId.fromRawToken(TAB_GROUP_ID));
         delegate.didMoveTabOutOfGroup(mTab1, TabGroupId.fromRawToken(TAB_GROUP_ID));
 
         verify(mMediator, never()).updateTab(anyInt(), any(), anyBoolean(), anyBoolean());
         verify(mMediator).addTabCardToModel(eq(mTab1), anyInt());
 
         // Once didRemoveTabGroup is called, mRemovingTabGroupIds is cleared.
-        delegate.didRemoveTabGroup(TAB_GROUP_ID, DidRemoveTabGroupReason.UNGROUP);
+        delegate.didRemoveTabGroup(
+                TabGroupId.fromRawToken(TAB_GROUP_ID), DidRemoveTabGroupReason.UNGROUP);
         assertEquals(0, mModelList.size());
     }
 
@@ -1538,7 +1543,8 @@ public class GroupedLayoutDelegateUnitTest {
         createAndAddGroupCardModel(TAB_GROUP_ID, TAB2_ID);
         assertEquals(2, mModelList.size());
 
-        mDelegate.didRemoveTabGroup(TAB_GROUP_ID, DidRemoveTabGroupReason.CLOSE);
+        mDelegate.didRemoveTabGroup(
+                TabGroupId.fromRawToken(TAB_GROUP_ID), DidRemoveTabGroupReason.CLOSE);
         assertEquals(1, mModelList.size());
         assertEquals(TAB1_ID, mModelList.get(0).model.get(TabProperties.TAB_ID));
     }
@@ -1564,7 +1570,8 @@ public class GroupedLayoutDelegateUnitTest {
         mModelList.add(new ListItem(TabProperties.UiType.TAB_GROUP, groupCardModel));
         assertEquals(1, mModelList.size());
 
-        delegate.didRemoveTabGroup(TAB_GROUP_ID, DidRemoveTabGroupReason.CLOSE);
+        delegate.didRemoveTabGroup(
+                TabGroupId.fromRawToken(TAB_GROUP_ID), DidRemoveTabGroupReason.CLOSE);
 
         assertEquals(0, mModelList.size());
     }

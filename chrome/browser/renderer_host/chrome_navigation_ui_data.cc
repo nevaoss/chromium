@@ -5,6 +5,7 @@
 #include "chrome/browser/renderer_host/chrome_navigation_ui_data.h"
 
 #include <memory>
+#include <optional>
 #include <utility>
 
 #include "base/check.h"
@@ -14,6 +15,7 @@
 #include "chrome/browser/preloading/prefetch/no_state_prefetch/chrome_no_state_prefetch_contents_delegate.h"
 #include "components/actor/core/task_id.h"
 #include "components/no_state_prefetch/browser/no_state_prefetch_contents.h"
+#include "components/page_load_metrics/browser/navigation_initiator.h"
 #include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/web_contents.h"
 #include "extensions/buildflags/buildflags.h"
@@ -48,10 +50,16 @@ ChromeNavigationUIData::EnvironmentData&
 ChromeNavigationUIData::EnvironmentData::operator=(EnvironmentData&&) noexcept =
     default;
 
-ChromeNavigationUIData::ChromeNavigationUIData() = default;
+ChromeNavigationUIData::ChromeNavigationUIData(
+    std::optional<page_load_metrics::NavigationInitiator> navigation_initiator)
+    : carried_{.navigation_initiator = navigation_initiator} {}
 
 ChromeNavigationUIData::ChromeNavigationUIData(const ChromeNavigationUIData&) =
     default;
+
+ChromeNavigationUIData::ChromeNavigationUIData(
+    const RedispatchCarriedData& carried)
+    : carried_(carried) {}
 
 ChromeNavigationUIData::ChromeNavigationUIData(
     content::NavigationHandle* navigation_handle) {
@@ -103,47 +111,11 @@ void ChromeNavigationUIData::PopulateFromNavigationHandle(
 
 // static
 std::unique_ptr<ChromeNavigationUIData>
-ChromeNavigationUIData::CreateForMainFrameNavigation(
-    content::WebContents* web_contents,
-    bool is_using_https_as_default_scheme,
-    bool force_no_https_upgrade) {
-  auto navigation_ui_data = std::make_unique<ChromeNavigationUIData>();
-  navigation_ui_data->is_using_https_as_default_scheme_ =
-      is_using_https_as_default_scheme;
-  navigation_ui_data->force_no_https_upgrade_ = force_no_https_upgrade;
-
-  EnvironmentData env;
-#if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
-  int tab_id = extension_misc::kUnknownTabId;
-  int window_id = extension_misc::kUnknownWindowId;
-  // The browser client can be null in unittests.
-  if (extensions::ExtensionsBrowserClient::Get()) {
-    extensions::ExtensionsBrowserClient::Get()->GetTabAndWindowIdForWebContents(
-        web_contents, &tab_id, &window_id);
-  }
-
-  if (std::unique_ptr<extensions::ExtensionNavigationUIData> extension_data =
-          extensions::ExtensionNavigationUIData::CreateForMainFrameNavigation(
-              web_contents, tab_id, window_id)) {
-    env.extension_data = std::move(*extension_data);
-  }
-#endif
-
-  if (const actor::ActorTask* task = GetActingActorTask(*web_contents)) {
-    env.actor_task_id = task->id();
-    env.skip_actor_history_recording = task->skip_history_recording();
-  }
-  navigation_ui_data->env_ = std::move(env);
-
-  return navigation_ui_data;
-}
-
-// static
-std::unique_ptr<ChromeNavigationUIData>
 ChromeNavigationUIData::CloneUnboundOrNew(
     const ChromeNavigationUIData* navigation_ui_data) {
   if (!navigation_ui_data) {
-    return std::make_unique<ChromeNavigationUIData>();
+    return std::make_unique<ChromeNavigationUIData>(
+        /*navigation_initiator=*/std::nullopt);
   }
 
   CHECK(!navigation_ui_data->env_.has_value());
@@ -160,13 +132,10 @@ std::unique_ptr<content::NavigationUIData> ChromeNavigationUIData::Clone() {
 
 std::unique_ptr<content::NavigationUIData>
 ChromeNavigationUIData::MaybeCreateForRedispatchedNavigation() {
-  if (!navigation_initiated_from_sync_) {
+  // All carried fields at their defaults: equivalent to no upfront data.
+  if (carried_ == RedispatchCarriedData()) {
     return nullptr;
   }
-  // Carry `navigation_initiated_from_sync_` so throttles that re-dispatch a
-  // sync-initiated navigation via `OpenURLParams::FromNavigationHandle()` do
-  // not echo the re-issued navigation back to sync (preventing ping-pong).
-  auto copy = std::make_unique<ChromeNavigationUIData>();
-  copy->navigation_initiated_from_sync_ = true;
-  return copy;
+
+  return base::WrapUnique(new ChromeNavigationUIData(carried_));
 }

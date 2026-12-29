@@ -93,11 +93,12 @@ void LocalTabGroupListener::UpdateVisualDataFromLocal(
     return;
   }
 
-  if (*(visual_change->old_visuals) == *(visual_change->new_visuals)) {
+  if (!visual_change->new_visuals.has_value() ||
+      visual_change->old_visuals == visual_change->new_visuals) {
     return;
   }
 
-  service_->UpdateVisualData(local_id_, visual_change->new_visuals);
+  service_->UpdateVisualData(local_id_, *visual_change->new_visuals);
 }
 
 void LocalTabGroupListener::AddTabFromLocal(

@@ -11,7 +11,10 @@ compile_ts("page_content_types_ts") {
 
 compile_ts("common_ts") {
   sources = [ "resources/common.ts" ]
-  deps = [ "//components/autofill/ios/form_util:child_frame_registration_ts" ]
+  deps = [
+    "//components/autofill/ios/form_util:child_frame_registration_ts",
+    "//ios/web/public/js_messaging:crash_keys",
+  ]
 }
 
 compile_ts("dom_node_ids_ts") {
@@ -144,8 +147,6 @@ source_set("proto_wrappers") {
     "//components/optimization_guide/core:features",
     "//components/optimization_guide/core:page_content",
     "//components/optimization_guide/proto:optimization_guide_proto",
-    "//components/security_state/core",
-    "//components/security_state/ios",
     "//ios/chrome/browser/intelligence/features",
     "//ios/chrome/browser/shared/model/web_state_list",
     "//ios/chrome/browser/snapshots/model",
@@ -153,6 +154,7 @@ source_set("proto_wrappers") {
     "//ios/web/find_in_page",
     "//ios/web/public",
     "//ios/web/public/js_messaging",
+    "//ios/web/public/navigation",
     "//net",
     "//ui/gfx/geometry",
     "//url",
@@ -196,6 +198,8 @@ source_set("utils") {
     "//base",
     "//components/autofill/core/common",
     "//components/autofill/ios/browser:util",
+    "//components/security_state/core",
+    "//components/security_state/ios",
     "//ios/chrome/browser/intelligence/features",
     "//ios/web/public",
     "//url",
@@ -268,8 +272,10 @@ source_set("unit_tests") {
     "//components/autofill/ios/form_util:test_support",
     "//components/optimization_guide/proto:optimization_guide_proto",
     "//components/prefs:test_support",
+    "//components/safe_browsing/core/common:threat_enums",
     "//components/safe_browsing/ios/browser:allow_list",
     "//components/security_state/core",
+    "//components/variations",
     "//ios/chrome/browser/intelligence/features",
     "//ios/chrome/browser/intelligence/persist_tab_context/model",
     "//ios/chrome/browser/shared/model/browser/test:test_support",
@@ -284,11 +290,13 @@ source_set("unit_tests") {
     "//ios/web/find_in_page",
     "//ios/web/js_messaging:java_script_feature_manager_header",
     "//ios/web/public/js_messaging",
+    "//ios/web/public/navigation",
     "//ios/web/public/test",
     "//ios/web/public/test:javascript_test",
     "//ios/web/public/test/fakes",
     "//ios/web/public/ui",
     "//net:test_support",
+    "//services/network:test_support",
     "//testing/gtest",
     "//third_party/ocmock",
     "//ui/base:test_support",

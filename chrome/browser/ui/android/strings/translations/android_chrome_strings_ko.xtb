@@ -146,6 +146,7 @@ Chrome 환경을 개선하는 데 데이터를 사용하는 설정을 더 보려
 <translation id="1515901671075971249">탭 탐색 바로가기</translation>
 <translation id="1516966594427080024">시크릿 모드로 새 창 열기</translation>
 <translation id="152204906462707884">방문 기록을 빠르게 삭제하고 개인 정보 보호를 더 세밀하게 제어하세요</translation>
+<translation id="1531038290222364269">탭 표시</translation>
 <translation id="153446405401665083">Chrome의 새 버전을 사용할 수 있습니다.</translation>
 <translation id="1537160738459068682">개발자 도구 요소 열기</translation>
 <translation id="1540012742443808215">현재 주소 표시줄이 상단에 있음</translation>
@@ -168,6 +169,7 @@ Chrome 환경을 개선하는 데 데이터를 사용하는 설정을 더 보려
 <translation id="1600756129506222718"><ph name="TAB_TITLE" />, 공유 중인 탭</translation>
 <translation id="1601378265092360672">인터넷 사용 기록에는 방문 기록, 쿠키 및 기타 사이트 데이터, 캐시된 이미지 및 파일, 열려 있는 탭이 포함됩니다.</translation>
 <translation id="160275202205869636">이 설정을 사용하도록 설정하면 Google 계정을 통해 데이터를 사용하고 저장할 수 있습니다. 사용 중지하면 데이터가 이 기기에만 저장됩니다.</translation>
+<translation id="1620510694547887537">카메라</translation>
 <translation id="1628019612362412531">{NUM_SELECTED,plural, =1{선택한 1개 항목 삭제}other{선택한 #개 항목 삭제}}</translation>
 <translation id="1639239467298939599">로드 중</translation>
 <translation id="1641113438599504367">세이프 브라우징</translation>
@@ -496,6 +498,7 @@ Chrome 환경을 개선하는 데 데이터를 사용하는 설정을 더 보려
 <translation id="2909615210195135082">Google 알림 플랫폼</translation>
 <translation id="2912247081180973411">창 닫기</translation>
 <translation id="2912345083818861431">화면 잠금을 사용해 열려 있는 시크릿 탭을 봅니다.</translation>
+<translation id="2916900049900975670"><ph name="FIRST_PART" />, <ph name="SECOND_PART" /></translation>
 <translation id="2918484639460781603">설정으로 이동</translation>
 <translation id="2920713489113095380"><ph name="TAB_TITLE" />, 음소거된 탭</translation>
 <translation id="2923908459366352541">잘못된 이름</translation>
@@ -579,6 +582,7 @@ Chrome 환경을 개선하는 데 데이터를 사용하는 설정을 더 보려
 <translation id="3232754137068452469">웹 앱</translation>
 <translation id="3236059992281584593">1분 남음</translation>
 <translation id="3237087289225714896">표준 미리 로드:</translation>
+<translation id="3242123554343253302">Chrome 프로필 추가</translation>
 <translation id="3243650379537999343">그리기</translation>
 <translation id="3244271242291266297">MM</translation>
 <translation id="3245429137663807393">Chrome 사용 보고서를 공유하면, 내가 방문한 URL이 이 보고서에 포함됩니다.</translation>
@@ -769,6 +773,7 @@ Chrome 환경을 개선하는 데 데이터를 사용하는 설정을 더 보려
 <translation id="4024768890073681126">내 브라우저는 부모님이 관리합니다.</translation>
 <translation id="4027569221211770437"><ph name="FOLDER_TITLE" /> 폴더</translation>
 <translation id="4034817413553209278">{HOURS,plural, =1{#시간}other{#시간}}</translation>
+<translation id="4035877632587724847">허용 안함</translation>
 <translation id="4042941173059740150"><ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" />(으)로 <ph name="SITE_ETLD_PLUS_ONE" /> 계속하기</translation>
 <translation id="4044708993631234325">하단 시트</translation>
 <translation id="4045441967987592849">다시 열기</translation>
@@ -1404,6 +1409,7 @@ Chrome 환경을 개선하는 데 데이터를 사용하는 설정을 더 보려
 <translation id="6411219469806822692">더 이상 위로 올라갈 수 없습니다. 페이지 더 위쪽에서 시작해 보세요.</translation>
 <translation id="6412215853589222273"><ph name="TAB_TITLE" />, 여러 개 선택된 탭</translation>
 <translation id="641643625718530986">인쇄…</translation>
+<translation id="6421842534761702437">사이트에서 내 데이터에 액세스하는 방식을 변경하려면 이 메뉴의 <ph name="EXTENSION_NAME" />에서 '클릭할 때만'을 선택하세요.</translation>
 <translation id="6433501201775827830">검색엔진 선택</translation>
 <translation id="6434309073475700221">삭제</translation>
 <translation id="6435307030888827407">로그아웃 상태 유지</translation>
@@ -2134,6 +2140,7 @@ Chrome 환경을 개선하는 데 데이터를 사용하는 설정을 더 보려
 <translation id="9027728231343310283"><ph name="SITE" /> 실행취소</translation>
 <translation id="9035378196785279980">다음으로 이동\u2026</translation>
 <translation id="9038316201889095704">저장되지 않은 변경사항이 있는 동안에는 페이지에서 찾기 기능이 사용 중지됩니다.</translation>
+<translation id="9038940927403120310">전체 화면 시작 또는 종료</translation>
 <translation id="904146253922032365">길게 터치하여 세로로 탭 표시</translation>
 <translation id="9042893549633094279">개인 정보 보호 및 보안</translation>
 <translation id="9047347135558855162">Chrome에서 빠르게 검색 시작</translation>

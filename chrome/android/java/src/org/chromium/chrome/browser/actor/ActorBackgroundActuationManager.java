@@ -50,6 +50,7 @@ public class ActorBackgroundActuationManager {
     private final OffscreenTabProvisioner mTabProvisioner = new OffscreenTabProvisioner();
     // Set of tab IDs originally provisioned via FCM background triggering.
     private final Set<Integer> mFcmInitiatedTabIds = new HashSet<>();
+    private boolean mIsDestroyed;
 
     /** Returns the list of currently active background sessions. */
     public List<BackgroundSession> getBackgroundSessions() {
@@ -163,6 +164,21 @@ public class ActorBackgroundActuationManager {
                         callback.onResult(null);
                         return;
                     }
+                    if (mIsDestroyed) {
+                        OffscreenRenderingManager.getInstance().stopOffscreenRendering(preparedTab);
+                        preparedTab.destroy();
+                        callback.onResult(null);
+                        return;
+                    }
+                    ActorKeyedService actorService =
+                            ActorKeyedServiceFactory.getForProfile(profile);
+                    ActorTask task = actorService != null ? actorService.getTask(taskId) : null;
+                    if (task == null || !task.isUnderActorControl()) {
+                        OffscreenRenderingManager.getInstance().stopOffscreenRendering(preparedTab);
+                        preparedTab.destroy();
+                        callback.onResult(null);
+                        return;
+                    }
                     BackgroundSession session =
                             BackgroundSession.getSessionForTask(mBackgroundSessions, taskId);
                     if (session == null) {
@@ -178,6 +194,49 @@ public class ActorBackgroundActuationManager {
                                     .TASK_INIT_BY_CHROME_SUCCESS);
                     callback.onResult(preparedTab);
                 });
+    }
+
+    /**
+     * Explicitly tears down an unattached offscreen tab provisioned for {@code taskId}, removing it
+     * from any background session and the {@link BackgroundTabPool}, stopping offscreen rendering,
+     * and destroying the tab.
+     */
+    public void discardBackgroundTabForTask(Profile profile, int taskId, Tab tab) {
+        ThreadUtils.assertOnUiThread();
+        if (tab == null || tab.isDestroyed() || tab.hasParentCollection()) return;
+
+        BackgroundSession session =
+                BackgroundSession.getSessionForTask(mBackgroundSessions, taskId);
+        if (session != null && session.removeTab(tab)) {
+            if (session.getTabDataList().isEmpty()) {
+                mBackgroundSessions.remove(session);
+            }
+        } else {
+            for (int i = mBackgroundSessions.size() - 1; i >= 0; i--) {
+                BackgroundSession candidate = mBackgroundSessions.get(i);
+                if (candidate.removeTab(tab)) {
+                    if (candidate.getTabDataList().isEmpty()) {
+                        mBackgroundSessions.remove(i);
+                    }
+                    break;
+                }
+            }
+        }
+
+        mFcmInitiatedTabIds.remove(tab.getId());
+        BackgroundTabPool pool = BackgroundTabPoolManager.acquire(profile);
+        try {
+            pool.removeTabById(tab.getId());
+            // Stop offscreen rendering and destroy the tab while still holding the pool lease so
+            // any TabObserver registered by LiveBackgroundTab observes a live pool on onDestroyed.
+            OffscreenRenderingManager.getInstance().stopOffscreenRendering(tab);
+            if (!tab.isDestroyed()) {
+                tab.destroy();
+            }
+        } finally {
+            BackgroundTabPoolManager.release(pool);
+        }
+        ActorMetrics.getInstance().refreshActiveTaskModes();
     }
 
     /**
@@ -394,6 +453,7 @@ public class ActorBackgroundActuationManager {
     /** Destroys all active background sessions. */
     public void destroy() {
         ThreadUtils.assertOnUiThread();
+        mIsDestroyed = true;
         mTabProvisioner.destroyPendingTabs();
         mFcmInitiatedTabIds.clear();
 

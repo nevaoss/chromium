@@ -162,6 +162,21 @@ class WebUILocationBar : public LocationBar,
       toolbar_ui_api::mojom::LhsChipIdentifier identifier);
   void OnLhsChipDrag(toolbar_ui_api::mojom::LhsChipIdentifier identifier,
                      ui::mojom::DragEventSource source);
+  void OnLhsChipFocusChanged(
+      toolbar_ui_api::mojom::LhsChipIdentifier identifier,
+      bool focused);
+
+  // Pane traversal (F6) treats the permission chips as a pane right before the
+  // toolbar, like `PermissionDashboardView` with the Views location bar. The
+  // chips aren't Views, so `BrowserView::GetAccessiblePanes()` can't list them.
+  //
+  // Returns whether a permission chip has focus.
+  bool IsPermissionChipFocused() const;
+  // Moves focus to the permission request chip. Like
+  // `views::WidgetDelegate::TryFocusPane()`, returns whether focus moved there,
+  // which it doesn't if the chip isn't visible or the toolbar can't take focus,
+  // e.g. in fullscreen.
+  bool FocusPermissionChip();
 
   WebUIContentSettingImageControl& content_setting_image_control() {
     return content_setting_image_control_;
@@ -268,6 +283,11 @@ class WebUILocationBar : public LocationBar,
   views::FocusManager* GetFocusManager();
   void UpdateFocusWithin();
   void SetFocusWithin(bool focused);
+
+  // Returns whether a permission chip is visible, and so can take focus.
+  // TODO(crbug.com/585053540): Support the indicator chip too. For now this
+  // only covers the request chip.
+  bool HasFocusablePermissionChip() const;
 
   raw_ptr<BrowserWindowInterface> browser_ = nullptr;
   raw_ptr<LocationBarView::Delegate> delegate_ = nullptr;

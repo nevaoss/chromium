@@ -40,7 +40,6 @@
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/actor/ui/actor_overlay_web_view.h"
 #include "chrome/browser/app_mode/app_mode_utils.h"
-#include "chrome/browser/browsing_data/browsing_data_important_sites_util.h"
 #include "chrome/browser/desktop_to_mobile_promos/promos_utils.h"
 #include "chrome/browser/devtools/devtools_ui_controller.h"
 #include "chrome/browser/devtools/devtools_window.h"
@@ -116,8 +115,6 @@
 #include "chrome/browser/ui/profiles/profile_view_utils.h"
 #include "chrome/browser/ui/recently_audible_helper.h"
 #include "chrome/browser/ui/sad_tab_helper.h"
-#include "chrome/browser/ui/sharing_hub/sharing_hub_bubble_controller.h"
-#include "chrome/browser/ui/sharing_hub/sharing_hub_bubble_view.h"
 #include "chrome/browser/ui/side_panel/side_panel_action_callback.h"
 #include "chrome/browser/ui/side_panel/side_panel_enums.h"
 #include "chrome/browser/ui/side_panel/side_panel_registry.h"
@@ -194,7 +191,9 @@
 #include "chrome/browser/ui/views/interaction/browser_elements_views.h"
 #include "chrome/browser/ui/views/interaction/browser_elements_views_impl.h"
 #include "chrome/browser/ui/views/location_bar/location_bar_view.h"
+#include "chrome/browser/ui/views/location_bar/webui_location_bar.h"
 #include "chrome/browser/ui/views/new_tab_footer/footer_web_view.h"
+#include "chrome/browser/ui/views/omnibox/omnibox_latency_tracker.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_popup_closer.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_view_views.h"
 #include "chrome/browser/ui/views/page_action/page_action_view.h"
@@ -203,7 +202,6 @@
 #include "chrome/browser/ui/views/profiles/profile_menu_coordinator.h"
 #include "chrome/browser/ui/views/sharing/sharing_dialog_view.h"
 #include "chrome/browser/ui/views/sharing_hub/screenshot/screenshot_captured_bubble.h"
-#include "chrome/browser/ui/views/sharing_hub/sharing_hub_bubble_view_impl.h"
 #include "chrome/browser/ui/views/side_panel/side_panel.h"
 #include "chrome/browser/ui/views/side_panel/side_panel_animation_content_view.h"
 #include "chrome/browser/ui/views/side_panel/side_panel_coordinator.h"
@@ -229,6 +227,7 @@
 #include "chrome/browser/ui/views/toolbar/reload_control.h"
 #include "chrome/browser/ui/views/toolbar/toolbar_glic_button_interface.h"
 #include "chrome/browser/ui/views/toolbar/toolbar_view.h"
+#include "chrome/browser/ui/views/toolbar/webui_toolbar_web_view.h"
 #include "chrome/browser/ui/views/translate/translate_bubble_controller.h"
 #include "chrome/browser/ui/views/translate/translate_bubble_view.h"
 #include "chrome/browser/ui/views/update_recommended_message_box.h"
@@ -374,6 +373,8 @@
 #include "ash/wm/window_properties.h"
 #include "chrome/browser/ash/boca/on_task/on_task_locked_controller.h"
 #include "chrome/browser/lifetime/browser_shutdown.h"  // nogncheck
+#include "chrome/browser/platform_util.h"
+#include "chrome/browser/ui/chromeos/locked_state/locked_state_controller.h"
 #include "chrome/browser/ui/views/frame/browser_frame_view_chromeos.h"
 #include "chrome/browser/ui/views/frame/immersive_mode_controller_chromeos.h"
 #include "chrome/browser/ui/views/frame/top_controls_slide_controller_chromeos.h"
@@ -954,6 +955,16 @@ BrowserView::~BrowserView() {
   RemoveAllChildViews();
 }
 
+void BrowserView::SetBrowserWidget(std::unique_ptr<BrowserWidget> widget) {
+  browser_widget_ = std::move(widget);
+  paint_as_active_subscription_ =
+      browser_widget_->RegisterPaintAsActiveChangedCallback(base::BindRepeating(
+          &BrowserView::PaintAsActiveChanged, weak_ptr_factory_.GetWeakPtr()));
+  tree_active_subscription_ =
+      browser_widget_->RegisterTreeActiveChangedCallback(base::BindRepeating(
+          &BrowserView::TreeActiveChanged, weak_ptr_factory_.GetWeakPtr()));
+}
+
 // static
 BrowserWindow* BrowserWindow::FindBrowserWindowWithWebContents(
     content::WebContents* web_contents) {
@@ -1449,11 +1460,31 @@ void BrowserView::Show() {
     base::PlatformThread::Sleep(features::kViewsUIDelayDuration.Get());
   }
 
-  // Guard against destruction by platform event handlers called during Show().
-  auto weak_ptr = weak_ptr_factory_.GetWeakPtr();
-  browser_widget_->Show();
-  if (!weak_ptr) {
-    return;
+  // A window created minimized, for example by session restore, counts as shown
+  // inactive: the startup doesn't bring it forward, although ChromeOS activates
+  // it briefly before minimizing it.
+  const bool created_minimized =
+      BrowserInitState::From(&*browser_)->create_params().initial_show_state ==
+      ui::mojom::WindowShowState::kMinimized;
+
+  // Keep the `OmniboxLatencyTracker` calls in this block directly around
+  // `Show()`. On Windows and ChromeOS, `Show()` usually activates the window
+  // and restores its focus synchronously, so the StartupToReady journey must
+  // start before it, and `OnWindowShown()` drops the journey if `Show()` didn't
+  // activate the window. On macOS and Linux, `OnWindowShown()` notes when
+  // `Show()` returned, which `OmniboxLatencyTracker::kMaxShowToActivationDelay`
+  // is measured from.
+  {
+    OmniboxLatencyTracker::OnWindowWillShow(
+        browser_, /*show_inactive=*/created_minimized);
+    // Guard against destruction by platform event handlers called during
+    // Show().
+    auto weak_ptr = weak_ptr_factory_.GetWeakPtr();
+    browser_widget_->Show();
+    if (!weak_ptr) {
+      return;
+    }
+    OmniboxLatencyTracker::OnWindowShown(browser_);
   }
 
   OnWindowDidShow();
@@ -1487,6 +1518,10 @@ void BrowserView::ShowInactive() {
       return;
     }
   }
+
+  // An inactive window can be the first window shown too. Such a window is
+  // never measured, so unlike `Show()`, this doesn't call `OnWindowShown()`.
+  OmniboxLatencyTracker::OnWindowWillShow(browser_, /*show_inactive=*/true);
 
   browser_widget_->ShowInactive();
 }
@@ -1915,7 +1950,7 @@ void BrowserView::OnActiveTabChanged(content::WebContents* old_contents,
 
     const tabs::TabInterface* active_tab =
         tabs::TabInterface::GetFromContents(new_contents);
-    if (active_tab->IsSplit()) {
+    if (ShouldShowSplitView(active_tab)) {
       ShowSplitView(/*focus_active_view=*/false);
     } else {
       if (multi_contents_view_->IsInSplitView()) {
@@ -2190,13 +2225,14 @@ void BrowserView::FullscreenStateChanged() {
       ->WindowFullscreenStateChanged();
 
   if (base::FeatureList::IsEnabled(features::kAsyncFullscreenWindowState)) {
+    const bool was_in_split_view = IsInSplitView();
     ToolbarSizeChanged(false);
     GetFrameView()->OnFullscreenStateChanged();
 
     // Reshow the split view after completing the toolbar sizing.
     const tabs::TabInterface* active_tab =
         browser_->GetTabStripModel()->GetActiveTab();
-    if (!IsFullscreen() && active_tab && active_tab->IsSplit()) {
+    if (!was_in_split_view && ShouldShowSplitView(active_tab)) {
       ShowSplitView(GetActiveContentsWebView()->HasFocus() ||
                     !GetFocusManager()->GetFocusedView());
     }
@@ -2423,6 +2459,20 @@ bool BrowserView::IsLockedFullscreen() const {
 }
 
 #endif
+
+bool BrowserView::IsExtensionLockedFullscreen() const {
+#if BUILDFLAG(IS_CHROMEOS)
+  if (features::IsUseUnifiedLockedStateControllerEnabled()) {
+    return chromeos::LockedStateController::From(browser_)
+        ->IsLockedFullscreen();
+  }
+  return platform_util::IsBrowserLockedFullscreen(browser_) &&
+         !ash::boca::OnTaskLockedController::From(browser_)
+              ->is_locked_for_on_task();
+#else
+  return false;
+#endif
+}
 
 base::CallbackListSubscription BrowserView::AddOnLinkOpeningFromGestureCallback(
     OnLinkOpeningFromGestureCallback callback) {
@@ -3284,6 +3334,16 @@ void BrowserView::Paste() {
 // won't do anything. We'll need something like an overall clipboard command
 // manager to do that.
 void BrowserView::CutCopyPaste(int command_id) {
+  // The WebUI omnibox input isn't reachable through this window's focus
+  // manager, so let the omnibox popup handle the command first.
+  if (LocationBar* const location_bar = GetLocationBar()) {
+    if (OmniboxPopupView* const popup_view =
+            location_bar->GetOmniboxPopupView();
+        popup_view && popup_view->HandleCutCopyPasteCommand(command_id)) {
+      return;
+    }
+  }
+
 #if BUILDFLAG(IS_MAC)
   // The command is forwarded to NSApp below, which dispatches it to the first
   // responder of whichever window is key at that time, not necessarily this
@@ -3400,7 +3460,7 @@ void BrowserView::OnSplitTabChanged(const SplitTabChange& change) {
     case SplitTabChange::Type::kAdded: {
       const tabs::TabInterface* active_tab =
           browser_->GetTabStripModel()->GetActiveTab();
-      if (active_tab->IsSplit()) {
+      if (ShouldShowSplitView(active_tab)) {
         ShowSplitView(GetActiveContentsWebView()->HasFocus() ||
                       !GetFocusManager()->GetFocusedView());
       }
@@ -3433,7 +3493,7 @@ void BrowserView::OnSplitTabChanged(const SplitTabChange& change) {
       const tabs::TabInterface* active_tab =
           browser_->GetTabStripModel()->GetActiveTab();
 
-      if (active_tab->GetSplit() == change.split_id) {
+      if (IsInSplitView() && active_tab->GetSplit() == change.split_id) {
         multi_contents_view_->SwapContentsInSplitView();
       }
       break;
@@ -4141,6 +4201,10 @@ void BrowserView::OnWidgetActivationChanged(views::Widget* widget,
             !(organizer_tray_ && organizer_tray_->GetVisible())) {
           RestoreFocus();
         }
+
+        // The omnibox latency journey is dropped unless this focused the
+        // omnibox.
+        OmniboxLatencyTracker::OnFocusRestoreEnded(browser_);
       }
     }
   }
@@ -4523,6 +4587,35 @@ bool BrowserView::RotatePaneFocusFromView(views::View* focused_view,
     return enable_wrapping;
   }
 
+  // With the WebUI location bar, the permission chips aren't Views, so
+  // GetAccessiblePanes() can't list them first like PermissionDashboardView.
+  // Rotate through them as an extra pane at index 0, before `panes`. If no chip
+  // can take focus, that pane is skipped like any other.
+  auto* const toolbar_webview =
+      BrowserElementsViews::From(browser_.get())
+          ->GetViewAs<WebUIToolbarWebView>(kWebUIToolbarElementIdentifier);
+  if (WebUILocationBar* const location_bar =
+          toolbar_webview ? toolbar_webview->GetLocationBar() : nullptr) {
+    std::vector<views::View*> panes;
+    GetAccessiblePanes(&panes);
+    std::optional<size_t> focused_pane_index;
+    if (location_bar->IsPermissionChipFocused()) {
+      // The chips are in the toolbar pane, so check them first.
+      focused_pane_index = 0;
+    } else if (const std::optional<size_t> index =
+                   views::WidgetDelegate::FindPaneContainingView(
+                       panes, focused_view)) {
+      focused_pane_index = *index + 1;
+    }
+    return views::WidgetDelegate::RotatePaneFocusFromIndex(
+        panes.size() + 1, focused_pane_index, forward, enable_wrapping,
+        [&](size_t index) {
+          return index == 0
+                     ? location_bar->FocusPermissionChip()
+                     : views::WidgetDelegate::TryFocusPane(panes[index - 1]);
+        });
+  }
+
   return views::WidgetDelegate::RotatePaneFocusFromView(focused_view, forward,
                                                         enable_wrapping);
 }
@@ -4868,10 +4961,11 @@ void BrowserView::Layout(PassKey) {
     // This needs to be enough that any bubble is visually overlapping the
     // toolbar, to keep it from rendering entirely in the contents area.
     constexpr int kAdditionalDialogToolbarOverlap = 3;
-    gfx::Rect rect(GetBrowserViewLayout()
-                       ->GetWebContentsModalDialogHost()
-                       ->GetDialogPosition(gfx::Size()),
-                   gfx::Size());
+    gfx::Point dialog_pos = GetBrowserViewLayout()
+                                ->GetWebContentsModalDialogHost()
+                                ->GetDialogPosition(gfx::Size());
+    views::View::ConvertPointFromWidget(this, &dialog_pos);
+    gfx::Rect rect(dialog_pos, gfx::Size());
     // Move up and make its size nonzero.
     rect.Outset(gfx::Outsets::TLBR(1, 1, 0, 1));
 
@@ -5214,13 +5308,6 @@ bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
 
   UpdateAcceleratorMetrics(accelerator, command_id);
 
-  if (command_id == IDC_CLEAR_BROWSING_DATA) {
-    views::ElementTrackerViews::GetInstance()->NotifyCustomEvent(
-        browsing_data_important_sites_util::
-            kOpenClearBrowsingDataDialogViaAcceleratorEventId,
-        this);
-  }
-
   actions::ActionInvocationContext context;
   context.SetProperty(chrome::kActionInvocationSourceKey,
                       chrome::ActionInvocationSource::kKeyboardShortcut);
@@ -5352,14 +5439,27 @@ bool BrowserView::MaybeShowInfoBar(WebContents* contents) {
   return true;
 }
 
+bool BrowserView::ShouldShowSplitView(const tabs::TabInterface* tab) const {
+  if (!tab || !tab->IsSplit()) {
+    return false;
+  }
+  if (auto* const exclusive_access_manager =
+          ExclusiveAccessManager::From(browser_);
+      exclusive_access_manager &&
+      exclusive_access_manager->fullscreen_controller()->IsTabFullscreen()) {
+    return false;
+  }
+  // Extension locked fullscreen restricts the user to a single tab and must not
+  // expose side-by-side split views. OnTask sessions are excluded since Boca
+  // manages its own SWA window and tab strip.
+  return !IsExtensionLockedFullscreen();
+}
+
 bool BrowserView::MaybeUpdateSplitView(content::WebContents* contents) {
   const bool current_state = multi_contents_view_->IsInSplitView();
   const tabs::TabInterface* const new_tab =
       contents ? tabs::TabInterface::GetFromContents(contents) : nullptr;
-  const bool updated_state = new_tab && new_tab->IsSplit() &&
-                             !ExclusiveAccessManager::From(browser_)
-                                  ->fullscreen_controller()
-                                  ->IsTabFullscreen();
+  const bool updated_state = ShouldShowSplitView(new_tab);
 
   if (updated_state) {
     split_tabs::SplitTabData* split_data =
@@ -5497,11 +5597,15 @@ void BrowserView::PrepareFullscreen(bool fullscreen) {
       fullscreen_control_host->OnExitFullscreen();
     }
 
-    // Clear the active web contents when exiting a tab fullscreen to prepare
-    // to reshow the split view after toolbar sizing.
+    // Clear the active web contents when exiting fullscreen to prepare to
+    // reshow the split view after toolbar sizing. Check `active_tab->IsSplit()`
+    // rather than `ShouldShowSplitView()` because `IsTabFullscreen()` is not
+    // cleared until `FullscreenStateChanged()` on non-Mac/non-Android
+    // platforms.
     const tabs::TabInterface* active_tab =
         browser_->GetTabStripModel()->GetActiveTab();
-    if (!IsInSplitView() && active_tab && active_tab->IsSplit()) {
+    if (!IsInSplitView() && active_tab && active_tab->IsSplit() &&
+        !IsExtensionLockedFullscreen()) {
       multi_contents_view_->GetActiveContentsView()->SetWebContents(nullptr);
     }
   }
@@ -5547,13 +5651,14 @@ void BrowserView::ProcessFullscreen(bool fullscreen, const int64_t display_id) {
 
   // Undo our anti-jankiness hacks and force a re-layout.
   in_process_fullscreen_ = false;
+  const bool was_in_split_view = IsInSplitView();
   ToolbarSizeChanged(false);
   GetFrameView()->OnFullscreenStateChanged();
 
   // Reshow the split view after completing the toolbar sizing.
   const tabs::TabInterface* active_tab =
       browser_->GetTabStripModel()->GetActiveTab();
-  if (!fullscreen && active_tab && active_tab->IsSplit()) {
+  if (!was_in_split_view && ShouldShowSplitView(active_tab)) {
     ShowSplitView(GetActiveContentsWebView()->HasFocus() ||
                   !GetFocusManager()->GetFocusedView());
   }
@@ -6121,27 +6226,33 @@ const WebAppFrameToolbarView* BrowserView::web_app_frame_toolbar() const {
 }
 
 void BrowserView::PaintAsActiveChanged() {
+  if (browser_->IsDeleteScheduled()) {
+    return;
+  }
+
+  if (web_app_frame_toolbar()) {
+    web_app_frame_toolbar()->SetPaintAsActive(
+        browser_widget_->ShouldPaintAsActive());
+  }
+  FrameColorsChanged();
+}
+
+void BrowserView::TreeActiveChanged() {
   // Do not propagate Browser active state changes if the Browser has already
   // been scheduled for destruction.
   if (browser_->IsDeleteScheduled()) {
     return;
   }
 
-  const bool is_active = browser_widget_->ShouldPaintAsActive();
-
-  // TODO: Unify semantics of "active" between the BrowserList and
-  // BrowserWindowInterface clients. The latter is more accurate definition
-  // where the top level window or any of its child widgets can have focus.
-  if (is_active) {
+  // TODO(crbug.com/592773288): Avoid a synchronous DidBecomeInactive() /
+  // DidBecomeActive() bounce on focus handoff between BrowserWidget and a
+  // child widget (e.g. in-root Aura bubbles and
+  // OmniboxPopupFullPresenter::KeepBrowserPaintingAsActiveAcrossHandoff()).
+  if (browser_widget_->IsTreeActive()) {
     BrowserActiveStateManager::From(browser_)->DidBecomeActive();
   } else {
     BrowserActiveStateManager::From(browser_)->DidBecomeInactive();
   }
-
-  if (web_app_frame_toolbar()) {
-    web_app_frame_toolbar()->SetPaintAsActive(is_active);
-  }
-  FrameColorsChanged();
 }
 
 void BrowserView::FrameColorsChanged() {

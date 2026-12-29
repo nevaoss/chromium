@@ -36,8 +36,6 @@ class WebContents;
 class RenderProcessHost;
 }  // namespace content
 namespace glic {
-class GlicKeyedService;
-class GlicPageHandler;
 class GlicWebClientManager;
 class GlicWebContentsManager;
 class GlicInstanceMetrics;
@@ -127,6 +125,9 @@ class Host : public GlicSharingManagerProvider {
         glic::mojom::ConversationInfoPtr info,
         mojom::WebClientHandler::RegisterConversationCallback callback) = 0;
 
+    virtual void OnConversationStatusChanged(
+        mojom::ConversationStatusPtr status) = 0;
+
     virtual void OnWebClientCleared() = 0;
     virtual void PrepareForOpen() = 0;
     virtual void OnUserInputSubmitted(mojom::WebClientMode mode,
@@ -147,6 +148,12 @@ class Host : public GlicSharingManagerProvider {
     GetExperimentalTriggeringManager() = 0;
 
     virtual GlicActuationLocalityTracker& actuation_locality_tracker() = 0;
+
+    // Hibernates the owning instance if it is eligible for background
+    // hibernation, deactivating any embedder and cancelling in-flight
+    // invocations before hibernating this host. Returns whether hibernation
+    // occurred.
+    virtual bool HibernateIfEligible() = 0;
   };
 
   class Observer : public base::CheckedObserver {
@@ -168,8 +175,6 @@ class Host : public GlicSharingManagerProvider {
 
     // Called when the web client initialize has failed.
     virtual void WebClientInitializeFailed() {}
-    // The webview reached a login page.
-    virtual void LoginPageCommitted() {}
     // Called when the active WebContents in the host changes (e.g. in
     // NoWebview mode when swapping between the overlay WebUI and guest).
     virtual void ActiveWebContentsChanged(content::WebContents* new_contents) {}
@@ -197,6 +202,11 @@ class Host : public GlicSharingManagerProvider {
     virtual void NativeLoadingStateChanged(bool is_showing) {}
 
     virtual void ContextAccessIndicatorChanged(bool enabled) {}
+
+    // Called when the user interacts directly with the Glic panel (guest web
+    // contents, overlay WebUI, or native loading placeholder), such as a click,
+    // key press, touch, or scroll.
+    virtual void PanelUserInteraction() {}
   };
 
   // When no sharing manager provider is supplied, GlicKeyedService is used.
@@ -289,13 +299,10 @@ class Host : public GlicSharingManagerProvider {
   // Reload the web contents.
   void Reload();
 
-  // Signals the glic WebUI that the glic window will be shown soon.
-  void NotifyWindowIntentToShow();
-
-  // Reloads the client if it is in a recoverable failure/crashed state when
-  // the host's active embedder window becomes active again (e.g. returning to
-  // Chrome after a background renderer kill).
-  void MaybeReloadOnReactivation();
+  // Reloads the client if it is in a recoverable failure/crashed state (e.g.
+  // before showing the panel or returning to Chrome after a background renderer
+  // kill).
+  void ReloadIfNeeded();
 
   // Waits for the client load to finish, or runs `callback` immediately if
   // loading has already succeeded or failed.
@@ -334,8 +341,9 @@ class Host : public GlicSharingManagerProvider {
   void OnGuestWebClientCleared(bool had_web_client);
 
   GlicWebContentsManager* contents_manager() { return contents_.get(); }
-  // Returns the WebUI web contents. May be null.
-  content::WebContents* webui_contents() const;
+  // Returns the active WebContents currently displayed in the panel (guest or
+  // overlay). May be null when hibernated, hidden, or showing native loading.
+  content::WebContents* active_web_contents() const;
 
   // Attaches `delegate` to all WebContents managed by this host.
   void AttachModalDialogManagerDelegate(
@@ -351,15 +359,9 @@ class Host : public GlicSharingManagerProvider {
   // Returns the WebClient web contents. May be null.
   content::WebContents* web_client_contents() const;
 
-  // Returns whether `contents` is the glic WebUI web contents.
-  bool IsGlicWebUi(content::WebContents* contents) const;
-
   // Returns the guest main frame. May be null and may change over time.
   content::RenderFrameHost* GetGuestMainFrame() const;
 
-  // Returns the list of page handlers for glic WebUI pages.
-  std::vector<GlicPageHandler*> GetPageHandlersForTesting();
-  GlicPageHandler* GetPrimaryPageHandlerForTesting();
   GlicWebClientManager* GetWebClientManagerForTesting();
 
   // TODO(b/409332639): Hide direct access to the web client.
@@ -440,17 +442,13 @@ class Host : public GlicSharingManagerProvider {
   void SetClientLoadFailed(ClientLoadErrorReason error_reason);
   void ClearClientLoadFailed();
 
-  // As above, for reports coming from a WebUI page handler. Ignored unless
-  // `page_handler` is the current page handler: the glic window supports
-  // right-click->Reload, during which two page handlers briefly coexist, and a
-  // late report from the outgoing one must not overwrite the new load's state.
-  void SetClientLoadFailed(GlicPageHandler* page_handler,
-                           ClientLoadErrorReason error_reason);
-  void ClearClientLoadFailed(GlicPageHandler* page_handler);
-
   void NotifyInstanceActivationChanged(bool is_active);
   void OnActuatingChanged(bool actuating);
   void OnTaskTabsVisibilityChanged(bool has_visible_tab);
+
+  // Notifies observers that the user directly interacted with the Glic panel
+  // (guest WebContents, overlay WebUI, or native loading placeholder).
+  void OnPanelUserInteraction();
 
   // Informs the web client that additional context is available.
   void NotifyAdditionalContext(mojom::AdditionalContextPtr context);
@@ -463,25 +461,14 @@ class Host : public GlicSharingManagerProvider {
   // Returns the RenderProcessHost for the WebClient, or nullptr if none.
   content::RenderProcessHost* GetWebClientRenderProcessHost() const;
 
-  // Returns the page handler that owns the WebUI web contents.
-  GlicPageHandler* FindPageHandlerForWebUiContents(
-      const content::WebContents* webui_contents);
-
   //////////////////////////////////////////////////////////////////////////
-  // Methods intended to be used by page handler or web client handler
+  // Methods intended to be used by web client handler
   //////////////////////////////////////////////////////////////////////////
-
-  // Called when a login page was committed in a glic webview.
-  void LoginPageCommitted(GlicPageHandler* page_handler);
 
   void WebClientInitialized();
   void WebClientInitializeFailed();
 
   void SetContextAccessIndicator(bool enabled);
-
-  // Informs the host that the WebUi state has changed.
-  void WebUiStateChanged(GlicPageHandler* page_handler,
-                         mojom::WebUiState new_state);
 
   // Informs the host that the client failed to become usable, and why.
   // Repeated errors are not deduplicated; an error after a reload is a
@@ -534,9 +521,6 @@ class Host : public GlicSharingManagerProvider {
                             mojom::InvokeOptionsPtr options,
                             base::OnceClosure callback);
 
-  void WebUIPageHandlerAdded(GlicPageHandler* page_handler);
-  void WebUIPageHandlerRemoved(GlicPageHandler* page_handler);
-
   class Metrics {
    public:
     void OnContentsCreated();
@@ -553,10 +537,6 @@ class Host : public GlicSharingManagerProvider {
   void InvokeInternal(mojom::InvokeOptionsPtr options,
                       base::OnceClosure callback);
   void OnWebClientStateChanged(mojom::WebClientState state);
-
-  GlicKeyedService& glic_service();
-  GlicPageHandler* page_handler() const;
-  bool IsGlicWebUiHost(content::RenderProcessHost* host) const;
 
   struct ClientState {
     // True if the response to PanelWillOpen was received. Cleared when
@@ -579,7 +559,6 @@ class Host : public GlicSharingManagerProvider {
   void UpdateNativeLoadingState();
   bool ComputeIsShowingNativeLoading() const;
   void OnNativeLoadingChanged(bool is_showing);
-  void OnGuestNavigationStarted();
 
   void OnActiveWebContentsChanged(content::WebContents* new_contents);
 
@@ -624,7 +603,6 @@ class Host : public GlicSharingManagerProvider {
   std::optional<ClientLoadErrorReason> client_load_error_reason_;
   // Derived from `client_load_failed_` and web client connectivity.
   ClientLoadState client_load_state_ = ClientLoadState::kLoading;
-  std::optional<mojom::PanelState> pending_panel_state_;
   ClientState client_state_;
   bool drag_resize_enabled_ = false;
 
@@ -634,8 +612,6 @@ class Host : public GlicSharingManagerProvider {
   base::CallbackListSubscription contents_changed_subscription_;
   base::CallbackListSubscription native_loading_changed_subscription_;
   bool is_showing_native_loading_ = false;
-  bool login_page_committed_ = false;
-  raw_ptr<GlicPageHandler> page_handler_ = nullptr;
 
   raw_ptr<GlicSharingManagerProvider> sharing_manager_provider_;
 

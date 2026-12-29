@@ -146,6 +146,7 @@
 <translation id="1515901671075971249">Пречице за навигацију помоћу тастера Tab</translation>
 <translation id="1516966594427080024">Отворите нови прозор у режиму без архивирања</translation>
 <translation id="152204906462707884">Брзо избришите историју прегледања и преузмите већу контролу над приватношћу</translation>
+<translation id="1531038290222364269">Прикажите картице</translation>
 <translation id="153446405401665083">Доступна је нова верзија Chrome-а</translation>
 <translation id="1537160738459068682">Отвори елементе алатки за програмере</translation>
 <translation id="1540012742443808215">Трака за адресу је тренутно у врху</translation>
@@ -168,6 +169,7 @@
 <translation id="1600756129506222718"><ph name="TAB_TITLE" />, картица за дељење</translation>
 <translation id="1601378265092360672">Подаци прегледања обухватају историју прегледања, колачиће и друге податке о сајтовима, кеширане слике и фајлове и отворене картице</translation>
 <translation id="160275202205869636">Када је укључено, користите и чувајте податке на Google налогу. Када је искључено, подаци се чувају само на овом уређају.</translation>
+<translation id="1620510694547887537">Камера</translation>
 <translation id="1628019612362412531">{NUM_SELECTED,plural, =1{Уклони 1 изабрану ставку}one{Уклони # изабрану ставку}few{Уклони # изабране ставке}other{Уклони # изабраних ставки}}</translation>
 <translation id="1639239467298939599">Учитава се</translation>
 <translation id="1641113438599504367">Безбедно прегледање</translation>
@@ -579,6 +581,7 @@
 <translation id="3232754137068452469">Веб-апликација</translation>
 <translation id="3236059992281584593">Још 1 мин</translation>
 <translation id="3237087289225714896">Стандардно предучитавање:</translation>
+<translation id="3242123554343253302">Додај Chrome профил</translation>
 <translation id="3243650379537999343">Цртај</translation>
 <translation id="3244271242291266297">ММ</translation>
 <translation id="3245429137663807393">Ако делите и Chrome извештаје о коришћењу, ти извештаји обухватају URL-ове које посећујете</translation>
@@ -769,6 +772,7 @@
 <translation id="4024768890073681126">Родитељ управља прегледачем</translation>
 <translation id="4027569221211770437">Фолдер <ph name="FOLDER_TITLE" /></translation>
 <translation id="4034817413553209278">{HOURS,plural, =1{# ч}one{# ч}few{# ч}other{# ч}}</translation>
+<translation id="4035877632587724847">Не дозволи</translation>
 <translation id="4042941173059740150">Наставите на <ph name="SITE_ETLD_PLUS_ONE" /> уз <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" /></translation>
 <translation id="4044708993631234325">Доња табела</translation>
 <translation id="4045441967987592849">Поново отвори</translation>
@@ -1404,6 +1408,7 @@ Google налог можда има друге облике историје п�
 <translation id="6411219469806822692">Не можете да одете више. Пробајте да почнете са веће висине на страници.</translation>
 <translation id="6412215853589222273"><ph name="TAB_TITLE" />, вишеструко изабрана картица</translation>
 <translation id="641643625718530986">Штампај...</translation>
+<translation id="6421842534761702437">Изаберите опцију Само када кликнете у одељку <ph name="EXTENSION_NAME" /> у овом менију да бисте променили начин на који сајт може да приступа вашим подацима.</translation>
 <translation id="6433501201775827830">Изаберите претраживач</translation>
 <translation id="6434309073475700221">Одбаци</translation>
 <translation id="6435307030888827407">Останите одјављени</translation>
@@ -2134,6 +2139,7 @@ Google налог можда има друге облике историје п�
 <translation id="9027728231343310283">Опозови <ph name="SITE" /></translation>
 <translation id="9035378196785279980">Преместите у\u2026</translation>
 <translation id="9038316201889095704">Проналажење на страници је онемогућено док постоје несачуване промене.</translation>
+<translation id="9038940927403120310">Уђите у режим преко целог екрана или изађите из њега</translation>
 <translation id="904146253922032365">Додирните и задржите да бисте вертикално приказали картице</translation>
 <translation id="9042893549633094279">Приватност и безбедност</translation>
 <translation id="9047347135558855162">Брзо започните претрагу у Chrome-у</translation>

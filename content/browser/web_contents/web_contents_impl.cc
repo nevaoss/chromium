@@ -26,6 +26,7 @@
 #include "base/feature_list.h"
 #include "base/files/file_path.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback.h"
 #include "base/functional/callback_helpers.h"
 #include "base/lazy_instance.h"
 #include "base/location.h"
@@ -76,6 +77,7 @@
 #include "content/browser/compositor/surface_utils.h"
 #include "content/browser/declarative_performance_observer/declarative_performance_observer_coordinator.h"
 #include "content/browser/device_posture/device_posture_provider_impl.h"
+#include "content/browser/devtools/devtools_instrumentation.h"
 #include "content/browser/devtools/protocol/page_handler.h"
 #include "content/browser/devtools/render_frame_devtools_agent_host.h"
 #include "content/browser/display_cutout/display_cutout_host_impl.h"
@@ -1377,8 +1379,8 @@ PopupExclusionAreaIntersection CheckPopupPermissionExclusionAreaIntersection(
 #if defined(USE_AURA)
   gfx::Rect normalized_anchor = anchor_rect;
   if (normalized_anchor.IsEmpty()) {
-    normalized_anchor.set_size({std::max(1, normalized_anchor.width()),
-                                std::max(1, normalized_anchor.height())});
+    // Match how Ozone/Wayland sends an empty anchor rect to the compositor.
+    normalized_anchor.set_size({1, 1});
   }
 
   int popup_width = std::max(1, popup_rect.width());
@@ -1409,6 +1411,26 @@ PopupExclusionAreaIntersection CheckPopupPermissionExclusionAreaIntersection(
 #endif  // defined(USE_AURA)
 
   return PopupExclusionAreaIntersection::kIntersectsNone;
+}
+
+// Returns `anchor_rect` with an empty size replaced by 1x1, as Ozone/Wayland
+// sends it to the compositor, and with its top moved down to `line_of_death`.
+// On Wayland the compositor places popups below `anchor_rect` (see
+// `RenderWidgetHostViewAura::InitAsPopup()`), so that placement then stays at
+// or below the line of death.
+gfx::Rect ConstrainPopupAnchorRect(const gfx::Rect& anchor_rect,
+                                   std::optional<int> line_of_death) {
+  gfx::Rect constrained_anchor = anchor_rect;
+  if (constrained_anchor.IsEmpty()) {
+    constrained_anchor.set_size({1, 1});
+  }
+  if (line_of_death && constrained_anchor.y() < *line_of_death) {
+    constrained_anchor.SetByBounds(
+        constrained_anchor.x(), *line_of_death, constrained_anchor.right(),
+        std::max<int>(constrained_anchor.bottom(),
+                      base::ClampAdd(*line_of_death, 1)));
+  }
+  return constrained_anchor;
 }
 
 // Returns the focused frame in `rfh`'s frame tree. If no frame in the tree is
@@ -4602,6 +4624,15 @@ void WebContentsImpl::Init(const WebContents::CreateParams& params,
 
   scoped_refptr<SiteInstanceImpl> site_instance =
       static_cast<SiteInstanceImpl*>(params.site_instance.get());
+  if (is_for_initial_webui_) {
+    // An initial WebUI `WebContents` must be created for one specific initial
+    // WebUI (which `GetInitialWebUIConfig()` also CHECKs supports in-process
+    // resource loading V2).
+    CHECK(site_instance);
+    CHECK(site_instance->HasSite());
+    CHECK(WebUIConfigMap::GetInstance().GetInitialWebUIConfig(
+        params.browser_context, site_instance->GetSiteInfo().site_url()));
+  }
   if (!site_instance) {
     site_instance = SiteInstanceImpl::Create(params.browser_context);
   }
@@ -5824,10 +5855,11 @@ FrameTree* WebContentsImpl::CreateNewWindow(
     return nullptr;
   }
 
-  if (active_file_chooser_) {
-    // Do not allow opening a new window or tab while a file select is active
-    // file chooser to avoid user confusion over which tab triggered the file
-    // chooser.
+  if (active_file_chooser_ &&
+      !active_file_chooser_->is_intercepted_by_devtools()) {
+    // Do not allow opening a new window or tab while a native file chooser
+    // dialog is active to avoid user confusion over which tab triggered the
+    // file chooser.
     opener->AddMessageToConsole(
         blink::mojom::ConsoleMessageLevel::kWarning,
         "window.open blocked due to active file chooser.");
@@ -6234,10 +6266,11 @@ WebContents* WebContentsImpl::ShowCreatedWindow(
     return nullptr;
   }
 
-  if (active_file_chooser_) {
-    // Do not allow opening a new window or tab while a file select is active
-    // file chooser to avoid user confusion over which tab triggered the file
-    // chooser.
+  if (active_file_chooser_ &&
+      !active_file_chooser_->is_intercepted_by_devtools()) {
+    // Do not allow opening a new window or tab while a native file chooser
+    // dialog is active to avoid user confusion over which tab triggered the
+    // file chooser.
     opener->AddMessageToConsole(
         blink::mojom::ConsoleMessageLevel::kWarning,
         "window.open blocked due to active file chooser.");
@@ -6285,33 +6318,64 @@ WebContents* WebContentsImpl::ShowCreatedWindow(
 }
 
 gfx::Rect WebContentsImpl::ConstrainPopupBounds(const gfx::Rect& bounds) {
-  if (!base::FeatureList::IsEnabled(
-          blink::features::kLimitPopupWidgetHostPosition)) {
-    return bounds;
-  }
+  return ConstrainPopupBoundsInternal(bounds, std::nullopt);
+}
+
+gfx::Rect WebContentsImpl::ConstrainPopupBoundsInternal(
+    const gfx::Rect& bounds,
+    std::optional<gfx::Rect> anchor_rect) {
   // Constrain popup bounds so that the top of the popup is at or below the line
   // of death (the top of the top-level main frame). See crbug.com/424995036.
-  RenderWidgetHostView* view = GetTopLevelRenderWidgetHostView();
-  if (!view) {
+  std::optional<int> line_of_death = GetPopupLineOfDeath();
+  if (!line_of_death) {
     return bounds;
   }
   gfx::Rect constrained_bounds = bounds;
-  int line_of_death = view->GetViewBounds().y();
-  if (constrained_bounds.y() < line_of_death) {
-    constrained_bounds.set_y(line_of_death);
+  if (constrained_bounds.y() < *line_of_death) {
+    gfx::Rect work_area;
     if (display::Screen* screen = display::Screen::Get();
         screen && !screen->IsHeadless()) {
-      const display::Display display =
-          screen->GetDisplayNearestView(view->GetNativeView());
-      const gfx::Rect work_area = display.work_area();
-      if (!work_area.IsEmpty() &&
-          constrained_bounds.bottom() > work_area.bottom()) {
-        constrained_bounds.set_height(
-            std::max(0, work_area.bottom() - constrained_bounds.y()));
-      }
+      const display::Display display = screen->GetDisplayNearestView(
+          GetTopLevelRenderWidgetHostView()->GetNativeView());
+      work_area = display.work_area();
+    }
+    // When a popup is placed above its anchor rect (e.g. a <select> near the
+    // bottom of the screen), clip its top to the line of death instead of
+    // shifting it down over the anchor, as long as there is at least as much
+    // space above the anchor as below it. Keeping the bottom at or above
+    // `anchor_rect->y()` also allows anchor-placed platforms (Wayland) to keep
+    // flipping the popup above the anchor.
+    if (anchor_rect && constrained_bounds.bottom() > *line_of_death &&
+        constrained_bounds.bottom() <= anchor_rect->y() &&
+        (work_area.IsEmpty() ||
+         base::ClampSub(anchor_rect->y(), *line_of_death) >=
+             base::ClampSub(work_area.bottom(), anchor_rect->bottom()))) {
+      const int new_height =
+          base::ClampSub(constrained_bounds.bottom(), *line_of_death);
+      constrained_bounds.set_y(*line_of_death);
+      constrained_bounds.set_height(new_height);
+    } else {
+      constrained_bounds.set_y(*line_of_death);
+    }
+    if (!work_area.IsEmpty() &&
+        constrained_bounds.bottom() > work_area.bottom()) {
+      constrained_bounds.set_height(
+          std::max(0, work_area.bottom() - constrained_bounds.y()));
     }
   }
   return constrained_bounds;
+}
+
+std::optional<int> WebContentsImpl::GetPopupLineOfDeath() {
+  if (!base::FeatureList::IsEnabled(
+          blink::features::kLimitPopupWidgetHostPosition)) {
+    return std::nullopt;
+  }
+  RenderWidgetHostView* view = GetTopLevelRenderWidgetHostView();
+  if (!view) {
+    return std::nullopt;
+  }
+  return view->GetViewBounds().y();
 }
 
 void WebContentsImpl::ShowCreatedWidget(ChildProcessId process_id,
@@ -6408,7 +6472,10 @@ void WebContentsImpl::ShowCreatedWidget(ChildProcessId process_id,
                   bottom_right.y() - origin.y());
   }
 
-  transformed_rect = ConstrainPopupBounds(transformed_rect);
+  transformed_anchor_rect =
+      ConstrainPopupAnchorRect(transformed_anchor_rect, GetPopupLineOfDeath());
+  transformed_rect =
+      ConstrainPopupBoundsInternal(transformed_rect, transformed_anchor_rect);
 
   // A background tab cannot show a popup over the active tab.
   if (GetVisibility() != Visibility::VISIBLE) {
@@ -8711,7 +8778,7 @@ void WebContentsImpl::CancelAutoscroll(input::RenderWidgetHostViewInput* view) {
   auto* view_base = static_cast<RenderWidgetHostViewBase*>(view);
   auto* rwhi = RenderWidgetHostImpl::From(view_base->GetRenderWidgetHost());
   if (rwhi) {
-    rwhi->AutoscrollEnd();
+    rwhi->CancelAutoscroll();
   }
 }
 
@@ -8823,6 +8890,14 @@ void WebContentsImpl::DidNavigateMainFramePostCommit(
       // clear the bubble when a user navigates to a named anchor in the same
       // page.
       ClearTargetURL();
+
+      // Reset cached mouse targets so stale mouse-down, capture, or autoscroll
+      // mouse-up state cannot persist across a primary main-frame navigation
+      // (including same-site or BFCache navigations where the view may
+      // survive).
+      if (rwh_input_event_router_) {
+        rwh_input_event_router_->ResetMouseTargets();
+      }
 
       // Run the post-commit tasks on the new View.
       if (rwhvb) {
@@ -10144,16 +10219,37 @@ void WebContentsImpl::RunFileChooser(
   absl::Cleanup cancel_chooser = [&listener] {
     listener->FileSelectionCanceled();
   };
+  if (active_file_chooser_) {
+    // Only allow one active file chooser at one time.
+    return;
+  }
+
+  if (file_chooser && render_frame_host && render_frame_host->IsActive()) {
+    // Allow DevTools to intercept before visibility, active-tab, and fullscreen
+    // checks so automation works in background tabs without showing native UI,
+    // matching legacy Blink-side interception.
+    active_file_chooser_ = file_chooser;
+    if (std::optional<base::OnceClosure> cancel_devtools =
+            devtools_instrumentation::MaybeInterceptFileChooser(
+                *render_frame_host, params, listener)) {
+      if (file_chooser) {
+        file_chooser->SetCancelDevToolsInterception(
+            std::move(*cancel_devtools));
+      } else if (*cancel_devtools) {
+        std::move(*cancel_devtools).Run();
+      }
+      std::move(cancel_chooser).Cancel();
+      return;
+    }
+    active_file_chooser_.reset();
+  }
+
   if (visibility_ != Visibility::VISIBLE) {
     // Do not allow background or occluded tab to open file chooser.
     return;
   }
   if (delegate_ && !delegate_->IsContentsActive(this)) {
     // Do not allow inactive tabs to open file chooser.
-    return;
-  }
-  if (active_file_chooser_) {
-    // Only allow one active file chooser at one time.
     return;
   }
 
@@ -10172,6 +10268,12 @@ void WebContentsImpl::RunFileChooser(
     active_file_chooser_ = std::move(file_chooser);
     delegate_->RunFileChooser(weak_rfh.get(), std::move(listener), params);
     std::move(cancel_chooser).Cancel();
+  }
+}
+
+void WebContentsImpl::ClearActiveFileChooser(FileChooserImpl* file_chooser) {
+  if (active_file_chooser_.get() == file_chooser) {
+    active_file_chooser_.reset();
   }
 }
 
@@ -10631,6 +10733,18 @@ void WebContentsImpl::Close() {
 
 void WebContentsImpl::SetWindowRect(const gfx::Rect& new_bounds) {
   OPTIONAL_TRACE_EVENT0("content", "WebContentsImpl::SetWindowRect");
+  if (GetPictureInPictureOptions().has_value()) {
+    // Document Picture-in-Picture windows cannot be moved programmatically and
+    // require transient user activation to resize. When kMoveResizeWindowToIPCs
+    // is enabled (default), resizes arrive via ResizeWindowTo() and legacy
+    // SetWindowRect() requests are dropped.
+    if (!base::FeatureList::IsEnabled(
+            blink::features::kMoveResizeWindowToIPCs) &&
+        !new_bounds.size().IsEmpty()) {
+      ResizeWindowTo(new_bounds.size());
+    }
+    return;
+  }
   if (!delegate_) {
     return;
   }
@@ -10660,6 +10774,10 @@ void WebContentsImpl::SetWindowRect(const gfx::Rect& new_bounds) {
 
 void WebContentsImpl::MoveWindowTo(const gfx::Point& origin) {
   OPTIONAL_TRACE_EVENT0("content", "WebContentsImpl::MoveWindowTo");
+  // Document Picture-in-Picture windows cannot be moved programmatically.
+  if (GetPictureInPictureOptions().has_value()) {
+    return;
+  }
   if (!delegate_) {
     return;
   }
@@ -10677,6 +10795,13 @@ void WebContentsImpl::MoveWindowTo(const gfx::Point& origin) {
 
 void WebContentsImpl::ResizeWindowTo(const gfx::Size& size) {
   OPTIONAL_TRACE_EVENT0("content", "WebContentsImpl::ResizeWindowTo");
+  // Resizing a Document Picture-in-Picture window requires and consumes
+  // transient user activation. Enforced here in the browser process so a
+  // compromised renderer cannot bypass the renderer-side check.
+  if (GetPictureInPictureOptions().has_value() &&
+      !GetPrimaryMainFrame()->ConsumeTransientUserActivation()) {
+    return;
+  }
   if (!delegate_) {
     return;
   }

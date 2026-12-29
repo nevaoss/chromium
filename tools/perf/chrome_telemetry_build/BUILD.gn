@@ -50,8 +50,12 @@ group("telemetry_chrome_test") {
     data_deps += [ "//third_party/perfetto/src/trace_processor:trace_processor_shell($default_toolchain)" ]
   }
 
+<<<<<<< HEAD
   # NOTE(neva): Exclude //chrome when Neva only needed Build.gn is used.
   if (!is_fuchsia && !is_android && !is_castos && !is_ios && !gn_neva_only) {
+=======
+  if (!is_fuchsia && !is_android && !is_castos && !is_ios && !is_mac) {
+>>>>>>> 161.0.8209.0~1
     data_deps += [ "//chrome" ]
   }
 
@@ -72,7 +76,12 @@ group("telemetry_chrome_test") {
   }
 
   if (is_mac) {
+    # Depend on //chrome:chrome_app directly rather than //chrome so official
+    # branded Mac builds do not also build :chrome_dsym_archive (.dSYM.tar.bz2)
+    # and :chrome_dump_syms (.breakpad), which Telemetry does not isolate or
+    # use.
     data_deps += [
+      "//chrome:chrome_app",
       "//chrome:chrome_framework",
       "//chrome:chrome_helper_app_default",
       "//third_party/breakpad:dump_syms",

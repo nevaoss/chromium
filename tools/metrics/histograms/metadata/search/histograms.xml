@@ -489,7 +489,7 @@ https://chromium.googlesource.com/chromium/src/tools/+/HEAD/metrics/histograms/R
 </histogram>
 
 <histogram name="Search.ChoicePrefsCheck.PendingChoiceScreenDisplayStateStatus"
-    enum="PendingChoiceScreenDisplayStateStatus" expires_after="2027-04-04">
+    enum="PendingChoiceScreenDisplayStateStatus" expires_after="2027-06-06">
   <owner>dgn@chromium.org</owner>
   <owner>chrome-regionalcapabilities@google.com</owner>
   <summary>
@@ -557,7 +557,7 @@ https://chromium.googlesource.com/chromium/src/tools/+/HEAD/metrics/histograms/R
 </histogram>
 
 <histogram name="Search.ChoiceScreenEvents{Context}{Profile}"
-    enum="SearchEngineChoiceScreenEvents" expires_after="2027-04-04">
+    enum="SearchEngineChoiceScreenEvents" expires_after="2027-06-06">
   <owner>dgn@chromium.org</owner>
   <owner>samarchehade@chromium.org</owner>
   <owner>chrome-regionalcapabilities@google.com</owner>
@@ -1738,15 +1738,6 @@ https://chromium.googlesource.com/chromium/src/tools/+/HEAD/metrics/histograms/R
   <token key="Profile" variants="ProfileIndex"/>
 </histogram>
 
-<histogram name="Search.QueryTiles.{TileUiSurface}Bitmap.Available"
-    enum="BooleanAvailable" expires_after="2022-10-31">
-  <owner>shaktisahu@chromium.org</owner>
-  <owner>chrome-upboarding-eng@google.com</owner>
-  <summary>
-    Indicates whether or not a bitmap could be shown for a tile. {TileUiSurface}
-  </summary>
-</histogram>
-
 <histogram name="Search.QueryTiles.{TileUiSurface}Tile.Clicked" units="index"
     expires_after="2023-08-31">
   <owner>shaktisahu@chromium.org</owner>
@@ -1763,16 +1754,6 @@ https://chromium.googlesource.com/chromium/src/tools/+/HEAD/metrics/histograms/R
   <owner>chrome-upboarding-eng@google.com</owner>
   <summary>
     Indicates whether the tile clicked was a top level tile. {TileUiSurface}
-  </summary>
-</histogram>
-
-<histogram name="Search.QueryTiles.{TileUiSurface}TileCount" units="tiles"
-    expires_after="2023-08-31">
-  <owner>shaktisahu@chromium.org</owner>
-  <owner>chrome-upboarding-eng@google.com</owner>
-  <summary>
-    Indicates the number of tiles displayed in the UI after the backend was
-    loaded. {TileUiSurface}
   </summary>
 </histogram>
 

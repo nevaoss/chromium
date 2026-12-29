@@ -39,6 +39,7 @@
 #include "base/path_service.h"
 #include "chrome/browser/android/profile_key_startup_accessor.h"
 #include "chrome/browser/browser_process.h"
+#include "chrome/browser/policy/chrome_browser_policy_connector.h"
 #include "chrome/browser/policy/profile_policy_connector.h"
 #include "chrome/browser/policy/profile_policy_connector_builder.h"
 #include "chrome/browser/policy/schema_registry_service.h"
@@ -143,7 +144,8 @@ void StartupData::RecordCoreSystemProfile() {
 
     // Register InstallDateProvider.
     register_early_provider(std::make_unique<metrics::InstallDateProvider>(
-        chrome_feature_list_creator()->local_state()));
+        chrome_feature_list_creator()->local_state(),
+        metrics::InstallDateProvider::Granularity::kHour));
 
     // Register GPUMetricsProvider.
     register_early_provider(std::make_unique<metrics::GPUMetricsProvider>());

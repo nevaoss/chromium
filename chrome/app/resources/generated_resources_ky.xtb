@@ -376,7 +376,6 @@
 <translation id="1407970155431887387"><ph name="SEARCH_ENGINE_NAME" /> үчүн Түзөтүү диалогун ачуу үчүн чыкылдатыңыз</translation>
 <translation id="1410197035576869800">Колдонмонун сүрөтчөсү</translation>
 <translation id="1410616244180625362"><ph name="HOST" /> камераны пайдалана берсин</translation>
-<translation id="1410797069449661718">Биринчи өтмөккө карай сыдыруу</translation>
 <translation id="1411400282355634827">Bluetooth түзмөгүнүн бардык уруксаттары баштапкы абалга келтирилсинби?</translation>
 <translation id="1414315029670184034">Сайттар камераны колдоно албасын</translation>
 <translation id="1415708812149920388">Алмашуу буферин окууга уруксат берилген жок</translation>
@@ -672,7 +671,6 @@
 <translation id="1722460139690167654"><ph name="BEGIN_LINK" /><ph name="DEVICE_TYPE" /> түзмөгүңүз<ph name="END_LINK" /> <ph name="ENROLLMENT_DOMAIN" /> тарабынан башкарылууда</translation>
 <translation id="1723824996674794290">&amp;Жаңы терезе</translation>
 <translation id="1729533290416704613">Omnibox'тон изделгенде, кайсы бет көрсөтүлө тургандыгын көзөмөлдөйт.</translation>
-<translation id="1730989807608739928">Акыркы өтмөккө карай сыдыруу</translation>
 <translation id="1731520826054843792">Microsoft тастыктамасынын үлгүсү</translation>
 <translation id="1731911755844941020">Сурам жөнөтүлүүдө…</translation>
 <translation id="1732380773380808394">Ошондой эле, Google аккаунтуңуздагы сырсөздөрдү жана башка нерселерди аласыз.</translation>
@@ -734,6 +732,7 @@
 <translation id="1798726622311813209">Насыя жана дебет карталары</translation>
 <translation id="1802687198411089702">Бул баракча жооп бербей жатат. Аны күтсөңүз же болбосо чыгып кетсеңиз болот.</translation>
 <translation id="1803287124763873748">Телефондон киресизби?</translation>
+<translation id="1803357771926359311">Сүйлөшүүлөр таржымалыңызга же параметрлериңизге таасирин тийгизиши мүмкүн.</translation>
 <translation id="1803531841600994172">Которула турган тил</translation>
 <translation id="1803703903842028149">Насыя жана дебет карталары жана IBAN коддору</translation>
 <translation id="180441032496361123"><ph name="SEARCH_ENGINE_NAME" /> иштетүү үчүн чыкылдатыңыз</translation>
@@ -792,7 +791,9 @@
 <translation id="1850508293116537636">&amp;Сааттын жебеси боюнча айландыруу</translation>
 <translation id="1851551847729706116"><ph name="TAB_NAME" /> түзмөгүн бул түзмөк менен бөлүшүү</translation>
 <translation id="1854180393107901205">Тышкы экранга чыгарууну токтотуу</translation>
+<translation id="1854463785401910334">Ачык өтмөктөрдө издөө</translation>
 <translation id="1857044401921988155">Сактоо баскычын басканыңызда, бул өтмөктөр тобу кыстармалар папкасына айланып, бардык түзмөктөрдөгү топторуңуздан өчүрүлөт</translation>
+<translation id="1858652634014471688">Учурда бул кеңейтүү анын сүрөтчөсүн чыкылдатканыңызда гана бул сайттагы маалыматыңызды көрө алат</translation>
 <translation id="1859294693760125695">Кызыктырбай калды</translation>
 <translation id="1859339856433307593">Бул аккаунттун сырсөзү <ph name="BRAND" /> кызматына (<ph name="USER_EMAIL" />) сакталган</translation>
 <translation id="1861262398884155592">Бул папка бош</translation>
@@ -1017,6 +1018,7 @@
 <translation id="2114326799768592691">Алкакты кайра жүктөө</translation>
 <translation id="2115808389282428160">Сайттарга бул түзмөктөгү башка колдонмолорду жана кызматтарды колдонууга тыюу салуу</translation>
 <translation id="2116619964159595185">Кубатты үнөмдөөчү маякты, ден соолук же машыгуу трекерин, акылдуу жарык лампасын жөндөө же шайкештирүү сыяктуу функцияларды колдонуу үчүн сайттар адатта Bluetooth түзмөктөрүнө туташат</translation>
+<translation id="2117418736479959999">Кеңейтүүлөрүңүздү тескөө үчүн кеңейтүүлөр сүрөтчөсүн чыкылдатыңыз</translation>
 <translation id="2118594521750010466">Азыр оңдоо</translation>
 <translation id="2119602978828978573">Ыкчам коштомо жазуулар колдоого алынган тилдер</translation>
 <translation id="2120639962942052471"><ph name="PERMISSION" /> – бөгөттөлгөн</translation>
@@ -1405,7 +1407,6 @@
 <translation id="2523184218357549926">Баш баккан барактарыңыздын URL'дерин Google'га жөнөтөт</translation>
 <translation id="252513908494776481">Бул өтмөк жөнүндө суроо берүү</translation>
 <translation id="2525746158911982776">Тутумдун сактагычында орун жетишсиз болгондуктан, жаңыртуу ишке ашкан жок.</translation>
-<translation id="2525842906387880861">Бул бетте сунуштар көрсөтүлбөй калат</translation>
 <translation id="2526346836766369775">Жаңы окчундатылган &amp;өтмөк</translation>
 <translation id="2526590354069164005">Иштакта</translation>
 <translation id="2526619973349913024">Жаңыртууларды карап көрүү</translation>
@@ -1714,6 +1715,7 @@
 <translation id="2871029453856004998">Бул колдонмо кооптуу болушу мүмкүн жана ал Google тарабынан бөгөттөлдү</translation>
 <translation id="2871733351037274014">Барактарды алдын ала жүктөө</translation>
 <translation id="2871813825302180988">Мындай каттоо эсеби бул түзмөктө колдонулууда.</translation>
+<translation id="2872736500963950098">Уюмуңуз Chrome'догу Gemini Enterprise үчүн эрежелерин жаңыртты</translation>
 <translation id="2874939134665556319">Мурунку трек</translation>
 <translation id="2875698561019555027">(Chrome ката барактары)</translation>
 <translation id="2876369937070532032">Коопсуздугуңузга коркунуч жаралганда, баш баккан барактарыңыздын URL'дерин Google'га жөнөтөт</translation>
@@ -2027,7 +2029,6 @@
 <translation id="3195773549050092642">Gemini тапшырманы аткарууну токтотот</translation>
 <translation id="3199637719075529971">Бул өтмөк сериялык портко туташтырылган</translation>
 <translation id="3201237270673604992">Я-А</translation>
-<translation id="3201749168732432347">Сунуштар жана туруктуу кардардын карталары</translation>
 <translation id="3202499879214571401">Экранды <ph name="DEVICE_NAME" /> түзмөгүнө чыгарууну тындыруу</translation>
 <translation id="3202578601642193415">Эң акыркы</translation>
 <translation id="3207344462385471911">Акыркы аракеттериңиздин негизинде сунушталган сизди кызыктырышы мүмкүн болгон нерселерди жана арзандатууларды көрүп жатасыз.
@@ -3337,6 +3338,7 @@
 <translation id="4593021220803146968"><ph name="URL" /> дарегине &amp;өтүңүз</translation>
 <translation id="4593962599442730215">Параметрлерди өзгөртүү</translation>
 <translation id="4595560905247879544">Колдонмолор менен кеңейтүүлөрдү башкаруучу гана өзгөртө алат (<ph name="CUSTODIAN_NAME" />).</translation>
+<translation id="4595827772758283031">Сүйлөшүүлөр таржымалыңызга же параметрлериңизге таасирин тийгизиши мүмкүн</translation>
 <translation id="4598345735110653698">Киргизүүчү ачкычтарды тескөө</translation>
 <translation id="4600978165652322776">Тармак катасы келип чыкты. Интернет байланышыңызды жана тармак параметрлериңизди текшериңиз.</translation>
 <translation id="4601095002996233687">Жүктөлүп алынган шектүү файлдарды тереңирээк текшерүү</translation>
@@ -3455,6 +3457,7 @@
 <translation id="4715631922189108923">Колдонуучунун атын түзөтүү</translation>
 <translation id="47158868804223727">Топту жайып көрсөтүү же жыйыштыруу үчүн анын аталышын басыңыз</translation>
 <translation id="471759229191973607">Теманы өзгөртүү</translation>
+<translation id="4721436080211542611">Уюмуңуз Chrome'догу Gemini Enterprise үчүн эрежелерин жаңыртты. Эми улантуу үчүн серепчини кайра иштетишиңиз керек.</translation>
 <translation id="4722332387043141878">Адатта сайттар түзмөгүңүздүн кыймыл жана жарык сенсорлору аркылуу виртуалдык чындык же машыгууга көз салуу сыяктуу функцияларды колдонот</translation>
 <translation id="4722676601353983425">{GROUP_COUNT,plural, =1{Топту өчүрүү}other{Топторду өчүрүү}}</translation>
 <translation id="4722735765955348426"><ph name="USERNAME" /> дарегинин сырсөзү</translation>
@@ -3645,6 +3648,7 @@
 <translation id="490375751687810070">Тигинен</translation>
 <translation id="4906679076183257864">Демейкиге кайтаруу</translation>
 <translation id="4907129260985716018">Бул кеңейтүү сайттагы маалыматыңызды качан окуп, өзгөртө аларын тандаңыз</translation>
+<translation id="4908893273698037926">Бардык уруксат параметрлерин көрүү үчүн "Кеңейтүүнү басканда гана" дегенди басыңыз</translation>
 <translation id="4912643508233590958">Сенек мезгилинде ойготуу</translation>
 <translation id="4913209098186576320">Бул файл кооптуу болушу мүмкүн<ph name="LINE_BREAK" />Бул текшерүү адаттагыдан көбүрөөк убакытка созулуп жатат...</translation>
 <translation id="4915961947098019832">Сүрөттөрдү көрсөтө алат</translation>
@@ -4119,7 +4123,6 @@
 <translation id="5459864179070366255">Орнотуу үчүн улантуу</translation>
 <translation id="5460861858595506978">Эргүү</translation>
 <translation id="5463275305984126951"><ph name="LOCATION" /> индекси</translation>
-<translation id="5463348003600590648">Сунуштарды өчүрүү</translation>
 <translation id="5463625433003343978">Түзмөктөр изделүүдө…</translation>
 <translation id="5463856536939868464">Жашырылган кыстармалары бар меню</translation>
 <translation id="5465214111614807935">Жаңы &amp;окчундатылган терезе</translation>
@@ -4258,6 +4261,7 @@
 <translation id="5616571005307953937">Эң эски</translation>
 <translation id="561698261642843490">Firefox'ту жабуу</translation>
 <translation id="5616991717083739666">Топту кыстармалар тилкесине кадоо</translation>
+<translation id="5617102698820048861">Кээ бир кеңейтүүлөр талаптагыдай иштеши үчүн туруктуу кирүү мүмкүнчүлүгүн талап кылышы мүмкүн. Муну каалаган убакта өзгөртө аласыз.</translation>
 <translation id="561748693926762192">Өтмөктөр топторун шайкештириңиз</translation>
 <translation id="5620163320393916465">Сакталган сырсөздөр жок</translation>
 <translation id="5620540760831960151">Бул тизмеге <ph name="BEGIN_LINK1" />{BrowserSwitcherUrlList}<ph name="END_LINK1" />
@@ -4574,6 +4578,7 @@
 <translation id="5990386583461751448">Котормо</translation>
 <translation id="5991039386730545918">Сиз тандаган барактын түс темасы системада "Жогорку контраст" режими күйүп турганда гана колдонулат.</translation>
 <translation id="5992652489368666106">Алкаксыз</translation>
+<translation id="599463189994396731">Сиз ачкан же сиз менен бөлүшүлгөн файлдар ушул жерде көрүнөт</translation>
 <translation id="5996490984199062729">Профилиңиз туураланган жок</translation>
 <translation id="5997337190805127100">Сайтка кирүү мүмкүнчүлүгү жөнүндө толугураак маалымат</translation>
 <translation id="5997562608469198702"><ph name="MODEL_CATEGORY" /> чоо-жайын көрсөтүү</translation>
@@ -4914,6 +4919,7 @@
 <translation id="6379228010899751161">Аккаунтуңуздагы (<ph name="ACCOUNT_EMAIL" />) сырсөздөрдү каалаган убакта колдонуу үчүн өзүңүздү ырастаңыз</translation>
 <translation id="6379827283296619736">Жок, ушул профиль менен иштей берем</translation>
 <translation id="6380618366311601172">Gemini <ph name="DOMAIN" /> аккаунтуна кирүүнү талап кылган тапшырмаларды аткара албайт.</translation>
+<translation id="6382325494528333354">Бул кеңейтүү үчүн маалыматка кирүү мүмкүнчүлүгүн тескөө</translation>
 <translation id="6383382161803538830">Бул баракта Окуу режими жеткиликсиз</translation>
 <translation id="638418309848716977">Колдоого алынган шилтемелер</translation>
 <translation id="6384275966486438344">Издөө параметрлериңизди буга <ph name="SEARCH_HOST" /> өзгөртүңүз</translation>
@@ -5281,6 +5287,7 @@
 <translation id="6774766462964447244">Сырсөздү өз убагында өзгөртүү боюнча сунуштарды берүү үчүн сиз баш баккан беттердин контенти жана URL даректери булуттагы купуя мейкиндикте иштетилиши мүмкүн. <ph name="LINK" /></translation>
 <translation id="6776589734354015877">Кошумча функцияларды колдонуңуз</translation>
 <translation id="6777817260680419853">Багыттоо бөгөттөлгөн</translation>
+<translation id="677790449852070664">Рахмат! Пикириңиз бизге жакшырууга жардам берет.</translation>
 <translation id="6779092717724412415">Ушул сыяктуу бөлүп көрсөтүү үчүн каалаган текстти тандап, оң баскычты чыкылдатыңыз.</translation>
 <translation id="6779348349813025131">Сырсөздөрдү башкаргыч MacOS Keychain'ге мүмкүнчүлүк алышы керек</translation>
 <translation id="677965093459947883">Өтө кичине</translation>
@@ -6267,6 +6274,7 @@
 <translation id="7843778027750163580">издөө, кароо, барак, текст, сап, алмаштыруу, түзөткүч, табуу</translation>
 <translation id="7846161022626028328">Ката кетти. Кайра аракет кылыңыз.</translation>
 <translation id="7846296061357476882">Google кызматтары</translation>
+<translation id="784652447248278262">Учурдагы терезе</translation>
 <translation id="7848244988854036372">Баарын (<ph name="URL_COUNT" />) жаңы өтмөктөр тобунда ачуу</translation>
 <translation id="7848892492535275379"><ph name="USER_EMAIL" /> үчүн <ph name="CREDENTIAL_TYPE" /></translation>
 <translation id="7849264908733290972">&amp;Сүрөттү Жаңы өтмөктө ачуу</translation>
@@ -6406,6 +6414,8 @@
 <translation id="8000020256436988724">Куралдар тилкеси</translation>
 <translation id="800117767980299235">Айтып бөлүп көрсөтүү</translation>
 <translation id="8001561107130904792">Барактагы контентти бөлүшүү</translation>
+<translation id="8001891211663742263">Кеңейтүүлөр менюсун ачыңыз</translation>
+<translation id="8001985815636144092">Ал маалыматыңызды кантип колдонорун тандаңыз</translation>
 <translation id="8002597610026749658">Chrome бул жерде көрсөтүлгөн тилдерде коштомо жазууларды түзө алат</translation>
 <translation id="8004092996156083991">Эгер сырсөздөрүңүз уурдалса, биз сизге кабарлап коёбуз.</translation>
 <translation id="8004582292198964060">Серепчи</translation>
@@ -6471,6 +6481,7 @@
 <translation id="8053390638574070785">Бул бетти кайра жүктөө</translation>
 <translation id="8054517699425078995">Файлдын мындай түрү түзмөгүңүзгө зыян келтириши мүмкүн. <ph name="FILE_NAME" /> баары бир кала берсинби?</translation>
 <translation id="8054883179223321715">Айрым сайттар үчүн жеткиликтүү</translation>
+<translation id="8056380829138945153">Google Lens жана ЖИ режимин көрсөтүү</translation>
 <translation id="8058655154417507695">Мөөнөтү аяктаган жыл</translation>
 <translation id="8058859727260002063"><ph name="USER_EMAIL" /> деген колдонуучунун ролун төмөнкүгө өзгөрттү:</translation>
 <translation id="8058986560951482265">Силкилдеген</translation>
@@ -7198,6 +7209,7 @@
 <translation id="8845001906332463065">Жардам алуу</translation>
 <translation id="8846132060409673887">Компьютердин өндүрүүчүсүн жана үлгүсүн окуу</translation>
 <translation id="8847988622838149491">USB</translation>
+<translation id="8848795681217461838"><ph name="EXTENSION_NAME" /> маалыматыңызды качан колдоно аларын көзөмөлдөңүз</translation>
 <translation id="8849262417389398097"><ph name="CHECKING" /> ичинен <ph name="CHECKED" /></translation>
 <translation id="885246833287407341">API функциясынын аргументтери</translation>
 <translation id="8853586775156634952">Бул карта ушул түзмөккө гана сакталат</translation>
@@ -7412,6 +7424,7 @@
 <translation id="9084064520949870008">Терезе катары ачуу</translation>
 <translation id="9084383457260170045">Обочолонгон веб-колдонмолор акылдуу карта окугучтарды тескөөнү суранышы мүмкүн</translation>
 <translation id="9085256200913095638">Тандалган өтмөктүн көчүрмөсүн түзүү</translation>
+<translation id="9087278630667466898">Азырынча бир да файл жок</translation>
 <translation id="9088234649737575428"><ph name="PLUGIN_NAME" /> плагини уюмдун эрежеси боюнча бөгөттөлдү</translation>
 <translation id="90885733430013283">WiFi тармагынын аталышы</translation>
 <translation id="9088578317174654338">Gemini'дын ылдыйкы экраны жабылды.</translation>

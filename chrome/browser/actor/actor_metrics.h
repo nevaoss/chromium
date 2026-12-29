@@ -54,8 +54,35 @@ void RecordToolTimings(
     base::TimeDelta execution_duration,
     std::optional<base::TimeDelta> page_stabilization_duration);
 
+void RecordActorActActionCount(size_t action_count);
+void RecordActorBundleSkippedWaits(size_t skipped_waits);
+
+// Records the result code of a single ToolRequest in an Act() turn.
+void RecordActionResultCodePerAction(
+    actor::mojom::ActionResultCode action_result_code);
 void RecordActionResultCodeAfterSkippedWait(
     actor::mojom::ActionResultCode action_result_code);
+
+// Why a page-action bundle (`kActorStabilizeOncePerBundle`) ended before the
+// end of an ExecutionEngine::Act() call. These values are persisted to logs.
+// Entries should not be renumbered and numeric values should never be reused.
+// LINT.IfChange(ActorBundleBoundaryReason)
+enum class ActorBundleBoundaryReason {
+  kCrossDocumentNavigation = 0,
+  kSameDocumentNavigation = 1,
+  kNonPageTool = 2,
+  kFollowupAction = 3,
+  kTabOrFrameChange = 4,
+  kEarlyTermination = 5,
+  kSkipObservationDelay = 6,
+  kMaxValue = kSkipObservationDelay,
+};
+// LINT.ThenChange(//tools/metrics/histograms/metadata/actor/enums.xml:ActorBundleBoundaryReason)
+
+void RecordActorBundleBoundaryReason(ActorBundleBoundaryReason reason);
+
+// Records the total stabilization wait time of one Act() turn.
+void RecordActTotalStabilizationWait(base::TimeDelta total_wait);
 
 // Records histograms tracking the total visible and non-visible durations of an
 // ActorTask while in an actor-controlled state upon completion or cancellation.

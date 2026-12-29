@@ -249,9 +249,9 @@ public class MainSettings extends ChromeBaseSettingsFragment
 
         SigninManager signinManager = IdentityServicesProvider.get().getSigninManager(getProfile());
         assumeNonNull(signinManager);
-        if (signinManager.isSigninSupported(/* requireUpdatedPlayServices= */ false)) {
-            signinManager.addSignInStateObserver(this);
-        }
+        // The observer is always added and removed, because isSigninSupported() can change while
+        // this page is open, so checking it in onDestroy() could skip the removal.
+        signinManager.addSignInStateObserver(this);
     }
 
     @Override
@@ -326,9 +326,7 @@ public class MainSettings extends ChromeBaseSettingsFragment
 
         SigninManager signinManager = IdentityServicesProvider.get().getSigninManager(getProfile());
         assumeNonNull(signinManager);
-        if (signinManager.isSigninSupported(/* requireUpdatedPlayServices= */ false)) {
-            signinManager.removeSignInStateObserver(this);
-        }
+        signinManager.removeSignInStateObserver(this);
         if (mSigninCoordinator != null) {
             mSigninCoordinator.destroy();
             mSigninCoordinator = null;
@@ -449,7 +447,7 @@ public class MainSettings extends ChromeBaseSettingsFragment
                 IdentityServicesProvider.get().getIdentityManager(profile);
         assert identityManager != null;
         ProfileDataCache profileDataCache;
-        if (SigninFeatureMap.getInstance().isAiTierRingInSettingsEnabled()) {
+        if (SigninFeatureMap.getInstance().isAiTierRingFollowupEnabled()) {
             Resources resources = getResources();
             profileDataCache =
                     ProfileDataCache.createWithAiTierRing(
@@ -862,7 +860,8 @@ public class MainSettings extends ChromeBaseSettingsFragment
     }
 
     private static boolean shouldShowDefaultBrowserSetting() {
-        return ChromeFeatureList.sDefaultBrowserPromoEntryPoint.isEnabled();
+        return ChromeFeatureList.sDefaultBrowserPromoEntryPoint.isEnabled()
+                && !DefaultBrowserPromoUtils.isDefaultBrowserDisabledByPolicy();
     }
 
     private static boolean shouldShowDeveloperSettings() {
@@ -957,9 +956,11 @@ public class MainSettings extends ChromeBaseSettingsFragment
             }
             return false;
         } else if (key.equals(PREF_DEFAULT_BROWSER)) {
-            Activity activity = ContextUtils.activityFromContext(context);
-            assumeNonNull(activity);
-            showDefaultBrowserSettings(activity);
+            if (shouldShowDefaultBrowserSetting()) {
+                Activity activity = ContextUtils.activityFromContext(context);
+                assumeNonNull(activity);
+                showDefaultBrowserSettings(activity);
+            }
             return false;
         }
         // TODO(crbug.com/469676538): Handle the rest of preferences.

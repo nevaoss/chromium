@@ -30,10 +30,12 @@ public class ProfileAttributesStorage {
     public static final class ProfileSummary {
         private final String mBaseName;
         private final String mProfileToken;
+        private final String mName;
 
-        public ProfileSummary(String baseName, String profileToken) {
+        public ProfileSummary(String baseName, String profileToken, String name) {
             mBaseName = baseName;
             mProfileToken = profileToken;
+            mName = name;
         }
 
         /** Returns the base name of the profile directory (e.g. "Default", "Profile 1"). */
@@ -49,16 +51,23 @@ public class ProfileAttributesStorage {
             return mProfileToken;
         }
 
+        /** Returns the name to display for the profile (e.g. "<given name>", "Person 1", etc.). */
+        public String getName() {
+            return mName;
+        }
+
         @Override
         public boolean equals(@Nullable Object other) {
             if (this == other) return true;
             if (!(other instanceof ProfileSummary that)) return false;
-            return mBaseName.equals(that.mBaseName) && mProfileToken.equals(that.mProfileToken);
+            return mBaseName.equals(that.mBaseName)
+                    && mProfileToken.equals(that.mProfileToken)
+                    && mName.equals(that.mName);
         }
 
         @Override
         public int hashCode() {
-            return Objects.hash(mBaseName, mProfileToken);
+            return Objects.hash(mBaseName, mProfileToken, mName);
         }
     }
 
@@ -69,6 +78,9 @@ public class ProfileAttributesStorage {
         default void onProfileWasRemoved(String profilePath) {}
 
         default void onProfileAuthInfoChanged(String profilePath) {}
+
+        /** Called when the name returned by {@code ProfileAttributesEntry#getName()} changes. */
+        default void onProfileNameChanged(String profilePath) {}
 
         default void onProfileIsOmittedChanged(String profilePath) {}
     }
@@ -113,8 +125,9 @@ public class ProfileAttributesStorage {
             if (entry.isOmitted()) continue;
             String baseName = entry.getBaseName();
             String profileToken = entry.getProfileToken();
-            if (baseName != null && profileToken != null) {
-                summaries.add(new ProfileSummary(baseName, profileToken));
+            String name = entry.getName();
+            if (baseName != null && profileToken != null && name != null) {
+                summaries.add(new ProfileSummary(baseName, profileToken, name));
             }
         }
         return summaries;
@@ -171,6 +184,11 @@ public class ProfileAttributesStorage {
     @CalledByNative
     void onProfileAuthInfoChanged(@JniType("std::string") String profilePath) {
         for (Observer observer : mObservers) observer.onProfileAuthInfoChanged(profilePath);
+    }
+
+    @CalledByNative
+    void onProfileNameChanged(@JniType("std::string") String profilePath) {
+        for (Observer observer : mObservers) observer.onProfileNameChanged(profilePath);
     }
 
     @CalledByNative

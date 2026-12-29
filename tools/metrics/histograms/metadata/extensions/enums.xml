@@ -828,6 +828,7 @@ Called by update_extension_histograms.py.-->
   <int value="583" label="RUNTIME_ON_EXTENSION_LOADED"/>
   <int value="584" label="ENTERPRISE_WEBRTC_ON_SNAPSHOT_TRUNCATED"/>
   <int value="585" label="AUTOFILL_PRIVATE_ON_LOYALTY_CARDS_CHANGED"/>
+  <int value="586" label="AGENT_ON_FLYOUT_ACTION"/>
 </enum>
 
 <!-- LINT.ThenChange(//extensions/browser/extension_event_histogram_value.h:HistogramValue) -->
@@ -966,7 +967,7 @@ Called by update_extension_histograms.py.-->
   <int value="110" label="TABS_GETCURRENT"/>
   <int value="111" label="FONTSETTINGS_CLEARDEFAULTFIXEDFONTSIZE"/>
   <int value="112" label="MEDIAPLAYERPRIVATE_CLOSEWINDOW"/>
-  <int value="113" label="WEBREQUESTINTERNAL_ADDEVENTLISTENER"/>
+  <int value="113" label="DELETED_WEBREQUESTINTERNAL_ADDEVENTLISTENER"/>
   <int value="114" label="DELETED_CLOUDPRINTPRIVATE_GETPRINTERS"/>
   <int value="115" label="STORAGE_SET"/>
   <int value="116" label="FONTSETTINGS_GETDEFAULTFONTSIZE"/>
@@ -2953,6 +2954,8 @@ Called by update_extension_histograms.py.-->
   <int value="1996" label="AUTOFILLPRIVATE_GETWALLETDIRECTOFFERLIST"/>
   <int value="1997" label="SIDEBAR_GETLAYOUT"/>
   <int value="1998" label="GLICPRIVATE_HASACTIVEACTUATIONTAB"/>
+  <int value="1999" label="AGENT_SETCONVERSATIONS"/>
+  <int value="2000" label="AGENT_SETSHORTCUTS"/>
 </enum>
 
 <!-- LINT.ThenChange(//extensions/browser/extension_function_histogram_value.h:HistogramValue) -->

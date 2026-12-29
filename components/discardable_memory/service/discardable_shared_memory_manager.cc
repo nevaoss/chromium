@@ -89,8 +89,8 @@ class MojoDiscardableSharedMemoryManagerImpl
       AllocateLockedDiscardableSharedMemoryCallback callback) override {
     base::UnsafeSharedMemoryRegion region;
     if (manager_) {
-      manager_->AllocateLockedDiscardableSharedMemoryForClient(client_id_, size,
-                                                               id, &region);
+      manager_->AllocateLockedDiscardableSharedMemoryForClient(
+          client_id_, base::ByteSize(size), id, &region);
     }
     std::move(callback).Run(std::move(region));
   }
@@ -364,19 +364,19 @@ std::unique_ptr<base::DiscardableMemory>
 DiscardableSharedMemoryManager::AllocateLockedDiscardableMemory(
     base::ByteSize size) {
   DCHECK(!size.is_zero());
-  const size_t size_in_bytes = base::checked_cast<size_t>(size.InBytes());
 
   int32_t new_id = g_next_discardable_shared_memory_id.GetNext();
 
   // Note: Use DiscardableSharedMemoryHeap for in-process allocation
   // of discardable memory if the cost of each allocation is too high.
   base::UnsafeSharedMemoryRegion region;
-  AllocateLockedDiscardableSharedMemory(kInvalidUniqueClientID, size_in_bytes,
-                                        new_id, &region);
+  AllocateLockedDiscardableSharedMemory(kInvalidUniqueClientID, size, new_id,
+                                        &region);
   std::unique_ptr<base::DiscardableSharedMemory> memory(
       new base::DiscardableSharedMemory(std::move(region)));
-  if (!memory->Map(size_in_bytes)) {
-    base::TerminateBecauseOutOfMemory(size_in_bytes);
+  if (!memory->Map(size)) {
+    base::TerminateBecauseOutOfMemory(
+        base::checked_cast<size_t>(size.InBytes()));
   }
   // Close file descriptor to avoid running out.
   memory->Close();
@@ -395,8 +395,7 @@ bool DiscardableSharedMemoryManager::OnMemoryDump(
     base::trace_event::MemoryAllocatorDump* total_dump =
         pmd->CreateAllocatorDump("discardable");
     total_dump->AddScalar(base::trace_event::MemoryAllocatorDump::kNameSize,
-                          base::trace_event::MemoryAllocatorDump::kUnitsBytes,
-                          GetAllocatedSize().InBytes());
+                          GetAllocatedSize());
     return true;
   }
 
@@ -435,7 +434,7 @@ bool DiscardableSharedMemoryManager::OnMemoryDump(
 void DiscardableSharedMemoryManager::
     AllocateLockedDiscardableSharedMemoryForClient(
         int client_id,
-        size_t size,
+        base::ByteSize size,
         int32_t id,
         base::UnsafeSharedMemoryRegion* shared_memory_region) {
   AllocateLockedDiscardableSharedMemory(client_id, size, id,
@@ -500,7 +499,7 @@ void DiscardableSharedMemoryManager::WillDestroyCurrentMessageLoop() {
 
 void DiscardableSharedMemoryManager::AllocateLockedDiscardableSharedMemory(
     int client_id,
-    size_t size,
+    base::ByteSize size,
     int32_t id,
     base::UnsafeSharedMemoryRegion* shared_memory_region) {
   base::AutoLock lock(lock_);
@@ -522,9 +521,8 @@ void DiscardableSharedMemoryManager::AllocateLockedDiscardableSharedMemory(
   // |bytes_allocated_| to temporarily be larger than |max_bytes_|. The
   // error is minimized by incrementing |bytes_allocated_| with the actual
   // mapped size rather than |size| below.
-  if (base::ByteSize(size) < effective_max_bytes) {
-    required_max_bytes =
-        (effective_max_bytes - base::ByteSize(size)).AsByteSize();
+  if (size < effective_max_bytes) {
+    required_max_bytes = (effective_max_bytes - size).AsByteSize();
   }
 
   if (bytes_allocated_ > required_max_bytes) {

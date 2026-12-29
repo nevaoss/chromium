@@ -299,8 +299,9 @@ This rule generates a path mappings .json file named
 dependencies. Its output can be passed to ts_library's |path_mappings_file|
 parameter.
 
-Note that the rule only generates mappings for dependencies that are mapped
-in path_mappings.py (e.g. //ui/webui/resources/ deps).
+Note that the rule generates mappings for known shared dependencies in
+`path_mappings.py` (e.g. `//ui/webui/resources/` deps, Lit, and D3) and for any
+files listed in `manifest_files`.
 
 #### **Arguments**
 ```
@@ -477,6 +478,11 @@ out_folder: The location where minified files will be outputted.
 out_manifest: The location to write the manifest file of all files
               outputted by minify_js(). Defaults to
               $target_gen_dir/${target_name}_manifest.json.
+ascii_only: Whether to escape non-ASCII characters in minified JS output
+            (Terser's `format.ascii_only`). Defaults to true so non-ASCII code
+            points above U+00FF do not widen Blink/V8 script storage from
+            1-byte Latin-1 to 2-byte UTF-16. Set to false only for bundles
+            with very large non-ASCII data tables.
 deps: Targets generating any files being minified.
 ```
 

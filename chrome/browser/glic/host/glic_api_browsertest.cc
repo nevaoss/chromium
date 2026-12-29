@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 
 #include "base/command_line.h"
 #include "base/containers/linear_find.h"
@@ -20,6 +21,7 @@
 #include "base/test/gmock_callback_support.h"
 #include "base/test/gmock_expected_support.h"
 #include "base/test/metrics/user_action_tester.h"
+#include "base/test/run_until.h"
 #include "base/test/scoped_logging_settings.h"
 #include "base/test/test_future.h"
 #include "base/thread_annotations.h"
@@ -28,7 +30,6 @@
 #include "base/values.h"
 #include "build/build_config.h"
 #include "chrome/browser/actor/actor_keyed_service.h"
-#include "chrome/browser/actor/actor_surface_handle.h"
 #include "chrome/browser/actor/actor_task.h"
 #include "chrome/browser/actor/actor_test_util.h"
 #include "chrome/browser/background/glic/glic_launcher_configuration.h"
@@ -93,6 +94,7 @@
 #include "chrome/common/webui_url_constants.h"
 #include "chrome/test/base/browser_created_waiter.h"
 #include "components/actor/core/actor_features.h"
+#include "components/actor/core/actor_surface_handle.h"
 #include "components/actor/core/task_source_info.h"
 #include "components/content_settings/core/common/content_settings_types.h"
 #include "components/enterprise/buildflags/buildflags.h"
@@ -136,6 +138,7 @@
 #include "content/public/test/browser_test.h"
 #include "content/public/test/browser_test_utils.h"
 #include "content/public/test/memory_coordinator_browsertest_util.h"
+#include "content/public/test/test_devtools_protocol_client.h"
 #include "content/public/test/test_navigation_observer.h"
 #include "google_apis/gaia/gaia_auth_util.h"
 #include "mojo/public/cpp/base/big_buffer.h"
@@ -602,8 +605,8 @@ class GlicApiTestWebAuthnInWarmedGuest
     GlicApiTestWithWebContentsWarming::SetUpCommandLine(command_line);
     // The WebAuthn specification forbids requests from numeric IP addresses
     // (such as 127.0.0.1). Therefore, the test guest navigates to localhost.
-    // 1. kGlicDev: Bypasses GlicNavigationThrottle origin restrictions so that
-    //    navigating to localhost is allowed.
+    // 1. kGlicDev: Bypasses GlicGuestNavigationThrottle origin restrictions so
+    //    that navigating to localhost is allowed.
     command_line->AppendSwitch(::switches::kGlicDev);
     // 2. ignore-certificate-errors: Accepts the embedded HTTPS test server's
     //    certificate for localhost.
@@ -1794,7 +1797,7 @@ IN_PROC_BROWSER_TEST_P(GlicApiTestRuntimeFeatureOff,
 
   ASSERT_OK(WaitForOverlayErrorPanel(mojom::ErrorPanelType::kError));
 
-  auto* web_contents = instance->host().webui_contents();
+  auto* web_contents = instance->host().active_web_contents();
   ASSERT_TRUE(web_contents);
 
   // Verify the reload button works.
@@ -3842,10 +3845,6 @@ IN_PROC_BROWSER_TEST_P(GlicApiActorTest, testDialogResponseCallOrder) {
   actor::ActorTask* task = actor_service->GetTask(task_created.Get());
   ASSERT_TRUE(task);
 
-  // TODO(bokan): This shouldn't be necessary but the task is kCreated state
-  // from which we cannot interrupt.
-  task->SetState(actor::ActorTask::State::kReflecting);
-
   task->Interrupt();
   ASSERT_EQ(task->GetState(), actor::ActorTask::State::kWaitingOnUser);
 
@@ -4082,8 +4081,76 @@ IN_PROC_BROWSER_TEST_P(
 }
 
 IN_PROC_BROWSER_TEST_P(GlicApiTest, testReportScriptToolRejections) {
+  class ScopedAuditsClient : public content::TestDevToolsProtocolClient {
+   public:
+    explicit ScopedAuditsClient(content::WebContents* contents) {
+      AttachToWebContents(contents);
+      SendCommandSync("Audits.enable");
+    }
+    ~ScopedAuditsClient() override { DetachProtocolClient(); }
+
+    bool HasWebMCPRejectionIssue() const {
+      return HasExistingNotificationMatching([](const base::DictValue& n) {
+        return n.FindStr("method") == "Audits.issueAdded" &&
+               n.FindStrByDottedPath("params.issue.code") ==
+                   "WebMCPToolRejectionIssue";
+      });
+    }
+  };
+
+  glic::GlicHistogramTester histogram_tester;
+
   ASSERT_OK(OpenGlicForActiveTab());
-  ExecuteJsTest();
+  content::WebContents* active_contents =
+      GetTabListInterface()->GetActiveTab()->GetContents();
+  content::RenderFrameHost* active_rfh = active_contents->GetPrimaryMainFrame();
+  std::optional<std::string> document_id =
+      optimization_guide::DocumentIdentifierUserData::GetDocumentIdentifier(
+          active_rfh->GetGlobalFrameToken());
+  ASSERT_TRUE(document_id.has_value());
+  const std::string active_frame_id =
+      active_rfh->GetDevToolsFrameToken().ToString();
+
+  ScopedAuditsClient devtools_client(active_contents);
+
+  base::DictValue params;
+  params.Set("tabId", base::NumberToString(GetTabId(active_contents)));
+  params.Set("documentId", *document_id);
+
+  ExecuteJsTest({.params = base::Value(std::move(params))});
+
+  auto is_webmcp_rejection_issue = [](const base::DictValue& notification) {
+    return notification.FindStrByDottedPath("issue.code") ==
+           "WebMCPToolRejectionIssue";
+  };
+  auto expect_issue = [&](std::string_view expected_reason,
+                          base::ListValue expected_tool_names) {
+    base::DictValue notification = devtools_client.WaitForMatchingNotification(
+        "Audits.issueAdded", base::BindRepeating(is_webmcp_rejection_issue));
+    EXPECT_EQ(notification.FindStrByDottedPath(
+                  "issue.details.webMCPToolRejectionIssueDetails.reason"),
+              expected_reason);
+    EXPECT_EQ(notification.FindStrByDottedPath(
+                  "issue.details.webMCPToolRejectionIssueDetails.frameId"),
+              active_frame_id);
+    const base::ListValue* tool_names = notification.FindListByDottedPath(
+        "issue.details.webMCPToolRejectionIssueDetails.toolNames");
+    ASSERT_TRUE(tool_names);
+    EXPECT_EQ(*tool_names, expected_tool_names);
+  };
+
+  expect_issue("Security",
+               base::ListValue().Append("bookFlight").Append("cancelOrder"));
+  expect_issue("Quality", base::ListValue().Append("searchCatalog"));
+  expect_issue("Throttling", base::ListValue().Append("submitOrder"));
+  expect_issue("Unspecified", base::ListValue().Append("unspecifiedTool"));
+  expect_issue("Unspecified", base::ListValue().Append("unknownReasonTool"));
+  expect_issue("ScanPending", base::ListValue().Append("checkStatus"));
+  expect_issue("Security", base::ListValue().Append("checkStatus"));
+  histogram_tester.ExpectBucketCount(
+      "Glic.Api.RequestCounts.ReportScriptToolRejections",
+      mojom::GlicRequestEvent::kRequestReceived, 2);
+  EXPECT_FALSE(devtools_client.HasWebMCPRejectionIssue());
 }
 
 // TODO(harringtond): Flaky on windows.
@@ -4680,6 +4747,10 @@ IN_PROC_BROWSER_TEST_P(GlicApiTest, testGetPageMetadataWebContentsChanged) {
   content::WebContents* new_web_contents =
       GetTabListInterface()->GetTab(0)->GetContents();
   ASSERT_TRUE(new_web_contents);
+  // The reload may be posted. Wait for it to start before waiting for it to
+  // finish.
+  ASSERT_TRUE(base::test::RunUntil(
+      [&]() { return !new_web_contents->GetController().NeedsReload(); }));
   ASSERT_TRUE(content::WaitForLoadStop(new_web_contents));
 
   // Change the content of the 'author' meta tag from "George" to "Ruth".
@@ -5595,6 +5666,16 @@ IN_PROC_BROWSER_TEST_P(GlicApiTest, testMetrics) {
                                        true);
   ASSERT_OK(OpenGlicForActiveTab());
 
+  // Profile-level metrics are reached through GlicKeyedService. Accepting the
+  // FRE arms the first-response-after-FRE metrics.
+  auto* service =
+      glic::GlicKeyedServiceFactory::GetGlicKeyedService(GetProfile());
+  int user_input_submitted_count = 0;
+  base::CallbackListSubscription subscription =
+      service->AddUserInputSubmittedCallback(
+          base::BindLambdaForTesting([&]() { ++user_input_submitted_count; }));
+  service->OnFreAccepted();
+
   ExecuteJsTest();
 
   ASSERT_OK(WaitForUserActionCount(user_action_tester,
@@ -5618,6 +5699,15 @@ IN_PROC_BROWSER_TEST_P(GlicApiTest, testMetrics) {
       "Glic.Api.RequestCounts.OnTooltipImpression", 1));
   ASSERT_OK(histogram_tester.WaitForTotalCount(
       "Glic.Api.RequestCounts.OnTooltipHidden", 1));
+  // Invoke, user input and response stopped reach the profile metrics.
+  ASSERT_OK(
+      histogram_tester.WaitForTotalCount("Glic.Onboarding.Invoked.Status", 1));
+  ASSERT_OK(histogram_tester.WaitForTotalCount(
+      "Glic.Onboarding.PromptSubmitted.Status", 1));
+  ASSERT_OK(histogram_tester.WaitForBucketCount(
+      "Glic.Fre.FirstResponse.StopCause", mojom::ResponseStopCause::kUser,
+      /*expected_bucket_count=*/1));
+  EXPECT_EQ(user_input_submitted_count, 1);
   ASSERT_OK(CloseGlicForTabAndWait(GetTabListInterface()->GetActiveTab()));
   histogram_tester.ExpectUniqueSample("Glic.Tooltip.MultiTab.ClosedWhileShown",
                                       false, 1);

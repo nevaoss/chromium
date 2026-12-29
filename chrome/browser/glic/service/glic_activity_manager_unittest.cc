@@ -6,14 +6,18 @@
 #include "chrome/browser/glic/service/glic_activity_manager_impl.h"
 
 // clang-format on
+#include <variant>
+
 #include "base/functional/bind.h"
 #include "base/strings/string_number_conversions.h"
+#include "base/test/bind.h"
 #include "base/test/scoped_feature_list.h"
 #include "chrome/browser/actor/actor_keyed_service_factory.h"
 #include "chrome/browser/actor/actor_keyed_service_fake.h"
 #include "chrome/browser/actor/actor_task.h"
 #include "chrome/browser/actor/ui/actor_ui_state_manager.h"
 #include "chrome/browser/glic/glic_profile_manager.h"
+#include "chrome/browser/glic/host/glic.mojom.h"
 #include "chrome/browser/glic/public/features.h"
 #include "chrome/browser/glic/public/glic_enabling.h"
 #include "chrome/browser/glic/public/glic_keyed_service.h"
@@ -27,6 +31,7 @@
 #include "chrome/test/base/testing_browser_process.h"
 #include "chrome/test/base/testing_profile.h"
 #include "chrome/test/base/testing_profile_manager.h"
+#include "components/actor/core/task_source_info.h"
 #include "components/signin/public/identity_manager/identity_test_environment.h"
 #include "components/tabs/public/mock_tab_interface.h"
 #include "content/public/test/browser_task_environment.h"
@@ -1351,17 +1356,40 @@ TEST_F(GlicUnifiedActivityManagerTest,
   EXPECT_EQ(manager()->activities().at(key).state, GlicActivityState::kIdle);
   EXPECT_FALSE(manager()->HasUnseenOrInProgressActivities());
 
-  // Clearing the web client while an instance remains alive resets its tracked
-  // conversation back to kIdle; ClearInstanceActivity (on destruction) removes
-  // it completely.
+  // Clearing the web client while an instance is streaming resets kInProgress
+  // back to kIdle, since the torn-down client can no longer report completion.
+  manager()->OnInstanceActivityStateChanged(
+      instance, GlicActivityState::kInProgress, "Streaming");
+  EXPECT_TRUE(manager()->HasUnseenOrInProgressActivities());
+
+  manager()->OnInstanceWebClientCleared(instance);
+  ASSERT_TRUE(manager()->activities().contains(key));
+  EXPECT_EQ(manager()->activities().at(key).state, GlicActivityState::kIdle);
+  EXPECT_FALSE(manager()->HasUnseenOrInProgressActivities());
+
+  // Clearing the web client (e.g. during background hibernation) preserves
+  // already-recorded unseen terminal or attention states until the user views
+  // the conversation; ClearInstanceActivity (on destruction) removes it.
   manager()->OnInstanceActivityStateChanged(
       instance, GlicActivityState::kCompleted, "Done");
   EXPECT_EQ(manager()->GetNumUnseenActivities(), 1u);
 
   manager()->OnInstanceWebClientCleared(instance);
   ASSERT_TRUE(manager()->activities().contains(key));
-  EXPECT_EQ(manager()->activities().at(key).state, GlicActivityState::kIdle);
+  EXPECT_EQ(manager()->activities().at(key).state,
+            GlicActivityState::kCompleted);
+  EXPECT_EQ(manager()->GetNumUnseenActivities(), 1u);
+
+  // Showing the reloaded instance marks the preserved completion as seen, and
+  // an explicit kIdle status from the reloaded client settles it back to kIdle.
+  ON_CALL(instance, IsShowing()).WillByDefault(testing::Return(true));
+  manager()->OnInstanceVisibilityChanged(instance);
   EXPECT_EQ(manager()->GetNumUnseenActivities(), 0u);
+  EXPECT_TRUE(manager()->activities().at(key).has_been_seen);
+
+  manager()->OnInstanceConversationStatusChanged(
+      instance, *mojom::ConversationStatus::NewIdle({}));
+  EXPECT_EQ(manager()->activities().at(key).state, GlicActivityState::kIdle);
 
   manager()->ClearInstanceActivity(instance);
   EXPECT_TRUE(manager()->activities().empty());
@@ -1530,5 +1558,439 @@ TEST_F(GlicUnifiedActivityManagerTest,
   ON_CALL(instance, conversation_title()).WillByDefault(testing::Return(""));
   manager()->OnInstanceConversationRegistered(instance);
   EXPECT_TRUE(manager()->activities().at(key).title.empty());
+}
+
+TEST_F(GlicUnifiedActivityManagerTest,
+       ActorTaskDeduplicatesConversationWithSameConversationId) {
+  manager()->OnConversationActivityStateChanged(
+      "conv_1", {.state = GlicActivityState::kInProgress,
+                 .title = "Trip Planner",
+                 .preview_snippet = "Working..."});
+
+  TaskId task_id = actor_service()->CreateTaskWithSourceInfoForTesting(
+      actor::TaskSourceInfo(actor::TaskSourceInfo::Client::kGlic, "conv_1"));
+  actor_service()->GetTask(task_id)->SetState(actor::ActorTask::State::kActing);
+  OnActorTaskStateUpdate(task_id);
+
+  // Only one unified entry exists in `activities_` for conv_1, with `task_id`
+  // attached.
+  EXPECT_EQ(manager()->activities().size(), 1u);
+  std::vector<const GlicActivityItem*> items =
+      manager()->GetSortedActivities(nullptr);
+  ASSERT_EQ(items.size(), 1u);
+  EXPECT_EQ(items[0]->type(), GlicActivityType::kConversationResponse);
+  EXPECT_EQ(items[0]->key.id, "conv_1");
+  EXPECT_TRUE(items[0]->has_actor_task());
+  EXPECT_EQ(items[0]->task_id, task_id);
+
+  // When both the task and the conversation finish unseen, the unseen count and
+  // nudge are not double-counted.
+  actor_service()->StopTaskForTesting(
+      task_id, actor::ActorTask::StoppedReason::kTaskComplete);
+  manager()->OnConversationActivityStateChanged(
+      "conv_1", {.state = GlicActivityState::kCompleted,
+                 .title = "Trip Planner",
+                 .preview_snippet = "Done"});
+
+  EXPECT_EQ(manager()->activities().size(), 1u);
+  EXPECT_EQ(manager()->GetSortedActivities(nullptr).size(), 1u);
+  EXPECT_EQ(manager()->GetNumUnseenActivities(), 1u);
+  EXPECT_EQ(manager()->GetCurrentActivityNudgeState().text,
+            GlicActivityNudgeState::Text::kCompleteTasks);
+  EXPECT_EQ(manager()->GetCurrentActivityNudgeState().count, 1u);
+
+  // Marking the task seen marks the unified conversation entry seen so task
+  // expiry does not resurrect an unseen "Response ready" nudge.
+  manager()->MarkActivitySeen(task_id);
+  EXPECT_EQ(manager()->GetNumUnseenActivities(), 0u);
+  EXPECT_EQ(manager()->GetCurrentActivityNudgeState().text,
+            GlicActivityNudgeState::Text::kDefault);
+
+  task_environment().FastForwardBy(base::Seconds(
+      features::kGlicActorUiCompletedTaskExpiryDelaySeconds.Get()));
+
+  items = manager()->GetSortedActivities(nullptr);
+  ASSERT_EQ(items.size(), 1u);
+  EXPECT_EQ(items[0]->type(), GlicActivityType::kConversationResponse);
+  EXPECT_EQ(items[0]->key.id, "conv_1");
+  EXPECT_FALSE(items[0]->has_actor_task());
+  EXPECT_TRUE(items[0]->has_been_seen);
+  EXPECT_EQ(manager()->GetNumUnseenActivities(), 0u);
+  EXPECT_EQ(manager()->GetCurrentActivityNudgeState().text,
+            GlicActivityNudgeState::Text::kDefault);
+}
+
+TEST_F(GlicUnifiedActivityManagerTest,
+       MultipleActorTasksInSameConversationDeduplicateToNewest) {
+  manager()->OnConversationActivityStateChanged(
+      "conv_1", {.state = GlicActivityState::kIdle,
+                 .title = "Trip Planner",
+                 .is_currently_visible = true});
+
+  TaskId task_1 = actor_service()->CreateTaskWithSourceInfoForTesting(
+      actor::TaskSourceInfo(actor::TaskSourceInfo::Client::kGlic, "conv_1"));
+  actor_service()->StopTaskForTesting(
+      task_1, actor::ActorTask::StoppedReason::kTaskComplete);
+
+  TaskId task_2 = actor_service()->CreateTaskWithSourceInfoForTesting(
+      actor::TaskSourceInfo(actor::TaskSourceInfo::Client::kGlic, "conv_1"));
+  actor_service()->GetTask(task_2)->SetState(actor::ActorTask::State::kActing);
+  OnActorTaskStateUpdate(task_2);
+
+  EXPECT_EQ(manager()->activities().size(), 1u);
+  std::vector<const GlicActivityItem*> items =
+      manager()->GetSortedActivities(nullptr);
+  ASSERT_EQ(items.size(), 1u);
+  EXPECT_EQ(items[0]->key.id, "conv_1");
+  EXPECT_TRUE(items[0]->has_actor_task());
+  EXPECT_EQ(items[0]->task_id, task_2);
+
+  // A stale update for the older task does not resurrect it.
+  manager()->OnTabAddedToTask(task_1);
+  EXPECT_EQ(manager()->activities().size(), 1u);
+  items = manager()->GetSortedActivities(nullptr);
+  ASSERT_EQ(items.size(), 1u);
+  EXPECT_EQ(items[0]->task_id, task_2);
+}
+
+TEST_F(GlicUnifiedActivityManagerTest,
+       NewConversationResponseClearsStaleCompletedActorTask) {
+  testing::NiceMock<MockGlicInstance> instance;
+  const InstanceId instance_id("inst_1");
+  ON_CALL(instance, id()).WillByDefault(testing::ReturnRef(instance_id));
+  ON_CALL(instance, conversation_id()).WillByDefault(testing::Return("conv_1"));
+  ON_CALL(instance, conversation_title())
+      .WillByDefault(testing::Return("Trip Planner"));
+  ON_CALL(instance, IsShowing()).WillByDefault(testing::Return(false));
+
+  manager()->OnInstanceConversationRegistered(instance);
+
+  // Completed actuation from turn 1.
+  TaskId task_1 = actor_service()->CreateTaskWithSourceInfoForTesting(
+      actor::TaskSourceInfo(actor::TaskSourceInfo::Client::kGlic, "conv_1"));
+  actor_service()->StopTaskForTesting(
+      task_1, actor::ActorTask::StoppedReason::kTaskComplete);
+  ASSERT_EQ(manager()->activities().size(), 1u);
+  ASSERT_EQ(manager()->GetSortedActivities(nullptr).size(), 1u);
+  ASSERT_TRUE(manager()->GetSortedActivities(nullptr)[0]->has_actor_task());
+
+  // Starting a new non-actuation turn detaches the stale completed task and
+  // shows the in-progress conversation on the same unified entry.
+  manager()->OnInstanceResponseStarted(instance);
+  EXPECT_EQ(manager()->activities().size(), 1u);
+  std::vector<const GlicActivityItem*> items =
+      manager()->GetSortedActivities(nullptr);
+  ASSERT_EQ(items.size(), 1u);
+  EXPECT_EQ(items[0]->type(), GlicActivityType::kConversationResponse);
+  EXPECT_FALSE(items[0]->has_actor_task());
+  EXPECT_EQ(items[0]->state, GlicActivityState::kInProgress);
+
+  // An active actuation is NOT detached by OnInstanceResponseStarted.
+  TaskId task_2 = actor_service()->CreateTaskWithSourceInfoForTesting(
+      actor::TaskSourceInfo(actor::TaskSourceInfo::Client::kGlic, "conv_1"));
+  actor_service()->GetTask(task_2)->SetState(actor::ActorTask::State::kActing);
+  OnActorTaskStateUpdate(task_2);
+  manager()->OnInstanceResponseStarted(instance);
+
+  EXPECT_EQ(manager()->activities().size(), 1u);
+  items = manager()->GetSortedActivities(nullptr);
+  ASSERT_EQ(items.size(), 1u);
+  EXPECT_TRUE(items[0]->has_actor_task());
+  EXPECT_EQ(items[0]->task_id, task_2);
+}
+
+TEST_F(GlicUnifiedActivityManagerTest,
+       LateConversationRegistrationBackfillsAndDeduplicatesActorTask) {
+  testing::NiceMock<MockGlicInstance> instance;
+  const InstanceId instance_id("inst_1");
+  ON_CALL(instance, id()).WillByDefault(testing::ReturnRef(instance_id));
+  ON_CALL(instance, conversation_id())
+      .WillByDefault(testing::Return(std::nullopt));
+  ON_CALL(instance, IsShowing()).WillByDefault(testing::Return(false));
+
+  // Task created before conversation ID is registered.
+  TaskId task_id =
+      actor_service()->CreateTaskWithSourceInfoForTesting(actor::TaskSourceInfo(
+          actor::TaskSourceInfo::Client::kGlic, std::nullopt));
+  actor_service()->GetTask(task_id)->SetState(actor::ActorTask::State::kActing);
+  OnActorTaskStateUpdate(task_id);
+
+  // Backfill source ID on task (as
+  // GlicActorTaskManager::OnConversationRegistered does) before notifying
+  // OnInstanceConversationRegistered.
+  actor_service()->GetTask(task_id)->SetSourceId("conv_late");
+  ON_CALL(instance, conversation_id())
+      .WillByDefault(testing::Return("conv_late"));
+  ON_CALL(instance, conversation_title())
+      .WillByDefault(testing::Return("Late Chat"));
+  manager()->OnInstanceConversationRegistered(instance);
+
+  EXPECT_EQ(manager()->activities().size(), 1u);
+  std::vector<const GlicActivityItem*> items =
+      manager()->GetSortedActivities(nullptr);
+  ASSERT_EQ(items.size(), 1u);
+  EXPECT_EQ(items[0]->type(), GlicActivityType::kConversationResponse);
+  EXPECT_EQ(items[0]->key.id, "conv_late");
+  EXPECT_TRUE(items[0]->has_actor_task());
+  EXPECT_EQ(items[0]->task_id, task_id);
+}
+
+TEST_F(GlicUnifiedActivityManagerTest,
+       FastStoppedActorTaskPreservesSourceInfoForDeduplication) {
+  manager()->OnConversationActivityStateChanged(
+      "conv_fast", {.state = GlicActivityState::kIdle,
+                    .title = "Fast Chat",
+                    .is_currently_visible = true});
+
+  // Stop the task immediately without running any prior active-state update.
+  TaskId task_id = actor_service()->CreateTaskWithSourceInfoForTesting(
+      actor::TaskSourceInfo(actor::TaskSourceInfo::Client::kGlic, "conv_fast"));
+  actor_service()->StopTaskForTesting(
+      task_id, actor::ActorTask::StoppedReason::kTaskComplete);
+
+  EXPECT_EQ(manager()->activities().size(), 1u);
+  std::vector<const GlicActivityItem*> items =
+      manager()->GetSortedActivities(nullptr);
+  ASSERT_EQ(items.size(), 1u);
+  EXPECT_EQ(items[0]->key.id, "conv_fast");
+  EXPECT_TRUE(items[0]->has_actor_task());
+  EXPECT_EQ(items[0]->task_id, task_id);
+}
+
+TEST_F(GlicUnifiedActivityManagerTest,
+       FirstTurnElicitationShowsNeedsAttentionInsteadOfResponseReady) {
+  testing::NiceMock<MockGlicInstance> instance;
+  const InstanceId instance_id("inst_elicit");
+  ON_CALL(instance, id()).WillByDefault(testing::ReturnRef(instance_id));
+  ON_CALL(instance, conversation_id())
+      .WillByDefault(testing::Return("conv_elicit"));
+  ON_CALL(instance, conversation_title())
+      .WillByDefault(testing::Return("Book Flight"));
+  ON_CALL(instance, IsShowing()).WillByDefault(testing::Return(false));
+  ON_CALL(mock_coordinator(), IsConversationPresent("conv_elicit"))
+      .WillByDefault(testing::Return(true));
+
+  manager()->OnInstanceConversationRegistered(instance);
+  manager()->OnInstanceResponseStarted(instance);
+
+  // Task created in kCreated (no actions or tabs yet), then interrupted for a
+  // first-turn confirmation elicitation.
+  TaskId task_id =
+      actor_service()->CreateTaskWithSourceInfoForTesting(actor::TaskSourceInfo(
+          actor::TaskSourceInfo::Client::kGlic, "conv_elicit"));
+  actor_service()->GetTask(task_id)->Interrupt(
+      /*retain_user_control=*/false,
+      actor::ActorTask::InterruptReason::kWaitingUserConfirmation);
+  ASSERT_EQ(actor_service()->GetTask(task_id)->GetState(),
+            actor::ActorTask::State::kWaitingOnUser);
+
+  // Even before ActorUiStateManager's 500ms debounce fires, receiving
+  // OnInstanceResponseStopped must sync the interrupted task and show
+  // kNeedsAttention (not kResponseReady).
+  manager()->OnInstanceResponseStopped(instance,
+                                       mojom::ResponseStopCause::kUnknown);
+
+  EXPECT_EQ(manager()->GetCurrentActivityNudgeState().text,
+            GlicActivityNudgeState::Text::kNeedsAttention);
+  EXPECT_EQ(manager()->GetNumUnseenActivities(), 1u);
+
+  EXPECT_EQ(manager()->activities().size(), 1u);
+  std::vector<const GlicActivityItem*> items =
+      manager()->GetSortedActivities(nullptr);
+  ASSERT_EQ(items.size(), 1u);
+  EXPECT_EQ(items[0]->key.id, "conv_elicit");
+  EXPECT_TRUE(items[0]->has_actor_task());
+  EXPECT_EQ(items[0]->task_id, task_id);
+  EXPECT_EQ(items[0]->state, GlicActivityState::kNeedsAttention);
+  EXPECT_TRUE(items[0]->has_tab);
+  EXPECT_TRUE(items[0]->is_enabled);
+  EXPECT_EQ(items[0]->subtitle,
+            l10n_util::GetStringUTF16(
+                IDS_ACTOR_TASK_LIST_BUBBLE_ROW_CHECK_TASK_SUBTITLE));
+}
+
+TEST_F(GlicUnifiedActivityManagerTest,
+       DetachedTerminalActorTaskDoesNotReattachOnLateUpdate) {
+  testing::NiceMock<MockGlicInstance> instance;
+  const InstanceId instance_id("inst_late_update");
+  ON_CALL(instance, id()).WillByDefault(testing::ReturnRef(instance_id));
+  ON_CALL(instance, conversation_id())
+      .WillByDefault(testing::Return("conv_late_update"));
+  ON_CALL(instance, conversation_title())
+      .WillByDefault(testing::Return("Follow-up Chat"));
+  ON_CALL(instance, IsShowing()).WillByDefault(testing::Return(false));
+
+  manager()->OnInstanceConversationRegistered(instance);
+
+  TaskId stale_task_id =
+      actor_service()->CreateTaskWithSourceInfoForTesting(actor::TaskSourceInfo(
+          actor::TaskSourceInfo::Client::kGlic, "conv_late_update"));
+  actor_service()->StopTaskForTesting(
+      stale_task_id, actor::ActorTask::StoppedReason::kTaskComplete);
+
+  std::vector<const GlicActivityItem*> items =
+      manager()->GetSortedActivities(nullptr);
+  ASSERT_EQ(items.size(), 1u);
+  EXPECT_EQ(items[0]->task_id, stale_task_id);
+  EXPECT_EQ(items[0]->state, GlicActivityState::kCompleted);
+
+  // Starting a new non-actor turn detaches the finished task.
+  manager()->OnInstanceResponseStarted(instance);
+  items = manager()->GetSortedActivities(nullptr);
+  ASSERT_EQ(items.size(), 1u);
+  EXPECT_FALSE(items[0]->has_actor_task());
+  EXPECT_EQ(items[0]->state, GlicActivityState::kInProgress);
+
+  // A late update for the stopped task (before ActorUiStateManager expires
+  // stopped_task_info_) must not re-attach or overwrite the in-progress turn.
+  manager()->OnTabAddedToTask(stale_task_id);
+  items = manager()->GetSortedActivities(nullptr);
+  ASSERT_EQ(items.size(), 1u);
+  EXPECT_FALSE(items[0]->has_actor_task());
+  EXPECT_EQ(items[0]->state, GlicActivityState::kInProgress);
+}
+
+TEST_F(GlicUnifiedActivityManagerTest,
+       DetachingTaskWithoutConversationTitleClearsTitle) {
+  TaskId task_id =
+      actor_service()->CreateTaskWithSourceInfoForTesting(actor::TaskSourceInfo(
+          actor::TaskSourceInfo::Client::kGlic, "conv_untitled"));
+  actor_service()->GetTask(task_id)->SetState(actor::ActorTask::State::kActing);
+  OnActorTaskStateUpdate(task_id);
+
+  const GlicActivityKey key{GlicActivityType::kConversationResponse,
+                            "conv_untitled"};
+  ASSERT_TRUE(manager()->activities().contains(key));
+  EXPECT_EQ(manager()->activities().at(key).title, u"Test Task");
+
+  // Cancelling detaches the task from the conversation entry; with no recorded
+  // conversation title, item.title must clear instead of keeping the task
+  // title.
+  actor_service()->StopTaskForTesting(
+      task_id, actor::ActorTask::StoppedReason::kStoppedByUser);
+
+  ASSERT_TRUE(manager()->activities().contains(key));
+  const GlicActivityItem& item = manager()->activities().at(key);
+  EXPECT_FALSE(item.has_actor_task());
+  EXPECT_EQ(item.state, GlicActivityState::kIdle);
+  EXPECT_TRUE(item.title.empty());
+}
+
+TEST_F(GlicUnifiedActivityManagerTest,
+       MigratingStaleStandaloneTaskOverNewerTaskNotifiesNudgeAndAlerts) {
+  // Older task initially tracked standalone (no conversation ID yet) in a
+  // needs-attention state.
+  TaskId older_task_id =
+      actor_service()->CreateTaskWithSourceInfoForTesting(actor::TaskSourceInfo(
+          actor::TaskSourceInfo::Client::kGlic, std::nullopt));
+  actor_service()
+      ->GetTask(older_task_id)
+      ->SetState(actor::ActorTask::State::kWaitingOnUser);
+  OnActorTaskStateUpdate(older_task_id);
+  EXPECT_EQ(manager()->GetCurrentActivityNudgeState().text,
+            GlicActivityNudgeState::Text::kNeedsAttention);
+
+  // Newer task already attached to the conversation.
+  TaskId newer_task_id =
+      actor_service()->CreateTaskWithSourceInfoForTesting(actor::TaskSourceInfo(
+          actor::TaskSourceInfo::Client::kGlic, "conv_newer"));
+  actor_service()
+      ->GetTask(newer_task_id)
+      ->SetState(actor::ActorTask::State::kActing);
+  OnActorTaskStateUpdate(newer_task_id);
+  EXPECT_EQ(manager()->activities().size(), 2u);
+
+  int nudge_notifications = 0;
+  GlicActivityNudgeState last_nudge_state;
+  auto nudge_sub =
+      manager()->RegisterActivityNudgeStateChange(base::BindLambdaForTesting(
+          [&](bool /*show_bubble*/, GlicActivityNudgeState state) {
+            ++nudge_notifications;
+            last_nudge_state = state;
+          }));
+
+  std::vector<ActivityInterruptionLevel> alerts;
+  auto alert_sub =
+      manager()->RegisterActivityAlertCallback(base::BindLambdaForTesting(
+          [&](ActivityInterruptionLevel level) { alerts.push_back(level); }));
+
+  // Backfilling the older task's conversation ID erases its standalone entry
+  // and discards it in favor of newer_task_id; observers must still be
+  // notified so nudge state and bubble rows stay in sync.
+  actor_service()->GetTask(older_task_id)->SetSourceId("conv_newer");
+  OnActorTaskStateUpdate(older_task_id);
+
+  EXPECT_EQ(manager()->activities().size(), 1u);
+  EXPECT_EQ(manager()->GetCurrentActivityNudgeState().text,
+            GlicActivityNudgeState::Text::kDefault);
+  EXPECT_EQ(nudge_notifications, 1);
+  EXPECT_EQ(last_nudge_state.text, GlicActivityNudgeState::Text::kDefault);
+  EXPECT_THAT(alerts, testing::ElementsAre(ActivityInterruptionLevel::kSilent));
+}
+
+TEST_F(GlicUnifiedActivityManagerTest,
+       ConversationStatusTransitionsAndSupersedesMetricsHooks) {
+  testing::NiceMock<MockGlicInstance> instance;
+  const InstanceId instance_id("inst_status");
+  ON_CALL(instance, id()).WillByDefault(testing::ReturnRef(instance_id));
+  ON_CALL(instance, conversation_id())
+      .WillByDefault(testing::Return("conv_status"));
+  ON_CALL(instance, conversation_title())
+      .WillByDefault(testing::Return("Plan Review"));
+  ON_CALL(instance, IsShowing()).WillByDefault(testing::Return(false));
+
+  manager()->OnInstanceConversationRegistered(instance);
+
+  // Explicit `kResponding` transitions to kInProgress.
+  auto responding = mojom::ConversationStatus::NewResponding(std::monostate{});
+  manager()->OnInstanceConversationStatusChanged(instance, *responding);
+  const GlicActivityKey key{GlicActivityType::kConversationResponse,
+                            "conv_status"};
+  ASSERT_TRUE(manager()->activities().contains(key));
+  EXPECT_EQ(manager()->activities().at(key).state,
+            GlicActivityState::kInProgress);
+
+  // Explicit `kNeedsAttention` (e.g., pre-task plan confirmation card) sets
+  // kNeedsAttention and triggers the Needs Attention nudge.
+  auto needs_attention = mojom::ConversationStatus::NewNeedsAttention(
+      mojom::ConversationNeedsAttention::New(
+          mojom::ConversationAttentionReason::kConfirmation));
+  manager()->OnInstanceConversationStatusChanged(instance, *needs_attention);
+  EXPECT_EQ(manager()->activities().at(key).state,
+            GlicActivityState::kNeedsAttention);
+  EXPECT_EQ(manager()->GetCurrentActivityNudgeState().text,
+            GlicActivityNudgeState::Text::kNeedsAttention);
+  EXPECT_EQ(manager()->GetNumUnseenActivities(), 1u);
+
+  // Subsequent legacy metrics `OnInstanceResponseStopped` is ignored once the
+  // instance uses explicit `ConversationStatus`, so it never flashes or
+  // overwrites `kNeedsAttention` with `kCompleted`.
+  manager()->OnInstanceResponseStopped(instance,
+                                       mojom::ResponseStopCause::kUnknown);
+  EXPECT_EQ(manager()->activities().at(key).state,
+            GlicActivityState::kNeedsAttention);
+  EXPECT_EQ(manager()->GetCurrentActivityNudgeState().text,
+            GlicActivityNudgeState::Text::kNeedsAttention);
+
+  // Local dismissal (e.g., "Make changes") sends `kIdle`, clearing attention.
+  auto idle = mojom::ConversationStatus::NewIdle(std::monostate{});
+  manager()->OnInstanceConversationStatusChanged(instance, *idle);
+  EXPECT_EQ(manager()->activities().at(key).state, GlicActivityState::kIdle);
+  EXPECT_TRUE(manager()->activities().at(key).has_been_seen);
+  EXPECT_EQ(manager()->GetNumUnseenActivities(), 0u);
+  EXPECT_EQ(manager()->GetCurrentActivityNudgeState().text,
+            GlicActivityNudgeState::Text::kDefault);
+
+  // `kResponseReady` and `kError` map cleanly to `kCompleted` and `kFailed`.
+  auto ready = mojom::ConversationStatus::NewResponseReady(std::monostate{});
+  manager()->OnInstanceConversationStatusChanged(instance, *ready);
+  EXPECT_EQ(manager()->activities().at(key).state,
+            GlicActivityState::kCompleted);
+  EXPECT_EQ(manager()->GetCurrentActivityNudgeState().text,
+            GlicActivityNudgeState::Text::kResponseReady);
+
+  auto error = mojom::ConversationStatus::NewError(std::monostate{});
+  manager()->OnInstanceConversationStatusChanged(instance, *error);
+  EXPECT_EQ(manager()->activities().at(key).state, GlicActivityState::kFailed);
 }
 }  // namespace glic

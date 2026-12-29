@@ -110,7 +110,6 @@
 #include "chrome/browser/web_applications/isolated_web_apps/install/isolated_web_app_install_source.h"
 #include "chrome/browser/web_applications/isolated_web_apps/isolated_web_app_trust_checker.h"
 #include "chrome/browser/web_applications/isolated_web_apps/iwa_command_scheduler.h"
-#include "chrome/browser/web_applications/link_capturing_features.h"
 #include "chrome/browser/web_applications/model/management_data.h"
 #include "chrome/browser/web_applications/mojom/user_display_mode.mojom.h"
 #include "chrome/browser/web_applications/os_integration/web_app_file_handler_registration.h"
@@ -1141,39 +1140,27 @@ void WebAppIntegrationTestDriver::TearDownOnMainThread() {
   LOG(INFO) << "TearDownOnMainThread: Complete.";
 }
 
-void WebAppIntegrationTestDriver::WaitForAndAcceptInstallDialogForSite(
-    Site site) {
-  if (base::FeatureList::IsEnabled(features::kWebAppInstallDialog)) {
-    views::NamedWidgetShownWaiter waiter(views::test::AnyWidgetTestPasskey{},
-                                         "WebAppInstallFlowDialog");
-    views::Widget* widget = waiter.WaitIfNeededAndGet();
-    ASSERT_TRUE(widget != nullptr);
-    views::test::WidgetDestroyedWaiter destroyed_waiter(widget);
-    views::DialogDelegate* dialog_delegate =
-        widget->widget_delegate()->AsDialogDelegate();
-    ASSERT_TRUE(dialog_delegate != nullptr);
-    // Install or move to install options.
+void WebAppIntegrationTestDriver::WaitForAndAcceptInstallDialog() {
+  views::NamedWidgetShownWaiter waiter(views::test::AnyWidgetTestPasskey{},
+                                       "WebAppInstallFlowDialog");
+  views::Widget* widget = waiter.WaitIfNeededAndGet();
+  ASSERT_TRUE(widget != nullptr);
+  views::test::WidgetDestroyedWaiter destroyed_waiter(widget);
+  views::DialogDelegate* dialog_delegate =
+      widget->widget_delegate()->AsDialogDelegate();
+  ASSERT_TRUE(dialog_delegate != nullptr);
+  // Install or move to install options.
+  dialog_delegate->AcceptDialog();
+  // Accept options if they are shown to install (we don't show on Linux)
+  if (ui::ElementTracker::GetElementTracker()->GetElementInAnyContext(
+          WebAppInstallFlowDialogDelegate::kOptionsViewId)) {
     dialog_delegate->AcceptDialog();
-    // Accept options if they are shown to install (we don't show on Linux)
-    if (ui::ElementTracker::GetElementTracker()->GetElementInAnyContext(
-            WebAppInstallFlowDialogDelegate::kOptionsViewId)) {
-      dialog_delegate->AcceptDialog();
-    }
-    // Wait for the install to finish happening.
-    provider()->command_manager().AwaitAllCommandsCompleteForTesting();
-    // Finally, accept the last view, which should launch the app.
-    dialog_delegate->AcceptDialog();
-    destroyed_waiter.Wait();
-  } else {
-    std::string widget_name =
-        (site == Site::kScreenshots)     ? "WebAppDetailedInstallDialog"
-        : (site == Site::kNotPromotable) ? "WebAppDiyInstallDialog"
-                                         : "WebAppSimpleInstallDialog";
-    views::NamedWidgetShownWaiter waiter(views::test::AnyWidgetTestPasskey{},
-                                         widget_name);
-    views::Widget* widget = waiter.WaitIfNeededAndGet();
-    views::test::AcceptDialog(widget);
   }
+  // Wait for the install to finish happening.
+  provider()->command_manager().AwaitAllCommandsCompleteForTesting();
+  // Finally, accept the last view, which should launch the app.
+  dialog_delegate->AcceptDialog();
+  destroyed_waiter.Wait();
 }
 
 void WebAppIntegrationTestDriver::OnWidgetShown(views::Widget* widget) {
@@ -1500,7 +1487,7 @@ void WebAppIntegrationTestDriver::InstallMenuOption(Site site) {
 
   CHECK(chrome::ExecuteCommand(browser(), IDC_INSTALL_PWA));
 
-  WaitForAndAcceptInstallDialogForSite(site);
+  WaitForAndAcceptInstallDialog();
 
   browser_added_waiter.Wait();
   app_browser_ = browser_added_waiter.browser_added();
@@ -1578,7 +1565,7 @@ void WebAppIntegrationTestDriver::InstallOmniboxIcon(InstallableSite site) {
                   BrowserActions::From(browser())->root_action_item())
       ->InvokeAction();
 
-  WaitForAndAcceptInstallDialogForSite(InstallableSiteToSite(site));
+  WaitForAndAcceptInstallDialog();
 
   run_loop.Run();
   browser_added_waiter.Wait();
@@ -5137,11 +5124,6 @@ WebAppIntegrationTest::WebAppIntegrationTest() : helper_(this) {
   enabled_features.push_back(features::kIsolatedWebAppDevMode);
   enabled_features.push_back(features::kIsolatedWebApps);
   enabled_features.push_back(features::kRecordWebAppDebugInfo);
-#if !BUILDFLAG(IS_CHROMEOS)
-  // TODO(b/313492499): Update test driver to work with new intent picker UI.
-  enabled_features.push_back(features::kPwaNavigationCapturing);
-#endif  // !BUILDFLAG(IS_CHROMEOS)
-  enabled_features.push_back(features::kWebAppInstallDialog);
   disabled_features.push_back(
       features::kDesktopPWAsWindowControlsOverlayWithNoToggle);
   disabled_features.push_back(features::kPreloadTopChromeWebUI);

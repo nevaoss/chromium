@@ -614,7 +614,8 @@ void MaybeImportFromSubmittedForm(AutofillClient& client,
 
   AutofillAiManager* const ai_manager = client.GetAutofillAiManager();
   const bool autofill_ai_shows_bubble =
-      ai_manager && ai_manager->OnFormSubmitted(form, ukm_source_id);
+      ai_manager && (ai_manager->OnFormSubmitted(form, ukm_source_id) ||
+                     ai_manager->MaybeShowWalletReminderNotice(form));
   if (!autofill_ai_shows_bubble) {
     // Update Personal Data with the form's submitted data.
     client.GetFormDataImporter()->ImportAndProcessFormData(
@@ -3256,16 +3257,11 @@ std::vector<Suggestion> BrowserAutofillManager::GetLoyaltyCardSuggestions(
   if (!valuables_manager) {
     return {};
   }
-  const PasswordFormClassification password_form_classification =
-      base::FeatureList::IsEnabled(
-          features::kAutofillEnableNonAffiliatedLoyaltyCardsFilling)
-          ? client().ClassifyAsPasswordForm(*this, form_structure->global_id(),
-                                            autofill_field->global_id())
-          : PasswordFormClassification();
-
-  return GetSuggestionsForLoyaltyCards(form, form_structure, field,
-                                       autofill_field,
-                                       password_form_classification, client());
+  return GetSuggestionsForLoyaltyCards(
+      form, form_structure, field, autofill_field,
+      client().ClassifyAsPasswordForm(*this, form_structure->global_id(),
+                                      autofill_field->global_id()),
+      client());
 }
 
 // TODO(crbug.com/40219607) Eliminate and replace with a listener?
@@ -3636,15 +3632,10 @@ void BrowserAutofillManager::InitializeSuggestionGenerators(
   }
   if (relevant_filling_products.contains(FillingProduct::kLoyaltyCard) &&
       client().GetValuablesDataManager()) {
-    const PasswordFormClassification password_form_classification =
-        base::FeatureList::IsEnabled(
-            features::kAutofillEnableNonAffiliatedLoyaltyCardsFilling)
-            ? client().ClassifyAsPasswordForm(*this, form_id, field.global_id())
-            : PasswordFormClassification();
-
     generators.emplace_back(FillingProduct::kLoyaltyCard,
                             std::make_unique<LoyaltyCardSuggestionGenerator>(
-                                password_form_classification));
+                                client().ClassifyAsPasswordForm(
+                                    *this, form_id, field.global_id())));
   }
   if (relevant_filling_products.contains(FillingProduct::kCompose) &&
       client().GetComposeDelegate()) {

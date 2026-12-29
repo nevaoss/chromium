@@ -122,7 +122,8 @@ if (!is_android) {
     deps = [
       ":contextual_cueing",
       "//base/test:test_support",
-      "//chrome/browser/contextual_search:contextual_cueing",
+      "//chrome/browser/glic",
+      "//chrome/browser/glic/public:features",
       "//chrome/browser/glic/suggestions",
       "//chrome/browser/history",
       "//chrome/browser/infobars",

@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 
 #include "base/values.h"
 #include "build/build_config.h"
@@ -49,6 +50,12 @@ class AnalysisServiceSettingsBase {
       const GURL& tab_url,
       const GURL& request_url,
       DataRegion data_region) const;
+
+  // Returns true if the settings are valid and `tab_url` could be used to
+  // obtain settings through a `GetNetworkRequestAnalysisSettings()` call. This
+  // should be used to detect the first opened page that can trigger the policy
+  // in order to show a disclaimer.
+  virtual bool CanTabTriggerNetworkRequestAnalysis(const GURL& tab_url) const;
 
   // Get the block_until_verdict setting if the settings are valid.
   bool ShouldBlockUntilVerdict() const;
@@ -101,7 +108,7 @@ class AnalysisServiceSettingsBase {
 
   // Helper to set the `service_provider_name_` and `analysis_config_` fields.
   // Returns false if `service_provider` isn't known.
-  bool SetServiceProvider(const std::string& service_provider_name,
+  bool SetServiceProvider(std::string_view service_provider_name,
                           const ServiceProviderConfig& config);
 
   // Returns true if the settings were initialized correctly. If this returns

@@ -16,7 +16,6 @@ import org.jni_zero.JniPtr;
 
 import org.chromium.base.Callback;
 import org.chromium.base.CallbackUtils;
-import org.chromium.base.Token;
 import org.chromium.base.task.PostTask;
 import org.chromium.base.task.TaskTraits;
 import org.chromium.build.annotations.NullMarked;
@@ -644,13 +643,14 @@ public class ModelTrackingOrchestrator {
         return new TabGroupObserver() {
             @Override
             public void didChangeTabGroupCollapsed(
-                    Token tabGroupId, boolean isCollapsed, boolean animate) {
+                    TabGroupId tabGroupId, boolean isCollapsed, boolean animate) {
                 saveStructureSnapshot(
                         incognito, /* clearUnusedNodes= */ false, CallbackUtils.emptyRunnable());
             }
 
             @Override
-            public void didChangeTabGroupColor(Token tabGroupId, @TabGroupColorId int newColor) {
+            public void didChangeTabGroupColor(
+                    TabGroupId tabGroupId, @TabGroupColorId int newColor) {
                 saveStructureSnapshot(
                         incognito, /* clearUnusedNodes= */ false, CallbackUtils.emptyRunnable());
             }

@@ -8,6 +8,18 @@
 // interfaces out of the WebUI bundle.
 module read_anything.mojom;
 
+// Represents who owns the Reading Mode WebUI.
+// Values start at 1 because 2 and 3 are persisted in the synced pref
+// kAccessibilityReadAnythingLastOpenedPresentationState.
+enum ReadAnythingWebUiOwner {
+  kController = 1,        // The WebUI exists and is held by
+                          // ReadAnythingController, not by a view.
+  kSidePanel = 2,         // Owned by the Side Panel. Does not mean it's
+                          // necessarily showing yet.
+  kImmersiveOverlay = 3,  // Owned by the ImmersiveOverlay. Does not mean it's
+                          // necessarily showing yet.
+};
+
 // Used as identifiers for the Read Anything theme options.
 // Next value: 9
 [Extensible, Stable, Uuid="03f38cfc-a34f-460a-a0a7-faf711f11a64"]

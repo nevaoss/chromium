@@ -6,6 +6,7 @@
 
 #include <algorithm>
 
+#include "base/containers/enum_set.h"
 #include "base/containers/to_vector.h"
 #include "base/no_destructor.h"
 #include "base/numerics/safe_conversions.h"
@@ -231,6 +232,45 @@ String CandidateUrlMatchKey(const KURL& url) {
   key.SetQuery(String());
   key.RemoveFragmentIdentifier();
   return key.GetString();
+}
+
+void RemoveSameDocumentFragmentCandidates(
+    const Document& document,
+    HeapVector<Member<SpeculationCandidate>>& candidates) {
+  // Remove candidates for links to fragments in the current document. These are
+  // unlikely to be useful to preload, because such navigations are likely to
+  // trigger fragment navigation (see
+  // |FrameLoader::ShouldPerformFragmentNavigation|).
+  // Note that the document's URL is not necessarily the same as the base URL
+  // (e.g., when a <base> element is present in the document).
+  const KURL& document_url = document.Url();
+  auto last = std::ranges::remove_if(candidates, [&](const auto& candidate) {
+    const KURL& url = candidate->url();
+    return url.HasFragmentIdentifier() &&
+           EqualIgnoringFragmentIdentifier(url, document_url);
+  });
+  candidates.Shrink(
+      base::checked_cast<wtf_size_t>(last.begin() - candidates.begin()));
+}
+
+void RecordEagernessUseCounters(
+    Document& document,
+    base::EnumSet<mojom::blink::SpeculationEagerness> eagerness_set) {
+  using SpeculationEagerness = mojom::blink::SpeculationEagerness;
+  if (eagerness_set.Has(SpeculationEagerness::kConservative)) {
+    UseCounter::Count(document,
+                      WebFeature::kSpeculationRulesEagernessConservative);
+  }
+  if (eagerness_set.Has(SpeculationEagerness::kModerate)) {
+    UseCounter::Count(document, WebFeature::kSpeculationRulesEagernessModerate);
+  }
+  if (eagerness_set.Has(SpeculationEagerness::kEager)) {
+    UseCounter::Count(document, WebFeature::kSpeculationRulesEagernessEager);
+  }
+  if (eagerness_set.Has(SpeculationEagerness::kImmediate)) {
+    UseCounter::Count(document,
+                      WebFeature::kSpeculationRulesEagernessImmediate);
+  }
 }
 
 }  // namespace
@@ -559,6 +599,15 @@ void DocumentSpeculationRules::DisplayLockedRootsForceUpdateEnded(
 }
 
 void DocumentSpeculationRules::ChildStyleRecalcBlocked(Element* root) {
+  SetChildStyleRecalcBlocked(root, /*blocked=*/true);
+}
+
+void DocumentSpeculationRules::DidStyleChildren(Element* root) {
+  SetChildStyleRecalcBlocked(root, /*blocked=*/false);
+}
+
+void DocumentSpeculationRules::SetChildStyleRecalcBlocked(Element* root,
+                                                          bool blocked) {
   if (!initialized_) {
     return;
   }
@@ -566,7 +615,11 @@ void DocumentSpeculationRules::ChildStyleRecalcBlocked(Element* root) {
   CHECK(!GetSupplementable()->IsSlotAssignmentDirty());
   ScriptForbiddenScope forbid_script;
 
-  if (!elements_blocking_child_style_recalc_.insert(root).is_new_entry) {
+  const bool root_state_changed =
+      blocked
+          ? elements_blocking_child_style_recalc_.insert(root).is_new_entry
+          : static_cast<bool>(elements_blocking_child_style_recalc_.Take(root));
+  if (!root_state_changed) {
     return;
   }
 
@@ -577,7 +630,10 @@ void DocumentSpeculationRules::ChildStyleRecalcBlocked(Element* root) {
     if (node->IsLink() && (node->HasTagName(html_names::kATag) ||
                            node->HasTagName(html_names::kAreaTag))) {
       HTMLAnchorElementBase* anchor = To<HTMLAnchorElementBase>(node);
-      if (stale_links_.insert(anchor).is_new_entry) {
+      const bool changed = blocked
+                               ? stale_links_.insert(anchor).is_new_entry
+                               : static_cast<bool>(stale_links_.Take(anchor));
+      if (changed) {
         InvalidateLink(anchor);
         queue_update = true;
       }
@@ -586,48 +642,6 @@ void DocumentSpeculationRules::ChildStyleRecalcBlocked(Element* root) {
     // If |node| is an element that is already marked as blocking child style
     // recalc, we don't need to traverse its subtree (all of its children should
     // already be accounted for).
-    if (auto* element = DynamicTo<Element>(node);
-        element && elements_blocking_child_style_recalc_.Contains(element)) {
-      node = FlatTreeTraversal::NextSkippingChildren(*node, root);
-      continue;
-    }
-
-    node = FlatTreeTraversal::Next(*node, root);
-  }
-
-  if (queue_update) {
-    QueueUpdateSpeculationCandidates();
-  }
-}
-
-void DocumentSpeculationRules::DidStyleChildren(Element* root) {
-  if (!initialized_) {
-    return;
-  }
-
-  CHECK(!GetSupplementable()->IsSlotAssignmentDirty());
-  ScriptForbiddenScope forbid_script;
-
-  if (!elements_blocking_child_style_recalc_.Take(root)) {
-    return;
-  }
-
-  bool queue_update = false;
-
-  Node* node = FlatTreeTraversal::Next(*root, root);
-  while (node) {
-    if (node->IsLink() && (node->HasTagName(html_names::kATag) ||
-                           node->HasTagName(html_names::kAreaTag))) {
-      HTMLAnchorElementBase* anchor = To<HTMLAnchorElementBase>(node);
-      if (auto it = stale_links_.find(anchor); it != stale_links_.end()) {
-        stale_links_.erase(it);
-        InvalidateLink(anchor);
-        queue_update = true;
-      }
-    }
-
-    // If |node| is a display-locked element that is already marked as blocking
-    // child style recalc, we don't need to traverse its children.
     if (auto* element = DynamicTo<Element>(node);
         element && elements_blocking_child_style_recalc_.Contains(element)) {
       node = FlatTreeTraversal::NextSkippingChildren(*node, root);
@@ -942,23 +956,30 @@ void DocumentSpeculationRules::UpdateSpeculationCandidates() {
   // Add candidates derived from document rule predicates.
   AddLinkBasedSpeculationCandidates(candidates);
 
-  // Remove candidates for links to fragments in the current document. These are
-  // unlikely to be useful to preload, because such navigations are likely to
-  // trigger fragment navigation (see
-  // |FrameLoader::ShouldPerformFragmentNavigation|).
-  // Note that the document's URL is not necessarily the same as the base URL
-  // (e,g., when a <base> element is present in the document).
-  const KURL& document_url = document.Url();
-  auto last = std::ranges::remove_if(candidates, [&](const auto& candidate) {
-    const KURL& url = candidate->url();
-    return url.HasFragmentIdentifier() &&
-           EqualIgnoringFragmentIdentifier(url, document_url);
-  });
-  candidates.Shrink(
-      base::checked_cast<wtf_size_t>(last.begin() - candidates.begin()));
+  RemoveSameDocumentFragmentCandidates(document, candidates);
 
   probe::SpeculationCandidatesUpdated(document, candidates);
 
+  RecordSentCandidates(candidates);
+
+  base::EnumSet<mojom::blink::SpeculationEagerness> eagerness_set;
+  Vector<mojom::blink::SpeculationCandidatePtr> mojom_candidates;
+  mojom_candidates.ReserveInitialCapacity(candidates.size());
+  for (SpeculationCandidate* candidate : candidates) {
+    eagerness_set.Put(candidate->eagerness());
+    mojom_candidates.push_back(candidate->ToMojom());
+  }
+
+  host->UpdateSpeculationCandidates(
+      std::move(mojom_candidates),
+      RuntimeEnabledFeatures::Prerender2CrossOriginIframesEnabled(
+          execution_context));
+
+  RecordEagernessUseCounters(document, eagerness_set);
+}
+
+void DocumentSpeculationRules::RecordSentCandidates(
+    const HeapVector<Member<SpeculationCandidate>>& candidates) {
   // Accumulate candidates for the SpeculationMeasurement API.
   // Candidates are never removed.
   for (SpeculationCandidate* candidate : candidates) {
@@ -982,38 +1003,6 @@ void DocumentSpeculationRules::UpdateSpeculationCandidates() {
       MarkCandidateActivated(candidate);
     }
   }
-
-  using SpeculationEagerness = blink::mojom::SpeculationEagerness;
-  base::EnumSet<SpeculationEagerness> eagerness_set;
-
-  Vector<mojom::blink::SpeculationCandidatePtr> mojom_candidates;
-  mojom_candidates.ReserveInitialCapacity(candidates.size());
-  for (SpeculationCandidate* candidate : candidates) {
-    auto mojom_candidate = candidate->ToMojom();
-    eagerness_set.Put(candidate->eagerness());
-
-    mojom_candidates.push_back(std::move(mojom_candidate));
-  }
-
-  host->UpdateSpeculationCandidates(
-      std::move(mojom_candidates),
-      RuntimeEnabledFeatures::Prerender2CrossOriginIframesEnabled(
-          execution_context));
-
-  if (eagerness_set.Has(SpeculationEagerness::kConservative)) {
-    UseCounter::Count(document,
-                      WebFeature::kSpeculationRulesEagernessConservative);
-  }
-  if (eagerness_set.Has(SpeculationEagerness::kModerate)) {
-    UseCounter::Count(document, WebFeature::kSpeculationRulesEagernessModerate);
-  }
-  if (eagerness_set.Has(SpeculationEagerness::kEager)) {
-    UseCounter::Count(document, WebFeature::kSpeculationRulesEagernessEager);
-  }
-  if (eagerness_set.Has(SpeculationEagerness::kImmediate)) {
-    UseCounter::Count(document,
-                      WebFeature::kSpeculationRulesEagernessImmediate);
-  }
 }
 
 void DocumentSpeculationRules::AddLinkBasedSpeculationCandidates(
@@ -1022,7 +1011,7 @@ void DocumentSpeculationRules::AddLinkBasedSpeculationCandidates(
   CHECK(!document.NeedsLayoutTreeUpdate());
   ScriptForbiddenScope forbid_script;
 
-  // Match all the unmatched
+  // Match all pending links against the current document rules.
   if (!pending_links_.empty()) {
     ExecutionContext* execution_context = document.GetExecutionContext();
     CHECK(execution_context);

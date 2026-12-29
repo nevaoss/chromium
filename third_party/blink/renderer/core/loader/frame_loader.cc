@@ -37,6 +37,7 @@
 #include "third_party/blink/renderer/core/loader/frame_loader.h"
 
 #include <memory>
+#include <optional>
 #include <utility>
 
 #include "base/auto_reset.h"
@@ -309,6 +310,7 @@ void FrameLoader::Init(
 
   CommitDocumentLoader(new_document_loader, nullptr,
                        CommitReason::kInitialization);
+  new_document_loader->StartLoadingResponse();
 
   frame_->GetDocument()->CancelParsing();
 
@@ -1236,15 +1238,14 @@ void FrameLoader::CommitNavigation(
   //   with regards to the last commit.
   // In this rare case, we intentionally proceed as cross-document.
 
-  {
-    // CancelProvisionalLoaderForNewNavigation() calls Document::Abort(), which
-    // can synchronously fire readystatechange. Disable navigations and
-    // re-entrant commits while aborting the previous document, matching
-    // DetachDocument() below.
-    FrameNavigationDisabler navigation_disabler(*frame_);
-    if (!CancelProvisionalLoaderForNewNavigation()) {
-      return;
-    }
+  std::optional<FrameNavigationDisabler> navigation_disabler(std::in_place,
+                                                             *frame_);
+  // CancelProvisionalLoaderForNewNavigation() calls Document::Abort(), which
+  // can synchronously fire readystatechange. Disable navigations and
+  // re-entrant commits while aborting the previous document, detaching it,
+  // swapping in provisional frames, and committing the new DocumentLoader.
+  if (!CancelProvisionalLoaderForNewNavigation()) {
+    return;
   }
 
   FillStaticResponseIfNeeded(navigation_params.get(), frame_);
@@ -1390,6 +1391,8 @@ void FrameLoader::CommitNavigation(
       new_document_loader,
       ScopedOldDocumentInfoForCommitCapturer::CurrentInfo()->history_item.Get(),
       commit_reason);
+  navigation_disabler.reset();
+  new_document_loader->StartLoadingResponse();
 
   RestoreScrollPositionAndViewState();
 
@@ -1538,6 +1541,11 @@ void FrameLoader::CommitDocumentLoader(DocumentLoader* document_loader,
   base::ElapsedTimer timer;
   document_loader_ = document_loader;
   CHECK(document_loader_);
+
+  // Prior `SetDefersLoading()` calls only updated the previously committed
+  // `DocumentLoader`, so apply the frame's current freeze mode (paused or
+  // frozen) to the new loader before `StartLoading()` initializes body loading.
+  document_loader_->SetDefersLoading(frame_->GetLoaderFreezeMode());
 
   document_loader_->SetCommitReason(commit_reason);
   document_loader_->StartLoading();

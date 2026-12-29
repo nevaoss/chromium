@@ -35,8 +35,6 @@
 #include "chrome/browser/contextual_cueing/contextual_cueing_service_factory.h"
 #include "chrome/browser/contextual_cueing/contextual_cueing_web_contents_observer.h"
 #include "chrome/browser/contextual_cueing/features.h"
-#include "chrome/browser/contextual_search/contextual_search_cue_tab_state.h"
-#include "chrome/browser/contextual_search/contextual_search_cue_target.h"
 #include "chrome/browser/contextual_tasks/aba_search_journey_cue_target.h"
 #include "chrome/browser/dictation/features.h"
 #include "chrome/browser/enterprise/data_protection/data_protection_navigation_controller.h"
@@ -226,9 +224,7 @@
 #include "chrome/browser/contextual_tasks/contextual_tasks_tab_navigation_observer.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_tab_visit_tracker.h"
 #include "chrome/browser/contextual_tasks/search_journey_tab_feature.h"
-#include "chrome/browser/record_replay/chrome_record_replay_client.h"
 #include "chrome/browser/wallet/chrome_walletable_pass_client.h"
-#include "components/record_replay/core/common/record_replay_features.h"
 #endif
 
 #if BUILDFLAG(IS_WIN)
@@ -651,9 +647,12 @@ void TabFeatures::Init(TabInterface& tab, Profile* profile) {
     }
 
     contextual_cueing_helper_ = glic::ContextualCueingHelper::MaybeCreate(&tab);
-    glic_cue_tab_state_ = std::make_unique<glic::GlicCueTabState>(tab);
-    contextual_search_cue_tab_state_ =
-        std::make_unique<contextual_search::ContextualSearchCueTabState>(tab);
+    if (profile->IsRegularProfile() &&
+        base::FeatureList::IsEnabled(contextual_cueing::kContextualCueingV2) &&
+        glic::GlicKeyedService::Get(profile) &&
+        glic::GlicCueTarget::IsAnyVerticalEnabled()) {
+      glic_cue_tab_state_ = std::make_unique<glic::GlicCueTabState>(tab);
+    }
 
     if (tab_groups::TabGroupSyncService* tab_group_sync_service =
             tab_groups::TabGroupSyncServiceFactory::GetForProfile(profile)) {
@@ -889,7 +888,7 @@ void TabFeatures::Init(TabInterface& tab, Profile* profile) {
       GetUserDataFactory().CreateInstance<FormInteractionTabHelper>(tab, tab);
 
   zero_suggest_prefetch_tab_helper_ =
-      std::make_unique<ZeroSuggestPrefetchTabHelper>(tab.GetContents());
+      std::make_unique<ZeroSuggestPrefetchTabHelper>(tab);
 
   prewarm_tab_helper_ = PrewarmTabHelper::MaybeCreate(tab, tab.GetContents());
 
@@ -992,8 +991,9 @@ void TabFeatures::Init(TabInterface& tab, Profile* profile) {
         GetUserDataFactory()
             .CreateInstance<contextual_cueing::ContextualCueingController>(
                 tab, &tab);
-    glic::GlicCueTarget::Register(tab);
-    contextual_search::ContextualSearchCueTarget::Register(tab);
+    if (glic_cue_tab_state_) {
+      glic::GlicCueTarget::Register(tab);
+    }
     if (contextual_tasks::IsABASearchJourneysEnabled()) {
       contextual_tasks::AbaSearchJourneyCueTarget::Register(tab);
     }
@@ -1037,12 +1037,6 @@ void TabFeatures::Init(TabInterface& tab, Profile* profile) {
 
   tab_alert_controller_ =
       GetUserDataFactory().CreateInstance<TabAlertController>(tab, tab);
-
-  if (base::FeatureList::IsEnabled(
-          record_replay::features::kRecordReplayBase)) {
-    record_replay_client_ =
-        GetUserDataFactory().CreateInstance<ChromeRecordReplayClient>(tab, tab);
-  }
 
   tab_contextualization_controller_ =
       GetUserDataFactory().CreateInstance<lens::TabContextualizationController>(
@@ -1660,9 +1654,6 @@ void TabFeatures::WillDiscardContents(tabs::TabInterface* tab,
                 *tab, &webapps::AppBannerManagerDesktop::Create, *tab,
                 new_contents);
   }
-
-  zero_suggest_prefetch_tab_helper_ =
-      std::make_unique<ZeroSuggestPrefetchTabHelper>(new_contents);
 
   prewarm_tab_helper_ = PrewarmTabHelper::MaybeCreate(*tab, new_contents);
 

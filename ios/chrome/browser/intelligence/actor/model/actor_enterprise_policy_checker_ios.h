@@ -15,6 +15,14 @@
 class GURL;
 class PrefService;
 
+namespace policy {
+class ManagementService;
+}  // namespace policy
+
+namespace signin {
+class IdentityManager;
+}  // namespace signin
+
 namespace actor {
 
 // Outcome of evaluating a URL against the Actor enterprise policies.
@@ -36,7 +44,11 @@ class ActorEnterprisePolicyCheckerIOS {
  public:
   using CanActOnWebChangedCallback = base::RepeatingCallback<void(bool)>;
 
-  explicit ActorEnterprisePolicyCheckerIOS(PrefService* pref_service);
+  // `pref_service`, `management_service` and `identity_manager` must be
+  // non-null and outlive this checker.
+  ActorEnterprisePolicyCheckerIOS(PrefService* pref_service,
+                                  policy::ManagementService* management_service,
+                                  signin::IdentityManager* identity_manager);
   ~ActorEnterprisePolicyCheckerIOS();
 
   ActorEnterprisePolicyCheckerIOS(const ActorEnterprisePolicyCheckerIOS&) =
@@ -45,32 +57,38 @@ class ActorEnterprisePolicyCheckerIOS {
       const ActorEnterprisePolicyCheckerIOS&) = delete;
 
   // Returns whether Actor is allowed to act on the web in general (either
-  // enabled by default, or disabled by default with a non-empty URL allowlist).
+  // allowed by `GeminiActOnWebSettings`, or disallowed by settings with a
+  // non-empty URL allowlist).
   bool CanActOnWeb() const;
 
   // Evaluates whether the Actor is allowed or blocked from actuating on `url`
   // according to the enterprise policies.
   EnterprisePolicyUrlBlockReason Evaluate(const GURL& url) const;
 
-  // Registers `callback` to be notified whenever `CanActOnWeb()` changes due to
-  // a dynamic policy update.
+  // Registers `callback` to be notified with `CanActOnWeb()` whenever a dynamic
+  // policy update may have changed it.
   base::CallbackListSubscription AddCanActOnWebChangedCallback(
       CanActOnWebChangedCallback callback);
 
  private:
-  // Recomputes `CanActOnWeb()` and notifies subscribers if the value changed.
+  // Notifies subscribers with the current value of `CanActOnWeb()`.
   void OnPolicyUpdated();
 
-  // Returns the current effective value of `CanActOnWeb()` from
-  // `pref_service_`.
-  bool ComputeCanActOnWeb() const;
+  // Returns whether `GeminiActOnWebSettings` allows actuation on URLs that are
+  // on neither URL list. Enterprise users need an admin to enable the policy
+  // unless they are enabled by default.
+  bool IsActuationEnabledBySettings() const;
+
+  // Returns whether the profile is managed or its primary account is an
+  // enterprise account.
+  bool IsEnterpriseManaged() const;
 
   raw_ptr<PrefService> pref_service_ = nullptr;
+  raw_ptr<policy::ManagementService> management_service_ = nullptr;
+  raw_ptr<signin::IdentityManager> identity_manager_ = nullptr;
   PrefChangeRegistrar pref_change_registrar_;
   policy::URLBlocklistManager url_blocklist_manager_;
   base::CallbackListSubscription url_blocklist_subscription_;
-
-  bool cached_can_act_on_web_ = true;
   base::RepeatingCallbackList<void(bool)> can_act_on_web_callbacks_;
 
   base::WeakPtrFactory<ActorEnterprisePolicyCheckerIOS> weak_ptr_factory_{this};

@@ -19,10 +19,6 @@
 class TabAndroid;
 class TabModel;
 
-namespace base {
-class Token;
-}  // namespace base
-
 namespace split_tabs {
 class SplitTabId;
 class SplitTabVisualData;
@@ -89,11 +85,11 @@ class TabModelObserverJniBridge {
 
   void OnTabGroupCreated(tab_groups::TabGroupId group_id);
 
-  void OnTabGroupRemoving(base::Token group_id);
+  void OnTabGroupRemoving(tab_groups::TabGroupId group_id);
 
   void OnTabGroupMoved(tab_groups::TabGroupId group_id);
 
-  void OnTabGroupVisualsChanged(base::Token group_id);
+  void OnTabGroupVisualsChanged(tab_groups::TabGroupId group_id);
 
   void OnSplitTabAdded(const split_tabs::SplitTabId& split_id,
                        const std::vector<tabs::TabInterface*>& tabs,
@@ -101,6 +97,11 @@ class TabModelObserverJniBridge {
 
   void OnSplitTabRemoved(const split_tabs::SplitTabId& split_id,
                          const std::vector<tabs::TabInterface*>& tabs);
+
+  void OnSplitTabVisualsChanged(
+      const split_tabs::SplitTabId& split_id,
+      const split_tabs::SplitTabVisualData& old_visual_data,
+      const split_tabs::SplitTabVisualData& new_visual_data);
 
   void OnWillActiveStateChange(TabModel* tab_model, bool active);
   void OnDidActiveStateChange(TabModel* tab_model, bool active);

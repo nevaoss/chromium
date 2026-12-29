@@ -64,7 +64,7 @@ class SmartCardProviderPrivateAPI
   using DataCallback =
       base::OnceCallback<void(device::mojom::SmartCardDataResultPtr)>;
 
-  // Common to Cancel, Disconnect, SetAttrib, BeginTransaction and
+  // Common to Cancel, Disconnect, Release, SetAttrib, BeginTransaction and
   // EndTransaction
   using PlainCallback =
       base::OnceCallback<void(device::mojom::SmartCardResultPtr)>;
@@ -109,6 +109,9 @@ class SmartCardProviderPrivateAPI
                device::mojom::SmartCardShareMode share_mode,
                device::mojom::SmartCardProtocolsPtr preferred_protocols,
                ConnectCallback callback) override;
+  void Release(
+      mojo::PendingRemote<device::mojom::SmartCardContextReleaseObserver>
+          observer) override;
 
   // device::mojom::SmartCardConnection overrides:
   void Disconnect(device::mojom::SmartCardDisposition disposition,
@@ -188,8 +191,14 @@ class SmartCardProviderPrivateAPI
   // Otherwise it is put in a task queue.
   void RunOrQueueRequest(ContextId scard_context, base::OnceClosure request);
 
+  // Erases the ContextData of `scard_context`, then runs `callback` with
+  // `result`.
+  void FinishReleaseContext(ContextId scard_context,
+                            PlainCallback callback,
+                            device::mojom::SmartCardResultPtr result);
+
   // Methods to send requests to the smart card provider extension:
-  void SendReleaseContext(ContextId scard_context);
+  void SendReleaseContext(ContextId scard_context, PlainCallback callback);
   void SendListReaders(ContextId scard_context, ListReadersCallback callback);
   void SendGetStatusChange(
       ContextId scard_context,
@@ -326,6 +335,10 @@ class SmartCardProviderPrivateAPI
                               ContextData& context_data,
                               device::mojom::SmartCardDisposition disposition,
                               EndTransactionCallback callback);
+
+  // Closes the pipes of all connections created on `context_data`'s context,
+  // without disconnecting them in the provider.
+  void CloseContextConnections(ContextData& context_data);
 
   SEQUENCE_CHECKER(sequence_checker_);
 

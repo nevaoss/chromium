@@ -126,6 +126,11 @@ BASE_DECLARE_FEATURE(kMarkAllCredentialsAsLeaked);
 // Enables OTP phishing checks.
 BASE_DECLARE_FEATURE(kOtpPhishGuard);
 
+// Blocks filling and saving on cryptographic origins whose host has an active
+// TLS certificate error allow exception or had one granted or honored in this
+// session. Kill switch. TODO(crbug.com/586381206): Remove in M163.
+BASE_DECLARE_FEATURE(kPasswordBlockCertErrorExceptions);
+
 // Blocks filling on pages that ran subresources with certificate errors or
 // user-allowed mixed content. Kill switch. TODO(crbug.com/568445849): Remove in
 // M163.
@@ -145,6 +150,11 @@ extern const base::FeatureParam<int> kPassDeletionOriginMinGmsVersion;
 #endif  // BUILDFLAG(IS_ANDROID)
 
 #if !BUILDFLAG(IS_ANDROID) && !BUILDFLAG(IS_IOS)  // Desktop
+// Kill switch for suppressing password bubbles while in HTML content
+// fullscreen.
+// TODO(crbug.com/577125224): Clean up after M165.
+BASE_DECLARE_FEATURE(kPasswordBubbleSuppressInFullscreen);
+
 // Enables displaying a warning banner for compromised credentials in the
 // password details card.
 BASE_DECLARE_FEATURE(kPasswordCompromiseWarningInDetailsCard);
@@ -225,6 +235,12 @@ BASE_DECLARE_FEATURE(kRestartToGainAccessToKeychain);
 // Shows a tab with password change instead of bubble/settings page after
 // successful password change.
 BASE_DECLARE_FEATURE(kShowTabWithPasswordChangeOnSuccess);
+
+// When enabled, `PasswordAutofillManager::OnAddPasswordFillData()` does not
+// cancel an ongoing biometric authentication when the incoming fill data has
+// the same origin and identical credentials, or is empty on the same origin.
+// Kill switch.
+BASE_DECLARE_FEATURE(kSkipBiometricReauthCancelOnUnchangedFillData);
 
 #if BUILDFLAG(IS_ANDROID)
 // When enabled, Chrome doesn't trigger its own biometric re-auth before filling

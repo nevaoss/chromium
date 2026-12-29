@@ -176,12 +176,6 @@ inline constexpr char kAlignWakeUpsDescription[] =
     "Run most delayed tasks with a non-zero delay (including DOM Timers) on a "
     "periodic 125Hz tick, instead of as soon as their delay has passed.";
 
-inline constexpr char kAllowInsecureLocalhostName[] =
-    "Allow invalid certificates for resources loaded from localhost.";
-inline constexpr char kAllowInsecureLocalhostDescription[] =
-    "Allows requests to localhost over HTTPS even when an invalid certificate "
-    "is presented.";
-
 inline constexpr char kAndroidAppIntegrationModuleName[] =
     "Integrate with Android App Search and shows a notice card";
 inline constexpr char kAndroidAppIntegrationModuleDescription[] =
@@ -477,12 +471,6 @@ inline constexpr char kCustomizeChromeRefreshDescription[] =
     "Enables the updated design of the Customize Chrome side panel on Desktop "
     "and Android desktop.";
 
-inline constexpr char kCustomizeChromeSidePanelExtensionsCardName[] =
-    "Customize Chrome Side Panel Extension Card";
-inline constexpr char kCustomizeChromeSidePanelExtensionsCardDescription[] =
-    "If enabled, shows an extension card within the Customize Chrome Side "
-    "Panel for access to the Chrome Web Store extensions.";
-
 inline constexpr char kCustomizeChromeWallpaperSearchName[] =
     "Customize Chrome Wallpaper Search";
 inline constexpr char kCustomizeChromeWallpaperSearchDescription[] =
@@ -566,9 +554,21 @@ inline constexpr char kDefaultSearchEnginePrewarmDescription[] =
     "Performance optimization to prewarm the default search engine used in the "
     "Omnibox";
 
+inline constexpr char kDeferPixAccountLinkingTokenFetchName[] =
+    "Defer Pix account linking token fetch";
+inline constexpr char kDeferPixAccountLinkingTokenFetchDescription[] =
+    "When enabled, Chrome defers fetching the GMSCore client token and "
+    "checking Pix account linking eligibility until the user returns to "
+    "Chrome.";
+
 inline constexpr char kDictationName[] = "Dictation";
 inline constexpr char kDictationDescription[] =
     "Enables the Dictation feature.";
+
+inline constexpr char kDictationOnDeviceName[] = "Dictation on-device model";
+inline constexpr char kDictationOnDeviceDescription[] =
+    "Enables the on-device model setting and required on-device AI flags for "
+    "Dictation (talk to type).";
 
 inline constexpr char kDictationPressAndHoldName[] =
     "Dictation press-and-hold hotkey";
@@ -1492,16 +1492,6 @@ inline constexpr char kOnStartupSettingsUiDesktopName[] =
 inline constexpr char kOnStartupSettingsUiDesktopDescription[] =
     "Enables the On startup settings UI surface on desktop Android.";
 
-inline constexpr char kOnStartupWindowPolicyName[] = "On Startup Window Policy";
-inline constexpr char kOnStartupWindowPolicyDescription[] =
-    "Enables updated on-startup window default behavior and settings on "
-    "Android.";
-
-inline constexpr char kSyncRestoreOnStartupPrefName[] =
-    "Sync Restore On Startup Pref";
-inline constexpr char kSyncRestoreOnStartupPrefDescription[] =
-    "Enables syncing of the session restore-on-startup preference on Android.";
-
 inline constexpr char kSettingsIaReorganizationName[] =
     "Settings IA Reorganization";
 inline constexpr char kSettingsIaReorganizationDescription[] =
@@ -1900,7 +1890,8 @@ inline constexpr char kTtcFreDescription[] =
 
 inline constexpr char kTtcGetPointerName[] = "TTC Get Pointer";
 inline constexpr char kTtcGetPointerDescription[] =
-    "Enables the get_pointer tool for TTC.";
+    "Enables the get_pointer tool for TTC. With snapshots, the tool can answer "
+    "from snapshots of the page taken during the user's turn.";
 
 inline constexpr char kTtcHoldToSpeakName[] = "TTC Hold-to-Speak";
 inline constexpr char kTtcHoldToSpeakDescription[] =
@@ -1976,11 +1967,6 @@ inline constexpr char kGlicContextMenuBelowSearchName[] =
 inline constexpr char kGlicContextMenuBelowSearchDescription[] =
     "Places the Glic (Ask Gemini) context menu entry point below the Search "
     "option.";
-inline constexpr char kGlicSparkSettingsAccessibleLabelsName[] =
-    "Glic Spark Settings Accessible Labels";
-inline constexpr char kGlicSparkSettingsAccessibleLabelsDescription[] =
-    "Enables screen reader accessible labels for links in the Gemini Spark "
-    "settings page.";
 
 inline constexpr char kGlicDefaultTabContextSettingName[] =
     "Glic Default Tab Context Setting";
@@ -2034,17 +2020,6 @@ inline constexpr char kGlicContextualCuesHandleShoppingName[] =
     "Glic Contextual Cues Handle Shopping";
 inline constexpr char kGlicContextualCuesHandleShoppingDescription[] =
     "Enables Glic contextual cues for shopping pages.";
-
-inline constexpr char kContextualSearchContextualCuesHandleEduName[] =
-    "Contextual Search Contextual Cues Handle Edu";
-inline constexpr char kContextualSearchContextualCuesHandleEduDescription[] =
-    "Enables Contextual Search contextual cues for education pages.";
-
-inline constexpr char kContextualSearchContextualCuesHandleShoppingName[] =
-    "Contextual Search Contextual Cues Handle Shopping";
-inline constexpr char
-    kContextualSearchContextualCuesHandleShoppingDescription[] =
-        "Enables Contextual Search contextual cues for shopping pages.";
 
 inline constexpr char kGlicContextualCueV2ActiveUserBackoffName[] =
     "Glic Contextual Cueing v2 Active User Backoff";
@@ -2246,6 +2221,12 @@ inline constexpr char kEnablePixInCctName[] =
 inline constexpr char kEnablePixInCctDescription[] =
     "When enabled, Pix codes will be detected in Chrome custom tabs.";
 
+inline constexpr char kEnablePixPayflowInGmsCoreName[] =
+    "Enable Pix payflow in GMSCore";
+inline constexpr char kEnablePixPayflowInGmsCoreDescription[] =
+    "When enabled, Chrome delegates the Pix payment flow to the GMSCore Pay "
+    "module.";
+
 inline constexpr char kEnablePixPaymentsInLandscapeModeName[] =
     "Enable Pix payments in landscape mode";
 inline constexpr char kEnablePixPaymentsInLandscapeModeDescription[] =
@@ -2352,8 +2333,8 @@ inline constexpr char kDynamicAimFulfillmentDescription[] =
     "the Search results page unless active tools, models, or inputs require "
     "AI Mode. Must be enabled alongside the per-surface (Realbox, Omnibox or "
     "Android Omnibox) flag. By default, the server decides which inputs may "
-    "go to the Search results page; \"Ignores server rules\" allows images "
-    "and files instead.";
+    "go to the Search results page; the \"Ignores server rules\" options use "
+    "the local inputs instead.";
 
 inline constexpr char kDynamicAimFulfillmentOmniboxName[] =
     "Dynamic AIM Fulfillment (Omnibox)";
@@ -3272,11 +3253,6 @@ inline constexpr char kAnnotatedPageContentExtractionName[] =
 inline constexpr char kAnnotatedPageContentExtractionDescription[] =
     "Enables annotated page content to be extracted";
 
-inline constexpr char kExactMatchFaviconsName[] = "Exact Match Favicons";
-inline constexpr char kExactMatchFaviconsDescription[] =
-    "When the first suggestion is a url, the favicon is shown in the status "
-    "view.";
-
 inline constexpr char kExtractRelatedSearchesFromPrefetchedZPSResponseName[] =
     "Extract Related Searches from Prefetched ZPS Response";
 inline constexpr char
@@ -3647,22 +3623,6 @@ inline constexpr char kOmniboxFuseboxUserEdModelSubtitlesName[] =
     "Omnibox Fusebox User Ed: Model Subtitles";
 inline constexpr char kOmniboxFuseboxUserEdModelSubtitlesDescription[] =
     "Enables model subtext and popup subtext in the Fusebox popup.";
-
-inline constexpr char kOmniboxFuseboxUserEdPlusButtonIphName[] =
-    "Omnibox Fusebox User Ed: (+) Button IPH";
-inline constexpr char kOmniboxFuseboxUserEdPlusButtonIphDescription[] =
-    "Enables the educational popup pointing to the (+) attachment button in "
-    "the Omnibox.";
-
-inline constexpr char kOmniboxFuseboxUserEdTabPickerIphName[] =
-    "Omnibox Fusebox User Ed: Tab Picker IPH";
-inline constexpr char kOmniboxFuseboxUserEdTabPickerIphDescription[] =
-    "Enables the first-time educational popup in the Tab Picker.";
-
-inline constexpr char kOmniboxFuseboxUserEdFakeboxAnimationName[] =
-    "Omnibox Fusebox User Ed: Fakebox Animation";
-inline constexpr char kOmniboxFuseboxUserEdFakeboxAnimationDescription[] =
-    "Enables the cold-start hint animation in the NTP search box.";
 
 inline constexpr char kOmniboxFuseboxUserEdGuidedTourName[] =
     "Omnibox Fusebox User Ed: Guided Tour";
@@ -4382,6 +4342,19 @@ inline constexpr char kRustyIcoDescription[] =
 inline constexpr char kRustyJpegName[] = "Rust-based JPEG image handling";
 inline constexpr char kRustyJpegDescription[] =
     "When enabled, uses Rust crates to decode and encode JPEG images.";
+
+inline constexpr char kRustZlibInNetName[] =
+    "Rust-based zlib decoding in the network stack";
+inline constexpr char kRustZlibInNetDescription[] =
+    "When enabled, decodes zlib with the Rust `zlib-rs` crate instead of the "
+    "C zlib library. This covers the gzip and deflate content encodings.";
+
+inline constexpr char kRustZlibInWebSocketsName[] =
+    "Rust-based zlib for WebSockets";
+inline constexpr char kRustZlibInWebSocketsDescription[] =
+    "When enabled, compresses and decompresses the permessage-deflate "
+    "WebSocket extension with the Rust `zlib-rs` crate instead of the C zlib "
+    "library.";
 
 inline constexpr char kQuicName[] = "Experimental QUIC protocol";
 inline constexpr char kQuicDescription[] =
@@ -5248,6 +5221,10 @@ inline constexpr char kOnDeviceWebSpeechSmallExpertModelDescription[] =
     "Enables the small expert model for on-device Web Speech API "
     "recognition.";
 
+inline constexpr char kTabCopyLinksName[] = "Copy link(s)";
+inline constexpr char kTabCopyLinksDescription[] =
+    "Enables 'Copy link(s)' in the tab and tab group context menus.";
+
 // Android ---------------------------------------------------------------------
 // FLAG_DESCRIPTIONS_ANDROID_START
 
@@ -5326,6 +5303,12 @@ inline constexpr char kAlwaysDrawCompositedToolbarHairlineName[] =
     "Always Draw Composited Toolbar Hairline";
 inline constexpr char kAlwaysDrawCompositedToolbarHairlineDescription[] =
     "If enabled, the toolbar hairline's composited layer will remain visible.";
+
+inline constexpr char kAndroidAccountProfileMapperName[] =
+    "Android account profile mapper";
+inline constexpr char kAndroidAccountProfileMapperDescription[] =
+    "Makes the accounts on the device reach each profile through a "
+    "browser-wide AccountProfileMapper.";
 
 inline constexpr char kAndroidAnimatedProgressBarInBrowserName[] =
     "Animate composited progress bar with browser frames.";
@@ -7115,10 +7098,6 @@ inline constexpr char kHappinessTrackingSurveysForDesktopDemoName[] =
 inline constexpr char kHappinessTrackingSurveysForDesktopDemoDescription[] =
     "Enable showing Happiness Tracking Surveys Demo to users on Desktop";
 
-inline constexpr char kTabCopyLinksName[] = "Copy link(s)";
-inline constexpr char kTabCopyLinksDescription[] =
-    "Enables 'Copy link(s)' in the tab and tab group context menus.";
-
 inline constexpr char kWebAuthenticationPermitEnterpriseAttestationName[] =
     "Web Authentication Enterprise Attestation";
 inline constexpr char
@@ -7409,6 +7388,11 @@ inline constexpr char kBluetoothUseLLPrivacyDescription[] =
     "Enable address resolution offloading to Bluetooth Controller if "
     "supported. Modifying this flag will cause Bluetooth Controller to reset.";
 
+inline constexpr char kCloudUploadForMgsName[] =
+    "Cloud upload for Managed Guest Sessions";
+inline constexpr char kCloudUploadForMgsDescription[] =
+    "Enables cloud Office file handling in Managed Guest Sessions (MGS).";
+
 inline constexpr char kCrosContentAdjustedRefreshRateName[] =
     "Content Adjusted Refresh Rate";
 inline constexpr char kCrosContentAdjustedRefreshRateDescription[] =
@@ -7419,6 +7403,12 @@ inline constexpr char kCrossFadeBoundsChangeAnimationName[] =
 inline constexpr char kCrossFadeBoundsChangeAnimationDescription[] =
     "Uses cross-fade animation instead of bounds animation when animating a "
     "window to a different size.";
+
+inline constexpr char kDeprecateQuickOfficeName[] =
+    "Deprecate QuickOffice extension";
+inline constexpr char kDeprecateQuickOfficeDescription[] =
+    "When enabled, disables the built-in QuickOffice component extension on "
+    "ChromeOS.";
 
 inline constexpr char kDesksTemplatesName[] = "Desk Templates";
 inline constexpr char kDesksTemplatesDescription[] =

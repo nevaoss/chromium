@@ -350,6 +350,18 @@
       <message name="IDS_IOS_ACTOR_BACKGROUND_TASK_STOPPED" desc="Title of the system-provided Live Activity shown for an actor task running in the background, displayed when the task is paused. [iOS only]">
         Task stopped
       </message>
+      <message name="IDS_IOS_ACTOR_CLOSE_TAB_ALERT_END_TASK_BUTTON" desc="Primary button label of the alert shown when the user closes a tab on which an AI actor is performing a task. Tapping it closes the tab and ends the task. [iOS only]">
+        End this task
+      </message>
+      <message name="IDS_IOS_ACTOR_CLOSE_TAB_ALERT_KEEP_TASK_BUTTON" desc="Secondary button label of the alert shown when the user closes a tab on which an AI actor is performing a task. Tapping it dismisses the alert, keeping the tab open and the task going. [iOS only]">
+        No thanks
+      </message>
+      <message name="IDS_IOS_ACTOR_CLOSE_TAB_ALERT_MESSAGE" desc="Message of the alert shown when the user closes a tab on which an AI actor is performing a task, explaining that closing the tab ends the task. [iOS only]">
+        If you close this tab your task will end. To keep this task going while you visit other sites, open a new tab.
+      </message>
+      <message name="IDS_IOS_ACTOR_CLOSE_TAB_ALERT_TITLE" desc="Title of the alert shown when the user closes a tab on which an AI actor is performing a task, asking whether to close the tab and end the task. [iOS only]">
+        Close tab and end task?
+      </message>
       <message name="IDS_IOS_ACTOR_HEADER_INPUT_NEEDED" desc="Title of the minimized actuation header when the actor is waiting for input or confirmation from the user. The task title is displayed below it. [iOS only]">
         Input needed
       </message>
@@ -361,6 +373,9 @@
       </message>
       <message name="IDS_IOS_ACTOR_HEADER_TASK_STOPPED" desc="Title of the minimized actuation header when the user stopped the task. The task title is displayed below it. [iOS only]">
         Task stopped
+      </message>
+      <message name="IDS_IOS_ACTOR_HEADER_VIEW_BUTTON" desc="Label of the button in the minimized actuation header, shown next to 'Input needed' when the actor is waiting for input or confirmation from the user. Tapping it expands the panel to show what the actor needs. This text is a verb. [iOS only] [CHAR_LIMIT=15]">
+        View
       </message>
       <message name="IDS_IOS_ACTOR_INPUT_PLATE_PLACEHOLDER" desc="Placeholder shown in the empty text field where the user types an answer to the actor while it performs a task for them. [iOS only]">
         Answer
@@ -1280,30 +1295,6 @@
       <message name="IDS_IOS_BEST_FEATURES_SUBTITLE" desc="Subtitle for the Chrome iOS Best Features Promo">
         Explore features that can help you do more as you browse
       </message>
-      <message name="IDS_IOS_BEST_FEATURES_TAB_GROUPS_ANIMATION_TEXT_1" desc="Text featured on the Tab Groups animation used by Chrome iOS Best Features." meaning="The name of the demonstrated Tab Group.">
-        Trip to Tokyo
-      </message>
-      <message name="IDS_IOS_BEST_FEATURES_TAB_GROUPS_CAPTION" desc="Caption for the Tab Groups button on the Chrome iOS Best Features Promo">
-        Stay organized by creating tab groups
-      </message>
-      <message name="IDS_IOS_BEST_FEATURES_TAB_GROUPS_STEP_1" desc="The first step for using Tab Groups">
-        Go to your tab grid
-      </message>
-      <message name="IDS_IOS_BEST_FEATURES_TAB_GROUPS_STEP_2" desc="The second step for using Tab Groups">
-        Tap and hold any open tabs
-      </message>
-      <message name="IDS_IOS_BEST_FEATURES_TAB_GROUPS_STEP_3" desc="The third step for using Tab Groups">
-        Tap "Add Tab to New Group"
-      </message>
-      <message name="IDS_IOS_BEST_FEATURES_TAB_GROUPS_STEP_4" desc="The fourth step for using Tab Groups">
-        Create your new tab group by giving it a name and color
-      </message>
-      <message name="IDS_IOS_BEST_FEATURES_TAB_GROUPS_SUBTITLE" desc="Subtitle for the Tab Groups Chrome iOS Best Features Promo">
-        Create tab groups to organize your open tabs
-      </message>
-      <message name="IDS_IOS_BEST_FEATURES_TAB_GROUPS_TITLE" desc="Title for the Tab Groups Chrome iOS Best Features Promo">
-        Tab groups
-      </message>
       <message name="IDS_IOS_BEST_FEATURES_TITLE" desc="Title for the Chrome iOS Best Features Promo">
         A safer, more powerful browser for you
       </message>
@@ -1653,27 +1644,6 @@
       </message>
       <message name="IDS_IOS_BWG_PAGE_CONTENT_SHARING_ALERT_TITLE" desc="The title of the alert asking a user to turn on Page Content sharing.">
           Turn on tab sharing
-      </message>
-      <message name="IDS_IOS_BWG_PROMO_CAROUSEL_GEMINI_IN_CHROME" desc="Product branding suffix text for the Gemini Promo carousel slide titles.">
-          Gemini in Chrome
-      </message>
-      <message name="IDS_IOS_BWG_PROMO_CAROUSEL_PLANNING_ANIMATION_ACCESSIBILITY_LABEL" desc="Accessibility label for the third Gemini Promo carousel slide animation.">
-          Prompt: Add this to my calendar, 3 of 3
-      </message>
-      <message name="IDS_IOS_BWG_PROMO_CAROUSEL_PLANNING_TITLE" desc="Planning slide title text prefix for the Gemini Promo carousel.">
-          Plan your weekend with
-      </message>
-      <message name="IDS_IOS_BWG_PROMO_CAROUSEL_SHOPPING_ANIMATION_ACCESSIBILITY_LABEL" desc="Accessibility label for the second Gemini Promo carousel slide animation.">
-          Prompt: Which should I buy? 2 of 3
-      </message>
-      <message name="IDS_IOS_BWG_PROMO_CAROUSEL_SHOPPING_TITLE" desc="Shopping slide title text prefix for the Gemini Promo carousel.">
-          Shop confidently with
-      </message>
-      <message name="IDS_IOS_BWG_PROMO_CAROUSEL_SUMMARIZE_ANIMATION_ACCESSIBILITY_LABEL" desc="Accessibility label for the first Gemini Promo carousel slide animation.">
-          Prompt: Summarize this article, 1 of 3
-      </message>
-      <message name="IDS_IOS_BWG_PROMO_CAROUSEL_SUMMARIZE_TITLE" desc="Summarize slide title text prefix for the Gemini Promo carousel.">
-          Sum it up with
       </message>
       <message name="IDS_IOS_BWG_PROMO_FIRST_BOX_BODY" desc="First box body text for the Gemini Promo page.">
           Get relevant answers based on the content of the page you're on
@@ -3604,6 +3574,9 @@ To continue from your computer, switch to <ph name="OTHER_EMAIL">$2<ex>john.doe@
       <message name="IDS_IOS_GEMINI_ACCORDION_EXPANDED" desc="Accessibility value spoken to signify that the focused accordion row is expanded. [iOS only].">
         Expanded
       </message>
+      <message name="IDS_IOS_GEMINI_ACTUATION_CLARIFICATION_TITLE" desc="Title of the worklog step shown above a question Gemini asks the user to continue the current task step. [iOS only]">
+        Gemini needs your help with this step
+      </message>
       <message name="IDS_IOS_GEMINI_CONFIRMATION_CARD_BUTTON" desc="Label of the button on the card Gemini shows in the chat before it starts a browsing task on the user's behalf. Tapping it also sends this exact text as the user's message to Gemini, so the translation must match the 'Start task' button of the Gemini web app exactly since the server only recognizes those translations. [iOS only]">
         Start task
       </message>
@@ -3786,18 +3759,6 @@ To continue from your computer, switch to <ph name="OTHER_EMAIL">$2<ex>john.doe@
       </message>
       <message name="IDS_IOS_GEMINI_PERMISSION_MICROPHONE_PROMPT_TITLE" desc="Title of the Gemini-specific microphone permission prompt.">
         Allow “Gemini” to use your microphone
-      </message>
-      <message name="IDS_IOS_GEMINI_PROMO_CAROUSEL_PLANNING_FLOATY_TEXT" desc="Text inside the floaty bubble in the Planning carousel slide animation.">
-          Add this to my calendar
-      </message>
-      <message name="IDS_IOS_GEMINI_PROMO_CAROUSEL_PLANNING_TAB_TEXT" desc="Text inside the browser tab in the Planning carousel slide animation.">
-          Dan’s Birthday
-      </message>
-      <message name="IDS_IOS_GEMINI_PROMO_CAROUSEL_SHOPPING_FLOATY_TEXT" desc="Text inside the floaty bubble in the Shopping carousel slide animation.">
-          Which should I buy?
-      </message>
-      <message name="IDS_IOS_GEMINI_PROMO_CAROUSEL_SHOPPING_TAB_TEXT" desc="Text inside the browser tab in the Shopping carousel slide animation.">
-          Headphones
       </message>
       <message name="IDS_IOS_GEMINI_PROMO_CAROUSEL_SUMMARIZE_FLOATY_TEXT" desc="Text inside the floaty bubble in the Summarize carousel slide animation.">
           Summarize this article

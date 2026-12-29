@@ -18,8 +18,11 @@
 #include "base/values.h"
 #include "build/build_config.h"
 #include "chrome/browser/actor/actor_keyed_service.h"
-#include "chrome/browser/actor/actor_surface_handle.h"
+#include "chrome/browser/actor/tools/get_pointer/pointer_snapshot.h"
+#include "components/actor/core/actor_surface_handle.h"
+#include "components/actor/core/shared_types.h"
 #include "components/actor/public/mojom/actor_types.mojom-forward.h"
+#include "components/optimization_guide/content/browser/page_content_proto_provider.h"
 #include "components/tabs/public/tab_interface.h"
 #include "components/ttc/app/public/tool_types.h"
 #include "url/gurl.h"
@@ -86,6 +89,13 @@ class ToolController {
   // callbacks directly after it.
   void ClickElement(const base::DictValue& arguments,
                     ToolResponseCallback callback);
+#if !BUILDFLAG(IS_ANDROID)
+  void OnClickPageContentFetched(
+      actor::ActorSurfaceHandle surface_handle,
+      actor::PageTarget page_target,
+      ToolResponseCallback callback,
+      optimization_guide::AIPageContentResultOrError result);
+#endif
   void CloseCurrentTab(ToolResponseCallback callback);
   void CloseCurrentWindow(ToolResponseCallback callback);
   void CloseGeminiPanel(ToolResponseCallback callback);
@@ -96,6 +106,11 @@ class ToolController {
                         ToolResponseCallback callback);
   // Only called if the get_pointer tool is enabled.
   void GetPointer(ToolResponseCallback callback);
+  // Gives the get_pointer tool the snapshots made as the user spoke, once the
+  // captures under way have finished.
+  void TakePointerSnapshots(actor::PointerSnapshotsCallback callback);
+  void OnPointerSnapshotsTaken(actor::PointerSnapshotsCallback callback,
+                               std::vector<actor::PointerSnapshot> snapshots);
   // Answers a get_pointer call with `response`. `timer` was started when the
   // call was.
   void OnGetPointerDone(base::ElapsedTimer timer,
@@ -138,6 +153,7 @@ class ToolController {
                  ToolResponseCallback callback);
   void TranslatePage(const base::DictValue& arguments,
                      ToolResponseCallback callback);
+  void UndoCloseTab(ToolResponseCallback callback);
 
   // Runs the tool request returned by `create_action` against the contents
   // tracked by the session (see

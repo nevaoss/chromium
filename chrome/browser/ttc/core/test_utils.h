@@ -39,6 +39,7 @@ class MockConversation : public Conversation {
   MOCK_METHOD(void, OnPageContextInvalidated, (), (override));
   MOCK_METHOD(void, SetMicMuted, (bool), (override));
   MOCK_METHOD(void, SetHotlAudioSink, (HotlAudioSinkCallback), (override));
+  MOCK_METHOD(void, SetAudioCaptureTap, (AudioCaptureTapCallback), (override));
   MOCK_METHOD(SessionJournal&, GetJournal, (), (override));
 };
 
@@ -65,6 +66,7 @@ class FakeSessionViewDelegate : public SessionViewDelegate {
   bool CanSaveDebugTrace() const override;
   void SaveDebugTrace() override;
   void AnswerHotlConfirmationAsync(bool approved) override;
+  SessionJournal& GetJournal() override;
 
  private:
   raw_ptr<Profile> profile_ = nullptr;

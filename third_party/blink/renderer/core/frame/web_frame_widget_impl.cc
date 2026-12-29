@@ -154,6 +154,7 @@
 #include "third_party/blink/renderer/core/layout/layout_text.h"
 #include "third_party/blink/renderer/core/loader/document_loader.h"
 #include "third_party/blink/renderer/core/loader/interactive_detector.h"
+#include "third_party/blink/renderer/core/page/autoscroll_controller.h"
 #include "third_party/blink/renderer/core/page/context_menu_controller.h"
 #include "third_party/blink/renderer/core/page/drag_actions.h"
 #include "third_party/blink/renderer/core/page/drag_data.h"
@@ -1873,6 +1874,7 @@ void WebFrameWidgetImpl::Trace(Visitor* visitor) const {
   visitor->Trace(animation_frame_timing_monitor_);
   visitor->Trace(unbounded_surface_state_);
   visitor->Trace(scroll_timing_document_);
+  visitor->Trace(commit_observers_);
   AnimationFrameTimingMonitor::Client::Trace(visitor);
 }
 
@@ -3362,8 +3364,22 @@ void WebFrameWidgetImpl::BeginMainFrame(const viz::BeginFrameArgs& args) {
   GetPage()->GetValidationMessageClient().LayoutOverlay();
 }
 
+void WebFrameWidgetImpl::RegisterForCommitObservation(
+    CommitObserver* observer) {
+  commit_observers_.insert(observer);
+}
+
+void WebFrameWidgetImpl::UnregisterFromCommitObservation(
+    CommitObserver* observer) {
+  commit_observers_.erase(observer);
+}
+
 void WebFrameWidgetImpl::WillSnapshotCommitState() {
-  GetPage()->GetChromeClient().WillSnapshotCommitState();
+  // Make a copy since callbacks may modify the set as we're iterating it.
+  auto observers = commit_observers_;
+  for (auto& observer : observers) {
+    observer->WillSnapshotCommitState();
+  }
 }
 
 void WebFrameWidgetImpl::BeginCommitCompositorFrame() {
@@ -3482,28 +3498,6 @@ void WebFrameWidgetImpl::SetSuppressFrameRequestsWorkaroundFor704763Only(
     bool suppress_frame_requests) {
   GetPage()->Animator().SetSuppressFrameRequestsWorkaroundFor704763Only(
       suppress_frame_requests);
-}
-
-void WebFrameWidgetImpl::CountDroppedPointerDownForEventTiming(unsigned count) {
-  if (!local_root_ || !(local_root_->GetFrame()) ||
-      !(local_root_->GetFrame()->DomWindow())) {
-    return;
-  }
-  WindowPerformance* performance = DOMWindowPerformance::performance(
-      *(local_root_->GetFrame()->DomWindow()));
-
-  performance->eventCounts()->AddMultipleEvents(event_type_names::kPointerdown,
-                                                count);
-  // We only count dropped touchstart that can trigger pointerdown.
-  performance->eventCounts()->AddMultipleEvents(event_type_names::kTouchstart,
-                                                count);
-  // TouchEnd will not be dropped. But in touch event model only touch starts
-  // can set the target and after that the touch event always goes to that
-  // target. So if a touchstart has been dropped, the following touchend will
-  // not be dispatched. Meanwhile, the pointerup can be captured in the
-  // pointer_event_manager.
-  performance->eventCounts()->AddMultipleEvents(event_type_names::kTouchend,
-                                                count);
 }
 
 std::unique_ptr<cc::BeginMainFrameMetrics>
@@ -5648,6 +5642,16 @@ void WebFrameWidgetImpl::MoveCaret(const gfx::Point& point_in_dips) {
   }
   focused_frame->MoveCaretSelection(
       widget_base_->DIPsToRoundedBlinkSpace(point_in_dips));
+}
+
+void WebFrameWidgetImpl::StopMiddleClickAutoscroll() {
+  LocalFrame* local_root = local_root_ ? local_root_->GetFrame() : nullptr;
+  if (!local_root || !local_root->GetPage()) {
+    return;
+  }
+  local_root->GetPage()
+      ->GetAutoscrollController()
+      .StopMiddleClickAutoscrollStartedIn(local_root);
 }
 
 #if BUILDFLAG(IS_IOS)

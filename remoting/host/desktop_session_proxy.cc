@@ -32,6 +32,7 @@
 #include "remoting/host/client_session_events.h"
 #include "remoting/host/crash_process.h"
 #include "remoting/host/desktop_session_connector.h"
+#include "remoting/host/host_window.h"
 #include "remoting/host/ipc_action_executor.h"
 #include "remoting/host/ipc_audio_capturer.h"
 #include "remoting/host/ipc_audio_injector.h"
@@ -221,6 +222,11 @@ std::string DesktopSessionProxy::GetCapabilities() const {
     result += protocol::kMicrophoneRemotingCapability;
   }
 
+  if (HostWindow::IsCaptureExclusionSupported()) {
+    result += " ";
+    result += protocol::kPrivacyOverlayCapability;
+  }
+
   return result;
 }
 // LINT.ThenChange(//remoting/host/me2me_desktop_environment.cc:get_capabilities)
@@ -367,6 +373,10 @@ void DesktopSessionProxy::OnDesktopSessionAgentStarted(
     }
   }
 
+  if (audio_capture_task_runner_) {
+    desktop_session_control_->SetAudioCaptureEnabled(true);
+  }
+
   if (should_start_audio_injector_) {
     DoStartAudioInjector();
   }
@@ -388,20 +398,25 @@ void DesktopSessionProxy::OnDesktopSessionAgentStarted(
 
 void DesktopSessionProxy::SetAudioCapturer(
     base::WeakPtr<IpcAudioCapturer> audio_capturer) {
+  scoped_refptr<base::SequencedTaskRunner> audio_runner =
+      audio_capturer ? base::SequencedTaskRunner::GetCurrentDefault() : nullptr;
   main_task_runner_->PostTask(
       FROM_HERE,
       base::BindOnce(&DesktopSessionProxy::SetAudioCapturerOnMainSequence, this,
-                     std::move(audio_capturer),
-                     base::SequencedTaskRunner::GetCurrentDefault()));
+                     std::move(audio_capturer), std::move(audio_runner)));
 }
 
 void DesktopSessionProxy::SetAudioCapturerOnMainSequence(
     base::WeakPtr<IpcAudioCapturer> audio_capturer,
     scoped_refptr<base::SequencedTaskRunner> audio_capture_task_runner) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  DCHECK(!audio_capture_task_runner_);
+  DCHECK(!audio_capture_task_runner_ || !audio_capture_task_runner);
   audio_capturer_ = std::move(audio_capturer);
   audio_capture_task_runner_ = std::move(audio_capture_task_runner);
+  if (desktop_session_control_) {
+    desktop_session_control_->SetAudioCaptureEnabled(
+        audio_capture_task_runner_ != nullptr);
+  }
 }
 
 void DesktopSessionProxy::SetMouseCursorMonitor(

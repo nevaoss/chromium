@@ -59,6 +59,7 @@
 <translation id="1183189057400844278">Հաստատեք ձեր ինքնությունը, որպեսզի միշտ կարողանաք օգտագործել գաղտնաբառերը ձեր Google հաշվում</translation>
 <translation id="1187810343066461819">Նաև ջնջել էջանիշները, պատմությունը և այլ տվյալներ այս մեքենայից</translation>
 <translation id="1191987227666124897">Հրաժարվելու հարցում</translation>
+<translation id="119220636935771414">Ոչ ակտիվ ներդիրներ, խմբեր այլ սարքերից</translation>
 <translation id="1193729455103054076">Օգտագործե՞լ հուսալի գաղտնաբառ</translation>
 <translation id="11947597112837849">էլ․ հասցե</translation>
 <translation id="1197267115302279827">Տեղափոխել էջանիշները</translation>
@@ -115,6 +116,7 @@
 Որպեսզի իմանաք ավելին կարգավորումների մասին, որոնք Chrome-ի բարելավման նպատակով տվյալներ են օգտագործում, անցեք <ph name="BEGIN_LINK2" />Google-ի ծառայություններ<ph name="END_LINK2" />։</translation>
 <translation id="1407069428457324124">Մուգ թեմա</translation>
 <translation id="1407135791313364759">Բացել բոլորը</translation>
+<translation id="1408135466133328510">Կանխադրված մասշտաբ, ենթագրեր</translation>
 <translation id="1409879593029778104"><ph name="FILE_NAME" /> ֆայլի ներբեռնումը կանխվեց, քանի որ ֆայլն արդեն գոյություն ունի:</translation>
 <translation id="1413446866325418126">Պահեք տվյալները ձեր Google հաշվում</translation>
 <translation id="1414919006379339073">Փակել ընթացիկ պատուհանը</translation>
@@ -144,6 +146,7 @@
 <translation id="1515901671075971249">Ստեղնային դյուրանցումներ ներդիրների միջև անցնումների համար</translation>
 <translation id="1516966594427080024">Բացել նոր պատուհան ինկոգնիտո ռեժիմում</translation>
 <translation id="152204906462707884">Արագ ջնջեք ձեր այցելությունների պատմությունը և ավելի շատ վերահսկեք ձեր գաղտնիությունը</translation>
+<translation id="1531038290222364269">Ցույց տալ ներդիրները</translation>
 <translation id="153446405401665083">Chrome-ի նոր տարբերակը հասանելի է</translation>
 <translation id="1537160738459068682">Բացել ծրագրավորողի գործիքների տարրերը</translation>
 <translation id="1540012742443808215">Հասցեագոտին ներկայումս վերևում է</translation>
@@ -166,6 +169,7 @@
 <translation id="1600756129506222718"><ph name="TAB_TITLE" />, ներդիր, որը հասանելի է այլ օգտատերերի</translation>
 <translation id="1601378265092360672">Այցելությունների պատմությունը ներառում է ձեր այցելած կայքերի պատմությունը, քուքիները և կայքերի այլ տվյալներ, քեշում պահված պատկերներն ու ֆայլերը, ինչպես նաև բացված ներդիրները</translation>
 <translation id="160275202205869636">Երբ պարամետրը միացված է, կարող եք օգտագործել և պահել տվյալները ձեր Google հաշվում։ Հակառակ դեպքում տվյալները կպահվեն միայն այս սարքում։</translation>
+<translation id="1620510694547887537">Տեսախցիկ</translation>
 <translation id="1628019612362412531">{NUM_SELECTED,plural, =1{Հեռացնել ընտրված 1 տարրը}one{Հեռացնել ընտրված # տարրը}other{Հեռացնել ընտրված # տարրերը}}</translation>
 <translation id="1639239467298939599">Բեռնում</translation>
 <translation id="1641113438599504367">Անվտանգ դիտարկում</translation>
@@ -177,6 +181,7 @@
 <translation id="1672586136351118594">Այլևս ցույց չտալ</translation>
 <translation id="1683774088349393383">\u0020և <ph name="MONTHS_ARCHIVED" /> ամիս հետո փակվում</translation>
 <translation id="1689333818294560261">Կեղծանուն</translation>
+<translation id="1692712537475336402">Այցելությունների պատմություն, անվտանգ․ ստուգում</translation>
 <translation id="1696555181932908973">Փորձեք մուտքի այլ եղանակներ՝ <ph name="SITE_ETLD_PLUS_ONE" /> կայքում ձեր աշխատանքը շարունակելու համար։</translation>
 <translation id="1702543251015153180">Փոխե՞լ մուգ թեմայի կարգավորումները</translation>
 <translation id="1702907158640575240">Կառավարվող դիտարկիչ</translation>
@@ -576,6 +581,7 @@
 <translation id="3232754137068452469">Վեբ ծրագիր</translation>
 <translation id="3236059992281584593">Մնացել է 1 րոպե</translation>
 <translation id="3237087289225714896">Սովորական նախաբեռնում՝</translation>
+<translation id="3242123554343253302">Ավելացնել Chrome պրոֆիլ</translation>
 <translation id="3243650379537999343">Նկարել</translation>
 <translation id="3244271242291266297">ամիս</translation>
 <translation id="3245429137663807393">Եթե դուք նաև ուղարկում եք Chrome-ի օգտագործման զեկույցներ, դրանցում կներառվեն ձեր այցելած URL-ները</translation>
@@ -766,6 +772,7 @@
 <translation id="4024768890073681126">Ձեր դիտարկիչը կառավարում է ձեր ծնողը</translation>
 <translation id="4027569221211770437">«<ph name="FOLDER_TITLE" />» պանակ</translation>
 <translation id="4034817413553209278">{HOURS,plural, =1{# ժամ}one{# ժամ}other{# ժամ}}</translation>
+<translation id="4035877632587724847">Չթույլատրել</translation>
 <translation id="4042941173059740150">Շարունակեք օգտագործել <ph name="SITE_ETLD_PLUS_ONE" /> կայքը <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" /> հաշվով</translation>
 <translation id="4044708993631234325">Ներքևի էկրան</translation>
 <translation id="4045441967987592849">Նորից բացել</translation>
@@ -1401,6 +1408,7 @@
 <translation id="6411219469806822692">Հնարավոր չէ ավելի վերևից նշել։ Փորձեք նշել էջի վերևից։</translation>
 <translation id="6412215853589222273">«<ph name="TAB_TITLE" />» ներդիր, ընտրվածներից մեկը</translation>
 <translation id="641643625718530986">Տպել…</translation>
+<translation id="6421842534761702437">Այս ընտրացանկում <ph name="EXTENSION_NAME" /> ընդլայնման տակ ընտրեք «Միայն երբ սեղմում եք», որպեսզի փոխեք կայքի կողմից ձեր տվյալների օգտագործման կարգավորումները։</translation>
 <translation id="6433501201775827830">Ընտրեք որոնիչը</translation>
 <translation id="6434309073475700221">Հրաժարվել</translation>
 <translation id="6435307030888827407">Չմտնել հաշիվ</translation>
@@ -2085,6 +2093,7 @@
 <translation id="8863714995118816041">Թույլտվությունները <ph name="SITE_NAME" /> կայքի համար նորից տրամադրվեցին</translation>
 <translation id="8864055848767439877"><ph name="TAB_NAME" /> ներդիրն ուղարկվում է <ph name="APP_NAME" /></translation>
 <translation id="8865415417596392024">Chrome-ի տվյալները ձեր հաշվում</translation>
+<translation id="8866771569205959287">Նախընտրած լեզուներ, թարգմանություններ</translation>
 <translation id="886968456388055613">Զտել ըստ այցելուի</translation>
 <translation id="8872506776304248286">Բացել հավելվածում</translation>
 <translation id="8876112961028111440">Մուտք գործեք՝ ձեր էջանիշները, գաղտնաբառերը, ինքնալրացման տվյալները և այլ տեղեկություններ բոլոր սարքերում օգտագործելու համար։</translation>
@@ -2130,6 +2139,7 @@
 <translation id="9027728231343310283">Հետարկել <ph name="SITE" /> կայքը</translation>
 <translation id="9035378196785279980">Տեղափոխել\u2026</translation>
 <translation id="9038316201889095704">«Գտնել էջում» գործառույթն անջատված է, քանի դեռ կան չպահված փոփոխություններ։</translation>
+<translation id="9038940927403120310">Մտնել լիաէկրան ռեժիմ կամ դուրս գալ դրանից</translation>
 <translation id="904146253922032365">Հպեք և պահեք՝ ներդիրներն ուղղաձիգ դիրքով ցուցադրելու համար</translation>
 <translation id="9042893549633094279">Գաղտնիություն և անվտանգություն</translation>
 <translation id="9047347135558855162">Արագ որոնում Chrome-ում</translation>
@@ -2159,6 +2169,7 @@
 <translation id="9106148373857059373">Էջանիշի պահման էջը փակված է</translation>
 <translation id="9108808586816295166">Ապահով DNS-ը կարող է ամբողջ ընթացքում հասանելի չլինել</translation>
 <translation id="9112483451228487295">Այցելությունների արագ ջնջում</translation>
+<translation id="9114157328827328761">Թեմա, գլխավոր էջ, գործիքագոտու դյուրանցում</translation>
 <translation id="9124978074365039456">Գտեք ապրանքներ, թարգմանեք տեքստեր և ստացեք տեղեկություններ ձեզ շրջապատող օբյեկտների մասին՝ օգտագործելով տեսախցիկը և պատկերասրահը</translation>
 <translation id="9130135798965366513">Շարունակելու համար <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" /> ընկերությունն այս կայքին կփոխանցի հետևյալ տվյալները՝ <ph name="FIELDS_STRING" />։ Ծանոթացեք այս կայքի <ph name="BEGIN_LINK1" />գաղտնիության քաղաքականությանը<ph name="END_LINK1" /> և <ph name="BEGIN_LINK2" />օգտագործման պայմաններին<ph name="END_LINK2" />։</translation>
 <translation id="9133397713400217035">Դիտել անցանց ռեժիմում</translation>

@@ -184,10 +184,7 @@ class CORE_EXPORT StyleResolverState {
 
   void LoadPendingResources();
 
-  StyleImage* GetStyleImage(CSSPropertyID property_id, const CSSValue& value) {
-    return element_style_resources_.GetStyleImage(property_id,
-                                                  ResolveGradients(value));
-  }
+  StyleImage* GetStyleImage(CSSPropertyID, const CSSValue&);
   SVGResource* GetSVGResource(CSSPropertyID, const cssvalue::CSSURIValue&);
 
   FontBuilder& GetFontBuilder() { return font_builder_; }
@@ -292,6 +289,13 @@ class CORE_EXPORT StyleResolverState {
   }
   bool HasUnsupportedGuaranteedInvalid() const {
     return has_unsupported_guaranteed_invalid_;
+  }
+
+  void SetHadUAShadowUserModifyClamped() {
+    had_ua_shadow_user_modify_clamped_ = true;
+  }
+  bool HadUAShadowUserModifyClamped() const {
+    return had_ua_shadow_user_modify_clamped_;
   }
 
   // The element to start the search from, when looking for a CQ size container.
@@ -419,6 +423,12 @@ class CORE_EXPORT StyleResolverState {
   // Tried to apply a guaranteed-invalid value to a custom property that doesn't
   // support it.
   bool has_unsupported_guaranteed_invalid_ = false;
+
+  // True if StyleAdjuster clamped UserModify to kReadOnly for an element in a
+  // user-agent shadow root. Such styles must not be cached in the
+  // MatchedPropertiesCache, since they would mismatch non-UA elements with the
+  // same matched properties.
+  bool had_ua_shadow_user_modify_clamped_ = false;
 };
 
 }  // namespace blink

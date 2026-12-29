@@ -103,6 +103,9 @@ class CORE_EXPORT AutoscrollController final
   void HandleMouseReleaseForMiddleClickAutoscroll(LocalFrame*,
                                                   bool is_middle_button);
   void StopMiddleClickAutoscroll(LocalFrame*);
+  // Stops middle click autoscroll if it started in `local_root`. A page can
+  // have several local roots, and only one of them was told to stop.
+  void StopMiddleClickAutoscrollStartedIn(LocalFrame* local_root);
   bool MiddleClickAutoscrollInProgress() const;
 
  private:
@@ -131,8 +134,15 @@ class CORE_EXPORT AutoscrollController final
 #endif  // BUILDFLAG(IS_IOS)
 
   // Middle-click autoscroll.
+  // Returns the frame to end the middle click autoscroll in progress through,
+  // or null if there is none.
+  LocalFrame* MiddleClickAutoscrollLocalRoot() const;
   Member<LayoutBox> horizontal_autoscroll_layout_box_ = nullptr;
   Member<LayoutBox> vertical_autoscroll_layout_box_ = nullptr;
+  // The local root of the frame that middle click autoscroll started in. The
+  // browser is told about the start and the end of the autoscroll through the
+  // widget of this frame.
+  Member<LocalFrame> middle_click_autoscroll_local_root_;
   gfx::PointF middle_click_autoscroll_start_pos_global_;
   gfx::Vector2dF last_velocity_;
   MiddleClickMode middle_click_mode_ = kMiddleClickInitial;

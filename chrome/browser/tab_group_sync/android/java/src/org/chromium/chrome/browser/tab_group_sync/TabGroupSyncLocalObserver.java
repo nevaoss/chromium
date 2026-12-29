@@ -9,7 +9,6 @@ import static org.chromium.build.NullUtil.assertNonNull;
 import android.util.Pair;
 
 import org.chromium.base.Log;
-import org.chromium.base.Token;
 import org.chromium.base.metrics.RecordUserAction;
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
@@ -196,10 +195,11 @@ public final class TabGroupSyncLocalObserver {
     private TabGroupObserver createTabGroupObserver() {
         return new TabGroupObserver() {
             @Override
-            public void didChangeTabGroupColor(Token tabGroupId, @TabGroupColorId int newColor) {
+            public void didChangeTabGroupColor(
+                    TabGroupId tabGroupId, @TabGroupColorId int newColor) {
                 if (!mIsObserving) return;
                 LogUtils.log(TAG, "didChangeTabGroupColor, tabGroupId = " + tabGroupId);
-                updateVisualData(TabGroupId.fromRawToken(tabGroupId));
+                updateVisualData(tabGroupId);
             }
 
             @Override
@@ -279,7 +279,7 @@ public final class TabGroupSyncLocalObserver {
             }
 
             @Override
-            public void willCloseTabGroup(Token tabGroupId, boolean isHiding) {
+            public void willCloseTabGroup(TabGroupId tabGroupId, boolean isHiding) {
                 if (!mIsObserving) return;
                 String builder =
                         "willCloseTabGroup, tabGroupId = "
@@ -289,16 +289,15 @@ public final class TabGroupSyncLocalObserver {
                 LogUtils.log(TAG, builder.toString());
 
                 mRemoteTabGroupMutationHelper.handleWillCloseTabGroup(
-                        new LocalTabGroupId(TabGroupId.fromRawToken(tabGroupId)), isHiding);
+                        new LocalTabGroupId(tabGroupId), isHiding);
             }
 
             @Override
             public void didRemoveTabGroup(
-                    Token oldTabGroupId, @DidRemoveTabGroupReason int removalReason) {
+                    TabGroupId oldTabGroupId, @DidRemoveTabGroupReason int removalReason) {
                 if (!mIsObserving) return;
                 LogUtils.log(TAG, "didRemoveTabGroup, oldTabGroupId = " + oldTabGroupId);
-                LocalTabGroupId localTabGroupId =
-                        new LocalTabGroupId(TabGroupId.fromRawToken(oldTabGroupId));
+                LocalTabGroupId localTabGroupId = new LocalTabGroupId(oldTabGroupId);
                 if (removalReason == DidRemoveTabGroupReason.MERGE
                         || removalReason == DidRemoveTabGroupReason.UNGROUP) {
                     mRemoteTabGroupMutationHelper.removeGroup(localTabGroupId);

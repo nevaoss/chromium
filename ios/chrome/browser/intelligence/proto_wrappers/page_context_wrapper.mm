@@ -40,8 +40,6 @@
 #import "components/autofill/ios/form_util/child_frame_registrar.h"
 #import "components/optimization_guide/core/page_content_proto_serializer.h"
 #import "components/optimization_guide/proto/features/common_quality_data.pb.h"
-#import "components/security_state/core/security_state.h"
-#import "components/security_state/ios/security_state_utils.h"
 #import "ios/chrome/browser/intelligence/features/features.h"
 #import "ios/chrome/browser/intelligence/proto_wrappers/annotated_page_content_extraction_utils.h"
 #import "ios/chrome/browser/intelligence/proto_wrappers/frame_grafter.h"
@@ -54,7 +52,10 @@
 #import "ios/web/find_in_page/find_in_page_java_script_feature.h"
 #import "ios/web/public/js_messaging/content_world.h"
 #import "ios/web/public/js_messaging/web_frame.h"
+#import "ios/web/public/js_messaging/web_frame_user_data.h"
 #import "ios/web/public/js_messaging/web_frames_manager.h"
+#import "ios/web/public/navigation/navigation_item.h"
+#import "ios/web/public/navigation/navigation_manager.h"
 #import "ios/web/public/ui/crw_web_view_proxy.h"
 #import "ios/web/public/ui/crw_web_view_scroll_view_proxy.h"
 #import "ios/web/public/web_state.h"
@@ -282,6 +283,45 @@ result.links = linksArray;
 // via Gemini's configurable params, instead of hardcoding it here.
 const NSUInteger kMaxPDFByteLimit = 64 * 1024 * 1024;
 
+// Holds the main frame `DocumentIdentifier` token for the life of the
+// document, like `DocumentIdentifierUserData` on desktop, since the actor
+// server keys element IDs on it across turns. Unlike desktop, a back/forward
+// cache restore gets a new token. The server keeps IDs only for the latest
+// document, so this does not change its behavior today.
+class MainFrameDocumentIdentifier
+    : public web::WebFrameUserData<MainFrameDocumentIdentifier> {
+ public:
+  MainFrameDocumentIdentifier(const MainFrameDocumentIdentifier&) = delete;
+  MainFrameDocumentIdentifier& operator=(const MainFrameDocumentIdentifier&) =
+      delete;
+  ~MainFrameDocumentIdentifier() override = default;
+
+  // Returns the token of the document in `web_frame`. Creates it on first use.
+  static autofill::RemoteFrameToken GetOrCreateToken(web::WebFrame& web_frame) {
+    CreateForWebFrame(&web_frame);
+    return FromWebFrame(&web_frame)->token_;
+  }
+
+ private:
+  friend class web::WebFrameUserData<MainFrameDocumentIdentifier>;
+
+  explicit MainFrameDocumentIdentifier(web::WebFrame* web_frame) {}
+
+  const autofill::RemoteFrameToken token_ =
+      autofill::RemoteFrameToken(base::UnguessableToken::Create());
+};
+
+// Returns the unique ID of the last committed `NavigationItem` of
+// `web_state`, or 0 if there is none. Uses the const overload of
+// `GetNavigationManager()`, which does not force realization.
+int LastCommittedNavigationItemID(const web::WebState& web_state) {
+  const web::NavigationManager* navigation_manager =
+      web_state.GetNavigationManager();
+  const web::NavigationItem* item =
+      navigation_manager ? navigation_manager->GetLastCommittedItem() : nullptr;
+  return item ? item->GetUniqueID() : 0;
+}
+
 }  // namespace
 
 @implementation PageContextWrapper {
@@ -338,6 +378,12 @@ const NSUInteger kMaxPDFByteLimit = 64 * 1024 * 1024;
   // of extraction to prevent TOCTOU race conditions.
   net::SchemefulSite _mainFrameSite;
 
+  // Unique ID of the last committed `NavigationItem` when this wrapper was
+  // constructed (i.e. when the `PageContext` url/title were latched). A
+  // different ID when extraction starts or completes means that another
+  // history entry committed, so the content might not match the url/title.
+  int _constructionNavigationItemID;
+
   // Graft frames across origins.
   FrameGrafter _grafter;
 
@@ -370,6 +416,7 @@ const NSUInteger kMaxPDFByteLimit = 64 * 1024 * 1024;
     _webState = webState->GetWeakPtr();
     _config = config;
     _mainFrameSite = net::SchemefulSite(webState->GetLastCommittedURL());
+    _constructionNavigationItemID = LastCommittedNavigationItemID(*webState);
     _completionCallback = std::move(completionCallback);
 
     // Create the PageContext proto/object.
@@ -521,7 +568,8 @@ const NSUInteger kMaxPDFByteLimit = 64 * 1024 * 1024;
   _pageContextMetrics = [[PageContextWrapperMetrics alloc]
       initWithAPCConfigVariant:_config->GetApcConfigVariant()];
 
-  if (!_webState || _asyncTasksToComplete == 0) {
+  if (!_webState || _asyncTasksToComplete == 0 ||
+      [self hasNavigatedSinceConstruction]) {
     [self asyncWorkCompletedForPageContext];
     return;
   }
@@ -533,9 +581,8 @@ const NSUInteger kMaxPDFByteLimit = 64 * 1024 * 1024;
     return;
   }
 
-  if (_config->block_unsafe_pages() && _webState->GetNavigationManager() &&
-      security_state::GetSecurityLevelForWebState(_webState.get()) ==
-          security_state::SecurityLevel::DANGEROUS) {
+  if (_config->block_unsafe_pages() &&
+      IsWebStateSecurityLevelDangerous(_webState.get())) {
     _unsafePageBlocked = YES;
     [self asyncWorkCompletedForPageContext];
     return;
@@ -909,12 +956,24 @@ const NSUInteger kMaxPDFByteLimit = 64 * 1024 * 1024;
 
   [self stopTextHighlighting];
 
+  // Re-check the security level because the page may have become dangerous
+  // while its context was being extracted.
+  if (_webState && _config->block_unsafe_pages() &&
+      IsWebStateSecurityLevelDangerous(_webState.get())) {
+    _unsafePageBlocked = YES;
+  }
+
   PageContextWrapperCallbackResponse response;
   PageContextCompletionStatus completionStatus;
 
   // Construct the response and completion status, either with the expected
   // value or an error.
   if (!_webState) {
+    response = base::unexpected(PageContextWrapperError::kGenericError);
+    completionStatus = PageContextCompletionStatus::kFailure;
+  } else if ([self hasNavigatedSinceConstruction]) {
+    // The asynchronously captured content (innerText/APC/screenshot) may come
+    // from a different document than the url/title latched at construction.
     response = base::unexpected(PageContextWrapperError::kGenericError);
     completionStatus = PageContextCompletionStatus::kFailure;
   } else if (_notExtractable) {
@@ -1316,15 +1375,27 @@ const NSUInteger kMaxPDFByteLimit = 64 * 1024 * 1024;
     destinationFrameData = _rootAPCNode->mutable_main_frame_data();
 
     // Populate DocumentIdentifier for the Main Frame. It is not provided from
-    // the renderer so we need to do it here.
-    autofill::RemoteFrameToken token = static_cast<autofill::RemoteFrameToken>(
-        base::UnguessableToken::Create());
+    // the renderer. Reuse the token of the frame's document so that it stays
+    // the same across extractions. Look the frame up by `localFrameToken`, so
+    // a result that arrives after a navigation gets a one-off token instead of
+    // the new document's token.
+    web::WebFrame* mainFrame = _webState && localFrameToken
+                                   ? [self webFramesManager]->GetFrameWithId(
+                                         localFrameToken->ToString())
+                                   : nullptr;
+    CHECK(!mainFrame || mainFrame->IsMainFrame());
+    autofill::RemoteFrameToken token =
+        mainFrame
+            ? MainFrameDocumentIdentifier::GetOrCreateToken(*mainFrame)
+            : autofill::RemoteFrameToken(base::UnguessableToken::Create());
     destinationFrameData->mutable_document_identifier()->set_serialized_token(
         token.ToString());
 
     // Register the Main Frame token to allow lookups (e.g. for actions).
+    // Skip stale results whose `mainFrame` is already gone so they do not
+    // leak an entry in the registrar.
     autofill::ChildFrameRegistrar* registrar = [self frameRegistrar];
-    if (registrar && localFrameToken) {
+    if (registrar && mainFrame) {
       registrar->RegisterMapping(token, *localFrameToken);
     }
 
@@ -1862,6 +1933,17 @@ const NSUInteger kMaxPDFByteLimit = 64 * 1024 * 1024;
   }
 
   find_in_page_feature->Stop(mainFrame);
+}
+
+// Returns YES if a different `NavigationItem` committed since construction.
+// Navigations that keep the construction-time item are not detected: a
+// back/forward round trip to it (`A -> B -> A`), a same-URL reload, and
+// `history.replaceState()`. Navigations that create a new item, including
+// `history.pushState()` and fragment navigations, are detected.
+- (BOOL)hasNavigatedSinceConstruction {
+  CHECK(_webState);
+  return LastCommittedNavigationItemID(*_webState) !=
+         _constructionNavigationItemID;
 }
 
 // Called when the overall execution times out. Cancels the timer and executes

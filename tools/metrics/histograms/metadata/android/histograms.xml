@@ -512,7 +512,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.ActivityStop.PercentageOfTabsUsed" units="%"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>gauravjj@google.com</owner>
   <owner>skavuluru@google.com</owner>
   <owner>clank-large-form-factors@google.com</owner>
@@ -994,17 +994,6 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <!-- LINT.ThenChange(//components/browser_ui/device_lock/android/java/src/org/chromium/components/browser_ui/device_lock/DeviceLockActivityLauncher.java:DeviceLockSource) -->
-
-<histogram name="Android.Automotive.UiScalingFactor" units="%"
-    expires_after="2025-11-23">
-  <owner>twellington@chromium.org</owner>
-  <owner>clhager@google.com</owner>
-  <summary>
-    Records the scaling factor applied to the UI on an automotive device. This
-    value is recorded once per activity start as a percentage, with 134% being
-    the default scale-up.
-  </summary>
-</histogram>
 
 <histogram name="Android.BackgroundRestrictions.StandbyBucket"
     enum="StandbyBucket" expires_after="2023-04-30">
@@ -1792,7 +1781,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Android.ChildProcessBinding.{ChildProcessConnectionMetricsBindingState}Connections"
-    units="connections" expires_after="2027-04-04">
+    units="connections" expires_after="2027-06-06">
   <owner>ckitagawa@chromium.org</owner>
   <owner>yfriedman@chromium.org</owner>
   <summary>
@@ -2888,6 +2877,44 @@ chromium-metrics-reviews@google.com.
   <token key="UpdateType" variants="HandoffEnableTrigger"/>
 </histogram>
 
+<histogram name="Android.Handoff.FormPropagation.ExtractionOutcome"
+    enum="HandoffFormExtractionOutcome" expires_after="2027-12-02">
+  <owner>zheliooo@google.com</owner>
+  <owner>clank-large-form-factors@google.com</owner>
+  <summary>
+    Records the outcome of extracting form field data on the sending device when
+    the OS requests Handoff activity data on a non-Incognito HTTP/HTTPS tab with
+    a live WebContents and form field propagation enabled (whether a populatable
+    PageContext payload was attached, or omitted due to empty form data, a
+    committed-URL mismatch, or exceeding the 4 KB payload cap).
+  </summary>
+</histogram>
+
+<histogram name="Android.Handoff.FormPropagation.PayloadSizeBytes"
+    units="bytes" expires_after="2027-12-02">
+  <owner>zheliooo@google.com</owner>
+  <owner>clank-large-form-factors@google.com</owner>
+  <summary>
+    Records the pre-cap byte size of the serialized PageContext protobuf on the
+    sending device when the OS requests Handoff data on a non-Incognito
+    HTTP/HTTPS tab with form field propagation enabled and non-empty form fields
+    were extracted (including payloads that exceed the 4 KB cap before they are
+    dropped).
+  </summary>
+</histogram>
+
+<histogram name="Android.Handoff.FormPropagation.ReceivedWithPageContext"
+    enum="Boolean" expires_after="2027-12-02">
+  <owner>zheliooo@google.com</owner>
+  <owner>clank-large-form-factors@google.com</owner>
+  <summary>
+    Records whether a valid incoming Handoff intent on the receiving device
+    contains a valid, trusted PageContext payload for form field restoration.
+    Recorded when a new tab is opened for a Handoff intent with form field
+    propagation enabled.
+  </summary>
+</histogram>
+
 <histogram name="Android.Handoff.ScrollPosition.AttachmentStatus"
     enum="HandoffScrollAttachmentStatus" expires_after="2027-03-28">
   <owner>zheliooo@google.com</owner>
@@ -2923,8 +2950,8 @@ chromium-metrics-reviews@google.com.
 
 <histogram name="Android.HistoryPage.TimePeriodFilterSelected"
     enum="HistoryTimePeriodOptionId" expires_after="2027-05-06">
-  <owner>zalmashni@google.com</owner>
-  <owner>rainhard@chromium.org</owner>
+  <owner>aisulu@google.com</owner>
+  <owner>azamatmz@google.com</owner>
   <owner>chrome-browser-privacy-team@google.com</owner>
   <summary>
     Records the time period option the user selected in the time period filter
@@ -3071,7 +3098,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.InAppUpdate.AppMenu.Action"
-    enum="InAppUpdateAppMenuAction" expires_after="2027-03-10">
+    enum="InAppUpdateAppMenuAction" expires_after="2027-06-06">
   <owner>vakh@chromium.org</owner>
   <owner>chrome-counter-abuse-alerts@google.com</owner>
   <summary>
@@ -3160,7 +3187,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.InAppUpdate.Download.Result"
-    enum="InAppUpdateDownloadResult" expires_after="2027-03-10">
+    enum="InAppUpdateDownloadResult" expires_after="2027-06-06">
   <owner>vakh@chromium.org</owner>
   <owner>chrome-counter-abuse-alerts@google.com</owner>
   <summary>
@@ -3953,7 +3980,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.MinidumpUploader.MinidumpLossReason"
-    enum="AndroidMinidumpLossReason" expires_after="2027-04-01">
+    enum="AndroidMinidumpLossReason" expires_after="2027-06-06">
   <owner>alexmitra@chromium.org</owner>
   <owner>src/android_webview/OWNERS</owner>
   <owner>src/components/minidump_uploader/OWNERS</owner>
@@ -4147,7 +4174,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.MultiWindow.Occlusion.CalculateDuration" units="ms"
-    expires_after="2027-04-02">
+    expires_after="2027-06-06">
   <owner>kalutes@google.com</owner>
   <owner>clank-large-form-factors@google.com</owner>
   <summary>
@@ -4158,7 +4185,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.MultiWindow.Occlusion.CalculateResult"
-    enum="WindowOcclusionCalculateResult" expires_after="2027-04-02">
+    enum="WindowOcclusionCalculateResult" expires_after="2027-06-06">
   <owner>kalutes@google.com</owner>
   <owner>clank-large-form-factors@google.com</owner>
   <summary>
@@ -4180,7 +4207,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.MultiWindow.Occlusion.TrackResult" enum="Boolean"
-    expires_after="2027-04-02">
+    expires_after="2027-06-06">
   <owner>kalutes@google.com</owner>
   <owner>clank-large-form-factors@google.com</owner>
   <summary>
@@ -4191,7 +4218,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.MultiWindow.Occlusion.UntrackResult" enum="Boolean"
-    expires_after="2027-04-02">
+    expires_after="2027-06-06">
   <owner>kalutes@google.com</owner>
   <owner>clank-large-form-factors@google.com</owner>
   <summary>
@@ -4326,7 +4353,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Android.MultiWindowMode.AssertIndicesMatch{ActivityIndexMismatchAssignmentState}"
-    enum="PreAssignedActivityState" expires_after="2027-04-04">
+    enum="PreAssignedActivityState" expires_after="2027-06-06">
   <owner>wenyufu@chromium.org</owner>
   <owner>aishwaryarj@google.com</owner>
   <owner>clank-large-form-factors@google.com</owner>
@@ -6019,7 +6046,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.RestoreTabsOnFRE.RestoredTabsResult"
-    enum="RestoreTabsOnFRERestoredTabsResult" expires_after="2027-04-01">
+    enum="RestoreTabsOnFRERestoredTabsResult" expires_after="2027-06-06">
   <owner>ckitagawa@chromium.org</owner>
   <owner>bjfong@google.com</owner>
   <owner>fredmello@chromium.org</owner>
@@ -6481,7 +6508,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.Tab.CreateNewTabDuration.{TabLaunchType}2" units="ms"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>sreejakshetty@chromium.org</owner>
   <owner>spelchat@chromium.org</owner>
   <owner>chrome-brapp-loading@google.com</owner>
@@ -6832,9 +6859,10 @@ chromium-metrics-reviews@google.com.
     from showing. It is recorded once when the Tab Picker opens with selectable
     tabs from the Fusebox attachment flow. It records before the Feature
     Engagement check, so it may emit even if the IPH is not ultimately shown. It
-    is not emitted when the Tab Picker opens with no selectable tabs, when
-    opened from non-Fusebox surfaces (such as Glic), or in other TabListEditor
-    surfaces (such as Tab Switcher or Tab Grid Dialog).
+    is not emitted when the Tab Picker opens with no selectable tabs, when tabs
+    are already preselected, when opened from non-Fusebox surfaces (such as
+    Glic), or in other TabListEditor surfaces (such as Tab Switcher or Tab Grid
+    Dialog).
   </summary>
 </histogram>
 
@@ -6996,7 +7024,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.TabStrip.NewTabButton.ActivityCreationToFirstPaint"
-    units="ms" expires_after="2027-04-05">
+    units="ms" expires_after="2027-06-06">
   <owner>acondor@chromium.org</owner>
   <owner>clank-performance-team@google.com</owner>
   <summary>
@@ -7006,7 +7034,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.TabStrip.NewTabButton.InteractionToNewTab" units="ms"
-    expires_after="2027-04-05">
+    expires_after="2027-06-06">
   <owner>acondor@chromium.org</owner>
   <owner>clank-performance-team@google.com</owner>
   <summary>
@@ -7032,7 +7060,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.TabStrip.NewTabButton.WebUI.{Phase}" units="ms"
-    expires_after="2027-04-05">
+    expires_after="2027-06-06">
   <owner>acondor@chromium.org</owner>
   <owner>clank-performance-team@google.com</owner>
   <summary>
@@ -7046,7 +7074,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Android.TabStrip.NewTabButton.{ExistingWindow}.ActivityCreationToFirstPaint"
-    units="ms" expires_after="2027-04-05">
+    units="ms" expires_after="2027-06-06">
   <owner>acondor@chromium.org</owner>
   <owner>clank-performance-team@google.com</owner>
   <summary>
@@ -8177,7 +8205,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.WebView.Callback.Counts" enum="WebViewCallbackType"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>ntfschr@chromium.org</owner>
   <owner>src/android_webview/OWNERS</owner>
   <summary>
@@ -8207,7 +8235,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.WebView.ComponentUpdater.GetFilesDuration" units="ms"
-    expires_after="2027-04-01">
+    expires_after="2027-06-06">
   <owner>pbirk@chromium.org</owner>
   <owner>src/android_webview/OWNERS</owner>
   <summary>
@@ -8251,7 +8279,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.WebView.ComponentUpdater.UpdateJobDuration" units="ms"
-    expires_after="2027-04-01">
+    expires_after="2027-06-06">
   <owner>pbirk@chromium.org</owner>
   <owner>src/android_webview/OWNERS</owner>
   <summary>
@@ -8385,7 +8413,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.WebView.CookieFixup.Url" enum="FixupResult"
-    expires_after="2027-01-05">
+    expires_after="2027-07-05">
   <owner>torne@chromium.org</owner>
   <owner>src/android_webview/OWNERS</owner>
   <summary>
@@ -8397,7 +8425,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.WebView.CookieFixup.Value" enum="FixupResult"
-    expires_after="2027-01-05">
+    expires_after="2027-07-05">
   <owner>torne@chromium.org</owner>
   <owner>src/android_webview/OWNERS</owner>
   <summary>
@@ -9712,7 +9740,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.WebView.SecureCookieAction" enum="SecureCookieAction"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>ntfschr@chromium.org</owner>
   <owner>src/android_webview/OWNERS</owner>
   <summary>
@@ -10006,7 +10034,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.WebView.Startup.CreationTime.AssetsAddTime" units="ms"
-    expires_after="2027-05-01">
+    expires_after="2027-10-18">
   <owner>abhijithnair@chromium.org</owner>
   <owner>torne@chromium.org</owner>
   <owner>src/android_webview/OWNERS</owner>
@@ -10022,7 +10050,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.WebView.Startup.CreationTime.CreateContextTime"
-    units="ms" expires_after="2027-05-01">
+    units="ms" expires_after="2027-10-18">
   <owner>abhijithnair@chromium.org</owner>
   <owner>torne@chromium.org</owner>
   <owner>src/android_webview/OWNERS</owner>
@@ -10039,7 +10067,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Android.WebView.Startup.CreationTime.FirstInstanceAfterGlobalStartup"
-    units="ms" expires_after="2027-04-18">
+    units="ms" expires_after="2027-10-18">
   <owner>torne@chromium.org</owner>
   <owner>src/android_webview/OWNERS</owner>
   <improvement direction="LOWER_IS_BETTER"/>
@@ -10058,7 +10086,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Android.WebView.Startup.CreationTime.FirstInstanceWithGlobalStartup"
-    units="ms" expires_after="2027-01-10">
+    units="ms" expires_after="2027-10-18">
   <owner>torne@chromium.org</owner>
   <owner>src/android_webview/OWNERS</owner>
   <improvement direction="LOWER_IS_BETTER"/>
@@ -10075,7 +10103,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.WebView.Startup.CreationTime.GetClassLoaderTime"
-    units="ms" expires_after="2025-12-31">
+    units="ms" expires_after="2027-10-18">
   <owner>abhijithnair@chromium.org</owner>
   <owner>torne@chromium.org</owner>
   <owner>src/android_webview/OWNERS</owner>
@@ -10092,7 +10120,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Android.WebView.Startup.CreationTime.GetProviderClassForNameTime"
-    units="ms" expires_after="2027-05-01">
+    units="ms" expires_after="2027-10-18">
   <owner>abhijithnair@chromium.org</owner>
   <owner>torne@chromium.org</owner>
   <owner>src/android_webview/OWNERS</owner>
@@ -10124,7 +10152,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.WebView.Startup.CreationTime.InitReason2"
-    enum="WebViewStartupCallSite" expires_after="2027-08-01">
+    enum="WebViewStartupCallSite" expires_after="2027-10-18">
   <owner>torne@chromium.org</owner>
   <owner>src/android_webview/OWNERS</owner>
   <summary>
@@ -10144,7 +10172,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.WebView.Startup.CreationTime.NativeLoadTime"
-    units="ms" expires_after="2027-05-01">
+    units="ms" expires_after="2027-10-18">
   <owner>abhijithnair@chromium.org</owner>
   <owner>torne@chromium.org</owner>
   <owner>src/android_webview/OWNERS</owner>
@@ -10162,7 +10190,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.WebView.Startup.CreationTime.NotFirstInstance"
-    units="ms" expires_after="2027-06-13">
+    units="ms" expires_after="2027-10-18">
   <owner>torne@chromium.org</owner>
   <owner>src/android_webview/OWNERS</owner>
   <improvement direction="LOWER_IS_BETTER"/>
@@ -10178,7 +10206,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.WebView.Startup.CreationTime.Stage1.FactoryInit"
-    units="ms" expires_after="2027-05-16">
+    units="ms" expires_after="2027-10-18">
   <owner>torne@chromium.org</owner>
   <owner>src/android_webview/OWNERS</owner>
   <improvement direction="LOWER_IS_BETTER"/>
@@ -10233,7 +10261,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.WebView.Startup.CreationTime.TotalFactoryInitTime"
-    units="ms" expires_after="2027-05-16">
+    units="ms" expires_after="2027-10-18">
   <owner>torne@chromium.org</owner>
   <owner>src/android_webview/OWNERS</owner>
   <improvement direction="LOWER_IS_BETTER"/>
@@ -10279,7 +10307,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.WebView.Startup.CreationTime.waitForUIThreadInit"
-    units="ms" expires_after="2025-12-31">
+    units="ms" expires_after="2027-10-18">
   <owner>torne@chromium.org</owner>
   <owner>src/android_webview/OWNERS</owner>
   <improvement direction="LOWER_IS_BETTER"/>
@@ -10304,7 +10332,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.WebView.Startup.NativeWebViewZygoteCheckTime"
-    units="ms" expires_after="2027-01-05">
+    units="ms" expires_after="2027-07-05">
   <owner>abhijithnair@chromium.org</owner>
   <owner>src/android_webview/OWNERS</owner>
   <improvement direction="LOWER_IS_BETTER"/>
@@ -10477,7 +10505,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.WebView.TracingInit.BackgroundInitMainThreadWaitTime"
-    units="ms" expires_after="2027-04-01">
+    units="ms" expires_after="2027-06-06">
   <owner>pbirk@chromium.org</owner>
   <owner>src/android_webview/OWNERS</owner>
   <summary>
@@ -10749,7 +10777,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.Window.OcclusionExperimental.Duration" units="ms"
-    expires_after="2027-04-02">
+    expires_after="2027-06-06">
   <owner>kalutes@google.com</owner>
   <owner>clank-large-form-factors@google.com</owner>
   <summary>
@@ -10760,7 +10788,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Android.Window.OcclusionExperimental.MaxOfMinVisibleRectsDuration.{DimensionBucket}"
-    units="ms" expires_after="2027-04-02">
+    units="ms" expires_after="2027-06-06">
   <owner>kalutes@google.com</owner>
   <owner>clank-large-form-factors@google.com</owner>
   <summary>
@@ -10791,7 +10819,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.Window.OcclusionExperimental.OccludedCount"
-    units="count" expires_after="2027-04-02">
+    units="count" expires_after="2027-06-06">
   <owner>kalutes@google.com</owner>
   <owner>clank-large-form-factors@google.com</owner>
   <summary>
@@ -10801,7 +10829,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.Window.OcclusionExperimental.OccludedTimePercent"
-    units="%" expires_after="2027-04-02">
+    units="%" expires_after="2027-06-06">
   <owner>kalutes@google.com</owner>
   <owner>clank-large-form-factors@google.com</owner>
   <summary>
@@ -10812,7 +10840,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Android.Window.OcclusionExperimental.SavedRenderingPer5Minutes"
-    units="MP*s" expires_after="2027-04-02">
+    units="MP*s" expires_after="2027-06-06">
   <owner>kalutes@google.com</owner>
   <owner>clank-large-form-factors@google.com</owner>
   <summary>
@@ -10823,7 +10851,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Android.Window.OcclusionExperimental.TotalOccludedMegapixels"
-    units="MP" expires_after="2027-04-02">
+    units="MP" expires_after="2027-06-06">
   <owner>kalutes@google.com</owner>
   <owner>clank-large-form-factors@google.com</owner>
   <summary>
@@ -10946,7 +10974,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="ContextMenu.LensSupportStatus" enum="LensSupportStatus"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>benwgold@google.com</owner>
   <owner>lens-chrome@google.com</owner>
   <summary>
@@ -11054,7 +11082,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="GridTabSwitcher.FramePerSecond.{GridTabSwitcherAnimationType}"
-    units="frame/sec" expires_after="2027-04-01">
+    units="frame/sec" expires_after="2027-06-06">
   <owner>ckitagawa@chromium.org</owner>
   <owner>meiliang@chromium.org</owner>
   <summary>
@@ -11065,7 +11093,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="GridTabSwitcher.MaxFrameInterval.{GridTabSwitcherAnimationType}"
-    units="ms" expires_after="2027-04-01">
+    units="ms" expires_after="2027-06-06">
   <owner>ckitagawa@chromium.org</owner>
   <owner>meiliang@chromium.org</owner>
   <summary>

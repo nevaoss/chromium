@@ -45,6 +45,7 @@
 #include "third_party/blink/renderer/core/layout/layout_text.h"
 #include "third_party/blink/renderer/core/layout/layout_view.h"
 #include "third_party/blink/renderer/core/layout/layout_view_transition_root.h"
+#include "third_party/blink/renderer/core/page/chrome_client.h"
 #include "third_party/blink/renderer/core/page/page.h"
 #include "third_party/blink/renderer/core/page/page_animator.h"
 #include "third_party/blink/renderer/core/paint/clip_path_clipper.h"
@@ -428,7 +429,7 @@ ViewTransitionStyleTracker::ViewTransitionStyleTracker(
     const blink::ViewTransitionToken& transition_token,
     const HeapVector<Member<ShadowRoot>>* shadow_roots)
     : document_(element.GetDocument()),
-      element_(element),
+      element_(element.IsDocumentElement() ? nullptr : &element),
       transition_token_(transition_token),
       device_pixel_ratio_(DevicePixelRatioFromDocument(element.GetDocument())) {
   participating_tree_roots_.insert(&element.GetTreeScope());
@@ -765,7 +766,7 @@ void ViewTransitionStyleTracker::AddTransitionElementsFromCSSRecursive(
     DCHECK(node->IsElementNode());
     auto* element = To<Element>(node);
 
-    const Element* scope = OriginatingElement();
+    const Element* scope = Scope();
     const bool is_in_flat_tree_scope =
         scope &&
         (scope->IsDocumentElement() ||
@@ -940,7 +941,7 @@ bool ViewTransitionStyleTracker::HasContainmentBoundary(
   // There are several discrepancies between the element hierarchy and
   // layout hierarchy that need to be taken into account to ensure that we
   // properly scan the correct range.
-  const Element* scope_element = OriginatingElement();
+  const Element* scope_element = Scope();
   Node* root_node = root_object.GetNode();
   while (node != root_node) {
     if (Element* element = DynamicTo<Element>(node)) {
@@ -1104,7 +1105,7 @@ bool ViewTransitionStyleTracker::Capture(bool snap_browser_controls) {
     if (element->IsDocumentElement()) {
       is_root_transitioning_ = true;
     }
-    if (element == OriginatingElement()) {
+    if (element == Scope()) {
       scope_tag_ = name;
     }
   }
@@ -1170,11 +1171,11 @@ void ViewTransitionStyleTracker::SetCaptureRectsFromCompositor(
     // This rect no longer matters.
     element_data->cached_captured_rect_in_layout_space.reset();
 
-    auto* originating_element = OriginatingElement();
-    if (!originating_element) {
+    auto* scope = Scope();
+    if (!scope) {
       continue;
     }
-    auto* pseudo_element = originating_element->GetStyledPseudoElement(
+    auto* pseudo_element = scope->GetStyledPseudoElement(
         PseudoId::kPseudoIdViewTransitionOld, entry.key);
     if (!pseudo_element) {
       continue;
@@ -1530,15 +1531,16 @@ PseudoElement* ViewTransitionStyleTracker::CreatePseudoElement(
   }
 }
 
-bool ViewTransitionStyleTracker::RunPostPrePaintSteps() {
+ViewTransitionStyleTracker::PostPrePaintResult
+ViewTransitionStyleTracker::RunPostPrePaintSteps() {
   DCHECK_GE(document_->Lifecycle().GetState(),
             DocumentLifecycle::kPrePaintClean);
   CHECK_NE(state_, State::kFinished);
 
   // Abort if the originating element is not there.
-  Element* scope = OriginatingElement();
+  Element* scope = Scope();
   if (!scope) {
-    return false;
+    return PostPrePaintResult::kFailed;
   }
 
   const LayoutObject* layout_object = scope->GetLayoutObject();
@@ -1549,7 +1551,7 @@ bool ViewTransitionStyleTracker::RunPostPrePaintSteps() {
           : IsA<LayoutBox>(layout_object);
   if (!has_valid_layout) {
     if (is_element_scoped) {
-      return false;
+      return PostPrePaintResult::kFailed;
     }
     // If we have any view transition elements, while not having a valid layout
     // for the document element, we should abort. Target elements are only set
@@ -1558,21 +1560,21 @@ bool ViewTransitionStyleTracker::RunPostPrePaintSteps() {
     for (auto& entry : element_data_map_) {
       auto& element_data = entry.value;
       if (element_data->target_element) {
-        return false;
+        return PostPrePaintResult::kFailed;
       }
     }
-    return true;
+    return PostPrePaintResult::kClean;
   }
 
   DCHECK(scope && scope->GetLayoutObject());
   // We don't support changing device pixel ratio, because it's uncommon and
   // textures may have already been captured at a different size.
   if (device_pixel_ratio_ != DevicePixelRatioFromDocument(*document_)) {
-    return false;
+    return PostPrePaintResult::kFailed;
   }
 
   if (SnapshotRootDidChangeSize()) {
-    return false;
+    return PostPrePaintResult::kFailed;
   }
 
   // If we haven't captured the snapshot root size yet, we can't compute the
@@ -1582,7 +1584,8 @@ bool ViewTransitionStyleTracker::RunPostPrePaintSteps() {
   // (i.e. before capture has even started). If we are past the idle state but
   // don't have the size, we should abort the transition.
   if (!snapshot_root_layout_size_at_capture_.has_value()) {
-    return state_ == State::kIdle;
+    return state_ == State::kIdle ? PostPrePaintResult::kClean
+                                  : PostPrePaintResult::kFailed;
   }
 
   const int max_capture_size_in_layout = ComputeMaxCaptureSize(
@@ -1601,7 +1604,7 @@ bool ViewTransitionStyleTracker::RunPostPrePaintSteps() {
     // rather than skipping (and that would comply better with the spec).
     // Note that this can also happen for main frames, both in WebView and
     // on Android Chrome. See crbug.com/365502351
-    return false;
+    return PostPrePaintResult::kFailed;
   }
 
   bool needs_style_invalidation = false;
@@ -1613,20 +1616,26 @@ bool ViewTransitionStyleTracker::RunPostPrePaintSteps() {
     ElementData* entry = element_data_map_.at(tag);
     if (!RunPostPrePaintStepsForElement(tag, entry, max_capture_size_in_layout,
                                         needs_style_invalidation)) {
-      return false;
+      return PostPrePaintResult::kFailed;
     }
   }
 
+  bool snapshot_style_changed = false;
   if (LayoutViewTransitionRoot* snapshot_containing_block =
           document_->GetLayoutView()->GetViewTransitionRoot()) {
-    snapshot_containing_block->UpdateSnapshotStyle(*this);
+    snapshot_style_changed =
+        snapshot_containing_block->UpdateSnapshotStyle(*this);
   }
 
   if (needs_style_invalidation) {
     InvalidateStyleAndCompositing();
   }
 
-  return true;
+  if (needs_style_invalidation || snapshot_style_changed) {
+    return PostPrePaintResult::kNeedsLifecycleRepeat;
+  }
+
+  return PostPrePaintResult::kClean;
 }
 
 bool ViewTransitionStyleTracker::RemapSnapshotMatrixToNewParentSpace(
@@ -1693,7 +1702,7 @@ bool ViewTransitionStyleTracker::RunPostPrePaintStepsForElement(
     return true;
   }
 
-  Element* scope = OriginatingElement();
+  Element* scope = Scope();
   DCHECK(scope);
   auto* layout_object = element_data->target_element->GetLayoutObject();
   if (!layout_object) {
@@ -1926,7 +1935,7 @@ gfx::Transform ViewTransitionStyleTracker::ComputeTransformForParticipant(
       << first_fragment.PaintOffset();
   auto paint_properties = first_fragment.LocalBorderBoxProperties();
 
-  auto* scope = OriginatingElement();
+  auto* scope = Scope();
   LayoutBox* scope_box = scope->IsDocumentElement()
                              ? scope->GetDocument().GetLayoutView()
                              : DynamicTo<LayoutBox>(scope->GetLayoutObject());
@@ -1958,8 +1967,8 @@ gfx::Transform ViewTransitionStyleTracker::ComputeTransformForParticipant(
 }
 
 bool ViewTransitionStyleTracker::HasActiveAnimations() const {
-  auto* originating_element = OriginatingElement();
-  if (!originating_element) {
+  auto* scope = Scope();
+  if (!scope) {
     return false;
   }
 
@@ -1979,8 +1988,7 @@ bool ViewTransitionStyleTracker::HasActiveAnimations() const {
     }
     return false;
   };
-  return !!ViewTransitionUtils::FindPseudoIf(*originating_element,
-                                             pseudo_has_animation);
+  return !!ViewTransitionUtils::FindPseudoIf(*scope, pseudo_has_animation);
 }
 
 PaintPropertyChangeType ViewTransitionStyleTracker::UpdateCaptureClip(
@@ -2301,9 +2309,9 @@ bool ViewTransitionStyleTracker::SnapshotRootDidChangeSize() const {
 void ViewTransitionStyleTracker::InvalidatePseudoStyle() {
   ua_style_sheet_ = nullptr;
 
-  if (Element* originating_element = OriginatingElement()) {
+  if (Element* scope = Scope()) {
     if (PseudoElement* pseudo_element =
-            originating_element->GetPseudoElement(kPseudoIdViewTransition)) {
+            scope->GetPseudoElement(kPseudoIdViewTransition)) {
       pseudo_element->SetNeedsStyleRecalc(
           kSubtreeStyleChange, StyleChangeReasonForTracing::Create(
                                    style_change_reason::kViewTransition));
@@ -2312,17 +2320,14 @@ void ViewTransitionStyleTracker::InvalidatePseudoStyle() {
 }
 
 void ViewTransitionStyleTracker::InvalidateStyleAndCompositing() {
-  auto* originating_element = OriginatingElement();
-  if (!originating_element) {
-    return;
+  // Invalidate style on the scope element to update the pseudo-element tree
+  // (if any) and schedule a visual update when called outside a lifecycle
+  // update (e.g., Abort() or CaptureResolved()).
+  if (auto* scope = Scope()) {
+    scope->SetNeedsStyleRecalc(kLocalStyleChange,
+                               StyleChangeReasonForTracing::Create(
+                                   style_change_reason::kViewTransition));
   }
-
-  // This is needed even if the pseudo-element tree isn't generated, since it
-  // ensures that the lifecycle reruns to apply the paint property updates
-  // below (e.g. if the root is the only participant).
-  originating_element->SetNeedsStyleRecalc(
-      kLocalStyleChange, StyleChangeReasonForTracing::Create(
-                             style_change_reason::kViewTransition));
 
   InvalidatePseudoStyle();
 
@@ -2694,7 +2699,7 @@ void ViewTransitionStyleTracker::SnapBrowserControlsToFullyShown() {
   }
 }
 
-Element* ViewTransitionStyleTracker::OriginatingElement() const {
+Element* ViewTransitionStyleTracker::Scope() const {
   return element_ ? element_.Get() : document_->documentElement();
 }
 
@@ -2737,7 +2742,7 @@ gfx::Transform ViewTransitionStyleTracker::ContainerProperties::
 }
 
 bool ViewTransitionStyleTracker::NeedsSnapshotForCapture() const {
-  auto* element = OriginatingElement();
+  auto* element = Scope();
   if (!element) {
     return false;
   }

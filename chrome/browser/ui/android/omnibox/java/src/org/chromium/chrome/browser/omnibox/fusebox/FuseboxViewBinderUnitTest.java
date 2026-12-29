@@ -9,6 +9,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
@@ -564,7 +565,8 @@ public class FuseboxViewBinderUnitTest {
         mModel.set(FuseboxProperties.POPUP_ATTACH_CURRENT_TAB_FAVICON, favicon);
         Drawable faviconDrawable =
                 ((ImageView) mPopup.mAddCurrentTab.findViewById(R.id.start_icon)).getDrawable();
-        assertNotNull(faviconDrawable);
+        assertTrue(faviconDrawable instanceof BitmapDrawable);
+        assertSame(favicon, ((BitmapDrawable) faviconDrawable).getBitmap());
 
         mModel.set(FuseboxProperties.POPUP_ATTACH_CURRENT_TAB_FAVICON, null);
         Drawable fallbackDrawable =
@@ -650,7 +652,10 @@ public class FuseboxViewBinderUnitTest {
         mModel.set(FuseboxProperties.REQUEST_TYPE_BUTTON_ICON_ID, IconResourceIds.BANANA);
         assertStartDrawable(R.drawable.create_image_24dp);
         assertNull(mViewHolder.requestType.getCompoundDrawablesRelative()[1]);
-        assertNotNull(mViewHolder.requestType.getCompoundDrawablesRelative()[2]);
+        Drawable endDrawable = mViewHolder.requestType.getCompoundDrawablesRelative()[2];
+        assertNotNull(endDrawable);
+        assertEquals(
+                R.drawable.material_ic_close_24dp, shadowOf(endDrawable).getCreatedFromResId());
         assertNull(mViewHolder.requestType.getCompoundDrawablesRelative()[3]);
 
         mModel.set(FuseboxProperties.REQUEST_TYPE_BUTTON_ICON_ID, IconResourceIds.IMAGE_CREATE);
@@ -1358,14 +1363,14 @@ public class FuseboxViewBinderUnitTest {
 
     @Test
     @EnableFeatures(OmniboxFeatureList.OMNIBOX_FUSEBOX_POPUP_VARIATIONS)
-    public void currentTabFavicon_variationsEnabled_inCarousel_scaledToCarouselSize() {
+    public void currentTabFavicon_variationsEnabled_inCarousel_iconSizedToCarousel() {
         PropertyModel model = createBottomSheetModel();
         FuseboxViewHolder viewHolder = createBottomSheetViewHolder();
         assertTrue(viewHolder.popup.mCarouselTiles.contains(viewHolder.popup.mAddCurrentTab));
 
-        model.set(
-                FuseboxProperties.POPUP_ATTACH_CURRENT_TAB_FAVICON,
-                UiUtils.createBitmap(/* size= */ 1, Color.RED));
+        Bitmap favicon = UiUtils.createBitmap(/* size= */ 1, Color.RED);
+        model.set(FuseboxProperties.POPUP_ATTACH_CURRENT_TAB_FAVICON, favicon);
+        mBinder.bind(model, viewHolder, FuseboxProperties.COLOR_SCHEME);
         mBinder.bind(model, viewHolder, FuseboxProperties.POPUP_ATTACH_CURRENT_TAB_FAVICON);
 
         ImageView icon = viewHolder.popup.mAddCurrentTab.findViewById(R.id.start_icon);
@@ -1374,8 +1379,8 @@ public class FuseboxViewBinderUnitTest {
                         .get()
                         .getResources()
                         .getDimensionPixelSize(R.dimen.fusebox_carousel_item_large_icon_size);
-        assertEquals(
-                expectedTileSize, ((BitmapDrawable) icon.getDrawable()).getBitmap().getWidth());
+        assertEquals(expectedTileSize, icon.getLayoutParams().width);
+        assertSame(favicon, ((BitmapDrawable) icon.getDrawable()).getBitmap());
     }
 
     @Test

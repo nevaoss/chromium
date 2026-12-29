@@ -54,7 +54,10 @@ if (include_js2gtest_tests) {
       "//skia",
     ]
 
-    data = [ "//ui/webui/resources/js/load_time_data_deprecated.js" ]
+    data = [
+      "//chrome/test/data/webui/chromeos/mocha_adapter.js",
+      "//ui/webui/resources/js/load_time_data_deprecated.js",
+    ]
 
     defines = [ "HAS_OUT_OF_PROC_TEST_RUNNER" ]
   }
@@ -83,6 +86,7 @@ build_webui_tests("build") {
     "mock_controller.js",
     "mock_controller.m.js",
     "mojo_webui_test_support.ts",
+    "polymer_test_util.ts",
     "test_browser_proxy.js",
     "test_util.js",
   ]

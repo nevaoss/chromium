@@ -54,7 +54,7 @@ class Disassembler {
   }
 
   Disassembler(const Disassembler&) = delete;
-  const Disassembler& operator=(const Disassembler&) = delete;
+  Disassembler& operator=(const Disassembler&) = delete;
   virtual ~Disassembler();
 
   // Returns the type of executable handled by the Disassembler.
@@ -129,6 +129,10 @@ class ReferenceGroup {
         reader_factory_(static_cast<ReaderFactory>(reader_factory)),
         writer_factory_(static_cast<WriterFactory>(writer_factory)),
         mixer_factory_(static_cast<MixerFactory>(mixer_factory)) {}
+
+  ReferenceGroup(const ReferenceGroup&) = default;
+  // `traits_` has const fields, so copy assignment can't be defaulted.
+  ReferenceGroup& operator=(const ReferenceGroup&) = delete;
 
   // Returns a reader for all references in the binary.
   // Invalidates any other writer or reader previously obtained for |disasm|.

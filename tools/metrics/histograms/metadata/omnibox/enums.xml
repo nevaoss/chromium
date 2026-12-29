@@ -26,17 +26,21 @@ chromium-metrics-reviews@google.com.
 
 <enums>
 
+<!-- LINT.IfChange(ActionInSuggestType) -->
+
 <enum name="ActionInSuggestType">
   <summary>The type of Omnibox Action in Suggest.</summary>
   <int value="0" label="Unknown"/>
   <int value="1" label="Call"/>
   <int value="2" label="Directions"/>
-  <int value="3" label="Website"/>
+  <int value="3" label="(Obsolete) Website. Removed in 2023/05."/>
   <int value="4" label="Reviews"/>
   <int value="5" label="Aim"/>
   <int value="6" label="Lens"/>
   <int value="7" label="TabSwitch"/>
 </enum>
+
+<!-- LINT.ThenChange(//components/omnibox/browser/actions/omnibox_action_in_suggest.cc:ActionInSuggestUmaType) -->
 
 <!-- LINT.IfChange(AimEligibilityRequestStatus) -->
 
@@ -337,22 +341,6 @@ chromium-metrics-reviews@google.com.
 </enum>
 
 <!-- LINT.ThenChange(//components/omnibox/browser/geolocation_header_service.h:GeolocationHeaderPrimeLocationOutcome) -->
-
-<enum name="GroupId">
-  <summary>
-    Suggestion group IDs toggled visible or hidden in the omnibox result list.
-    Reflects the omnibox::GroupId enum values for the Polaris zero-prefix
-    suggestions in //third_party/omnibox_proto/groups.proto.
-  </summary>
-  <int value="0" label="UNKNOWN (uncategorized)"/>
-  <int value="1" label="INVALID (unexpected)"/>
-  <int value="2" label="GROUP_PREVIOUS_SEARCH_RELATED"/>
-  <int value="3" label="GROUP_PREVIOUS_SEARCH_RELATED_ENTITY_CHIPS"/>
-  <int value="4" label="GROUP_TRENDS"/>
-  <int value="5" label="GROUP_TRENDS_ENTITY_CHIPS"/>
-  <int value="6" label="GROUP_RELATED_QUERIES"/>
-  <int value="7" label="GROUP_VISITED_DOC_RELATED"/>
-</enum>
 
 <!-- LINT.IfChange(MigrationMatch) -->
 
@@ -892,7 +880,7 @@ chromium-metrics-reviews@google.com.
   <int value="31" label="Manage Chrome settings"/>
   <int value="32" label="Manage Chrome downloads"/>
   <int value="33" label="View Chrome history"/>
-  <int value="34" label="Share this page"/>
+  <int value="34" label="(Obsolete) Share this page"/>
   <int value="35" label="Manage Chrome accessibility"/>
   <int value="36" label="Customize Chrome fonts"/>
   <int value="37" label="Manage Chrome themes"/>

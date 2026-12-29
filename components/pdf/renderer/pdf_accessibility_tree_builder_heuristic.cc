@@ -170,8 +170,8 @@ constexpr float kSideMarginRatio = 0.085f;
 // margins to be considered a page number.
 constexpr float kMaxPageNumberWidthRatio = 0.30f;
 
-// Maximum page area and height ratios for a form graphic to be treated as an
-// embedded figure rather than a full-page background or sidebar template.
+// Maximum page area and height ratios for a form graphic or image to be treated
+// as an embedded figure rather than a full-page background or sidebar template.
 constexpr float kMaxGraphicPageAreaRatio = 0.8f;
 constexpr float kMaxGraphicPageHeightRatio = 0.85f;
 
@@ -179,6 +179,14 @@ constexpr float kMaxGraphicPageHeightRatio = 0.85f;
 // accessibility tree. Smaller images are typically 1-pixel scanline slices or
 // decorative spacer artifacts.
 constexpr float kMinImageDimension = 5.0f;
+
+// Images with an aspect ratio at least this large are thin strips, such as
+// rules or dividers.
+constexpr float kThinStripAspectRatio = 10.0f;
+
+// Images whose longest side is under this many pixels are tiny icons, such as
+// bullets or checkboxes.
+constexpr float kTinyIconMaxDimension = 32.0f;
 
 // Font size ratio below which a run counts as substantially smaller than the
 // text beside it on the same line, such as a superscript.
@@ -766,22 +774,32 @@ std::optional<uint32_t> ComputeColors(
   return it->first;
 }
 
+// Returns whether `bounds` covers enough of the page to be a full-page
+// background or sidebar template rather than an embedded figure.
+bool CoversMostOfPage(const gfx::RectF& bounds, const gfx::RectF& page_bounds) {
+  return bounds.height() >= page_bounds.height() * kMaxGraphicPageHeightRatio ||
+         bounds.size().GetArea() >=
+             page_bounds.size().GetArea() * kMaxGraphicPageAreaRatio;
+}
+
 std::vector<chrome_pdf::AccessibilityFormGraphicInfo> FilterGraphics(
     const std::vector<chrome_pdf::AccessibilityFormGraphicInfo>& graphics,
     const gfx::RectF& page_bounds) {
   CHECK(features::IsPdfAccessibilityHeuristicEnhancementsEnabled());
-  const float max_area =
-      page_bounds.size().GetArea() * kMaxGraphicPageAreaRatio;
-  const float max_height = page_bounds.height() * kMaxGraphicPageHeightRatio;
   std::vector<chrome_pdf::AccessibilityFormGraphicInfo> filtered_graphics;
   for (const auto& graphic : graphics) {
-    // Skip full-page background templates and tall header/footer forms.
-    if (graphic.bounds.height() < max_height &&
-        graphic.bounds.size().GetArea() < max_area) {
+    if (!CoversMostOfPage(graphic.bounds, page_bounds)) {
       filtered_graphics.push_back(graphic);
     }
   }
   return filtered_graphics;
+}
+
+// Returns whether `bounds` is too small to be a real image, such as a
+// scanline slice or a decorative spacer.
+bool IsSubMinDimensionImage(const gfx::RectF& bounds) {
+  return bounds.width() < kMinImageDimension ||
+         bounds.height() < kMinImageDimension;
 }
 
 std::vector<chrome_pdf::AccessibilityImageInfo> FilterImages(
@@ -791,9 +809,7 @@ std::vector<chrome_pdf::AccessibilityImageInfo> FilterImages(
   for (const auto& image : images) {
     // Keep images that have explicit alt text or meet the minimum dimensions,
     // skipping sub-5px scanline slices and decorative spacer artifacts.
-    if (!image.alt_text.empty() ||
-        (image.bounds.width() >= kMinImageDimension &&
-         image.bounds.height() >= kMinImageDimension)) {
+    if (!image.alt_text.empty() || !IsSubMinDimensionImage(image.bounds)) {
       filtered_images.push_back(image);
     }
   }
@@ -965,6 +981,78 @@ void RecordHeaderFooterLocationHistograms(
         histogram_name,
         static_cast<int>(
             std::round(page_edge_y * 100.0f / page_properties.page_height)));
+  }
+}
+
+// Returns whether `image_bounds` contains the center of a text run in
+// `text_runs`. Checking the center skips captions that only touch the image's
+// edge. Runs with empty bounds, such as whitespace, are skipped.
+bool ImageOverlapsText(
+    const gfx::RectF& image_bounds,
+    base::span<const chrome_pdf::AccessibilityTextRunInfo> text_runs) {
+  return std::ranges::any_of(
+      text_runs, [&](const chrome_pdf::AccessibilityTextRunInfo& run) {
+        return !run.bounds.IsEmpty() &&
+               image_bounds.Contains(run.bounds.CenterPoint());
+      });
+}
+
+// Returns whether `bounds` is fully inside the top or bottom margin of the
+// page. Like headers and footers, a page too short to have margins has none.
+bool IsInHeaderOrFooterMargin(const gfx::RectF& bounds,
+                              const HeuristicPageProperties& page_properties) {
+  return page_properties.page_height >= kMinHeaderFooterPageHeight &&
+         (bounds.bottom() <= page_properties.top_margin ||
+          bounds.y() >= page_properties.bottom_page_number_margin);
+}
+
+// Returns the first trait of `image` that suggests it's not a normal figure,
+// checking the strongest signs first: whole-page images, then text drawn on
+// top, then shape, then position.
+ImageClassification ClassifyImage(
+    const chrome_pdf::AccessibilityImageInfo& image,
+    base::span<const chrome_pdf::AccessibilityTextRunInfo> text_runs,
+    const gfx::RectF& page_bounds,
+    const HeuristicPageProperties& page_properties) {
+  // Image bounds include the page's offset in the document, unlike text runs
+  // and `page_properties` margins.
+  const gfx::RectF bounds = image.bounds - page_bounds.OffsetFromOrigin();
+  if (IsSubMinDimensionImage(bounds)) {
+    CHECK(!image.alt_text.empty());
+    return ImageClassification::kSmallWithAltText;
+  }
+  if (CoversMostOfPage(bounds, page_bounds)) {
+    return ImageClassification::kFullPageBackground;
+  }
+  if (ImageOverlapsText(bounds, text_runs)) {
+    return ImageClassification::kOverlapsText;
+  }
+  const float min_side = std::min(bounds.width(), bounds.height());
+  const float max_side = std::max(bounds.width(), bounds.height());
+  if (max_side >= min_side * kThinStripAspectRatio) {
+    return ImageClassification::kThinStrip;
+  }
+  if (max_side < kTinyIconMaxDimension) {
+    return ImageClassification::kTinyIcon;
+  }
+  if (IsInHeaderOrFooterMargin(bounds, page_properties)) {
+    return ImageClassification::kInHeaderOrFooterMargin;
+  }
+  return ImageClassification::kNormalImage;
+}
+
+// Records classification histograms for the images added to a non-OCR page's
+// tree.
+void RecordHeuristicImageMetrics(
+    base::span<const chrome_pdf::AccessibilityImageInfo> images,
+    base::span<const chrome_pdf::AccessibilityTextRunInfo> text_runs,
+    const gfx::RectF& page_bounds,
+    const HeuristicPageProperties& page_properties) {
+  CHECK(features::IsPdfAccessibilityHeuristicEnhancementsEnabled());
+  for (const auto& image : images) {
+    base::UmaHistogramEnumeration(
+        "Accessibility.PdfHeuristics.ImageClassification",
+        ClassifyImage(image, text_runs, page_bounds, page_properties));
   }
 }
 
@@ -3277,6 +3365,7 @@ void PdfAccessibilityTreeBuilderHeuristic::BuildPageTree() {
     ListMarkerKind list_marker_kind;
     // If we don't have a block level node, create one.
     if (!block_node) {
+      consumed_list_marker_.reset();
       BlockLevelNodeResult result = CreateBlockLevelNode(
           text_run_index, page_properties, current_graphic);
       block_node = result.node;
@@ -3316,7 +3405,6 @@ void PdfAccessibilityTreeBuilderHeuristic::BuildPageTree() {
       }
     }
 
-    size_t marker_prefix_char_count = 0;
     if (list_marker_kind.form != ListMarkerForm::kNone) {
       CHECK(features::IsPdfAccessibilityHeuristicEnhancementsEnabled());
       gfx::RectF marker_bounds = text_run.bounds;
@@ -3324,7 +3412,8 @@ void PdfAccessibilityTreeBuilderHeuristic::BuildPageTree() {
       size_t item_start_char_index;
       if (list_marker_kind.form == ListMarkerForm::kCombined) {
         const ListMarkerPrefix prefix = GetListMarkerPrefix(run_context.chars);
-        marker_prefix_char_count = prefix.char_count;
+        consumed_list_marker_ = ConsumedListMarker{
+            .run_index = text_run_index, .chars_to_skip = prefix.char_count};
         marker_bounds.set_width(prefix.marker_width);
         item_text_x = text_run.bounds.x() +
                       GetCharsWidth(run_context.chars.first(prefix.char_count));
@@ -3336,6 +3425,8 @@ void PdfAccessibilityTreeBuilderHeuristic::BuildPageTree() {
         // Standalone markers are only classified when item text follows in
         // `next_run`.
         CHECK(run_context.next_run);
+        consumed_list_marker_ = ConsumedListMarker{
+            .run_index = text_run_index, .chars_to_skip = text_run.len};
         item_text_x = run_context.next_run->bounds.x();
         item_start_char_index =
             page_layout_.text_run_start_indices[text_run_index + 1];
@@ -3428,8 +3519,7 @@ void PdfAccessibilityTreeBuilderHeuristic::BuildPageTree() {
         current_heading_classifier = HeadingClassifier::kNone;
       }
       ui::AXNodeData* inline_text_box_node =
-          AddTextRunToNode(text_run_index, block_node, &static_text_state,
-                           marker_prefix_char_count);
+          AddTextRunToNode(text_run_index, block_node, &static_text_state);
 
       if (previous_on_line_node) {
         ConnectPreviousAndNextOnLine(previous_on_line_node,
@@ -3541,6 +3631,16 @@ void PdfAccessibilityTreeBuilderHeuristic::BuildPageTree() {
                        : nullptr;
     }
     RecordHeaderFooterLocationHistograms(block_nodes, page_properties);
+#if BUILDFLAG(ENABLE_SCREEN_AI_SERVICE)
+    // Pages OCR'd by Chrome don't add their images to the tree.
+    const bool should_record_image_metrics = !has_ocr_text;
+#else
+    constexpr bool should_record_image_metrics = true;
+#endif
+    if (should_record_image_metrics) {
+      RecordHeuristicImageMetrics(images, builder_->text_runs(), page_bounds,
+                                  page_properties);
+    }
   }
 
 #if BUILDFLAG(ENABLE_SCREEN_AI_SERVICE)
@@ -3792,21 +3892,24 @@ void PdfAccessibilityTreeBuilderHeuristic::AddListMarkerToNode(
 ui::AXNodeData* PdfAccessibilityTreeBuilderHeuristic::AddTextRunToNode(
     size_t text_run_index,
     ui::AXNodeData* parent_node,
-    StaticTextState* static_text_state,
-    size_t marker_prefix_char_count) {
+    StaticTextState* static_text_state) {
   chrome_pdf::AccessibilityTextRunInfo text_run =
       builder_->text_runs()[text_run_index];
   chrome_pdf::PageCharacterIndex page_char_index = {
       builder_->page_index(),
       builder_->text_run_start_indices()[text_run_index]};
 
-  if (marker_prefix_char_count > 0) {
+  // The list item's `kListMarker` node already has the marker text, so trim it
+  // off the item's opening run.
+  if (consumed_list_marker_.has_value() &&
+      consumed_list_marker_->run_index == text_run_index) {
     CHECK(features::IsPdfAccessibilityHeuristicEnhancementsEnabled());
-    const float prefix_width = GetCharsWidth(
-        base::span(builder_->chars())
-            .subspan(page_char_index.char_index, marker_prefix_char_count));
-    TrimTextRunPrefix(marker_prefix_char_count, prefix_width, text_run);
-    page_char_index.char_index += marker_prefix_char_count;
+    const size_t chars_to_skip = consumed_list_marker_->chars_to_skip;
+    const float prefix_width =
+        GetCharsWidth(base::span(builder_->chars())
+                          .subspan(page_char_index.char_index, chars_to_skip));
+    TrimTextRunPrefix(chars_to_skip, prefix_width, text_run);
+    page_char_index.char_index += chars_to_skip;
   }
 
   base::span<const chrome_pdf::AccessibilityCharInfo> char_span =
@@ -3893,6 +3996,14 @@ void PdfAccessibilityTreeBuilderHeuristic::AddTextToAXNode(
 
   for (size_t text_run_index = start_text_run_index;
        text_run_index <= end_text_run_index; ++text_run_index) {
+    // A standalone list marker run is already in the item's `kListMarker`
+    // node, so skip it. `AddTextRunToNode()` trims a combined run's marker.
+    if (consumed_list_marker_.has_value() &&
+        consumed_list_marker_->run_index == text_run_index &&
+        consumed_list_marker_->chars_to_skip >=
+            builder_->text_runs()[text_run_index].len) {
+      continue;
+    }
     ui::AXNodeData* inline_text_box_node =
         AddTextRunToNode(text_run_index, ax_node, &static_text_state);
 
@@ -3988,8 +4099,9 @@ bool PdfAccessibilityTreeBuilderHeuristic::AddTextToObjectNodeWithEnhancements(
                builder_->text_runs().size()) -
       1;
   if (object_end_text_run_index < *text_run_index) {
-    // The loop already passed this object's runs, so use a separate
-    // `LineHelper` to keep the outer block's line links unchanged.
+    // The loop already passed this object's runs, e.g. an inner overlapping
+    // object or one on a standalone marker run. Use a separate `LineHelper` to
+    // keep the outer block's line links unchanged.
     ui::AXNodeData* inner_previous_on_line_node = nullptr;
     LineHelper inner_line_helper(builder_->text_runs());
     AddTextToAXNode(object_text_run_index, object_end_text_run_index,

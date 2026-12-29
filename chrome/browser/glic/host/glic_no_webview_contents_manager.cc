@@ -26,6 +26,7 @@
 #include "chrome/browser/glic/host/glic_pwc_permission_delegate.h"
 #include "chrome/browser/glic/host/glic_pwc_policy_delegate.h"
 #include "chrome/browser/glic/host/glic_theme_util.h"
+#include "chrome/browser/glic/host/glic_web_client_manager.h"
 #include "chrome/browser/glic/host/glic_web_contents_manager.h"
 #include "chrome/browser/glic/host/guest_source.h"
 #include "chrome/browser/glic/host/guest_util.h"
@@ -54,6 +55,7 @@
 #include "content/public/browser/site_instance.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_ui.h"
+#include "third_party/blink/public/common/input/web_input_event.h"
 #include "ui/base/mojom/window_open_disposition.mojom.h"
 #include "ui/base/page_transition_types.h"
 
@@ -484,11 +486,6 @@ void GlicNoWebviewContentsManager::OverlayContentsManager::SetVisibility(
   }
 }
 
-const gfx::Size&
-GlicNoWebviewContentsManager::OverlayContentsManager::cached_size() const {
-  return cached_size_;
-}
-
 bool GlicNoWebviewContentsManager::OverlayContentsManager::ShouldReloadOnShow()
     const {
   if (IsCrashed()) {
@@ -532,9 +529,15 @@ void GlicNoWebviewContentsManager::OverlayContentsManager::
   if (size.IsEmpty()) {
     return;
   }
-  cached_size_ = size;
   owner_->cached_overlay_size_ = size;
   owner_->ApplySizeToGuest();
+}
+
+void GlicNoWebviewContentsManager::OverlayContentsManager::
+    DidGetUserInteraction(const blink::WebInputEvent& event) {
+  if (owner_->host_ && IsDirectPanelInteractionEvent(event)) {
+    owner_->host_->OnPanelUserInteraction();
+  }
 }
 
 void GlicNoWebviewContentsManager::OverlayContentsManager::OnRetryClicked() {
@@ -725,10 +728,6 @@ GlicNoWebviewContentsManager::~GlicNoWebviewContentsManager() {
     actor::StopOffscreenRenderingForWebContents(guest_contents());
   }
 #endif
-}
-
-content::WebContents* GlicNoWebviewContentsManager::webui_contents() const {
-  return overlay_contents();
 }
 
 content::WebContents* GlicNoWebviewContentsManager::guest_contents() const {
@@ -1060,8 +1059,7 @@ void GlicNoWebviewContentsManager::OnGuestMainPageLoaded() {
 void GlicNoWebviewContentsManager::OnGuestNavigated(
     const GURL& url,
     bool is_api_allowed,
-    mojom::GuestPageType page_type,
-    bool is_initial_commit) {
+    mojom::GuestPageType page_type) {
   StopGuestBootstrap();
   guest_main_page_loaded_.Set(false);
 
@@ -1094,7 +1092,7 @@ void GlicNoWebviewContentsManager::OnGuestNavigated(
     case mojom::GuestPageType::kOriginBlocked:
       guest_state_.Set(GuestState::kLoading);
       SetErrorState(mojom::ErrorPanelType::kError,
-                    ClientLoadErrorReason::kGuestOriginBlocked);
+                    GetGuestOriginBlockedReason(url, profile_));
       break;
     case mojom::GuestPageType::kSignInRequired:
       guest_state_.Set(GuestState::kLoading);
@@ -1498,8 +1496,17 @@ void GlicNoWebviewContentsManager::OnLoadingTimeout() {
 }
 
 void GlicNoWebviewContentsManager::OnHibernationTimerExpired() {
-  if (host_ && !host_->IsWebClientConnected()) {
-    host_->Hibernate();
+  if (!host_ || host_->IsWebClientConnected()) {
+    return;
+  }
+  // Route through the instance so eligibility stays unified, any active
+  // embedder is deactivated, and in-flight show-only invocations are cancelled
+  // rather than stranded. May destroy `this` when it returns true.
+  if (!host_->instance_delegate().HibernateIfEligible()) {
+    unconnected_hibernation_timer_.Start(
+        FROM_HERE,
+        std::max(kHibernateDisconnectedClientDelay, GetMaxLoadingTime()), this,
+        &GlicNoWebviewContentsManager::OnHibernationTimerExpired);
   }
 }
 

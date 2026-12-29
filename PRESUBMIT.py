@@ -794,17 +794,17 @@ _BANNED_CPP_FUNCTIONS: Sequence[BanRule] = (
         (),
     ),
     BanRule(
-        '\brand\b',
+        r'/\brand\s*\(\s*\)|&\s*(std::)?rand\b',
         (
             'Use base/rand_util.h instead of rand(). The result of rand() is',
             'based on a global random seed, which can be fully deterministic,',
             'instead of random, if called at a specific time during startup.',
         ),
         True,
-        (),
+        [_THIRD_PARTY_EXCEPT_BLINK],  # Not an error in third_party folders.
     ),
     BanRule(
-        '\bstd::aligned_(storage|union)\b',
+        r'/\bstd::aligned_(storage|union)\b',
         (
             'std::aligned_storage and std::aligned_union are deprecated in',
             'C++23. Use an aligned char array instead.',
@@ -998,7 +998,7 @@ _BANNED_CPP_FUNCTIONS: Sequence[BanRule] = (
         ],
     ),
     BanRule(
-        r'/\b(absl,std)::bind_front\b',
+        r'/\b(absl|std)::bind_front\b',
         (
             '{absl,std}::bind_front() are banned. Use base::Bind{Once,Repeating}() '
             'instead.',
@@ -1206,7 +1206,7 @@ _BANNED_CPP_FUNCTIONS: Sequence[BanRule] = (
             r'base/tracing/perfetto_task_runner\.h',
             # Needed for interop with the third-party nearby library type
             # location::nearby::connections::ResultCallback.
-            r'chrome/services/sharing/nearby/nearby_connections_conversions\.cc'
+            r'chrome/services/sharing/nearby/nearby_connections_conversions\.cc',
             # Needed for interop with the internal libassistant library.
             r'chromeos/ash/services/libassistant/callback_utils\.h',
             # Needed for interop with Fuchsia fidl APIs.
@@ -1393,11 +1393,20 @@ _BANNED_CPP_FUNCTIONS: Sequence[BanRule] = (
         [_THIRD_PARTY_EXCEPT_BLINK],  # Don't warn in third_party folders.
     ),
     BanRule(
-        pattern=r'/std::views::(?!(?:reverse|zip|as_rvalue)\b)\w+|std::views(?!\s*::)',
+        pattern=(
+            r'/std::views::(?!(?:reverse|transform|enumerate|'
+            r'zip|zip_transform|adjacent|pairwise|adjacent_transform|'
+            r'pairwise_transform|elements|keys|values|as_rvalue|common|'
+            r'empty|single|iota|repeat)'
+            r'\b)\w+|std::views(?!\s*::)'
+        ),
         explanation=(
-            'Use of std::views is banned in Chrome (except std::views::reverse, '
-            'std::views::zip, and std::views::as_rvalue). If you need this '
-            'functionality, please contact cxx@chromium.org.',
+            'Use of std::views is banned in Chrome, except for the stateless '
+            'adaptors reverse, transform, enumerate, zip, '
+            'zip_transform, adjacent, pairwise, adjacent_transform, '
+            'pairwise_transform, elements, keys, values, as_rvalue and common, '
+            'and the stateless factories empty, single, iota and repeat. '
+            'If you need this functionality, please contact cxx@chromium.org.',
         ),
         treat_as_error=True,
         excluded_paths=[
@@ -1577,14 +1586,47 @@ _BANNED_CPP_FUNCTIONS: Sequence[BanRule] = (
                 # Views
                 'subrange',
                 'subrange_kind',
+                # Range factories
+                'empty_view',
+                'single_view',
+                'iota_view',
+                'repeat_view',
+                'views::empty',
+                'views::single',
+                'views::iota',
+                'views::repeat',
+                # Banned: Other range factories (istream)
+                # Range adaptors
                 'reverse_view',
+                'transform_view',
+                'enumerate_view',
                 'zip_view',
+                'zip_transform_view',
+                'adjacent_view',
+                'adjacent_transform_view',
+                'elements_view',
+                'keys_view',
+                'values_view',
                 'as_rvalue_view',
+                'common_view',
                 'views::reverse',
+                'views::transform',
+                'views::enumerate',
                 'views::zip',
+                'views::zip_transform',
+                'views::adjacent',
+                'views::pairwise',
+                'views::adjacent_transform',
+                'views::pairwise_transform',
+                'views::elements',
+                'views::keys',
+                'views::values',
                 'views::as_rvalue',
-                # Banned: Range factories
-                # Banned: Range adaptors
+                'views::common',
+                # Banned: Other range adaptors
+                # TODO(crbug.com/493534962): Allow `take` and `drop` once
+                # libc++ hardens them against negative counts:
+                # https://github.com/llvm/llvm-project/pull/234068
                 # Incidentally listed on
                 # https://en.cppreference.com/w/cpp/header/ranges:
                 'enable_borrowed_range',
@@ -1745,9 +1787,12 @@ _BANNED_CPP_FUNCTIONS: Sequence[BanRule] = (
         )
         + r')\b)\w+',
         explanation=(
-            'Use of range views and associated helpers is banned in Chrome '
-            '(except reverse_view, zip_view, as_rvalue_view, and views:: '
-            'helpers reverse, zip, as_rvalue). If you need this '
+            'Use of range views and associated helpers is banned in Chrome, '
+            'except for the stateless adaptors (reverse, transform, '
+            'enumerate, zip, zip_transform, adjacent, pairwise, '
+            'adjacent_transform, pairwise_transform, elements, keys, values, '
+            'as_rvalue, common), the stateless factories (empty, single, '
+            'iota, repeat) and their *_view types. If you need this '
             'functionality, please contact cxx@chromium.org.',
         ),
         treat_as_error=True,
@@ -2224,7 +2269,7 @@ _BANNED_CPP_FUNCTIONS: Sequence[BanRule] = (
         True,
         # This fuzzing framework is a standalone open source project and
         # cannot rely on Chromium base.
-        (r'third_party/centipede'),
+        (r'third_party/centipede',),
     ),
     BanRule(
         r'TopDocument()',
@@ -3040,6 +3085,7 @@ _GENERIC_PYDEPS_FILES = [
     'tools/grit/grit.pydeps',
     'tools/grit/pak_util.pydeps',
     'tools/grit/preprocess_if_expr.pydeps',
+    'tools/json_schema_compiler/compiler.pydeps',
     "tools/metrics/histograms/generate_allowlist_from_histograms_file.pydeps",
     'tools/perf/process_perf_results.pydeps',
     'tools/pgo/generate_profile.pydeps',
@@ -3627,6 +3673,62 @@ def CheckNoUpstreamDepsOnClank(input_api, output_api):
         return [output_api.PresubmitPromptOrNotify(error_message, problems)]
     else:
         return []
+
+
+def CheckNoWholeChromeTestData(input_api, output_api):
+    """Prevents adding //chrome/test/data/ or webui/ as a whole in GN files.
+
+    Adding the entire //chrome/test/data/ (or //chrome/test/data/webui/)
+    directory to `data` causes `gn analyze` to run unrelated tests whenever
+    platform-specific WebUI test files under chrome/test/data/webui/ change.
+    """
+    if not _HasGnFiles(input_api):
+        return []
+
+    def _StripComment(line):
+        in_string = False
+        escaped = False
+        for i, c in enumerate(line):
+            if escaped:
+                escaped = False
+            elif c == '\\':
+                escaped = True
+            elif c == '"':
+                in_string = not in_string
+            elif c == '#' and not in_string:
+                return line[:i]
+        return line
+
+    violations = []
+    for f in input_api.AffectedFiles(include_deletes=False):
+        local_path = f.LocalPath().replace('\\', '/')
+        if not local_path.endswith(('.gn', '.gni')):
+            continue
+        disallowed = {'//chrome/test/data/', '//chrome/test/data'}
+        if local_path == 'chrome/test/BUILD.gn':
+            disallowed.add('data/')
+        elif local_path == 'chrome/test/data/BUILD.gn':
+            disallowed.update({'webui/', 'webui'})
+
+        for line_num, line in f.ChangedContents():
+            code = _StripComment(line)
+            for token in input_api.re.findall(r'"([^"]*)"', code):
+                if token in disallowed:
+                    violations.append(f'{local_path}:{line_num}: "{token}"')
+
+    if not violations:
+        return []
+    return [
+        output_api.PresubmitError(
+            'Do not add "//chrome/test/data/" (or "data/" / "webui/") as a '
+            'whole in GN files. Doing so causes `gn analyze` to run unrelated '
+            'tests when chrome/test/data/webui/ files change. List only the '
+            'specific files or subdirectories needed in `data` (or use '
+            '//chrome/test/data:test_data_without_webui for desktop '
+            'mega-targets).',
+            items=sorted(violations),
+        )
+    ]
 
 
 def CheckNoProductionCodeUsingTestOnlyFunctions(input_api, output_api):
@@ -5236,7 +5338,6 @@ def CheckSpamLogging(input_api, output_api):
             r'^content/app/aperitif_mac\.cc$',
             # TODO(peter): Remove exception. https://crbug.com/534537
             r'^content/browser/notifications/notification_event_dispatcher_impl\.cc$',
-            r'^content/common/gpu/client/gl_helper_benchmark\.cc$',
             r'^courgette/courgette_minimal_tool\.cc$',
             r'^courgette/courgette_tool\.cc$',
             r'^extensions/renderer/logging_native_handler\.cc$',

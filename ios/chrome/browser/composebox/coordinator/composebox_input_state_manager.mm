@@ -121,9 +121,12 @@ ComposeboxUIConfig* ServerUIConfigFromInputState(
     NSString* chipLabel = base::SysUTF8ToNSString(tool_config.chip_label());
     NSString* hintText = base::SysUTF8ToNSString(tool_config.hint_text());
     UIImage* icon = nil;
+    UIImage* chip_icon = nil;
     if (tool_config.has_icon() && tool_config.icon().has_icon_id()) {
-      icon = ImageForIconResourceId(tool_config.icon().icon_id(),
-                                    kSymbolActionPointSize);
+      omnibox::IconResourceIds icon_id = tool_config.icon().icon_id();
+      icon = ImageForIconResourceId(icon_id, kSymbolActionPointSize);
+      chip_icon =
+          ImageForIconResourceId(icon_id, kComposeboxToolChipIconPointSize);
     }
     std::optional<ComposeboxMode> mode = ModeForToolMode(tool_config.tool());
     if (mode) {
@@ -131,7 +134,8 @@ ComposeboxUIConfig* ServerUIConfigFromInputState(
           [[ComposeboxItemUIConfig alloc] initWithMenuLabel:menuLabel
                                                   chipLabel:chipLabel
                                                    hintText:hintText
-                                                       icon:icon];
+                                                       icon:icon
+                                                   chipIcon:chip_icon];
     }
   }
 
@@ -570,8 +574,10 @@ omnibox::InputType InputTypeForItemType(ComposeboxInputItemType item_type) {
   state.activeTool = ComposeboxModeForToolMode(self.activeToolMode);
   state.defaultToolActive = self.activeToolMode == [self defaultToolMode];
   state.hasAttachments = self.items && !self.items.empty;
+  state.willFulfillInAIM = [self willFulfillInAIM];
 
   _cachedUIConfig.hasAttachments = state.hasAttachments;
+  _cachedUIConfig.willFulfillInAIM = state.willFulfillInAIM;
   _cachedUIConfig.defaultSearchEngineName = [self defaultSearchEngineName];
   state.uiConfig = _cachedUIConfig;
 

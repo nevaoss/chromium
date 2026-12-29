@@ -394,7 +394,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Prefetch.PrefetchContainer.InitialEligibilityToPrefetchStarted.{TriggerTypeAndEagerness}"
-    units="ms" expires_after="2027-04-04">
+    units="ms" expires_after="2027-06-06">
   <owner>taiyo@chromium.org</owner>
   <owner>kenoss@chromium.org</owner>
   <owner>chrome-loading@chromium.org</owner>
@@ -536,7 +536,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Prefetch.PrefetchContainer.PrefetchStartedToPrefetchCompletedSuccessfully.{TriggerTypeAndEagerness}"
-    units="ms" expires_after="2027-04-04">
+    units="ms" expires_after="2027-06-06">
   <owner>taiyo@chromium.org</owner>
   <owner>kenoss@chromium.org</owner>
   <owner>chrome-loading@chromium.org</owner>
@@ -556,7 +556,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Prefetch.PrefetchContainer.PrefetchStartedToURLRequestStarted.{TriggerTypeAndEagerness}"
-    units="ms" expires_after="2027-04-04">
+    units="ms" expires_after="2027-06-06">
   <owner>taiyo@chromium.org</owner>
   <owner>kenoss@chromium.org</owner>
   <owner>chrome-loading@chromium.org</owner>
@@ -896,18 +896,6 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram
-    name="PrefetchProxy.CanaryChecker.CacheEntryAge.{PrefetchProxyCanaryCheckerClient}"
-    units="hours" expires_after="2025-04-27">
-  <owner>kouhei@chromium.org</owner>
-  <owner>chrome-loading@chromium.org</owner>
-  <summary>
-    How old a cached probe result was when it was used, in hours.
-  </summary>
-  <token key="PrefetchProxyCanaryCheckerClient"
-      variants="PrefetchProxyCanaryCheckerClient"/>
-</histogram>
-
-<histogram
     name="PrefetchProxy.CanaryChecker.CacheLookupResult.{PrefetchProxyCanaryCheckerClient}"
     enum="CanaryCheckLookupResult" expires_after="2026-03-15">
   <owner>kouhei@chromium.org</owner>
@@ -1078,19 +1066,6 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="PrefetchProxy.Proxy.Fallback.NetError" enum="NetErrorCodes"
-    expires_after="2025-03-01">
-  <owner>kouhei@chromium.org</owner>
-  <owner>chrome-loading@chromium.org</owner>
-  <summary>
-    Records the Net Error encountered when Chrome did a fallback from the
-    prefetch proxy. Recorded only on fallbacks.
-
-    Warning: this histogram was expired from 2024-04-25 to 2024-10-11; data may
-    be missing.
-  </summary>
-</histogram>
-
 <histogram name="PrefetchProxy.Proxy.RespCode" enum="HttpResponseCode"
     expires_after="2027-05-23">
   <owner>kouhei@chromium.org</owner>
@@ -1102,18 +1077,6 @@ chromium-metrics-reviews@google.com.
     Records the HTTP response code encountered when connecting to the prefetch
     proxy CONNECT tunnel. Recorded every time Chrome gets CONNECT tunnel
     response headers.
-  </summary>
-</histogram>
-
-<histogram name="PrefetchProxy.Redirect.NetworkContextStateTransition"
-    enum="PrefetchRedirectNetworkContextTransition" expires_after="2025-05-11">
-  <owner>kouhei@chromium.org</owner>
-  <owner>chrome-loading@chromium.org</owner>
-  <summary>
-    The network context transition required to handle a redirect while
-    prefetching. Prefetches require an isolated network context if user data
-    cannot be included in the prefetch. Otherwise the prefetch is made in the
-    default network context. This histogram is recorded for every redirect.
   </summary>
 </histogram>
 

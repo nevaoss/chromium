@@ -44,6 +44,7 @@
 #include "base/strings/stringprintf.h"
 #include "base/synchronization/lock_impl.h"
 #include "base/synchronization/lock_metrics_recorder.h"
+#include "base/synchronization/lock_metrics_recorder_tags.h"
 #include "base/system/sys_info.h"
 #include "base/task/common/task_annotator.h"
 #include "base/task/single_thread_task_runner.h"
@@ -141,6 +142,8 @@ BootloaderOverride GetBootloaderOverride() {
 // first attempt. This is based on the insight that processes often don't live
 // paste this minute.
 constexpr base::TimeDelta kFirstPAPurgeOrReclaimDelay = base::Minutes(1);
+
+DEFINE_LOCK_METRIC_TAG(kPartitionAllocLockMetricTag, "PartitionAllocLock");
 
 #if PA_BUILDFLAG(USE_PARTITION_ALLOC_AS_MALLOC)
 // Only tolerate up to |total_size_of_committed_pages >>
@@ -315,7 +318,7 @@ void MemoryReclaimerSupport::MaybeScheduleTask(TimeDelta delay) {
 }
 
 const LockMetricTagList& GetPartitionAllocLockMetricTagList() {
-  static constexpr LockMetricTagList tags{LockMetricTag("PartitionAllocLock")};
+  static constexpr LockMetricTagList tags{kPartitionAllocLockMetricTag};
   return tags;
 }
 
@@ -1380,11 +1383,6 @@ void PartitionAllocSupport::ReconfigureAfterFeatureListInit(
     }
 #endif  // BUILDFLAG(IS_APPLE)
   }
-#if BUILDFLAG(IS_APPLE)
-  else {
-    partition_alloc::internal::DisableMemoryTaggingForApple();
-  }
-#endif  // BUILDFLAG(IS_APPLE)
 #endif  // PA_BUILDFLAG(HAS_MEMORY_TAGGING)
 
   allocator_shim::ConfigurePartitions(

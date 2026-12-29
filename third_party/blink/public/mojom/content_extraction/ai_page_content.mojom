@@ -575,6 +575,14 @@ enum AIPageContentRedactionDecision {
   kRedacted_CustomPassword_JS,
 };
 
+// Explicit `aria-autocomplete` attribute values for a form control.
+enum AIPageContentAriaAutocomplete {
+  kNone,
+  kInline,
+  kList,
+  kBoth,
+};
+
 struct AIPageContentFormControlData {
   // The type of control for this form field.
   FormControlType form_control_type;
@@ -600,6 +608,37 @@ struct AIPageContentFormControlData {
   // Whether the field is read-only.
   bool is_readonly;
 
+  // Whether an `<input>` is associated with a `<datalist>` element.
+  bool has_datalist;
+
+  // Explicit `aria-autocomplete` attribute value if specified on the control.
+  AIPageContentAriaAutocomplete? aria_autocomplete;
+};
+
+// Numeric range bounds, step granularity, and current value metadata shared
+// across native `<input type="range">`, `<input type="number">`, and ARIA range
+// widgets (`slider`, `spinbutton`, `progressbar`, `meter`, `scrollbar`). All
+// populated values are finite; non-finite values are never emitted.
+struct AIPageContentRangeData {
+  // Minimum bound (`min` or `aria-valuemin`). Null when omitted or non-finite
+  // (e.g. unbounded `<input type="number">` or unannotated ARIA range widgets).
+  double? min_value;
+
+  // Maximum bound (`max` or `aria-valuemax`). Null when omitted or non-finite
+  // (e.g. unbounded `<input type="number">` or unannotated ARIA range widgets).
+  double? max_value;
+
+  // Numeric current value (`aria-valuenow`, or finite unredacted numeric
+  // value for `<input type="range">` / `<input type="number">`). Null when
+  // omitted, non-finite, or redacted. Can differ from
+  // `AIPageContentFormControlData.field_value` when `aria-valuetext` is set
+  // (e.g. `"Monday"` in `field_value` vs. `1.0` here).
+  double? current_value;
+
+  // Strictly positive (`> 0`) numeric step increment for `<input type="range">`
+  // and `<input type="number">`. Null when `step="any"` or for ARIA range
+  // widgets.
+  double? step;
 };
 
 struct AIPageContentAttributes {
@@ -674,6 +713,11 @@ struct AIPageContentAttributes {
   // Indicates whether the contents of this element have been determined to be
   // an ad.
   bool is_ad_related;
+
+  // Range bounds, step, and value metadata for native `<input type="range">`,
+  // `<input type="number">`, and ARIA range widgets. Null for non-range
+  // elements or when none of the `AIPageContentRangeData` fields are populated.
+  AIPageContentRangeData? range_data;
 };
 
 // A semantic chunk of information on a page. It can represent text, structured

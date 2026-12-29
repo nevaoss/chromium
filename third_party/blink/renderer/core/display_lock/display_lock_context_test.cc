@@ -1743,10 +1743,8 @@ TEST_F(DisplayLockContextTest, AncestorAllowedTouchAction) {
   CommitElement(*locked_element, false);
   UnlockImmediate(locked_element->GetDisplayLockContext());
 
-  if (RuntimeEnabledFeatures::ClearDisplayLockPrePaintFlagsEnabled()) {
-    EXPECT_FALSE(
-        IsContextDirtyForPrePaint(locked_object->GetDisplayLockContext()));
-  }
+  EXPECT_FALSE(
+      IsContextDirtyForPrePaint(locked_object->GetDisplayLockContext()));
   EXPECT_TRUE(locked_object->ShouldCheckForPaintInvalidation());
 
   EXPECT_FALSE(EffectiveAllowedTouchActionChanged(*ancestor_object));
@@ -2026,10 +2024,6 @@ TEST_F(DisplayLockContextTest, AncestorWheelEventHandler) {
   CommitElement(*locked_element, false);
   UnlockImmediate(locked_element->GetDisplayLockContext());
 
-  if (RuntimeEnabledFeatures::ClearDisplayLockPrePaintFlagsEnabled()) {
-    EXPECT_FALSE(
-        IsContextDirtyForPrePaint(locked_object->GetDisplayLockContext()));
-  }
   EXPECT_FALSE(
       IsContextDirtyForPrePaint(locked_object->GetDisplayLockContext()));
   EXPECT_TRUE(locked_object->ShouldCheckForPaintInvalidation());
@@ -2310,6 +2304,64 @@ TEST_F(DisplayLockContextTest, DescendantNeedsPaintPropertyUpdateBlocked) {
   EXPECT_FALSE(descendant_object->DescendantNeedsPaintPropertyUpdate());
   EXPECT_FALSE(locked_object->DescendantNeedsPaintPropertyUpdate());
   EXPECT_FALSE(handler_object->DescendantNeedsPaintPropertyUpdate());
+}
+
+TEST_F(DisplayLockContextTest, PrePaintDirtyStatePropagatedAcrossOuterLock) {
+  SetHtmlInnerHTML(R"HTML(
+    <style>
+      #outer, #inner { contain: strict; width: 100px; height: 100px; }
+    </style>
+    <div id="outer">
+      <div id="inner"></div>
+    </div>
+  )HTML");
+
+  auto* outer = GetDocument().getElementById(AtomicString("outer"));
+  auto* inner = GetDocument().getElementById(AtomicString("inner"));
+
+  // Lock #inner (activatable) and clear its compositing-flag re-arm, then
+  // trigger a piercing subtree paint property update that stops at #inner.
+  LockElement(*inner, true);
+  {
+    auto forced_scope = GetDocument()
+                            .GetDisplayLockDocumentState()
+                            .GetScopedForceActivatableLocks();
+    UpdateAllLifecyclePhasesForTest();
+  }
+  GetDocument().body()->setAttribute(
+      html_names::kStyleAttr, AtomicString("transform-style: preserve-3d"));
+  UpdateAllLifecyclePhasesForTest();
+  EXPECT_EQ(inner->GetLayoutObject()->SubtreePaintPropertyUpdateReasons(),
+            static_cast<unsigned>(
+                SubtreePaintPropertyUpdateReason::kPreviouslySkipped));
+
+  // Lock #outer (non-activatable) and clear its compositing-flag re-arm, then
+  // force activatable locks so #inner propagates its pre-paint dirty state
+  // while #outer remains blocked.
+  LockElement(*outer, false);
+  {
+    auto force_outer = GetScopedForcedUpdate(
+        outer, DisplayLockContext::ForcedPhase::kPrePaint, true);
+    UpdateAllLifecyclePhasesForTest();
+  }
+  {
+    auto forced_scope = GetDocument()
+                            .GetDisplayLockDocumentState()
+                            .GetScopedForceActivatableLocks();
+    UpdateAllLifecyclePhasesForTest();
+  }
+
+  // #outer must retain DescendantShouldCheckLayoutForPaintInvalidation() across
+  // the blocked walk so that forcing #outer open during a context-less PrePaint
+  // walk does not trip CheckTreeBuilderContextState DCHECKs on #inner.
+  EXPECT_TRUE(outer->GetLayoutObject()
+                  ->DescendantShouldCheckLayoutForPaintInvalidation());
+  {
+    auto force_outer = GetScopedForcedUpdate(
+        outer, DisplayLockContext::ForcedPhase::kPrePaint, true);
+    GetDocument().GetLayoutView()->MarkBlockingWheelEventHandlerChanged();
+    UpdateAllLifecyclePhasesForTest();
+  }
 }
 
 class DisplayLockContextRenderingTest : public RenderingTest {
@@ -4150,7 +4202,7 @@ class ContainerTimingDisplayLockContextTest : public DisplayLockContextTest {
  public:
   ContainerTimingPaintAttributionTracker* GetTracker() {
     return ContainerTiming::From(*GetDocument().domWindow())
-        .PaintAttributionTracker();
+        ->PaintAttributionTracker();
   }
 
  private:
@@ -5579,7 +5631,7 @@ TEST_F(DisplayLockContextTest,
   slot_host->GetShadowRoot()->AppendChild(
       GetDocument().CreateRawElement(html_names::kSlotTag));
   {
-    SlotAssignmentRecalcForbiddenScope forbid(GetDocument());
+    SlotAssignmentRecalcForbiddenScope forbid;
     GetDocument().AddToTopLayer(pop);
   }
   ASSERT_FALSE(SubtreeHasTopLayerElement(lock->GetDisplayLockContext()));
@@ -5608,7 +5660,7 @@ TEST_F(DisplayLockContextTest,
   UpdateAllLifecyclePhasesForTest();
 
   pop->setAttribute(html_names::kSlotAttr, AtomicString("other"));
-  SlotAssignmentRecalcForbiddenScope forbid(GetDocument());
+  SlotAssignmentRecalcForbiddenScope forbid;
   GetDocument()
       .GetDisplayLockDocumentState()
       .UpdateTopLayerElementAncestorLocks();
@@ -5650,7 +5702,7 @@ TEST_F(DisplayLockContextTest,
   child->SetInlineStyleProperty(CSSPropertyID::kColor, "green");
   pop->setAttribute(html_names::kSlotAttr, AtomicString("locked"));
   {
-    SlotAssignmentRecalcForbiddenScope forbid(GetDocument());
+    SlotAssignmentRecalcForbiddenScope forbid;
     GetDocument().AddToTopLayer(pop);
   }
   ASSERT_FALSE(SubtreeHasTopLayerElement(lock->GetDisplayLockContext()));
@@ -6347,6 +6399,132 @@ TEST_F(DisplayLockContextTest,
   ASSERT_FALSE(outer->GetLayoutObject()->NeedsLayout());
 
   EXPECT_EQ(target->offsetWidthForBinding(), 100);
+}
+
+TEST_F(DisplayLockContextTest,
+       ForceAlreadyDirtyLockWithNewDirtyChildUnderDirtyParent) {
+  ResizeAndFocus();
+  SetHtmlInnerHTML(R"HTML(
+    <style>
+      .on #target { color: rgb(0, 128, 0); }
+      #locked { content-visibility: hidden; }
+    </style>
+    <div id="ancestor">
+      <div id="parent">
+        <div id="locked">
+          <div id="middle">
+            <div id="target">e</div>
+            <div id="dirty_child">f</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )HTML");
+  UpdateAllLifecyclePhasesForTest();
+
+  auto* ancestor = GetDocument().getElementById(AtomicString("ancestor"));
+  auto* parent = GetDocument().getElementById(AtomicString("parent"));
+  auto* locked = GetDocument().getElementById(AtomicString("locked"));
+  auto* target = GetDocument().getElementById(AtomicString("target"));
+  auto* dirty_child = DynamicTo<HTMLElement>(
+      GetDocument().getElementById(AtomicString("dirty_child")));
+  ASSERT_TRUE(ancestor && parent && locked && target && dirty_child);
+
+  dirty_child->offsetWidthForBinding();
+  UpdateAllLifecyclePhasesForTest();
+
+  // Dirty #parent and #locked before #locked acquires ChildNeedsStyleRecalc(),
+  // then dirty #dirty_child and arm a pending invalidation on #target. Forcing
+  // #locked must still promote #parent's single root even though #locked
+  // already needed style recalc.
+  parent->SetInlineStyleProperty(CSSPropertyID::kColor, "rgb(0, 0, 255)");
+  locked->SetInlineStyleProperty(CSSPropertyID::kOutlineWidth, "3px");
+  dirty_child->SetInlineStyleProperty(CSSPropertyID::kColor, "rgb(255, 0, 0)");
+  ancestor->classList().Add(AtomicString("on"));
+
+  {
+    auto scope = GetScopedForcedUpdate(
+        dirty_child, DisplayLockContext::ForcedPhase::kStyleAndLayoutTree);
+    GetDocument().UpdateStyleAndLayoutTree();
+  }
+
+  EXPECT_FALSE(parent->NeedsStyleRecalc());
+  EXPECT_FALSE(locked->NeedsStyleRecalc());
+  EXPECT_EQ(
+      parent->GetComputedStyle()->VisitedDependentColor(GetCSSPropertyColor()),
+      Color::FromRGB(0, 0, 255));
+  EXPECT_EQ(
+      target->GetComputedStyle()->VisitedDependentColor(GetCSSPropertyColor()),
+      Color::FromRGB(0, 128, 0));
+}
+
+TEST_F(DisplayLockContextTest, MoveBeforePreservesLockedElement) {
+  ResizeAndFocus();
+  SetHtmlInnerHTML(R"HTML(
+    <div id="parent1">
+      <div id="lock" style="content-visibility: hidden">a</div>
+    </div>
+    <div id="parent2"></div>
+  )HTML");
+  UpdateAllLifecyclePhasesForTest();
+
+  auto* parent2 = GetDocument().getElementById(AtomicString("parent2"));
+  auto* lock = GetDocument().getElementById(AtomicString("lock"));
+  ASSERT_TRUE(parent2 && lock);
+  ASSERT_TRUE(lock->GetDisplayLockContext()->IsLocked());
+
+  parent2->moveBefore(lock, nullptr, ASSERT_NO_EXCEPTION);
+  UpdateAllLifecyclePhasesForTest();
+  EXPECT_TRUE(lock->GetDisplayLockContext()->IsLocked());
+}
+
+TEST_F(DisplayLockContextTest, ForceUnlockPreservesRequestedState) {
+  ResizeAndFocus();
+  SetHtmlInnerHTML(R"HTML(
+    <style>
+      #target {
+        display: inline;
+        content-visibility: hidden;
+      }
+      #target.block {
+        display: block;
+      }
+    </style>
+    <div id="target"><span id="child">text</span></div>
+  )HTML");
+
+  auto* target = GetDocument().getElementById(AtomicString("target"));
+  auto* child = GetDocument().getElementById(AtomicString("child"));
+  auto* context = target->GetDisplayLockContext();
+  ASSERT_TRUE(context);
+  EXPECT_FALSE(context->IsLocked());
+  EXPECT_TRUE(context->IsForceUnlocked());
+  EXPECT_EQ(context->GetState(), EContentVisibility::kHidden);
+  EXPECT_FALSE(target->GetComputedStyle()->SkipsContents());
+  EXPECT_TRUE(child->GetComputedStyle());
+
+  // Becoming eligible clears force-unlock, locks, and sets `SkipsContents`.
+  target->classList().Add(AtomicString("block"));
+  UpdateAllLifecyclePhasesForTest();
+  EXPECT_TRUE(context->IsLocked());
+  EXPECT_FALSE(context->IsForceUnlocked());
+  EXPECT_EQ(context->GetState(), EContentVisibility::kHidden);
+  EXPECT_TRUE(target->GetComputedStyle()->SkipsContents());
+
+  // Becoming ineligible again sets force-unlock while preserving `state_`, and
+  // switching to `content-visibility: visible` clears force-unlock.
+  target->classList().Remove(AtomicString("block"));
+  UpdateAllLifecyclePhasesForTest();
+  EXPECT_FALSE(context->IsLocked());
+  EXPECT_TRUE(context->IsForceUnlocked());
+  EXPECT_EQ(context->GetState(), EContentVisibility::kHidden);
+  EXPECT_FALSE(target->GetComputedStyle()->SkipsContents());
+
+  target->SetInlineStyleProperty(CSSPropertyID::kContentVisibility, "visible");
+  UpdateAllLifecyclePhasesForTest();
+  EXPECT_FALSE(context->IsLocked());
+  EXPECT_FALSE(context->IsForceUnlocked());
+  EXPECT_EQ(context->GetState(), EContentVisibility::kVisible);
 }
 
 }  // namespace blink

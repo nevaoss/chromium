@@ -3,7 +3,6 @@
 // found in the LICENSE file.
 import 'chrome://resources/cr_components/composebox/icons.html.js';
 import 'chrome://resources/cr_elements/cr_icon/cr_icon.js';
-import 'chrome://resources/cr_elements/cr_icon_button/cr_icon_button.js';
 import './icons.html.js';
 
 import {getLoadTimeBoolean} from 'chrome://resources/cr_components/composebox/common.js';
@@ -15,7 +14,7 @@ import {loadTimeData} from 'chrome://resources/js/load_time_data.js';
 import type {PropertyValues} from 'chrome://resources/lit/v3_0/lit.rollup.js';
 import {CrLitElement} from 'chrome://resources/lit/v3_0/lit.rollup.js';
 import type {FuseboxAction} from 'chrome://resources/mojo/components/omnibox/browser/fusebox_action.mojom-webui.js';
-import {QueryActionOverride} from 'chrome://resources/mojo/components/omnibox/browser/fusebox_action.mojom-webui.js';
+import {QueryActionOverride, SearchboxOverride} from 'chrome://resources/mojo/components/omnibox/browser/fusebox_action.mojom-webui.js';
 import {TabAttachmentSource} from 'chrome://resources/mojo/components/omnibox/browser/searchbox.mojom-webui.js';
 import {IconType} from 'chrome://resources/mojo/components/omnibox/browser/suggest_template_info.mojom-webui.js';
 
@@ -77,10 +76,6 @@ export class ActionChipsElement extends CrLitElement {
     return {
       showBackground: {type: Boolean, reflect: true},
       actionChips_: {type: Array, state: true},
-      showDismissalUI_: {
-        type: Boolean,
-        reflect: true,
-      },
       isAndroid_: {
         type: Boolean,
         reflect: true,
@@ -102,8 +97,6 @@ export class ActionChipsElement extends CrLitElement {
   accessor showBackground: boolean = false;
 
   protected accessor actionChips_: ActionChip[] = [];
-  protected accessor showDismissalUI_: boolean =
-      loadTimeData.getBoolean('ntpNextShowDismissalUIEnabled');
   protected accessor isAndroid_: boolean =
       getLoadTimeBoolean('isAndroid', false);
   protected accessor smallChipsEnabled_: boolean =
@@ -159,6 +152,7 @@ export class ActionChipsElement extends CrLitElement {
       case IconType.kFavicon:
       case IconType.kNotesSpark:
       case IconType.kPromptSuggestion:
+      case IconType.kScheduleAuto:
         return '';
       default:
         assertNotReachedCase(chip.suggestTemplateInfo.typeIcon);
@@ -201,6 +195,7 @@ export class ActionChipsElement extends CrLitElement {
       case IconType.kTrending:
       case IconType.kNotesSpark:
       case IconType.kPromptSuggestion:
+      case IconType.kScheduleAuto:
         return '';
       default:
         assertNotReachedCase(chip.suggestTemplateInfo.typeIcon);
@@ -284,7 +279,12 @@ export class ActionChipsElement extends CrLitElement {
   protected onClick_(e: MouseEvent|KeyboardEvent): void {
     const index = Number((e.currentTarget as HTMLElement).dataset['index']);
     const chip = this.actionChips_[index]!;
-    switch (chip.suggestTemplateInfo.fuseboxAction?.preselectedTool) {
+    this.onActionChipClick_(chip, e);
+  }
+
+  private activateMetricsFunnel_(chip: ActionChip): void {
+    switch (chip.suggestTemplateInfo.fuseboxAction?.preselectedTool ??
+            ToolMode.kUnspecified) {
       case ToolMode.kImageGen:
         this.handler.activateMetricsFunnel('CreateImageChip');
         break;
@@ -309,7 +309,6 @@ export class ActionChipsElement extends CrLitElement {
       default:
         // Do nothing yet...
     }
-    this.onActionChipClick_(chip, e);
   }
 
   // Auxclick fires for all non-primary mouse buttons. Only handle middle clicks
@@ -318,16 +317,6 @@ export class ActionChipsElement extends CrLitElement {
     if (e.button === 1) {
       this.onClick_(e);
     }
-  }
-
-  protected onRemoveClick_(e: MouseEvent) {
-    e.preventDefault();
-    e.stopPropagation();
-    const index = Number((e.currentTarget as HTMLElement).dataset['index']);
-    const chip = this.actionChips_[index]!;
-    this.actionChips_ =
-        this.actionChips_.filter((c) => c.suggestion !== chip.suggestion);
-    this.toggleAttribute('has-chips', this.actionChips_.length > 0);
   }
 
   // Returns a chrome://favicon2 URL, or, if the element is hosted in an
@@ -355,6 +344,10 @@ export class ActionChipsElement extends CrLitElement {
             shiftKey: e.shiftKey,
           });
       return;
+    }
+    if (chip.suggestTemplateInfo.fuseboxAction?.searchboxOverride !==
+        SearchboxOverride.kUnspecified) {
+      this.activateMetricsFunnel_(chip);
     }
     const contextFiles: TabUpload[] = [];
     const tab = chip.tab;

@@ -4,7 +4,9 @@
 
 #include "chrome/browser/ui/send_tab_to_self/send_tab_to_self_sub_menu_model.h"
 
+#include <cstddef>
 #include <memory>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -144,12 +146,10 @@ bool ShouldShowSubmenu(ShareEntryPoint entry_point,
       return true;
     case EntryPointDisplayReason::kOfferSignIn:
     case EntryPointDisplayReason::kOfferReauth:
-      return base::FeatureList::IsEnabled(kSendTabToSelfSubmenuSigninPromos);
     case EntryPointDisplayReason::kInformNoTargetDevice:
 #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
-      return base::FeatureList::IsEnabled(kSendTabToSelfSubmenuSigninPromos) &&
-             base::FeatureList::IsEnabled(
-                 switches::kCrossDeviceSigninFromDesktopFollowup);
+      return base::FeatureList::IsEnabled(
+          switches::kCrossDeviceSigninFromDesktopFollowup);
 #else
       return false;
 #endif
@@ -273,8 +273,14 @@ void SendTabToSelfSubMenuModel::BuildMenu() {
   }
 
   for (size_t i = 0; i < devices_.size(); ++i) {
-    AddItem(IDC_CONTENT_CONTEXT_SEND_TAB_TO_SELF_DEVICE1 + i,
-            GetDeviceItemLabel(devices_[i]));
+    const std::u16string label = GetDeviceItemLabel(devices_[i]);
+    AddItem(IDC_CONTENT_CONTEXT_SEND_TAB_TO_SELF_DEVICE1 + i, label);
+    // User-defined device names may contain '&', which should not be
+    // interpreted as a menu mnemonic accelerator or stripped when computing
+    // the accessible name in Views menus.
+    const size_t item_index = GetItemCount() - 1;
+    SetMayHaveMnemonicsAt(item_index, false);
+    SetAccessibleNameAt(item_index, label);
   }
 
   AddSeparator(ui::NORMAL_SEPARATOR);

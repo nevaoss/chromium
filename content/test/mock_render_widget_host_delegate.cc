@@ -134,6 +134,10 @@ MockRenderWidgetHostDelegate::GetDelegatedInkRenderer(
   return delegated_ink_point_renderer_.get();
 }
 
+std::optional<int> MockRenderWidgetHostDelegate::GetPopupLineOfDeath() {
+  return popup_line_of_death_;
+}
+
 input::TouchEmulator* MockRenderWidgetHostDelegate::GetTouchEmulator(
     bool create_if_necessary) {
   NOTIMPLEMENTED();
@@ -141,6 +145,13 @@ input::TouchEmulator* MockRenderWidgetHostDelegate::GetTouchEmulator(
 }
 
 void MockRenderWidgetHostDelegate::CancelAutoscroll(
-    input::RenderWidgetHostViewInput* view) {}
+    input::RenderWidgetHostViewInput* view) {
+  // Matches what WebContentsImpl does.
+  auto* view_base = static_cast<RenderWidgetHostViewBase*>(view);
+  if (auto* rwhi =
+          RenderWidgetHostImpl::From(view_base->GetRenderWidgetHost())) {
+    rwhi->CancelAutoscroll();
+  }
+}
 
 }  // namespace content

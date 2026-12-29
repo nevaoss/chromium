@@ -48,8 +48,7 @@ import org.chromium.components.payments.ui.InputProtector;
 import org.chromium.content_public.browser.ImeAdapter;
 import org.chromium.content_public.browser.WebContents;
 import org.chromium.content_public.browser.test.transit.HtmlElement;
-import org.chromium.content_public.browser.test.transit.WebPageFacility;
-import org.chromium.content_public.browser.test.util.DOMUtils;
+import org.chromium.content_public.browser.test.transit.WebPage;
 import org.chromium.content_public.browser.test.util.TestInputMethodManagerWrapper;
 import org.chromium.content_public.browser.test.util.WebContentsUtils;
 import org.chromium.net.test.EmbeddedTestServerRule;
@@ -99,10 +98,10 @@ public class TouchToFillCreditCardTest {
     private BottomSheetController mBottomSheetController;
     private WebContents mWebContents;
     private WebPageStation mPage;
-    private CreditCardFormFacility mCardFormFacility;
+    private CreditCardFormPage mCardFormPage;
     TestInputMethodManagerWrapper mInputMethodWrapper;
 
-    private static class CreditCardFormFacility extends WebPageFacility {
+    private static class CreditCardFormPage extends WebPage {
         public final HtmlElement cardName = declareHtmlElement("#" + CREDIT_CARD_NAME_FIELD_ID);
         public final HtmlElement cardNumber = declareHtmlElement("#" + CREDIT_CARD_NUMBER_FIELD_ID);
         public final HtmlElement cardExpMonth =
@@ -145,11 +144,11 @@ public class TouchToFillCreditCardTest {
         EmbeddedTestServerRule embeddedTestServerRule =
                 mActivityTestRule.getEmbeddedTestServerRule();
         embeddedTestServerRule.setServerUsesHttps(true);
-        mCardFormFacility = new CreditCardFormFacility();
+        mCardFormPage = new CreditCardFormPage();
         mPage =
                 mActivityTestRule.startOnPage(
                         embeddedTestServerRule.getServer().getURL(FORM_URL),
-                        WebPageStation.newBuilder().withFacility(mCardFormFacility));
+                        WebPageStation.newBuilder().withState(mCardFormPage));
         PasswordManagerTestUtilsBridge.disableServerPredictions();
         new AutofillTestHelper().setCreditCard(VISA);
 
@@ -171,10 +170,10 @@ public class TouchToFillCreditCardTest {
     @MediumTest
     @DisableFeatures(ChromeFeatureList.AUTOFILL_ANDROID_KEYBOARD_ACCESSORY_DYNAMIC_POSITIONING)
     @DisableIf.Device(DeviceFormFactor.DESKTOP_FREEFORM) // crbug.com/511288092
-    public void testSelectingLocalCard() throws TimeoutException {
+    public void testSelectingLocalCard() {
         // Focus the field to bring up the touch to fill for credit cards.
         TouchToFillCreditCardFacility sheet =
-                mCardFormFacility
+                mCardFormPage
                         .cardNumber
                         .clickTo()
                         .enterFacility(new TouchToFillCreditCardFacility(mBottomSheetController));
@@ -197,19 +196,14 @@ public class TouchToFillCreditCardTest {
                             assertTrue(getItemsList().getChildAt(2) instanceof ButtonCompat);
                             return layout;
                         });
-        // Click on it to simulate user selection.
-        mPage.runOnUiThreadTo(creditCardSuggestionItemLayout::performClick).exitFacility(sheet);
-
-        // Check that the form is filled with the card credentials
-        checkThat(DOMUtils.getNodeValue(mWebContents, CREDIT_CARD_NAME_FIELD_ID), is(CARD_NAME));
-        checkThat(
-                DOMUtils.getNodeValue(mWebContents, CREDIT_CARD_NUMBER_FIELD_ID), is(CARD_NUMBER));
-        checkThat(
-                DOMUtils.getNodeValue(mWebContents, CREDIT_CARD_EXP_YEAR_FIELD_ID),
-                is(CARD_EXP_YEAR));
-        checkThat(
-                DOMUtils.getNodeValue(mWebContents, CREDIT_CARD_EXP_MONTH_FIELD_ID),
-                is(CARD_EXP_MONTH));
+        // Click on it to simulate user selection and wait for the form to be filled.
+        mPage.runOnUiThreadTo(creditCardSuggestionItemLayout::performClick)
+                .exitFacilityAnd(sheet)
+                .waitFor(
+                        mCardFormPage.cardName.valueIs(CARD_NAME),
+                        mCardFormPage.cardNumber.valueIs(CARD_NUMBER),
+                        mCardFormPage.cardExpYear.valueIs(CARD_EXP_YEAR),
+                        mCardFormPage.cardExpMonth.valueIs(CARD_EXP_MONTH));
     }
 
     private RecyclerView getItemsList() {

@@ -8,6 +8,7 @@ import static org.chromium.build.NullUtil.assertNonNull;
 import static org.chromium.build.NullUtil.assumeNonNull;
 
 import android.Manifest;
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.Context;
@@ -256,7 +257,9 @@ class FuseboxMediator implements BackPressHandler {
         mModel.set(
                 FuseboxProperties.POPUP_ATTACHMENTS_HEADER_VISIBLE,
                 !mIsDesktopPlatform && OmniboxFeatures.hasAccordion());
-        mModel.set(FuseboxProperties.POPUP_ATTACH_TAB_PICKER_VISIBLE, !mIsDesktopPlatform);
+        mModel.set(
+                FuseboxProperties.POPUP_ATTACH_TAB_PICKER_VISIBLE,
+                !mIsDesktopPlatform && mTabModelSelectorSupplier.get() != null);
         mModel.set(FuseboxProperties.POPUP_ATTACH_CAMERA_VISIBLE, !mIsDesktopPlatform);
         mModel.set(FuseboxProperties.POPUP_ATTACH_GALLERY_VISIBLE, true);
         mModel.set(FuseboxProperties.POPUP_ATTACH_FILE_VISIBLE, false);
@@ -700,7 +703,7 @@ class FuseboxMediator implements BackPressHandler {
         FuseboxMetrics metrics = mMetrics;
         Tracker tracker = TrackerFactory.getTrackerForProfile(mProfile);
         dismissPopup();
-        metrics.notifyAttachmentsPopupToggled(/* toShowPopup= */ false, mModel, tracker);
+        metrics.notifyAttachmentsPopupToggled(/* toShowPopup= */ false, tracker);
     }
 
     /**
@@ -745,7 +748,61 @@ class FuseboxMediator implements BackPressHandler {
         }
         mBackPressStateSupplier.set(true);
         mMetrics.notifyAttachmentsPopupToggled(
-                /* toShowPopup= */ true, mModel, TrackerFactory.getTrackerForProfile(mProfile));
+                /* toShowPopup= */ true, TrackerFactory.getTrackerForProfile(mProfile));
+        recordPopupButtonsShown();
+    }
+
+    private void recordPopupButtonsShown() {
+        if (!isInInputSession()) return;
+        for (@FuseboxAttachmentButtonType int buttonType = 0;
+                buttonType < FuseboxAttachmentButtonType.COUNT;
+                buttonType++) {
+            if (isAttachmentButtonShown(buttonType)) {
+                mMetrics.notifyAttachmentButtonShown(buttonType);
+            }
+        }
+        recordToolButtonsShown(mModel.get(FuseboxProperties.POPUP_PINNED_TOOL_BUTTON_DATA_LIST));
+        recordToolButtonsShown(mModel.get(FuseboxProperties.POPUP_TOOL_BUTTON_DATA_LIST));
+        List<PopupButtonData> modelButtons =
+                mModel.get(FuseboxProperties.POPUP_MODEL_BUTTON_DATA_LIST);
+        if (modelButtons != null) {
+            for (PopupButtonData buttonData : modelButtons) {
+                assert buttonData.type == PopupButtonType.MODEL;
+                FuseboxMetrics.notifyModelButtonShown(buttonData.protoId);
+            }
+        }
+    }
+
+    /**
+     * Returns whether the popup currently displays the attachment button for {@code buttonType}.
+     */
+    @SuppressLint("SwitchIntDef")
+    private boolean isAttachmentButtonShown(@FuseboxAttachmentButtonType int buttonType) {
+        return switch (buttonType) {
+            case FuseboxAttachmentButtonType.CURRENT_TAB ->
+                    mModel.get(FuseboxProperties.POPUP_ATTACH_CURRENT_TAB_VISIBLE);
+            case FuseboxAttachmentButtonType.TAB_PICKER ->
+                    mModel.get(FuseboxProperties.POPUP_ATTACH_TAB_PICKER_VISIBLE);
+            case FuseboxAttachmentButtonType.CAMERA ->
+                    mModel.get(FuseboxProperties.POPUP_ATTACH_CAMERA_VISIBLE);
+            case FuseboxAttachmentButtonType.GALLERY ->
+                    mModel.get(FuseboxProperties.POPUP_ATTACH_GALLERY_VISIBLE);
+            case FuseboxAttachmentButtonType.FILES ->
+                    mModel.get(FuseboxProperties.POPUP_ATTACH_FILE_VISIBLE);
+            case FuseboxAttachmentButtonType.DRIVE_FILES ->
+                    mModel.get(FuseboxProperties.POPUP_ATTACH_DRIVE_VISIBLE);
+            case FuseboxAttachmentButtonType.RECENT_TAB ->
+                    mModel.get(FuseboxProperties.POPUP_RECENT_TABS_HEADER_VISIBLE);
+            default -> false;
+        };
+    }
+
+    private static void recordToolButtonsShown(@Nullable List<PopupButtonData> toolButtons) {
+        if (toolButtons == null) return;
+        for (PopupButtonData buttonData : toolButtons) {
+            assert buttonData.type == PopupButtonType.TOOL;
+            FuseboxMetrics.notifyToolButtonShown(buttonData.protoId);
+        }
     }
 
     /**
@@ -1621,9 +1678,10 @@ class FuseboxMediator implements BackPressHandler {
                 mInput != null && mInput.getRequestType() == AutocompleteRequestType.CANVAS;
         boolean hasAttachedTabs = mModelList != null && !mModelList.getAttachedTabIds().isEmpty();
 
+        boolean hasTabModelSelector = mTabModelSelectorSupplier.get() != null;
         // TODO(https://crbug.com/480976526): Control visibility as well.
         boolean tabsEnabled =
-                mTabModelSelectorSupplier.get() != null
+                hasTabModelSelector
                         && !(disableTabsForCanvas && isCanvasActive)
                         && (inputState == null
                                 || !inputState.disabledInputTypes.contains(
@@ -1647,6 +1705,9 @@ class FuseboxMediator implements BackPressHandler {
                 inputState == null
                         || !inputState.disabledInputTypes.contains(InputType.INPUT_TYPE_DRIVE);
         mModel.set(FuseboxProperties.POPUP_ATTACH_CURRENT_TAB_ENABLED, tabsEnabled);
+        mModel.set(
+                FuseboxProperties.POPUP_ATTACH_TAB_PICKER_VISIBLE,
+                !mIsDesktopPlatform && hasTabModelSelector);
         mModel.set(FuseboxProperties.POPUP_ATTACH_TAB_PICKER_ENABLED, tabsEnabled);
         mModel.set(FuseboxProperties.POPUP_RECENT_TABS_ENABLED, tabsEnabled);
         mModel.set(FuseboxProperties.POPUP_ATTACH_CAMERA_ENABLED, imagesEnabled);

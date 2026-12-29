@@ -19,6 +19,7 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/thread_pool.h"
+#include "base/win/registry.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/profiles/profile_attributes_entry.h"
@@ -62,11 +63,11 @@ bool IsWebAppLauncherRegisteredWithWindows(
     base::FilePath profile_path = entry->GetPath();
     if (profile_path == cur_profile_path)
       continue;
-    std::wstring profile_prog_id = GetProgIdForApp(profile_path, app_id);
-    base::FilePath shim_app_path =
-        ShellUtil::GetApplicationPathForProgId(profile_prog_id);
-    if (shim_app_path.empty())
+    // Count only a ProgID that the app owns in `profile_path`.
+    if (GetProgIdOwnership(GetProgIdForApp(profile_path, app_id), profile_path,
+                           app_id) != ProgIdOwnershipState::kOwnedByApp) {
       continue;
+    }
     *only_profile_with_app_installed =
         found_app ? base::FilePath() : profile_path;
     found_app = true;
@@ -98,6 +99,11 @@ Result UpdateAppRegistration(const webapps::AppId& app_id,
                              const base::FilePath& profile_path,
                              const std::wstring& prog_id,
                              const std::wstring& app_name_extension) {
+  // Do not rename a ProgID that the app does not own in `profile_path`.
+  if (GetProgIdOwnership(prog_id, profile_path, app_id) !=
+      ProgIdOwnershipState::kOwnedByApp) {
+    return Result::kOk;
+  }
   if (!base::DeleteFile(ShellUtil::GetApplicationPathForProgId(prog_id))) {
     RecordRegistration(RegistrationResult::kFailToDeleteExistingRegistration);
     return Result::kError;
@@ -120,10 +126,15 @@ Result UpdateAppRegistration(const webapps::AppId& app_id,
   ShellUtil::AddApplicationClass(prog_id, app_launch_cmd, user_visible_app_name,
                                  app_name, icon_path);
   // Retrieve the file handler ProgIds and register the new app name for each of
-  // them.
+  // them. Update only the ProgIDs that the app owns, so that a deleted key is
+  // not created again and a ProgID of another app is not changed.
   const std::vector<std::wstring> file_handler_prog_ids =
       ShellUtil::GetFileHandlerProgIdsForAppId(prog_id);
   for (const auto& file_handler_prog_id : file_handler_prog_ids) {
+    if (GetProgIdOwnership(file_handler_prog_id, profile_path, app_id) !=
+        ProgIdOwnershipState::kOwnedByApp) {
+      continue;
+    }
     ShellUtil::AddApplicationClass(file_handler_prog_id, app_launch_cmd,
                                    user_visible_app_name, app_name, icon_path);
   }
@@ -234,6 +245,66 @@ std::wstring GetProgIdForAppFileHandler(
   return GetProgId(profile_path, app_id, file_extensions);
 }
 
+ProgIdOwnershipState GetProgIdOwnership(const std::wstring& prog_id,
+                                        const base::FilePath& profile_path,
+                                        const webapps::AppId& app_id) {
+  // An empty `prog_id` names `HKCU\Software\Classes` itself. No caller can
+  // write or delete that key.
+  if (prog_id.empty()) {
+    return ProgIdOwnershipState::kOwnedByOther;
+  }
+
+  const std::wstring prog_id_path =
+      base::StrCat({ShellUtil::kRegClasses, L"\\", prog_id});
+  base::win::RegKey prog_id_key;
+  const LONG open_result = prog_id_key.Open(
+      HKEY_CURRENT_USER, prog_id_path.c_str(), KEY_QUERY_VALUE);
+  if (open_result == ERROR_FILE_NOT_FOUND) {
+    return ProgIdOwnershipState::kUnregistered;
+  }
+  if (open_result != ERROR_SUCCESS) {
+    return ProgIdOwnershipState::kOwnedByOther;
+  }
+
+  // Fail closed. A key with no command, or with a command that does not
+  // launch `app_id` in this profile, belongs to another handler.
+  const std::wstring command_path =
+      base::StrCat({prog_id_path, ShellUtil::kRegShellOpen});
+  const base::win::RegKey command_key(HKEY_CURRENT_USER, command_path.c_str(),
+                                      KEY_QUERY_VALUE);
+  std::wstring command_string;
+  if (!command_key.Valid() ||
+      command_key.ReadValue(L"", &command_string) != ERROR_SUCCESS ||
+      command_string.empty()) {
+    return ProgIdOwnershipState::kOwnedByOther;
+  }
+
+  const base::CommandLine command =
+      base::CommandLine::FromString(command_string);
+  if (app_id.empty() || command.GetProgram().empty() ||
+      command.GetSwitchValueASCII(switches::kAppId) != app_id) {
+    return ProgIdOwnershipState::kOwnedByOther;
+  }
+
+  const base::FilePath command_profile =
+      command.GetSwitchValuePath(switches::kProfileDirectory);
+  const base::FilePath profile_base_name =
+      profile_path.StripTrailingSeparators().BaseName();
+  if (command_profile.empty() || profile_base_name.empty() ||
+      !base::FilePath::CompareEqualIgnoreCase(command_profile.value(),
+                                              profile_base_name.value())) {
+    return ProgIdOwnershipState::kOwnedByOther;
+  }
+  return ProgIdOwnershipState::kOwnedByApp;
+}
+
+bool CanRegisterProgIdForApp(const std::wstring& prog_id,
+                             const base::FilePath& profile_path,
+                             const webapps::AppId& app_id) {
+  return GetProgIdOwnership(prog_id, profile_path, app_id) !=
+         ProgIdOwnershipState::kOwnedByOther;
+}
+
 std::optional<base::FilePath> CreateAppLauncherFile(
     const std::wstring& app_name,
     const std::wstring& app_name_extension,
@@ -277,7 +348,8 @@ void CheckAndUpdateExternalInstallations(const base::FilePath& cur_profile_path,
 
   std::wstring prog_id = GetProgIdForApp(cur_profile_path, app_id);
   bool cur_profile_has_installation =
-      !ShellUtil::GetApplicationPathForProgId(prog_id).empty();
+      GetProgIdOwnership(prog_id, cur_profile_path, app_id) ==
+      ProgIdOwnershipState::kOwnedByApp;
 
   base::FilePath external_installation_profile_path;
   IsWebAppLauncherRegisteredWithWindows(app_id, cur_profile_path,
@@ -295,6 +367,11 @@ void CheckAndUpdateExternalInstallations(const base::FilePath& cur_profile_path,
       GetProgIdForApp(external_installation_profile_path, app_id);
   std::wstring external_installation_name =
       ShellUtil::GetAppName(external_installation_prog_id);
+  // Without a name, the external installation cannot be renamed.
+  if (external_installation_name.empty()) {
+    std::move(callback).Run(Result::kOk);
+    return;
+  }
 
   // Determine the updated name and extension for the external installation
   // based on the state of the installation in |cur_profile_path|.

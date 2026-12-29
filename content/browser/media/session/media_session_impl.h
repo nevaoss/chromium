@@ -31,6 +31,7 @@
 #include "media/base/picture_in_picture_events_info.h"
 #include "mojo/public/cpp/bindings/receiver_set.h"
 #include "mojo/public/cpp/bindings/remote_set.h"
+#include "services/media_session/public/cpp/media_session_action_set.h"
 #include "services/media_session/public/mojom/audio_focus.mojom.h"
 #include "third_party/blink/public/mojom/favicon/favicon_url.mojom.h"
 #include "third_party/blink/public/mojom/mediasession/media_session.mojom.h"
@@ -371,6 +372,9 @@ class MediaSessionImpl : public MediaSession,
   // Called when any of the normal players video frame availability changes.
   CONTENT_EXPORT void OnVideoFrameAvailabilityChanged();
 
+  // Called when any of the normal players hardware-secure video state changes.
+  CONTENT_EXPORT void OnHasHardwareSecureVideoChanged();
+
   // Update the value of `remote_playback_metadata_`.
   CONTENT_EXPORT void SetRemotePlaybackMetadata(
       media_session::mojom::RemotePlaybackMetadataPtr metadata);
@@ -531,6 +535,10 @@ class MediaSessionImpl : public MediaSession,
   // videos is sufficiently visible, false otherwise.
   CONTENT_EXPORT bool HasSufficientlyVisibleVideo() const;
 
+  // Iterates over all `normal_players_` and returns true if any player is using
+  // hardware-secure codecs for encrypted video playback.
+  CONTENT_EXPORT bool HasHardwareSecureVideo() const;
+
   // Iterates over all |normal_players_| and returns true if any of the players'
   // videos is sufficiently visible, false otherwise.
   //
@@ -612,7 +620,7 @@ class MediaSessionImpl : public MediaSession,
 
   // A set of actions supported by |routed_service_| and the current media
   // session.
-  std::set<media_session::mojom::MediaSessionAction> actions_;
+  media_session::MediaSessionActionSet actions_;
 
   std::unique_ptr<AudioFocusDelegate> delegate_;
 

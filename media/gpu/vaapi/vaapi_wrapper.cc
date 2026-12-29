@@ -1380,6 +1380,16 @@ bool VASupportedProfiles::FillProfileInfo_Locked(
                << (is_encoding ? " encoding" : " decoding") << " to "
                << profile_info->min_resolution.ToString();
     }
+
+    // Chrome Vaapi VP9 encoder (VP9VaapiVideoEncoderDelegate) only supports
+    // a single tile. The max width/height is 4096 in VP9 for a single tile
+    // because a tile can contain up to 64 superblocks and the width/height of
+    // a superblock is 64.
+    if (is_encoding && (va_profile >= VAProfileVP9Profile0 &&
+                        va_profile <= VAProfileVP9Profile3)) {
+      constexpr gfx::Size kMaxVP9EncodeResolution(4096, 4096);
+      profile_info->max_resolution.SetToMin(kMaxVP9EncodeResolution);
+    }
   }
 
   // Create a new configuration to find the supported RT formats. We don't pass
@@ -3059,9 +3069,12 @@ bool VaapiWrapper::UploadVideoFrameToSurface(const VideoFrame& frame,
     FillNV12Padding(image, visible_size, image_ptr);
   }
   if (needs_va_put_image) {
-    va_res = vaPutImage(va_display_, va_surface_id, image.image_id, 0, 0,
-                        visible_size.width(), visible_size.height(), 0, 0,
-                        visible_size.width(), visible_size.height());
+    va_res = vaPutImage(
+        va_display_, va_surface_id, image.image_id, 0, 0,
+        base::checked_cast<unsigned int>(va_surface_size.width()),
+        base::checked_cast<unsigned int>(va_surface_size.height()), 0, 0,
+        base::checked_cast<unsigned int>(va_surface_size.width()),
+        base::checked_cast<unsigned int>(va_surface_size.height()));
     VA_SUCCESS_OR_RETURN(va_res, VaapiFunctions::kVAPutImage, false);
   }
   return ret == 0;

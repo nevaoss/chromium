@@ -2,6 +2,9 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
+import("//components/enterprise/buildflags/buildflags.gni")
+import("//components/safe_browsing/buildflags.gni")
+
 source_set("isolated_mode") {
   sources = [
     "isolated_mode_settings_service_factory.cc",
@@ -41,5 +44,39 @@ if (is_win || is_mac || is_linux) {
       "//testing/gtest",
       "//url",
     ]
+
+    if (safe_browsing_mode == 1) {
+      sources += [ "isolated_mode_url_lookup_data_browsertest.cc" ]
+      deps += [
+        "//chrome/browser/policy",
+        "//chrome/browser/safe_browsing:verdict_cache_manager_factory",
+        "//components/enterprise/connectors/core:constants",
+        "//components/policy/core/common",
+        "//components/prefs",
+        "//components/safe_browsing/core/browser:verdict_cache_manager",
+        "//components/safe_browsing/core/common:switches",
+        "//components/safe_browsing/core/common/proto:realtimeapi_proto",
+        "//net",
+        "//net:test_support",
+      ]
+    }
+
+    if (safe_browsing_mode == 1 && enterprise_cloud_content_analysis &&
+        enterprise_data_controls) {
+      sources += [ "isolated_mode_dlp_data_browsertest.cc" ]
+      deps += [
+        "//chrome/browser/enterprise",
+        "//chrome/browser/enterprise/connectors/test:test_support",
+        "//chrome/browser/safe_browsing",
+        "//components/enterprise/common/proto:connectors_proto",
+        "//components/enterprise/connectors/core",
+        "//components/enterprise/connectors/core:cloud_content_scanning",
+        "//components/enterprise/data_controls/content/browser",
+        "//components/enterprise/data_controls/core/browser:test_support",
+        "//testing/gmock",
+        "//ui/base/clipboard",
+        "//ui/base/clipboard:clipboard_test_support",
+      ]
+    }
   }
 }

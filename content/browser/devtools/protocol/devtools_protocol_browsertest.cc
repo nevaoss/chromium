@@ -18,6 +18,7 @@
 #include "base/command_line.h"
 #include "base/compiler_specific.h"
 #include "base/containers/span.h"
+#include "base/files/file_path.h"
 #include "base/files/file_util.h"
 #include "base/files/scoped_temp_dir.h"
 #include "base/functional/bind.h"
@@ -30,7 +31,9 @@
 #include "base/no_destructor.h"
 #include "base/run_loop.h"
 #include "base/strings/safe_sprintf.h"
+#include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
+#include "base/strings/string_view_util.h"
 #include "base/strings/stringprintf.h"
 #include "base/synchronization/lock.h"
 #include "base/system/sys_info.h"
@@ -39,6 +42,7 @@
 #include "base/test/bind.h"
 #include "base/test/run_until.h"
 #include "base/test/scoped_feature_list.h"
+#include "base/test/test_file_util.h"
 #include "base/test/test_future.h"
 #include "base/test/values_test_util.h"
 #include "base/thread_annotations.h"
@@ -80,6 +84,7 @@
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/navigation_handle.h"
+#include "content/public/browser/navigation_throttle_registry.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/render_process_host.h"
 #include "content/public/browser/render_view_host.h"
@@ -99,8 +104,11 @@
 #include "content/public/test/download_test_observer.h"
 #include "content/public/test/no_renderer_crashes_assertion.h"
 #include "content/public/test/prerender_test_util.h"
+#include "content/public/test/render_frame_host_test_support.h"
 #include "content/public/test/slow_download_http_response.h"
 #include "content/public/test/test_navigation_observer.h"
+#include "content/public/test/test_navigation_throttle.h"
+#include "content/public/test/test_navigation_throttle_inserter.h"
 #include "content/public/test/test_utils.h"
 #include "content/public/test/web_transport_simple_test_server.h"
 #include "content/shell/browser/shell.h"
@@ -2239,6 +2247,121 @@ IN_PROC_BROWSER_TEST_F(SitePerProcessDevToolsProtocolTest,
   EXPECT_EQ(frame_target_id, *params.FindString("targetId"));
 }
 
+class SitePerProcessWaitForDebuggerCancelledNavigationTest
+    : public SitePerProcessDevToolsProtocolTest {
+ protected:
+  // Auto-attaches with `waitForDebuggerOnStart` and starts a cross-site iframe
+  // navigation that is paused for the debugger. A throttle that runs after the
+  // DevTools throttle cancels the navigation synchronously once it is resumed,
+  // which destroys the iframe target and its sessions. Returns the session id
+  // of the iframe target.
+  std::string StartPausedIframeNavigationThatIsCancelledOnResume(
+      bool flatten = true) {
+    EXPECT_TRUE(embedded_test_server()->Start());
+    EXPECT_TRUE(NavigateToURL(
+        shell(), embedded_test_server()->GetURL("a.test", "/title1.html")));
+    Attach();
+
+    base::DictValue auto_attach_params;
+    auto_attach_params.Set("autoAttach", true);
+    auto_attach_params.Set("waitForDebuggerOnStart", true);
+    auto_attach_params.Set("flatten", flatten);
+    SendCommandSync("Target.setAutoAttach", std::move(auto_attach_params));
+
+    throttle_inserter_ = std::make_unique<TestNavigationThrottleInserter>(
+        shell()->web_contents(),
+        base::BindRepeating([](NavigationThrottleRegistry& registry) {
+          if (registry.GetNavigationHandle().IsInMainFrame()) {
+            return;
+          }
+          auto throttle = std::make_unique<TestNavigationThrottle>(registry);
+          throttle->SetResponse(TestNavigationThrottle::WILL_PROCESS_RESPONSE,
+                                TestNavigationThrottle::SYNCHRONOUS,
+                                NavigationThrottle::CANCEL_AND_IGNORE);
+          registry.AddThrottle(std::move(throttle));
+        }));
+
+    const GURL frame_url =
+        embedded_test_server()->GetURL("b.test", "/title1.html");
+    EXPECT_TRUE(ExecJs(shell(), JsReplace(R"(
+      const iframe = document.createElement('iframe');
+      iframe.src = $1;
+      document.body.appendChild(iframe);
+    )",
+                                          frame_url)));
+
+    base::DictValue attached =
+        WaitForNotification("Target.attachedToTarget", true);
+    EXPECT_THAT(attached.FindStrByDottedPath("targetInfo.type"),
+                testing::Optional(std::string_view("iframe")));
+    EXPECT_THAT(attached.FindBool("waitingForDebugger"),
+                testing::Optional(true));
+    EXPECT_TRUE(child()->navigation_request());
+    return std::string(attached.FindStr("sessionId").value_or(""));
+  }
+
+  FrameTreeNode* child() {
+    return static_cast<WebContentsImpl*>(shell()->web_contents())
+        ->GetPrimaryFrameTree()
+        .root()
+        ->child_at(0);
+  }
+
+  void WaitForDetachedFromTarget(const std::string& session_id) {
+    WaitForMatchingNotification(
+        "Target.detachedFromTarget",
+        base::BindRepeating(
+            [](const std::string& session_id, const base::DictValue& params) {
+              return params.FindStr("sessionId") == session_id;
+            },
+            session_id));
+  }
+
+ private:
+  std::unique_ptr<TestNavigationThrottleInserter> throttle_inserter_;
+};
+
+// Regression test for https://crbug.com/590197238.
+IN_PROC_BROWSER_TEST_F(SitePerProcessWaitForDebuggerCancelledNavigationTest,
+                       DetachFromTarget) {
+  const std::string session_id =
+      StartPausedIframeNavigationThatIsCancelledOnResume();
+
+  base::DictValue detach_params;
+  detach_params.Set("sessionId", session_id);
+  EXPECT_TRUE(
+      SendCommandSync("Target.detachFromTarget", std::move(detach_params)));
+  EXPECT_FALSE(child()->navigation_request());
+  EXPECT_FALSE(child()->current_frame_host()->IsCrossProcessSubframe());
+}
+
+IN_PROC_BROWSER_TEST_F(SitePerProcessWaitForDebuggerCancelledNavigationTest,
+                       RunIfWaitingForDebugger) {
+  const std::string session_id =
+      StartPausedIframeNavigationThatIsCancelledOnResume();
+
+  SendSessionCommand("Runtime.runIfWaitingForDebugger", base::DictValue(),
+                     session_id, /*wait=*/false);
+  WaitForDetachedFromTarget(session_id);
+  EXPECT_FALSE(child()->navigation_request());
+  EXPECT_FALSE(child()->current_frame_host()->IsCrossProcessSubframe());
+}
+
+IN_PROC_BROWSER_TEST_F(SitePerProcessWaitForDebuggerCancelledNavigationTest,
+                       RunIfWaitingForDebuggerNotFlattened) {
+  const std::string session_id =
+      StartPausedIframeNavigationThatIsCancelledOnResume(/*flatten=*/false);
+
+  base::DictValue params;
+  params.Set("sessionId", session_id);
+  params.Set("message",
+             R"({"id": 1, "method": "Runtime.runIfWaitingForDebugger"})");
+  EXPECT_TRUE(SendCommandSync("Target.sendMessageToTarget", std::move(params)));
+  WaitForDetachedFromTarget(session_id);
+  EXPECT_FALSE(child()->navigation_request());
+  EXPECT_FALSE(child()->current_frame_host()->IsCrossProcessSubframe());
+}
+
 class FlattenedDevToolsProtocolTest
     : public SitePerProcessDevToolsProtocolTest {
  public:
@@ -2594,6 +2717,64 @@ IN_PROC_BROWSER_TEST_F(DevToolsProtocolTest,
   EXPECT_THAT(
       error()->FindInt("code"),
       testing::Optional(static_cast<int>(crdtp::DispatchCode::SERVER_ERROR)));
+}
+
+IN_PROC_BROWSER_TEST_F(DevToolsProtocolTest,
+                       PageNavigateRejectsSubframeTransitionForMainFrame) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  ASSERT_TRUE(
+      NavigateToURL(shell(), embedded_test_server()->GetURL("/title1.html")));
+  Attach();
+
+  const GURL target_url = embedded_test_server()->GetURL("/title2.html");
+  for (const char* transition_type : {"auto_subframe", "manual_subframe"}) {
+    SCOPED_TRACE(transition_type);
+    base::DictValue params;
+    params.Set("url", target_url.spec());
+    params.Set("transitionType", transition_type);
+    EXPECT_FALSE(SendCommandSync("Page.navigate", std::move(params)));
+    ASSERT_TRUE(error());
+    EXPECT_THAT(error()->FindInt("code"),
+                testing::Optional(
+                    static_cast<int>(crdtp::DispatchCode::INVALID_PARAMS)));
+  }
+
+  // A main frame transition type still navigates the main frame.
+  base::DictValue params;
+  params.Set("url", target_url.spec());
+  params.Set("transitionType", "link");
+  TestNavigationObserver navigation_observer(shell()->web_contents());
+  EXPECT_TRUE(SendCommandSync("Page.navigate", std::move(params)));
+  navigation_observer.Wait();
+  EXPECT_EQ(target_url, shell()->web_contents()->GetLastCommittedURL());
+
+  // Subframe transition types still succeed when navigating a child frame.
+  ASSERT_TRUE(ExecJs(shell()->web_contents(),
+                     "const iframe = document.createElement('iframe');"
+                     "document.body.appendChild(iframe);"));
+  FrameTreeNode* child = static_cast<RenderFrameHostImpl*>(
+                             shell()->web_contents()->GetPrimaryMainFrame())
+                             ->child_at(0);
+  ASSERT_TRUE(child);
+  const std::string child_frame_id =
+      child->current_frame_host()->devtools_frame_token().ToString();
+
+  for (const char* transition_type : {"auto_subframe", "manual_subframe"}) {
+    SCOPED_TRACE(transition_type);
+    const GURL subframe_url = embedded_test_server()->GetURL(
+        std::string("/title1.html?") + transition_type);
+    base::DictValue subframe_params;
+    subframe_params.Set("url", subframe_url.spec());
+    subframe_params.Set("frameId", child_frame_id);
+    subframe_params.Set("transitionType", transition_type);
+    TestNavigationObserver subframe_observer(shell()->web_contents());
+    const base::DictValue* result =
+        SendCommandSync("Page.navigate", std::move(subframe_params));
+    ASSERT_TRUE(result);
+    EXPECT_FALSE(result->FindStr("errorText"));
+    subframe_observer.Wait();
+    EXPECT_EQ(subframe_url, child->current_frame_host()->GetLastCommittedURL());
+  }
 }
 
 #if BUILDFLAG(IS_CHROMEOS)
@@ -3735,6 +3916,208 @@ IN_PROC_BROWSER_TEST_F(DevToolsProtocolTest, ReconnectPreservesState) {
   agent_host_->DisconnectWebContents();
   agent_host_->ConnectWebContents(second->web_contents());
   WaitForNotification("Runtime.executionContextsCleared");
+}
+
+// Commands that need the storage partition of the target must fail cleanly
+// on the browser target, which has no storage partition of its own.
+IN_PROC_BROWSER_TEST_F(DevToolsProtocolTest,
+                       StorageDeleteStorageBucketOnBrowserTarget) {
+  AttachToBrowserTarget();
+  EXPECT_FALSE(SendCommandSync(
+      "Storage.deleteStorageBucket",
+      base::DictValue().Set(
+          "bucket",
+          base::DictValue().Set("storageKey", "x").Set("name", "y"))));
+  EXPECT_TRUE(error());
+}
+
+// Commands that need the storage partition of the target must fail cleanly
+// once the target has been disconnected from its WebContents.
+IN_PROC_BROWSER_TEST_F(DevToolsProtocolTest, StorageOnDisconnectedTarget) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  GURL test_url = embedded_test_server()->GetURL("/devtools/navigation.html");
+  NavigateToURLBlockUntilNavigationsComplete(shell(), test_url, 1);
+  const std::string origin = url::Origin::Create(test_url).Serialize();
+
+  Attach();
+  ASSERT_TRUE(SendCommandSync("Storage.trackIndexedDBForOrigin",
+                              base::DictValue().Set("origin", origin)));
+
+  agent_host_->DisconnectWebContents();
+
+  EXPECT_FALSE(SendCommandSync(
+      "Storage.deleteStorageBucket",
+      base::DictValue().Set(
+          "bucket",
+          base::DictValue().Set("storageKey", origin + "/").Set("name", "y"))));
+  EXPECT_TRUE(error());
+  EXPECT_FALSE(SendCommandSync("Storage.trackIndexedDBForOrigin",
+                               base::DictValue().Set("origin", origin)));
+  EXPECT_TRUE(error());
+}
+
+IN_PROC_BROWSER_TEST_F(DevToolsProtocolTest,
+                       ServiceWorkerOnDisconnectedTarget) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  GURL test_url = embedded_test_server()->GetURL("/devtools/navigation.html");
+  NavigateToURLBlockUntilNavigationsComplete(shell(), test_url, 1);
+  const std::string origin = url::Origin::Create(test_url).Serialize();
+
+  Attach();
+  ASSERT_TRUE(SendCommandSync("ServiceWorker.enable"));
+
+  agent_host_->DisconnectWebContents();
+
+  EXPECT_FALSE(SendCommandSync("ServiceWorker.dispatchSyncEvent",
+                               base::DictValue()
+                                   .Set("origin", origin)
+                                   .Set("registrationId", "1")
+                                   .Set("tag", "t")
+                                   .Set("lastChance", false)));
+  EXPECT_TRUE(error());
+  EXPECT_FALSE(SendCommandSync("ServiceWorker.dispatchPeriodicSyncEvent",
+                               base::DictValue()
+                                   .Set("origin", origin)
+                                   .Set("registrationId", "1")
+                                   .Set("tag", "t")));
+  EXPECT_TRUE(error());
+  EXPECT_FALSE(SendCommandSync("ServiceWorker.deliverPushMessage",
+                               base::DictValue()
+                                   .Set("origin", origin)
+                                   .Set("registrationId", "1")
+                                   .Set("data", "d")));
+  EXPECT_TRUE(error());
+  EXPECT_TRUE(SendCommandSync("ServiceWorker.disable"));
+}
+
+IN_PROC_BROWSER_TEST_F(DevToolsProtocolTest,
+                       BackgroundServiceOnDisconnectedTarget) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  GURL test_url = embedded_test_server()->GetURL("/devtools/navigation.html");
+  NavigateToURLBlockUntilNavigationsComplete(shell(), test_url, 1);
+
+  Attach();
+  agent_host_->DisconnectWebContents();
+
+  EXPECT_FALSE(
+      SendCommandSync("BackgroundService.clearEvents",
+                      base::DictValue().Set("service", "backgroundFetch")));
+  EXPECT_TRUE(error());
+  EXPECT_FALSE(SendCommandSync("BackgroundService.setRecording",
+                               base::DictValue()
+                                   .Set("shouldRecord", true)
+                                   .Set("service", "backgroundFetch")));
+  EXPECT_TRUE(error());
+  EXPECT_FALSE(
+      SendCommandSync("BackgroundService.startObserving",
+                      base::DictValue().Set("service", "backgroundFetch")));
+  EXPECT_TRUE(error());
+}
+
+// Commands that need the frame of the target must fail cleanly once the target
+// has been disconnected from its WebContents.
+IN_PROC_BROWSER_TEST_F(DevToolsProtocolTest, FrameDomainsOnDisconnectedTarget) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  GURL test_url = embedded_test_server()->GetURL("/devtools/navigation.html");
+  NavigateToURLBlockUntilNavigationsComplete(shell(), test_url, 1);
+
+  Attach();
+  agent_host_->DisconnectWebContents();
+
+  // Page.enable has nothing to report for a disconnected target, but must
+  // not crash. Its response comes from the renderer, so do not wait for it.
+  SendCommandAsync("Page.enable");
+
+#if !BUILDFLAG(IS_ANDROID)
+  // WebAuthnHandler is not registered on Android.
+  EXPECT_FALSE(SendCommandSync(
+      "WebAuthn.addVirtualAuthenticator",
+      base::DictValue().Set(
+          "options",
+          base::DictValue().Set("protocol", "ctap2").Set("transport", "usb"))));
+  EXPECT_TRUE(error());
+  EXPECT_FALSE(SendCommandSync("WebAuthn.removeVirtualAuthenticator",
+                               base::DictValue().Set("authenticatorId", "x")));
+  EXPECT_TRUE(error());
+  EXPECT_FALSE(SendCommandSync("WebAuthn.clearCredentials",
+                               base::DictValue().Set("authenticatorId", "x")));
+  EXPECT_TRUE(error());
+#endif  // !BUILDFLAG(IS_ANDROID)
+
+  EXPECT_FALSE(SendCommandSync("Emulation.setFocusEmulationEnabled",
+                               base::DictValue().Set("enabled", true)));
+  EXPECT_TRUE(error());
+  EXPECT_FALSE(
+      SendCommandSync("Emulation.setDevicePostureOverride",
+                      base::DictValue().Set(
+                          "posture", base::DictValue().Set("type", "folded"))));
+  EXPECT_TRUE(error());
+  EXPECT_FALSE(SendCommandSync("Emulation.clearDisplayFeaturesOverride"));
+  EXPECT_TRUE(error());
+
+  EXPECT_FALSE(SendCommandSync(
+      "Input.dispatchMouseEvent",
+      base::DictValue().Set("type", "mouseMoved").Set("x", 1).Set("y", 1)));
+  EXPECT_TRUE(error());
+
+  auto make_touch_points = [](int x, int y) {
+    return base::ListValue().Append(base::DictValue().Set("x", x).Set("y", y));
+  };
+  EXPECT_FALSE(
+      SendCommandSync("Input.dispatchTouchEvent",
+                      base::DictValue()
+                          .Set("type", "touchStart")
+                          .Set("touchPoints", make_touch_points(1, 1))));
+  EXPECT_EQ(error()->FindStr("message"), "Internal error");
+  EXPECT_FALSE(
+      SendCommandSync("Input.dispatchTouchEvent",
+                      base::DictValue()
+                          .Set("type", "touchMove")
+                          .Set("touchPoints", make_touch_points(1, 1))));
+  EXPECT_EQ(error()->FindStr("message"), "Internal error");
+
+  const base::DictValue* result =
+      SendCommandSync("Network.getSecurityIsolationStatus");
+  ASSERT_TRUE(result);
+  const base::DictValue* status = result->FindDict("status");
+  ASSERT_TRUE(status);
+  EXPECT_FALSE(status->contains("coep"));
+  EXPECT_FALSE(status->contains("coop"));
+  EXPECT_FALSE(status->contains("csp"));
+}
+
+// Worker targets have a storage partition, but no frame.
+IN_PROC_BROWSER_TEST_F(DevToolsProtocolTest, NetworkSetCookiesOnWorkerTarget) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  GURL url = embedded_test_server()->GetURL("/title1.html");
+  EXPECT_TRUE(NavigateToURL(shell(), url));
+  Attach();
+
+  SendCommandSync("Target.setAutoAttach",
+                  base::DictValue()
+                      .Set("autoAttach", true)
+                      .Set("waitForDebuggerOnStart", false)
+                      .Set("flatten", true));
+  ASSERT_TRUE(ExecJs(shell(), R"(
+    window.worker = new Worker(URL.createObjectURL(
+        new Blob(['onmessage = () => {};'],
+                 {type: 'application/javascript'})));
+  )"));
+
+  std::string worker_session_id;
+  while (true) {
+    base::DictValue notification =
+        WaitForNotification("Target.attachedToTarget", true);
+    if (notification.FindStrByDottedPath("targetInfo.type") == "worker") {
+      worker_session_id = *notification.FindStr("sessionId");
+      break;
+    }
+  }
+
+  EXPECT_TRUE(SendSessionCommand(
+      "Network.setCookies", base::DictValue().Set("cookies", base::ListValue()),
+      worker_session_id,
+      /*wait=*/true));
 }
 
 IN_PROC_BROWSER_TEST_F(DevToolsProtocolTest, CrossSitePauseInBeforeUnload) {
@@ -6019,6 +6402,546 @@ IN_PROC_BROWSER_TEST_F(DevToolsDownloadContentTest,
   EXPECT_FALSE(error());
 }
 
+class DevToolsProtocolFileChooserTest : public DevToolsProtocolTest {
+ public:
+  void SetUpCommandLine(base::CommandLine* command_line) override {
+    DevToolsProtocolTest::SetUpCommandLine(command_line);
+    // `content_shell` has no `FileSystemAccessPermissionContext`, so write
+    // grants for `showSaveFilePicker()` require this switch.
+    command_line->AppendSwitch(
+        switches::kEnableExperimentalWebPlatformFeatures);
+  }
+
+ protected:
+  class FileChooserTestClient : public TestDevToolsProtocolClient {
+   public:
+    using TestDevToolsProtocolClient::error;
+    using TestDevToolsProtocolClient::WaitForNotification;
+  };
+
+  static const base::DictValue* SetInterceptFileChooserForClient(
+      TestDevToolsProtocolClient& client,
+      bool enabled,
+      std::optional<std::string_view> mode = std::nullopt,
+      std::optional<bool> cancel = std::nullopt) {
+    base::DictValue params;
+    params.Set("enabled", enabled);
+    if (mode.has_value()) {
+      params.Set("mode", *mode);
+    }
+    if (cancel.has_value()) {
+      params.Set("cancel", *cancel);
+    }
+    return client.SendCommandSync("Page.setInterceptFileChooserDialog",
+                                  std::move(params));
+  }
+
+  const base::DictValue* SetInterceptFileChooser(
+      bool enabled,
+      std::optional<std::string_view> mode = std::nullopt,
+      std::optional<bool> cancel = std::nullopt) {
+    return SetInterceptFileChooserForClient(*this, enabled, mode, cancel);
+  }
+
+  static void TriggerFileInput(Shell* shell, std::string_view result_var) {
+    ExecuteScriptAsync(
+        shell, base::StrCat({"window.", result_var, R"JS( = new Promise(r => {
+          const input = document.createElement('input');
+          input.type = 'file';
+          input.addEventListener('change', () => {
+            r('change:' + Array.from(input.files, f => f.name).join(','));
+          });
+          input.addEventListener('cancel', () => r('cancel'));
+          document.body.appendChild(input);
+          input.click();
+        });)JS"}));
+  }
+
+  void AcceptNextFileChooser(const base::FilePath& path,
+                             std::string_view expected_type) {
+    base::DictValue notification =
+        WaitForNotification("Page.fileChooserOpened");
+    EXPECT_THAT(notification.FindStr("type"),
+                testing::Optional(testing::Eq(expected_type)));
+    const std::optional<std::string_view> request_id =
+        notification.FindStr("requestId");
+    ASSERT_TRUE(request_id);
+
+    base::DictValue params;
+    params.Set("requestId", *request_id);
+    params.Set("action", "accept");
+    base::ListValue paths;
+    paths.Append(path.AsUTF8Unsafe());
+    params.Set("paths", std::move(paths));
+    ASSERT_TRUE(SendCommandSync("Page.handleFileChooser", std::move(params)));
+  }
+};
+
+IN_PROC_BROWSER_TEST_F(DevToolsProtocolFileChooserTest,
+                       SetInterceptFileChooserDialogInBrowserAccessChecks) {
+  NavigateToURLBlockUntilNavigationsComplete(shell(), GURL("about:blank"), 1);
+
+  for (const auto [may_read, may_write] :
+       {std::pair{false, false}, std::pair{false, true}, std::pair{true, false},
+        std::pair{true, true}}) {
+    const bool expect_allowed = may_read && may_write;
+    SetMayReadLocalFiles(may_read);
+    SetMayWriteLocalFiles(may_write);
+    Attach();
+
+    SetInterceptFileChooser(/*enabled=*/true, "handle");
+    if (expect_allowed) {
+      EXPECT_FALSE(error());
+    } else {
+      ASSERT_TRUE(error());
+      EXPECT_THAT(error()->FindStr("message"),
+                  testing::Optional(testing::Eq("Not allowed")));
+    }
+
+    // `mode: "cancel"` never accesses local files and stays allowed regardless
+    // of permissions so clients such as `chrome.debugger` can migrate off
+    // deprecated `cancel`.
+    EXPECT_TRUE(SetInterceptFileChooser(/*enabled=*/true, "cancel"));
+
+    // Specifying both `cancel` and `mode`, or an unknown `mode`, is rejected.
+    EXPECT_FALSE(
+        SetInterceptFileChooser(/*enabled=*/true, "handle", /*cancel=*/true));
+    ASSERT_TRUE(error());
+    EXPECT_THAT(error()->FindStr("message"),
+                testing::Optional(
+                    testing::Eq("Cannot specify both 'cancel' and 'mode'")));
+    EXPECT_FALSE(SetInterceptFileChooser(/*enabled=*/true, "bogus"));
+    ASSERT_TRUE(error());
+    EXPECT_THAT(error()->FindStr("message"),
+                testing::Optional(
+                    testing::Eq("Invalid mode: must be 'handle' or 'cancel'")));
+
+    base::DictValue handle_params;
+    handle_params.Set("requestId", "unknown");
+    handle_params.Set("action", "cancel");
+    SendCommandSync("Page.handleFileChooser", std::move(handle_params));
+    ASSERT_TRUE(error());
+    EXPECT_THAT(error()->FindStr("message"),
+                testing::Optional(testing::Eq(
+                    expect_allowed ? "No file chooser dialog is open"
+                                   : "Not allowed")));
+
+    // Legacy Blink-side interception remains allowed regardless of permissions.
+    EXPECT_TRUE(SetInterceptFileChooser(/*enabled=*/true));
+    Detach();
+  }
+}
+
+#if !BUILDFLAG(IS_ANDROID)
+IN_PROC_BROWSER_TEST_F(DevToolsProtocolFileChooserTest,
+                       HandleFileChooserAcceptsSaveFilePicker) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  NavigateToURLBlockUntilNavigationsComplete(
+      shell(), embedded_test_server()->GetURL("/title1.html"), 1);
+
+  base::ScopedAllowBlockingForTesting allow_blocking;
+  base::ScopedTempDir temp_dir;
+  ASSERT_TRUE(
+      temp_dir.CreateUniqueTempDirUnderPath(base::GetTempDirForTesting()));
+  const base::FilePath save_path = temp_dir.GetPath().AppendASCII("saved.txt");
+  ASSERT_TRUE(base::WriteFile(save_path, "Long initial content"));
+
+  Attach();
+  ASSERT_TRUE(SetInterceptFileChooser(/*enabled=*/true, "handle"));
+  ExecuteScriptAsync(shell(),
+                     "window.saveHandle = window.showSaveFilePicker();");
+  AcceptNextFileChooser(save_path, "saveFile");
+
+  EXPECT_EQ("saved.txt", EvalJs(shell(), R"JS(
+    (async () => {
+      const handle = await window.saveHandle;
+      const writable = await handle.createWritable();
+      await writable.write('saved');
+      await writable.close();
+      return handle.name;
+    })()
+  )JS"));
+  std::string contents;
+  ASSERT_TRUE(base::ReadFileToString(save_path, &contents));
+  EXPECT_EQ("saved", contents);
+}
+#endif  // !BUILDFLAG(IS_ANDROID)
+
+#if BUILDFLAG(IS_POSIX) && !BUILDFLAG(IS_ANDROID)
+IN_PROC_BROWSER_TEST_F(DevToolsProtocolFileChooserTest,
+                       HandleFileChooserWebkitDirectoryRemovesSymlinks) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  NavigateToURLBlockUntilNavigationsComplete(
+      shell(), embedded_test_server()->GetURL("/title1.html"), 1);
+
+  base::ScopedAllowBlockingForTesting allow_blocking;
+  base::ScopedTempDir temp_dir;
+  ASSERT_TRUE(temp_dir.CreateUniqueTempDir());
+  const base::FilePath outside_file =
+      temp_dir.GetPath().AppendASCII("outside.txt");
+  const base::FilePath upload_dir = temp_dir.GetPath().AppendASCII("upload");
+  ASSERT_TRUE(base::WriteFile(outside_file, "secret"));
+  ASSERT_TRUE(base::CreateDirectory(upload_dir));
+  ASSERT_TRUE(base::WriteFile(upload_dir.AppendASCII("real.txt"), "real"));
+  ASSERT_TRUE(base::CreateSymbolicLink(outside_file,
+                                       upload_dir.AppendASCII("link.txt")));
+
+  Attach();
+  ASSERT_TRUE(SetInterceptFileChooser(/*enabled=*/true, "handle"));
+  ExecuteScriptAsync(shell(), R"JS(
+    window.dirResult = new Promise(resolve => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.webkitdirectory = true;
+      input.addEventListener('change', () => {
+        resolve(Array.from(input.files, f => f.name).sort().join(','));
+      });
+      document.body.appendChild(input);
+      input.click();
+    });
+  )JS");
+  AcceptNextFileChooser(upload_dir, "directory");
+
+  EXPECT_EQ("real.txt", EvalJs(shell(), "window.dirResult"));
+}
+#endif  // BUILDFLAG(IS_POSIX) && !BUILDFLAG(IS_ANDROID)
+
+IN_PROC_BROWSER_TEST_F(DevToolsProtocolFileChooserTest,
+                       SetInterceptFileChooserDialogMultiSessionModeConflict) {
+  NavigateToURLBlockUntilNavigationsComplete(shell(), GURL("about:blank"), 1);
+
+  FileChooserTestClient client1;
+  FileChooserTestClient client2;
+  client1.AttachToWebContents(shell()->web_contents());
+  client2.AttachToWebContents(shell()->web_contents());
+  base::ScopedClosureRunner detach_clients(base::BindLambdaForTesting([&] {
+    client1.DetachProtocolClient();
+    client2.DetachProtocolClient();
+  }));
+
+  // Legacy + legacy across sessions remains allowed.
+  EXPECT_TRUE(SetInterceptFileChooserForClient(client1, /*enabled=*/true));
+  EXPECT_TRUE(SetInterceptFileChooserForClient(client2, /*enabled=*/true));
+
+  // Switching client1 to mode="handle" fails while client2 is in legacy mode.
+  EXPECT_FALSE(
+      SetInterceptFileChooserForClient(client1, /*enabled=*/true, "handle"));
+  ASSERT_TRUE(client1.error());
+
+  // Once client2 disables legacy mode, client1 can switch in-place.
+  EXPECT_TRUE(SetInterceptFileChooserForClient(client2, /*enabled=*/false));
+  EXPECT_TRUE(
+      SetInterceptFileChooserForClient(client1, /*enabled=*/true, "handle"));
+
+  // Legacy mode on client2 fails while client1 has mode enabled.
+  EXPECT_FALSE(SetInterceptFileChooserForClient(client2, /*enabled=*/true));
+  ASSERT_TRUE(client2.error());
+
+  // Browser mode across multiple sessions is allowed.
+  EXPECT_TRUE(
+      SetInterceptFileChooserForClient(client2, /*enabled=*/true, "handle"));
+
+  // Once client1 disables, client2 can switch back to legacy mode in-place.
+  EXPECT_TRUE(SetInterceptFileChooserForClient(client1, /*enabled=*/false));
+  EXPECT_TRUE(SetInterceptFileChooserForClient(client2, /*enabled=*/true));
+}
+
+IN_PROC_BROWSER_TEST_F(DevToolsProtocolFileChooserTest,
+                       HandleFileChooserBroadcastsAcrossSessions) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  NavigateToURLBlockUntilNavigationsComplete(
+      shell(), embedded_test_server()->GetURL("/title1.html"), 1);
+
+  base::ScopedAllowBlockingForTesting allow_blocking;
+  base::ScopedTempDir temp_dir;
+  ASSERT_TRUE(
+      temp_dir.CreateUniqueTempDirUnderPath(base::GetTempDirForTesting()));
+  const base::FilePath file_path = temp_dir.GetPath().AppendASCII("hello.txt");
+  ASSERT_TRUE(base::WriteFile(file_path, "hello"));
+
+  FileChooserTestClient client1;
+  FileChooserTestClient client2;
+  client1.AttachToWebContents(shell()->web_contents());
+  client2.AttachToWebContents(shell()->web_contents());
+  bool client1_attached = true;
+  base::ScopedClosureRunner detach_clients(base::BindLambdaForTesting([&] {
+    if (client1_attached) {
+      client1.DetachProtocolClient();
+    }
+    client2.DetachProtocolClient();
+  }));
+
+  ASSERT_TRUE(
+      SetInterceptFileChooserForClient(client1, /*enabled=*/true, "handle"));
+  ASSERT_TRUE(
+      SetInterceptFileChooserForClient(client2, /*enabled=*/true, "handle"));
+
+  // 1. Both sessions receive the event; the first response wins.
+  TriggerFileInput(shell(), "res1");
+  base::DictValue notif1 =
+      client1.WaitForNotification("Page.fileChooserOpened", true);
+  base::DictValue notif2 =
+      client2.WaitForNotification("Page.fileChooserOpened", true);
+  const std::optional<std::string_view> req1 = notif1.FindStr("requestId");
+  const std::optional<std::string_view> req2 = notif2.FindStr("requestId");
+  ASSERT_TRUE(req1 && req2);
+  EXPECT_EQ(*req1, *req2);
+
+  base::DictValue accept_params;
+  accept_params.Set("requestId", *req1);
+  accept_params.Set("action", "accept");
+  base::ListValue paths;
+  paths.Append(file_path.AsUTF8Unsafe());
+  accept_params.Set("paths", std::move(paths));
+  ASSERT_TRUE(
+      client1.SendCommandSync("Page.handleFileChooser", accept_params.Clone()));
+  EXPECT_EQ("change:hello.txt", EvalJs(shell(), "window.res1"));
+
+  base::DictValue cancel_params;
+  cancel_params.Set("requestId", *req2);
+  cancel_params.Set("action", "cancel");
+  EXPECT_FALSE(client2.SendCommandSync("Page.handleFileChooser",
+                                       std::move(cancel_params)));
+  ASSERT_TRUE(client2.error());
+  EXPECT_THAT(client2.error()->FindStr("message"),
+              testing::Optional(testing::Eq("No file chooser dialog is open")));
+
+  // 2. Disconnecting one session leaves the chooser open for the remaining one.
+  TriggerFileInput(shell(), "res2");
+  base::DictValue notif1_b =
+      client1.WaitForNotification("Page.fileChooserOpened", true);
+  base::DictValue notif2_b =
+      client2.WaitForNotification("Page.fileChooserOpened", true);
+  const std::optional<std::string_view> req2_b = notif2_b.FindStr("requestId");
+  ASSERT_TRUE(req2_b);
+
+  client1.DetachProtocolClient();
+  client1_attached = false;
+
+  accept_params.Set("requestId", *req2_b);
+  ASSERT_TRUE(client2.SendCommandSync("Page.handleFileChooser",
+                                      std::move(accept_params)));
+  EXPECT_EQ("change:hello.txt", EvalJs(shell(), "window.res2"));
+
+  // 3. If any session uses mode="cancel", the chooser is canceled immediately
+  // and both sessions receive Page.fileChooserOpened without requestId.
+  client1.AttachToWebContents(shell()->web_contents());
+  client1_attached = true;
+  ASSERT_TRUE(
+      SetInterceptFileChooserForClient(client1, /*enabled=*/true, "cancel"));
+  TriggerFileInput(shell(), "res3");
+  base::DictValue notif1_c =
+      client1.WaitForNotification("Page.fileChooserOpened", true);
+  base::DictValue notif2_c =
+      client2.WaitForNotification("Page.fileChooserOpened", true);
+  EXPECT_FALSE(notif1_c.FindStr("requestId"));
+  EXPECT_FALSE(notif2_c.FindStr("requestId"));
+  EXPECT_EQ("cancel", EvalJs(shell(), "window.res3"));
+}
+
+#if !BUILDFLAG(IS_ANDROID)
+IN_PROC_BROWSER_TEST_F(DevToolsProtocolFileChooserTest,
+                       HandleFileChooserSecondPickerCancelsEarlierPending) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  NavigateToURLBlockUntilNavigationsComplete(
+      shell(), embedded_test_server()->GetURL("/title1.html"), 1);
+
+  base::ScopedAllowBlockingForTesting allow_blocking;
+  base::ScopedTempDir temp_dir;
+  ASSERT_TRUE(
+      temp_dir.CreateUniqueTempDirUnderPath(base::GetTempDirForTesting()));
+  const base::FilePath file_path = temp_dir.GetPath().AppendASCII("second.txt");
+  ASSERT_TRUE(base::WriteFile(file_path, "second"));
+
+  FileChooserTestClient client1;
+  FileChooserTestClient client2;
+  client1.AttachToWebContents(shell()->web_contents());
+  client2.AttachToWebContents(shell()->web_contents());
+  base::ScopedClosureRunner detach_clients(base::BindLambdaForTesting([&] {
+    client1.DetachProtocolClient();
+    client2.DetachProtocolClient();
+  }));
+
+  auto start_open_picker = [&](std::string_view result_var) {
+    ExecuteScriptAsync(
+        shell(), base::StrCat({"window.", result_var, R"JS( = (async () => {
+          try {
+            const [h] = await window.showOpenFilePicker();
+            return 'ok:' + h.name;
+          } catch (e) {
+            return 'err:' + e.name;
+          }
+        })();)JS"}));
+  };
+
+  // 1. Opening an <input type="file"> chooser while an FSA picker is pending
+  // cancels the earlier FSA picker and transfers control to the new chooser.
+  ASSERT_TRUE(
+      SetInterceptFileChooserForClient(client1, /*enabled=*/true, "handle"));
+  start_open_picker("picker1");
+  base::DictValue notif1 =
+      client1.WaitForNotification("Page.fileChooserOpened", true);
+  const std::optional<std::string_view> req1 = notif1.FindStr("requestId");
+  ASSERT_TRUE(req1);
+
+  TriggerFileInput(shell(), "input1");
+  base::DictValue notif2 =
+      client1.WaitForNotification("Page.fileChooserOpened", true);
+  const std::optional<std::string_view> req2 = notif2.FindStr("requestId");
+  ASSERT_TRUE(req2);
+  EXPECT_NE(*req1, *req2);
+  EXPECT_EQ("err:AbortError", EvalJs(shell(), "window.picker1"));
+
+  base::DictValue accept_params;
+  accept_params.Set("requestId", *req2);
+  accept_params.Set("action", "accept");
+  base::ListValue paths;
+  paths.Append(file_path.AsUTF8Unsafe());
+  accept_params.Set("paths", std::move(paths));
+  ASSERT_TRUE(client1.SendCommandSync("Page.handleFileChooser",
+                                      std::move(accept_params)));
+  EXPECT_EQ("change:second.txt", EvalJs(shell(), "window.input1"));
+
+  // 2. When a peer session has mode="cancel" and a second chooser opens, both
+  // the earlier pending chooser on client1 and the new chooser are canceled,
+  // and client1's pending chooser is cleared.
+  start_open_picker("picker2");
+  base::DictValue notif3 =
+      client1.WaitForNotification("Page.fileChooserOpened", true);
+  const std::optional<std::string_view> req3 = notif3.FindStr("requestId");
+  ASSERT_TRUE(req3);
+
+  ASSERT_TRUE(
+      SetInterceptFileChooserForClient(client2, /*enabled=*/true, "cancel"));
+  TriggerFileInput(shell(), "input2");
+  base::DictValue notif4_c1 =
+      client1.WaitForNotification("Page.fileChooserOpened", true);
+  base::DictValue notif4_c2 =
+      client2.WaitForNotification("Page.fileChooserOpened", true);
+  EXPECT_FALSE(notif4_c1.FindStr("requestId"));
+  EXPECT_FALSE(notif4_c2.FindStr("requestId"));
+  EXPECT_EQ("err:AbortError", EvalJs(shell(), "window.picker2"));
+  EXPECT_EQ("cancel", EvalJs(shell(), "window.input2"));
+
+  base::DictValue stale_params;
+  stale_params.Set("requestId", *req3);
+  stale_params.Set("action", "cancel");
+  EXPECT_FALSE(client1.SendCommandSync("Page.handleFileChooser",
+                                       std::move(stale_params)));
+  ASSERT_TRUE(client1.error());
+  EXPECT_THAT(client1.error()->FindStr("message"),
+              testing::Optional(testing::Eq("No file chooser dialog is open")));
+}
+#endif  // !BUILDFLAG(IS_ANDROID)
+
+IN_PROC_BROWSER_TEST_F(DevToolsProtocolFileChooserTest,
+                       HandleFileChooserInHiddenWebContents) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  NavigateToURLBlockUntilNavigationsComplete(
+      shell(), embedded_test_server()->GetURL("/title1.html"), 1);
+
+  base::ScopedAllowBlockingForTesting allow_blocking;
+  base::ScopedTempDir temp_dir;
+  ASSERT_TRUE(
+      temp_dir.CreateUniqueTempDirUnderPath(base::GetTempDirForTesting()));
+  const base::FilePath file_path = temp_dir.GetPath().AppendASCII("hidden.txt");
+  ASSERT_TRUE(base::WriteFile(file_path, "hidden content"));
+
+  shell()->web_contents()->UpdateWebContentsVisibility(Visibility::HIDDEN);
+
+  Attach();
+  ASSERT_TRUE(SetInterceptFileChooser(/*enabled=*/true, "handle"));
+
+  TriggerFileInput(shell(), "hiddenInputResult");
+  AcceptNextFileChooser(file_path, "openFile");
+  EXPECT_EQ("change:hidden.txt", EvalJs(shell(), "window.hiddenInputResult"));
+
+#if !BUILDFLAG(IS_ANDROID)
+  ExecuteScriptAsync(shell(),
+                     "window.hiddenFsaHandle = window.showOpenFilePicker();");
+  AcceptNextFileChooser(file_path, "openFile");
+  EXPECT_EQ("hidden.txt", EvalJs(shell(), R"JS(
+    (async () => {
+      const [handle] = await window.hiddenFsaHandle;
+      return handle.name;
+    })()
+  )JS"));
+#endif  // !BUILDFLAG(IS_ANDROID)
+}
+
+IN_PROC_BROWSER_TEST_F(
+    DevToolsProtocolFileChooserTest,
+    HandleFileChooserCancelsWhenSubframeEntersPendingDeletion) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  const GURL main_url = embedded_test_server()->GetURL("/title1.html");
+  const GURL parent_url = embedded_test_server()->GetURL("/title2.html");
+  const GURL child_url = embedded_test_server()->GetURL("/title3.html");
+  const GURL next_url = embedded_test_server()->GetURL("/empty.html");
+  NavigateToURLBlockUntilNavigationsComplete(shell(), main_url, 1);
+
+  ASSERT_TRUE(ExecJs(shell(), JsReplace(R"JS(
+    new Promise(resolve => {
+      const parent = document.createElement('iframe');
+      parent.id = 'parent';
+      parent.src = $1;
+      parent.onload = () => {
+        const child = parent.contentDocument.createElement('iframe');
+        child.src = $2;
+        child.onload = () => resolve(true);
+        parent.contentDocument.body.appendChild(child);
+      };
+      document.body.appendChild(parent);
+    });
+  )JS",
+                                        parent_url, child_url)));
+
+  RenderFrameHost* parent_rfh =
+      ChildFrameAt(shell()->web_contents()->GetPrimaryMainFrame(), 0);
+  ASSERT_TRUE(parent_rfh);
+  RenderFrameHostWrapper child_rfh(ChildFrameAt(parent_rfh, 0));
+  ASSERT_TRUE(child_rfh.get());
+  // Also leave `parent_rfh` in pending deletion so its unload timeout does not
+  // tear down the subtree (including `child_rfh`) on slow bots.
+  LeaveInPendingDeletionState(parent_rfh);
+  LeaveInPendingDeletionState(child_rfh.get());
+
+  Attach();
+  ASSERT_TRUE(SetInterceptFileChooser(/*enabled=*/true, "handle"));
+
+  ExecuteScriptAsync(child_rfh.get(), R"JS(
+    const input = document.createElement('input');
+    input.type = 'file';
+    document.body.appendChild(input);
+    input.click();
+  )JS");
+
+  base::DictValue notification = WaitForNotification("Page.fileChooserOpened");
+  const std::optional<std::string_view> request_id =
+      notification.FindStr("requestId");
+  ASSERT_TRUE(request_id);
+
+  // Navigating the ancestor iframe puts `child_rfh` into `kPendingDeletion`
+  // without destroying it immediately (due to `LeaveInPendingDeletionState`).
+  TestNavigationObserver nav_observer(shell()->web_contents());
+  ASSERT_TRUE(ExecJs(
+      shell(),
+      JsReplace("document.getElementById('parent').src = $1;", next_url)));
+  nav_observer.Wait();
+
+  ASSERT_FALSE(child_rfh.IsDestroyed());
+  EXPECT_EQ(child_rfh->GetLifecycleState(),
+            RenderFrameHost::LifecycleState::kPendingDeletion);
+
+  base::DictValue cancel_params;
+  cancel_params.Set("requestId", *request_id);
+  cancel_params.Set("action", "cancel");
+  EXPECT_FALSE(
+      SendCommandSync("Page.handleFileChooser", std::move(cancel_params)));
+  ASSERT_TRUE(error());
+  EXPECT_THAT(error()->FindStr("message"),
+              testing::Optional(testing::Eq("No file chooser dialog is open")));
+}
+
 // Flaky on ChromeOS https://crbug.com/860312
 // Also flaky on Wndows and other platforms: http://crbug.com/1070302
 // Check that downloading multiple (in this case, 2) files does not result in
@@ -8036,6 +8959,176 @@ IN_PROC_BROWSER_TEST_F(DevToolsProtocolTest, DetachWithCrashedHiddenTargets) {
   Detach();
 }
 
+// Regression test for crbug.com/575201348: Target.exposeDevToolsProtocol must
+// mark the target's RenderProcessHost as used so unrelated sites cannot be
+// co-scheduled into the window.cdp process at the renderer process limit.
+IN_PROC_BROWSER_TEST_F(SitePerProcessDevToolsProtocolTest,
+                       ExposeDevToolsProtocolMarksProcessUsed) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  // Navigate the initial shell away from about:blank onto a dedicated site so
+  // its process is locked to a.test and cdp_rph is the only unlocked candidate
+  // when SetMaxRendererProcessCount(1) is active below.
+  const GURL shell_url =
+      embedded_test_server()->GetURL("a.test", "/title1.html");
+  EXPECT_TRUE(NavigateToURL(shell(), shell_url));
+  RenderProcessHost* shell_rph =
+      shell()->web_contents()->GetPrimaryMainFrame()->GetProcess();
+  ASSERT_TRUE(shell_rph);
+  EXPECT_FALSE(shell_rph->IsUnused());
+
+  set_agent_host_can_close();
+  AttachToBrowserTarget();
+
+  base::DictValue create_params;
+  create_params.Set("url", "about:blank");
+  const base::DictValue* create_result =
+      SendCommandSync("Target.createTarget", std::move(create_params));
+  ASSERT_TRUE(create_result);
+  const std::string* target_id_ptr = create_result->FindString("targetId");
+  ASSERT_TRUE(target_id_ptr);
+  std::string cdp_target_id = *target_id_ptr;
+
+  scoped_refptr<DevToolsAgentHost> cdp_agent_host =
+      DevToolsAgentHost::GetForId(cdp_target_id);
+  ASSERT_TRUE(cdp_agent_host);
+  WebContents* cdp_web_contents = cdp_agent_host->GetWebContents();
+  ASSERT_TRUE(cdp_web_contents);
+  EXPECT_TRUE(WaitForLoadStop(cdp_web_contents));
+
+  RenderProcessHost* cdp_rph =
+      cdp_web_contents->GetPrimaryMainFrame()->GetProcess();
+  ASSERT_TRUE(cdp_rph);
+  EXPECT_NE(cdp_rph->GetID(), shell_rph->GetID());
+  EXPECT_TRUE(cdp_rph->IsUnused());
+
+  base::DictValue expose_params;
+  expose_params.Set("targetId", cdp_target_id);
+  expose_params.Set("bindingName", "cdp");
+  ASSERT_TRUE(SendCommandSync("Target.exposeDevToolsProtocol",
+                              std::move(expose_params)));
+
+  EXPECT_FALSE(cdp_rph->IsUnused());
+
+  RenderProcessHost::SetMaxRendererProcessCount(1);
+  base::ScopedClosureRunner restore_process_limit(base::BindOnce(
+      []() { RenderProcessHost::SetMaxRendererProcessCount(0); }));
+
+  const GURL site_url =
+      embedded_test_server()->GetURL("b.test", "/title1.html");
+  base::DictValue other_params;
+  other_params.Set("url", site_url.spec());
+  const base::DictValue* other_result =
+      SendCommandSync("Target.createTarget", std::move(other_params));
+  ASSERT_TRUE(other_result);
+  const std::string* other_target_id_ptr = other_result->FindString("targetId");
+  ASSERT_TRUE(other_target_id_ptr);
+
+  scoped_refptr<DevToolsAgentHost> other_agent_host =
+      DevToolsAgentHost::GetForId(*other_target_id_ptr);
+  ASSERT_TRUE(other_agent_host);
+  WebContents* other_web_contents = other_agent_host->GetWebContents();
+  ASSERT_TRUE(other_web_contents);
+  EXPECT_TRUE(WaitForLoadStop(other_web_contents));
+
+  RenderProcessHost* other_rph =
+      other_web_contents->GetPrimaryMainFrame()->GetProcess();
+  ASSERT_TRUE(other_rph);
+  EXPECT_NE(cdp_rph->GetID(), other_rph->GetID());
+  EXPECT_NE(shell_rph->GetID(), other_rph->GetID());
+
+  Detach();
+}
+
+// Regression test for crbug.com/575201348: BrowserToPageConnector must keep
+// marking the primary main frame's RenderProcessHost as used across process
+// swaps into a new siteless about:blank process, and allow subsequent
+// navigations to sites requiring a dedicated process.
+IN_PROC_BROWSER_TEST_F(DevToolsProtocolTest,
+                       ExposeDevToolsProtocolMarksProcessUsedAfterProcessSwap) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  set_agent_host_can_close();
+  AttachToBrowserTarget();
+
+  base::DictValue create_params;
+  create_params.Set("url", "about:blank");
+  const base::DictValue* create_result =
+      SendCommandSync("Target.createTarget", std::move(create_params));
+  ASSERT_TRUE(create_result);
+  const std::string* target_id_ptr = create_result->FindString("targetId");
+  ASSERT_TRUE(target_id_ptr);
+  std::string cdp_target_id = *target_id_ptr;
+
+  scoped_refptr<DevToolsAgentHost> cdp_agent_host =
+      DevToolsAgentHost::GetForId(cdp_target_id);
+  ASSERT_TRUE(cdp_agent_host);
+  WebContents* cdp_web_contents = cdp_agent_host->GetWebContents();
+  ASSERT_TRUE(cdp_web_contents);
+  EXPECT_TRUE(WaitForLoadStop(cdp_web_contents));
+
+  base::DictValue expose_params;
+  expose_params.Set("targetId", cdp_target_id);
+  expose_params.Set("bindingName", "cdp");
+  ASSERT_TRUE(SendCommandSync("Target.exposeDevToolsProtocol",
+                              std::move(expose_params)));
+
+  RenderProcessHost* original_rph =
+      cdp_web_contents->GetPrimaryMainFrame()->GetProcess();
+  ASSERT_TRUE(original_rph);
+  ChildProcessId original_process_id = original_rph->GetID();
+  EXPECT_FALSE(original_rph->IsUnused());
+
+  // Navigate to an error page so the frame swaps into an error-page process
+  // that cannot host about:blank, then navigate back to siteless about:blank so
+  // a brand-new RenderProcessHost is spawned while BrowserToPageConnector is
+  // alive.
+  const GURL error_url = embedded_test_server()->GetURL("/close-socket");
+  EXPECT_FALSE(NavigateToURL(cdp_web_contents, error_url));
+  ChildProcessId error_process_id =
+      cdp_web_contents->GetPrimaryMainFrame()->GetProcess()->GetID();
+  EXPECT_NE(error_process_id, original_process_id);
+
+  EXPECT_TRUE(NavigateToURL(cdp_web_contents, GURL("about:blank")));
+  RenderProcessHost* new_rph =
+      cdp_web_contents->GetPrimaryMainFrame()->GetProcess();
+  ASSERT_TRUE(new_rph);
+  EXPECT_NE(new_rph->GetID(), original_process_id);
+  EXPECT_NE(new_rph->GetID(), error_process_id);
+  EXPECT_FALSE(new_rph->IsUnused());
+
+  // Kill the renderer process and recover back to siteless about:blank; the
+  // recovered process must also be marked used and retain the window.cdp
+  // binding.
+  base::ProcessId crashed_pid = new_rph->GetProcess().Pid();
+  ASSERT_NE(crashed_pid, base::kNullProcessId);
+  {
+    ScopedAllowRendererCrashes scoped_allow_renderer_crashes(new_rph);
+    RenderProcessHostWatcher watcher(
+        new_rph, RenderProcessHostWatcher::WATCH_FOR_PROCESS_EXIT);
+    new_rph->Shutdown(RESULT_CODE_KILLED);
+    watcher.Wait();
+  }
+  ASSERT_FALSE(cdp_web_contents->GetPrimaryMainFrame()->IsRenderFrameLive());
+
+  EXPECT_TRUE(NavigateToURL(cdp_web_contents, GURL("about:blank")));
+  RenderProcessHost* recovered_rph =
+      cdp_web_contents->GetPrimaryMainFrame()->GetProcess();
+  ASSERT_TRUE(recovered_rph);
+  ASSERT_TRUE(cdp_web_contents->GetPrimaryMainFrame()->IsRenderFrameLive());
+  EXPECT_NE(recovered_rph->GetProcess().Pid(), crashed_pid);
+  EXPECT_FALSE(recovered_rph->IsUnused());
+  EXPECT_EQ("object", EvalJs(cdp_web_contents, "typeof window.cdp"));
+
+  // Navigating the exposed target to a site requiring a dedicated process must
+  // swap cleanly into a dedicated process and preserve the window.cdp binding.
+  const GURL site_url = embedded_test_server()->GetURL("/title1.html");
+  EXPECT_TRUE(NavigateToURL(cdp_web_contents, site_url));
+  EXPECT_FALSE(
+      cdp_web_contents->GetPrimaryMainFrame()->GetProcess()->IsUnused());
+  EXPECT_EQ("object", EvalJs(cdp_web_contents, "typeof window.cdp"));
+
+  Detach();
+}
+
 IN_PROC_BROWSER_TEST_F(DevToolsProtocolTest, PageGetSubApps) {
   NavigateToURLBlockUntilNavigationsComplete(shell(), GURL("about:blank"), 1);
   Attach();
@@ -9102,6 +10195,333 @@ IN_PROC_BROWSER_TEST_F(DevToolsProtocolTest,
   handler.OnTraceToStreamComplete(handle_ref);
   EXPECT_TRUE(flushed);
   EXPECT_EQ(expected_handle, channel.completed_stream_handle());
+}
+
+// Fetch.requestPaused at Response: getResponseBody then continueResponse.
+// Covers Collect UAF (POST+body), Resume-null, and continue after upstream
+// OnComplete (must CompleteRequest or the renderer fetch hangs).
+class DevToolsFetchGetResponseBodyTest : public DevToolsProtocolTest {
+ public:
+  void DispatchProtocolMessage(DevToolsAgentHost* agent_host,
+                               base::span<const uint8_t> message) override {
+    if (!auto_handle_paused_ || in_auto_handle_) {
+      DevToolsProtocolTest::DispatchProtocolMessage(agent_host, message);
+      return;
+    }
+
+    std::optional<base::Value> parsed = base::JSONReader::Read(
+        base::as_string_view(message), base::JSON_PARSE_CHROMIUM_EXTENSIONS);
+    if (parsed && parsed->is_dict()) {
+      std::optional<std::string_view> method =
+          parsed->GetDict().FindStr("method");
+      if (method && *method == "Fetch.requestPaused") {
+        const base::DictValue* params = parsed->GetDict().FindDict("params");
+        std::optional<std::string_view> request_id =
+            params ? params->FindStr("requestId") : std::nullopt;
+        if (request_id) {
+          in_auto_handle_ = true;
+          if (get_body_) {
+            base::DictValue body_params;
+            body_params.Set("requestId", *request_id);
+            SendCommandSync("Fetch.getResponseBody", std::move(body_params));
+            got_body_++;
+          }
+
+          if (defer_continue_) {
+            std::string id(*request_id);
+            base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+                FROM_HERE, base::BindOnce(
+                               [](DevToolsFetchGetResponseBodyTest* self,
+                                  std::string request_id) {
+                                 if (!self->auto_handle_paused_) {
+                                   return;
+                                 }
+                                 base::DictValue cont;
+                                 cont.Set("requestId", request_id);
+                                 self->SendCommandSync("Fetch.continueResponse",
+                                                       std::move(cont));
+                                 self->continued_++;
+                               },
+                               base::Unretained(this), std::move(id)));
+          } else {
+            base::DictValue cont;
+            cont.Set("requestId", *request_id);
+            SendCommandSync("Fetch.continueResponse", std::move(cont));
+            continued_++;
+          }
+          in_auto_handle_ = false;
+        }
+      }
+    }
+
+    DevToolsProtocolTest::DispatchProtocolMessage(agent_host, message);
+  }
+
+ protected:
+  void EnableFetchResponseInterception() {
+    base::DictValue enable_params;
+    base::ListValue patterns;
+    {
+      base::DictValue p;
+      p.Set("requestStage", "Response");
+      p.Set("resourceType", "Fetch");
+      patterns.Append(std::move(p));
+    }
+    {
+      base::DictValue p;
+      p.Set("requestStage", "Response");
+      p.Set("resourceType", "XHR");
+      patterns.Append(std::move(p));
+    }
+    enable_params.Set("patterns", std::move(patterns));
+    SendCommandSync("Fetch.enable", std::move(enable_params));
+    ASSERT_FALSE(error());
+  }
+
+  bool get_body_ = true;
+  bool auto_handle_paused_ = false;
+  bool defer_continue_ = false;
+  bool in_auto_handle_ = false;
+  int got_body_ = 0;
+  int continued_ = 0;
+};
+
+IN_PROC_BROWSER_TEST_F(DevToolsFetchGetResponseBodyTest,
+                       PostWithBodyGetResponseBodyThenContinue) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  GURL page_url = embedded_test_server()->GetURL("/title1.html");
+  GURL echo_url = embedded_test_server()->GetURL("/echo");
+  NavigateToURLBlockUntilNavigationsComplete(shell(), page_url, 1);
+
+  Attach();
+  EnableFetchResponseInterception();
+  auto_handle_paused_ = true;
+
+  std::string script = base::StringPrintf(
+      R"((async () => {
+        const r = await fetch('%s', {
+          method: 'POST',
+          credentials: 'omit',
+          headers: {'content-type': 'application/json'},
+          body: JSON.stringify({payload: 'x'.repeat(64)}),
+        });
+        return await r.text();
+      })())",
+      echo_url.spec().c_str());
+
+  EXPECT_EQ("{\"payload\":\"" + std::string(64, 'x') + "\"}",
+            EvalJs(shell(), script));
+  auto_handle_paused_ = false;
+  EXPECT_GE(got_body_, 1);
+  EXPECT_GE(continued_, 1);
+  SendCommandSync("Fetch.disable");
+}
+
+IN_PROC_BROWSER_TEST_F(DevToolsFetchGetResponseBodyTest,
+                       GetWithoutBodyGetResponseBodyThenContinue) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  GURL page_url = embedded_test_server()->GetURL("/title1.html");
+  GURL get_url = embedded_test_server()->GetURL("/title1.html");
+  NavigateToURLBlockUntilNavigationsComplete(shell(), page_url, 1);
+
+  Attach();
+  EnableFetchResponseInterception();
+  auto_handle_paused_ = true;
+
+  std::string script = base::StringPrintf(
+      R"((async () => {
+        const r = await fetch('%s', {credentials: 'omit'});
+        return await r.text();
+      })())",
+      get_url.spec().c_str());
+
+  std::string expected_body;
+  {
+    base::ScopedAllowBlockingForTesting allow_blocking;
+    ASSERT_TRUE(base::ReadFileToString(GetTestFilePath("", "title1.html"),
+                                       &expected_body));
+  }
+  EXPECT_EQ(expected_body, EvalJs(shell(), script));
+  auto_handle_paused_ = false;
+  EXPECT_GE(got_body_, 1);
+  EXPECT_GE(continued_, 1);
+  SendCommandSync("Fetch.disable");
+}
+
+IN_PROC_BROWSER_TEST_F(DevToolsFetchGetResponseBodyTest,
+                       DeferredContinueAfterGetResponseBodyCompletes) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  GURL page_url = embedded_test_server()->GetURL("/title1.html");
+  GURL get_url = embedded_test_server()->GetURL("/title1.html");
+  NavigateToURLBlockUntilNavigationsComplete(shell(), page_url, 1);
+
+  Attach();
+  EnableFetchResponseInterception();
+  defer_continue_ = true;
+  auto_handle_paused_ = true;
+
+  std::string script = base::StringPrintf(
+      R"((async () => {
+        const r = await fetch('%s', {credentials: 'omit'});
+        return await r.text();
+      })())",
+      get_url.spec().c_str());
+
+  std::string expected_body;
+  {
+    base::ScopedAllowBlockingForTesting allow_blocking;
+    ASSERT_TRUE(base::ReadFileToString(GetTestFilePath("", "title1.html"),
+                                       &expected_body));
+  }
+  EXPECT_EQ(expected_body, EvalJs(shell(), script));
+  auto_handle_paused_ = false;
+  EXPECT_GE(got_body_, 1);
+  EXPECT_GE(continued_, 1);
+  SendCommandSync("Fetch.disable");
+}
+
+// Fetch.enable (Response) + failed POST with a body must not UAF
+// InterceptionJob when continueResponse runs re-entrantly during Collect.
+class DevToolsFetchFailedRequestsTest
+    : public DevToolsFetchGetResponseBodyTest {};
+
+IN_PROC_BROWSER_TEST_F(DevToolsFetchFailedRequestsTest,
+                       ResponseStageFailedPostWithBodyDoesNotUseAfterFree) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  GURL page_url = embedded_test_server()->GetURL("/title1.html");
+  GURL post_url = embedded_test_server()->GetURL("/rum-post");
+  NavigateToURLBlockUntilNavigationsComplete(shell(), page_url, 1);
+  ASSERT_TRUE(embedded_test_server()->ShutdownAndWaitUntilComplete());
+
+  Attach();
+
+  EnableFetchResponseInterception();
+  get_body_ = false;
+  auto_handle_paused_ = true;
+
+  std::string script = base::StringPrintf(
+      R"((async () => {
+        try {
+          await fetch('%s', {
+            method: 'POST',
+            credentials: 'omit',
+            headers: {'content-type': 'application/json'},
+            body: JSON.stringify({payload: 'x'.repeat(64)}),
+          });
+        } catch (e) {}
+        return 'done';
+      })())",
+      post_url.spec().c_str());
+
+  EXPECT_EQ("done", EvalJs(shell(), script));
+  auto_handle_paused_ = false;
+  EXPECT_GE(continued_, 1);
+  SendCommandSync("Fetch.disable");
+}
+
+// Fetch.takeResponseBodyAsStream after Fetch.getResponseBody: the body reader
+// already owns the body, so the stream request is rejected and the page still
+// gets the full body after continueResponse.
+IN_PROC_BROWSER_TEST_F(DevToolsFetchGetResponseBodyTest,
+                       TakeResponseBodyAsStreamAfterGetResponseBodyIsRejected) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  GURL page_url = embedded_test_server()->GetURL("/title1.html");
+  NavigateToURLBlockUntilNavigationsComplete(shell(), page_url, 1);
+
+  Attach();
+  EnableFetchResponseInterception();
+  ExecuteScriptAsync(shell(),
+                     JsReplace("window.bodyPromise = fetch($1, {credentials: "
+                               "'omit'}).then(r => r.text());",
+                               page_url));
+
+  base::DictValue paused = WaitForNotification("Fetch.requestPaused", true);
+  std::optional<std::string_view> request_id_ptr = paused.FindStr("requestId");
+  ASSERT_TRUE(request_id_ptr);
+  const std::string request_id(*request_id_ptr);
+
+  base::DictValue body_params;
+  body_params.Set("requestId", request_id);
+  SendCommandSync("Fetch.getResponseBody", std::move(body_params));
+  ASSERT_FALSE(error());
+
+  base::DictValue take_params;
+  take_params.Set("requestId", request_id);
+  SendCommandSync("Fetch.takeResponseBodyAsStream", std::move(take_params));
+  ASSERT_TRUE(error());
+  std::optional<std::string_view> message = error()->FindStr("message");
+  ASSERT_TRUE(message);
+  EXPECT_EQ("Response body is already being read by getResponseBody", *message);
+
+  base::DictValue continue_params;
+  continue_params.Set("requestId", request_id);
+  SendCommandSync("Fetch.continueResponse", std::move(continue_params));
+  EXPECT_FALSE(error());
+
+  std::string expected_body;
+  {
+    base::ScopedAllowBlockingForTesting allow_blocking;
+    ASSERT_TRUE(base::ReadFileToString(GetTestFilePath("", "title1.html"),
+                                       &expected_body));
+  }
+  EXPECT_EQ(expected_body, EvalJs(shell(), "window.bodyPromise"));
+  SendCommandSync("Fetch.disable");
+}
+
+// Fetch.continueResponse before the response body ends. The buffered response
+// must be forwarded once both body EOF and upstream completion arrive.
+IN_PROC_BROWSER_TEST_F(DevToolsFetchGetResponseBodyTest,
+                       ContinueBeforeBodyEndDeliversFullBody) {
+  net::test_server::ControllableHttpResponse response(embedded_test_server(),
+                                                      "/slow-body");
+  ASSERT_TRUE(embedded_test_server()->Start());
+  NavigateToURLBlockUntilNavigationsComplete(
+      shell(), embedded_test_server()->GetURL("/title1.html"), 1);
+
+  Attach();
+  EnableFetchResponseInterception();
+  ExecuteScriptAsync(shell(),
+                     "window.bodyPromise = fetch('/slow-body', {credentials: "
+                     "'omit'}).then(r => r.text());");
+
+  const std::string first_part(64, 'a');
+  const std::string second_part(64, 'b');
+  response.WaitForRequest();
+  response.Send(
+      base::StringPrintf("HTTP/1.1 200 OK\r\n"
+                         "Content-Type: text/plain\r\n"
+                         "X-Content-Type-Options: nosniff\r\n"
+                         "Content-Length: %zu\r\n\r\n",
+                         first_part.size() + second_part.size()));
+  response.Send(first_part);
+
+  base::DictValue paused = WaitForNotification("Fetch.requestPaused", true);
+  std::optional<std::string_view> request_id_ptr = paused.FindStr("requestId");
+  ASSERT_TRUE(request_id_ptr);
+  const std::string request_id(*request_id_ptr);
+
+  // Start reading the body, then continue before the body has ended.
+  const int responses_before = received_responses_count();
+  base::DictValue body_params;
+  body_params.Set("requestId", request_id);
+  SendCommandAsync("Fetch.getResponseBody", std::move(body_params));
+  base::DictValue continue_params;
+  continue_params.Set("requestId", request_id);
+  SendCommandSync("Fetch.continueResponse", std::move(continue_params));
+  EXPECT_FALSE(error());
+  EXPECT_EQ(responses_before + 1, received_responses_count());
+
+  response.Send(second_part);
+  response.Done();
+
+  EXPECT_EQ(first_part + second_part, EvalJs(shell(), "window.bodyPromise"));
+  ASSERT_TRUE(base::test::RunUntil(
+      [&] { return received_responses_count() == responses_before + 2; }));
+  ASSERT_TRUE(result());
+  std::optional<std::string_view> body = result()->FindStr("body");
+  ASSERT_TRUE(body);
+  EXPECT_EQ(base::Base64Encode(first_part + second_part), *body);
+  SendCommandSync("Fetch.disable");
 }
 
 }  // namespace content

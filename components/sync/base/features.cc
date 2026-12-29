@@ -45,7 +45,7 @@ BASE_FEATURE(kUnoPhase2FollowUp, base::FEATURE_ENABLED_BY_DEFAULT);
 
 #if BUILDFLAG(IS_CHROMEOS)
 BASE_FEATURE(kSyncEnableContactInfoDataTypeForCustomPassphraseUsers,
-             base::FEATURE_ENABLED_BY_DEFAULT);
+             base::FEATURE_DISABLED_BY_DEFAULT);
 #endif  // BUILDFLAG(IS_CHROMEOS)
 
 bool IsContactInfoDataTypeForCustomPassphraseUsersEnabled() {
@@ -146,5 +146,7 @@ BASE_FEATURE(kSyncRecordDeviceStatisticsMetrics,
 
 BASE_FEATURE(kSyncRecordDeviceStatisticsMetricsJitter,
              base::FEATURE_ENABLED_BY_DEFAULT);
+
+BASE_FEATURE(kSyncCrossDevice14DayExpiry, base::FEATURE_DISABLED_BY_DEFAULT);
 
 }  // namespace syncer

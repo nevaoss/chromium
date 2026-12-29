@@ -162,13 +162,7 @@ FilterEffect* FilterEffectBuilder::BuildFilterEffect(
             BuildReferenceFilter(reference_operation, previous_effect);
         if (reference_filter) {
           effect = reference_filter->LastEffect();
-          // TODO(fs): This is essentially only needed for the
-          // side-effects (mapRect). The filter differs from the one
-          // computed just above in what the SourceGraphic is, and how
-          // it's connected to the filter-chain.
-          reference_filter = BuildReferenceFilter(reference_operation, nullptr);
         }
-        reference_operation.SetFilter(reference_filter);
         break;
       }
       case FilterOperation::OperationType::kGrayscale: {
@@ -314,6 +308,9 @@ FilterEffect* FilterEffectBuilder::BuildFilterEffect(
             To<BoxReflectFilterOperation>(filter_operation);
         effect = MakeGarbageCollected<FEBoxReflect>(
             parent_filter, box_reflect_operation->Reflection());
+        if (box_reflect_operation->Reflection().OriginTainted()) {
+          effect->SetOriginTainted();
+        }
         break;
       }
       case FilterOperation::OperationType::kConvolveMatrix: {
@@ -377,7 +374,8 @@ FilterEffect* FilterEffectBuilder::BuildFilterEffect(
 
 CompositorFilterOperations FilterEffectBuilder::BuildFilterOperations(
     const FilterOperations& operations,
-    bool contains_backdrop) const {
+    bool contains_backdrop,
+    HeapVector<Member<Filter>>* reference_filters) const {
   InterpolationSpace current_interpolation_space = kInterpolationSpaceSRGB;
 
   CompositorFilterOperations filters;
@@ -404,14 +402,20 @@ CompositorFilterOperations FilterEffectBuilder::BuildFilterOperations(
               filter_effect->OperatingInterpolationSpace();
           auto paint_filter = paint_filter_builder::Build(
               filter_effect, current_interpolation_space);
-          if (!paint_filter)
+          if (!paint_filter) {
+            if (reference_filters) {
+              reference_filters->push_back(nullptr);
+            }
             continue;
+          }
           filters.AppendReferenceFilter(std::move(paint_filter));
           if (filter_effect->OriginTainted()) {
             filters.SetOriginTainted();
           }
         }
-        reference_operation.SetFilter(reference_filter);
+        if (reference_filters) {
+          reference_filters->push_back(reference_filter);
+        }
         break;
       }
       case FilterOperation::OperationType::kGrayscale:
@@ -500,6 +504,9 @@ CompositorFilterOperations FilterEffectBuilder::BuildFilterOperations(
             To<BoxReflectFilterOperation>(*op).Reflection();
         filters.AppendReferenceFilter(
             paint_filter_builder::BuildBoxReflectFilter(reflection, nullptr));
+        if (reflection.OriginTainted()) {
+          filters.SetOriginTainted();
+        }
         break;
       }
     }

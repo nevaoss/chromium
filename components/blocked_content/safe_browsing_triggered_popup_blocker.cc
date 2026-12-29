@@ -6,9 +6,9 @@
 
 #include <utility>
 
+#include "base/feature_list.h"
 #include "base/memory/ptr_util.h"
 #include "base/metrics/histogram_macros.h"
-#include "components/back_forward_cache/back_forward_cache_disable.h"
 #include "components/blocked_content/pref_names.h"
 #include "components/pref_registry/pref_registry_syncable.h"
 #include "components/prefs/pref_service.h"
@@ -16,7 +16,6 @@
 #include "components/safe_browsing/core/browser/db/util.h"
 #include "components/subresource_filter/content/browser/safe_browsing_page_activation_throttle.h"
 #include "components/user_prefs/user_prefs.h"
-#include "content/public/browser/back_forward_cache.h"
 #include "content/public/browser/browser_context.h"
 #include "content/public/browser/frame_type.h"
 #include "content/public/browser/navigation_handle.h"
@@ -60,8 +59,9 @@ void SafeBrowsingTriggeredPopupBlocker::RegisterProfilePrefs(
 // static
 void SafeBrowsingTriggeredPopupBlocker::MaybeCreate(
     content::WebContents* web_contents) {
-  if (!IsEnabled(web_contents))
+  if (!base::FeatureList::IsEnabled(kAbusiveExperienceEnforce)) {
     return;
+  }
 
   auto* observer_manager =
       subresource_filter::SubresourceFilterObserverManager::FromWebContents(
@@ -82,14 +82,16 @@ SafeBrowsingTriggeredPopupBlocker::~SafeBrowsingTriggeredPopupBlocker() =
 
 bool SafeBrowsingTriggeredPopupBlocker::ShouldApplyAbusivePopupBlocker(
     content::Page& page) {
+  if (!IsEnabled(web_contents())) {
+    return false;
+  }
+
   LogAction(Action::kConsidered);
   PageData& page_data = GetPageData(page);
 
-  if (!page_data.is_triggered())
+  if (!page_data.has_abusive_enforce_verdict()) {
     return false;
-
-  if (!IsEnabled(web_contents()))
-    return false;
+  }
 
   LogAction(Action::kBlocked);
   page_data.inc_num_popups_blocked();
@@ -130,28 +132,23 @@ void SafeBrowsingTriggeredPopupBlocker::DidFinishNavigation(
   if (navigation_handle->IsErrorPage())
     return;
 
-  // Log a warning only if we've matched a warn-only safe browsing list.
   if (level == SubresourceFilterLevel::ENFORCE) {
+    // Record the verdict even when enforcement is disabled by policy so that a
+    // later dynamic policy refresh applies to the already-committed page. The
+    // verdict is kept in `PageData`, so it also survives a back-forward cache
+    // restore, where `OnSafeBrowsingChecksComplete()` does not run.
     GetPageData(navigation_handle->GetRenderFrameHost()->GetPage())
-        .set_is_triggered(true);
+        .set_has_abusive_enforce_verdict(true);
+  }
+
+  if (!IsEnabled(web_contents())) {
+    return;
+  }
+
+  if (level == SubresourceFilterLevel::ENFORCE) {
     LogAction(Action::kEnforcedSite);
-    // When a page is restored from back-forward cache, we don't get
-    // OnSafeBrowsingChecksComplete callback, so |level| will always
-    // be empty.
-    // To work around this, we disable back-forward cache if the original
-    // page load had abusive enforcement - this means that not doing checks on
-    // back-forward navigation is fine as it's guaranteed that
-    // the original page load didn't have enforcement.
-    // Note that it's possible for the safe browsing list to update while
-    // the page is in the cache, the risk of this is mininal due to
-    // having a time limit for how long pages are allowed to be in the
-    // cache.
-    content::BackForwardCache::DisableForRenderFrameHost(
-        navigation_handle->GetRenderFrameHost(),
-        back_forward_cache::DisabledReason(
-            back_forward_cache::DisabledReasonId::
-                kSafeBrowsingTriggeredPopupBlocker));
   } else if (level == SubresourceFilterLevel::WARN) {
+    // Log a warning only if we've matched a warn-only safe browsing list.
     navigation_handle->GetRenderFrameHost()->AddMessageToConsole(
         blink::mojom::ConsoleMessageLevel::kWarning, kAbusiveWarnMessage);
     LogAction(Action::kWarningSite);
@@ -163,7 +160,8 @@ void SafeBrowsingTriggeredPopupBlocker::DidFinishNavigation(
 // with this handle.
 // The exception is a navigation restoring a page from back-forward cache --
 // in that case don't issue any requests, therefore we don't get any
-// safe browsing callbacks. See the comment above for the mitigation.
+// safe browsing callbacks. The restored page keeps the verdict stored in its
+// `PageData`.
 void SafeBrowsingTriggeredPopupBlocker::OnSafeBrowsingChecksComplete(
     content::NavigationHandle* navigation_handle,
     const subresource_filter::SubresourceFilterSafeBrowsingClient::CheckResult&

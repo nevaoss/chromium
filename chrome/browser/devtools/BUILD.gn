@@ -759,6 +759,7 @@ if (enable_devtools_frontend) {
       "//chrome/browser/autofill:test_support",
       "//chrome/browser/custom_handlers",
       "//chrome/browser/data_saver",
+      "//chrome/browser/file_system_access",
       "//chrome/browser/infobars",
       "//chrome/browser/lifetime",
       "//chrome/browser/prefs:util",
@@ -773,11 +774,14 @@ if (enable_devtools_frontend) {
       "//chrome/test:test_support",
       "//chrome/test/base:browser_test_waiters",
       "//chrome/test/base:chrome_test_utils",
+      "//chrome/test/base:profile_lifecycle_test_utils",
       "//components/autofill/content/browser:test_support",
       "//components/autofill/core/browser:test_support",
       "//components/infobars/content",
       "//components/javascript_dialogs",
       "//components/language/core/browser",
+      "//components/media_router/browser",
+      "//components/permissions",
       "//components/prefs",
       "//components/private_verification_tokens/common:private_verification_tokens_token",
       "//components/subresource_filter/content/browser:test_support",
@@ -910,8 +914,8 @@ if (!is_android) {
     if (enable_bidi_mapper) {
       sources += [ "bidi_mapper_host_browsertest.cc" ]
       deps += [
+        "//components/bidi_mapper:features",
         "//components/bidi_mapper/host",
-        "//components/bidi_mapper/host:features",
       ]
     }
 

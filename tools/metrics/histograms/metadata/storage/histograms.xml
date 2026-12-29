@@ -1187,18 +1187,6 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="Storage.Buckets.Parameters.Durability"
-    enum="StorageBucketDurabilityParameter" expires_after="2025-07-01">
-  <owner>estade@chromium.org</owner>
-  <owner>chrome-owp-storage@google.com</owner>
-  <summary>
-    The requested durability for a bucket when it is open()ed.
-
-    Warning: this histogram was expired from 2025/04 to 2025/06; data may be
-    missing.
-  </summary>
-</histogram>
-
 <histogram name="Storage.Buckets.Parameters.Expiration" units="minutes"
     expires_after="2026-07-01">
   <owner>estade@chromium.org</owner>
@@ -1247,7 +1235,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Storage.DeclarativePerformanceObserver.DatabaseSize"
-    units="KB" expires_after="2027-04-04">
+    units="KB" expires_after="2027-06-06">
   <owner>sisidovski@chromium.org</owner>
   <owner>chrome-loading@google.com</owner>
   <summary>
@@ -1290,7 +1278,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Storage.DeclarativePerformanceObserver.StoredOriginCount"
-    units="origins" expires_after="2027-04-04">
+    units="origins" expires_after="2027-06-06">
   <owner>sisidovski@chromium.org</owner>
   <owner>chrome-loading@google.com</owner>
   <summary>
@@ -1301,7 +1289,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Storage.DeclarativePerformanceObserver.StoredReportCount"
-    units="reports" expires_after="2027-04-04">
+    units="reports" expires_after="2027-06-06">
   <owner>sisidovski@chromium.org</owner>
   <owner>chrome-loading@google.com</owner>
   <summary>
@@ -1395,6 +1383,24 @@ chromium-metrics-reviews@google.com.
     ChromeFileSystemAccessPermissionContext::ConfirmSensitiveEntryAccess(). This
     metric will be used to estimate the impact of the performance improvements
     made to the blocklists check within the method.
+  </summary>
+</histogram>
+
+<histogram name="Storage.FileSystemAccess.GitWritePath"
+    enum="FileSystemAccessGitWritePath" expires_after="2027-07-11">
+  <owner>leimy@chromium.org</owner>
+  <owner>src/content/browser/file_system_access/OWNERS</owner>
+  <summary>
+    Records the target path category under */.git when
+    ChromeFileSystemAccessPermissionContext checks write access (save picker or
+    programmatic write) against a */.git suffix rule. Emitted once per write
+    check evaluated against */.git, distinguishing each allowlisted entry (to
+    measure compatibility impact on web-based Git clients before tightening or
+    removing the allowlist) and grouping already-blocked */.git paths into a
+    single aggregate kOtherBlocked bucket. Note that emitting an allowlisted
+    bucket does not guarantee the write was allowed, as another blocklist rule
+    (such as a blocked ancestor directory like ~/.ssh/.git/HEAD) or a subsequent
+    check may still block it.
   </summary>
 </histogram>
 

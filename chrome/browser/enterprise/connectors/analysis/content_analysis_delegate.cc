@@ -54,7 +54,6 @@
 #include "components/enterprise/connectors/core/features.h"
 #include "components/enterprise/connectors/core/reporting_constants.h"
 #include "components/enterprise/connectors/core/reporting_utils.h"
-#include "components/guest_view/browser/guest_view_base.h"
 #include "components/policy/core/common/chrome_schema.h"
 #include "components/prefs/pref_service.h"
 #include "components/safe_browsing/content/browser/web_ui/safe_browsing_ui.h"
@@ -168,16 +167,13 @@ void ContentAnalysisDelegate::Data::AddClipboardData(
     text.emplace_back(ui::ClipboardFormatType::HtmlType(),
                       base::UTF16ToUTF8(clipboard_paste_data.html));
   }
-  if (!clipboard_paste_data.svg.empty()) {
-    text.emplace_back(ui::ClipboardFormatType::SvgType(),
-                      base::UTF16ToUTF8(clipboard_paste_data.svg));
-  }
   if (!clipboard_paste_data.rtf.empty()) {
     text.emplace_back(ui::ClipboardFormatType::RtfType(),
                       clipboard_paste_data.rtf);
   }
-  // `png` (populated on paste) and `bitmap` (populated on copy) are mutually
-  // exclusive and do not coexist in `clipboard_paste_data`.
+  // Each `ClipboardPasteData` passed here represents a clipboard read or
+  // write of a single format, so at most one of `png` (populated on paste),
+  // `bitmap` (populated on copy), or `svg` is set.
   if (!clipboard_paste_data.png.empty()) {
     image.emplace(ui::ClipboardFormatType::PngType(),
                   std::string(clipboard_paste_data.png.begin(),
@@ -188,6 +184,9 @@ void ContentAnalysisDelegate::Data::AddClipboardData(
             clipboard_paste_data.bitmap);
     image.emplace(ui::ClipboardFormatType::PngType(),
                   std::string(png_bytes.begin(), png_bytes.end()));
+  } else if (!clipboard_paste_data.svg.empty()) {
+    image.emplace(ui::ClipboardFormatType::SvgType(),
+                  base::UTF16ToUTF8(clipboard_paste_data.svg));
   }
   if (!clipboard_paste_data.custom_data.empty()) {
     for (const auto& entry : clipboard_paste_data.custom_data) {
@@ -536,8 +535,7 @@ void ContentAnalysisDelegate::CreateForWebContents(
 
     // The controller owns `delegate` and deletes itself when the dialog closes.
     content::WebContents* top_web_contents =
-        guest_view::GuestViewBase::GetTopLevelWebContents(
-            web_contents->GetResponsibleWebContents());
+        GetTopLevelWebContents(web_contents);
     delegate_ptr->dialog_ = new ContentAnalysisDialogController(
         std::move(delegate),
         delegate_ptr->data_.settings.cloud_or_local_settings

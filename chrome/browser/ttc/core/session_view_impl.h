@@ -23,6 +23,7 @@ class Point;
 
 namespace ttc {
 
+struct HotlConfirmationArgs;
 class HoldToSpeakController;
 class MicPrivacyIndicator;
 class OverlayController;
@@ -46,6 +47,10 @@ class SessionViewImpl : public SessionView, public TtcViewDelegate {
   void OnSpeakerVolumeWarning(SpeakerVolumeWarning warning) override;
   void OnPointerLocationsReported(base::span<const gfx::Point> points) override;
   void OnPageRestricted(PageRestrictionReason reason) override;
+
+  // HotlObserver:
+  void OnHotlConfirmationRequested(const HotlConfirmationArgs& args) override;
+  void OnHotlConfirmationEnded() override;
 
   // TtcViewDelegate:
   void EndSessionAsync() override;

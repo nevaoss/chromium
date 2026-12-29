@@ -146,6 +146,7 @@ Další nastavení využití dat ke zlepšení prostředí v prohlížeči Chro
 <translation id="1515901671075971249">Zkratky k přecházení mezi kartami</translation>
 <translation id="1516966594427080024">Otevřít nové okno v anonymním režimu</translation>
 <translation id="152204906462707884">Rychle smažte historii prohlížení a získejte větší kontrolu nad svým soukromím</translation>
+<translation id="1531038290222364269">Zobrazit karty</translation>
 <translation id="153446405401665083">K dispozici je nová verze Chromu</translation>
 <translation id="1537160738459068682">Otevřít panel Prvky v Nástrojích pro vývojáře</translation>
 <translation id="1540012742443808215">Adresní řádek je aktuálně nahoře</translation>
@@ -168,6 +169,7 @@ Vaše šifrovaná data mohou číst pouze uživatelé, kteří mají vaši heslo
 <translation id="1600756129506222718"><ph name="TAB_TITLE" />, sdílející karta</translation>
 <translation id="1601378265092360672">Údaje o prohlížení zahrnují historii prohlížení, soubory cookie a další data webů, obrázky a soubory v mezipaměti a otevřené karty</translation>
 <translation id="160275202205869636">Když je tato možnost zapnutá, používají a ukládají se data ve vašem účtu Google. Když je vypnutá, ukládají se data pouze do tohoto zařízení.</translation>
+<translation id="1620510694547887537">Kamera</translation>
 <translation id="1628019612362412531">{NUM_SELECTED,plural, =1{Odstranit jednu vybranou položku}few{Odstranit # vybrané položky}many{Odstranit # vybrané položky}other{Odstranit # vybraných položek}}</translation>
 <translation id="1639239467298939599">Načítání</translation>
 <translation id="1641113438599504367">Bezpečné prohlížení</translation>
@@ -579,6 +581,7 @@ Vaše šifrovaná data mohou číst pouze uživatelé, kteří mají vaši heslo
 <translation id="3232754137068452469">Webová aplikace</translation>
 <translation id="3236059992281584593">Zbývá: 1 min</translation>
 <translation id="3237087289225714896">Standardní předběžné načítání:</translation>
+<translation id="3242123554343253302">Přidat profil Chrome</translation>
 <translation id="3243650379537999343">Kreslit</translation>
 <translation id="3244271242291266297">MM</translation>
 <translation id="3245429137663807393">Pokud také sdílíte přehledy využití Chromu, budou zahrnovat adresy URL, které navštěvujete</translation>
@@ -769,6 +772,7 @@ Vaše šifrovaná data mohou číst pouze uživatelé, kteří mají vaši heslo
 <translation id="4024768890073681126">Tvůj prohlížeč spravují rodiče</translation>
 <translation id="4027569221211770437">Složka <ph name="FOLDER_TITLE" /></translation>
 <translation id="4034817413553209278">{HOURS,plural, =1{# h}few{# h}many{# h}other{# h}}</translation>
+<translation id="4035877632587724847">Nepovolovat</translation>
 <translation id="4042941173059740150">Pokračujte na web <ph name="SITE_ETLD_PLUS_ONE" /> pomocí služby <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" /></translation>
 <translation id="4044708993631234325">Spodní panel</translation>
 <translation id="4045441967987592849">Znovu otevřít</translation>
@@ -1404,6 +1408,7 @@ Některé weby mohou například na tento požadavek reagovat tak, že vám zobr
 <translation id="6411219469806822692">Výše už přejít nelze. Zkuste začít výše na stránce.</translation>
 <translation id="6412215853589222273"><ph name="TAB_TITLE" />, jedna z několika vybraných karet</translation>
 <translation id="641643625718530986">Tisk…</translation>
+<translation id="6421842534761702437">Pokud chcete změnit, jak může web přistupovat k vašim datům, vyberte v této nabídce u rozšíření <ph name="EXTENSION_NAME" /> možnost Jen při kliknutí.</translation>
 <translation id="6433501201775827830">Vyberte vyhledávač</translation>
 <translation id="6434309073475700221">Zahodit</translation>
 <translation id="6435307030888827407">Odhlásit trvale</translation>
@@ -2134,6 +2139,7 @@ Pokud toto nastavení chcete změnit, <ph name="BEGIN_LINK" />vymažte data proh
 <translation id="9027728231343310283">Vrátit web <ph name="SITE" /> zpět</translation>
 <translation id="9035378196785279980">Přesunout do\u2026</translation>
 <translation id="9038316201889095704">Vyhledávání na stránce je deaktivováno, dokud jsou na ní neuložené změny.</translation>
+<translation id="9038940927403120310">Zapnout nebo vypnout režim celé obrazovky</translation>
 <translation id="904146253922032365">Podržením zobrazíte karty svisle</translation>
 <translation id="9042893549633094279">Ochrana soukromí a zabezpečení</translation>
 <translation id="9047347135558855162">Rychlé zahájení vyhledávání v Chromu</translation>

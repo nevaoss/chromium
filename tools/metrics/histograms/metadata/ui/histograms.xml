@@ -92,10 +92,16 @@ chromium-metrics-reviews@google.com.
 <!-- LINT.IfChange(DefaultBrowserEntrypointType) -->
 
 <variants name="DefaultBrowserEntrypointType">
+  <variant name="AppMenu" summary="the app menu item"/>
   <variant name="BubbleDialog"
       summary="the bubble dialog anchored to app menu button"/>
   <variant name="ChangeDetectedNotification"
       summary="the change detected Os notification"/>
+  <variant name="FirstRunDefaultBrowser"
+      summary="the first-run default browser step"/>
+  <variant name="FirstRunFeatureShowcase"
+      summary="the first-run feature showcase default browser step"/>
+  <variant name="FirstRunWelcome" summary="the first-run welcome screen"/>
   <variant name="InfoBar" summary="the startup infobar"/>
   <variant name="ModalDialogWithoutSettingsIllustration"
       summary="the modal dialog without settings illustration"/>
@@ -175,6 +181,7 @@ chromium-metrics-reviews@google.com.
 <variants name="TopChromeWebUIName">
   <variant name=""/>
   <variant name=".ActorTaskSidePanel"/>
+  <variant name=".AgentsFlyout"/>
   <variant name=".BookmarksSidePanel"/>
   <variant name=".CommentsSidePanel"/>
   <variant name=".CompanionSidePanelUntrusted"/>
@@ -755,7 +762,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="InitialWebUI.NewWindow{CreationSource}.{ExistingWindow}.BrowserWindowToReloadButton.FirstPaintGap{Version}"
-    units="ms" expires_after="2027-04-04">
+    units="ms" expires_after="2027-06-06">
   <owner>mych@chromium.org</owner>
   <owner>chrome-webium-product-eng@google.com</owner>
   <summary>
@@ -795,7 +802,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="InitialWebUI.ReloadButton.BrowserPaintToReloadButtonPaint{SurfaceSyncState}"
-    units="ms" expires_after="2027-04-01">
+    units="ms" expires_after="2027-06-06">
   <owner>mych@chromium.org</owner>
   <owner>chrome-webium-product-eng@google.com</owner>
   <summary>
@@ -864,7 +871,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="InitialWebUI.ReloadButton.PaintedAtBrowserFirstPaint{SurfaceSyncState}"
-    enum="Boolean" expires_after="2027-04-01">
+    enum="Boolean" expires_after="2027-06-06">
   <owner>mych@chromium.org</owner>
   <owner>chrome-webium-product-eng@google.com</owner>
   <summary>
@@ -878,7 +885,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="InitialWebUI.ReloadButton.PaintedWithin10SecondsAfterBrowserPaint{SurfaceSyncState}"
-    enum="Boolean" expires_after="2027-04-01">
+    enum="Boolean" expires_after="2027-06-06">
   <owner>mych@chromium.org</owner>
   <owner>chrome-webium-product-eng@google.com</owner>
   <summary>
@@ -892,7 +899,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="InitialWebUI.ReloadButton.SurfaceSync.Result"
-    enum="InitialWebUISurfaceSyncResult" expires_after="2027-04-01">
+    enum="InitialWebUISurfaceSyncResult" expires_after="2027-06-06">
   <owner>mych@chromium.org</owner>
   <owner>chrome-webium-product-eng@google.com</owner>
   <summary>
@@ -911,7 +918,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="InitialWebUI.ReloadButton.SurfaceSync.TimeToPaintAfterBrowserPresentation"
-    units="ms" expires_after="2027-04-01">
+    units="ms" expires_after="2027-06-06">
   <owner>mych@chromium.org</owner>
   <owner>chrome-webium-product-eng@google.com</owner>
   <summary>
@@ -983,7 +990,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="InitialWebUI.Startup{Scenario}.BrowserWindowToReloadButton.FirstPaintGap{StartupTemperature}"
-    units="ms" expires_after="2027-04-04">
+    units="ms" expires_after="2027-06-06">
   <owner>mych@chromium.org</owner>
   <owner>chrome-webium-product-eng@google.com</owner>
   <summary>
@@ -1050,7 +1057,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="InitialWebUI.Startup{Scenario}.ReloadButton.{PaintType}{StartupTemperature}"
-    units="ms" expires_after="2027-04-04">
+    units="ms" expires_after="2027-06-06">
   <owner>mych@chromium.org</owner>
   <owner>chrome-webium-product-eng@google.com</owner>
   <summary>
@@ -1243,7 +1250,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="RenderViewContextMenu.Shown" enum="RenderViewContextMenuItem"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>avi@chromium.org</owner>
   <owner>edwardjung@chromium.org</owner>
   <owner>mpearson@chromium.org</owner>
@@ -1436,7 +1443,7 @@ features through Chrome Labs. -->
 
 <histogram
     name="Views.{Process}.NumColorProvidersInitializedDuringOnNativeThemeUpdated"
-    units="providers" expires_after="2027-04-04">
+    units="providers" expires_after="2027-06-06">
   <owner>pkasting@chromium.org</owner>
   <owner>tluk@chromium.org</owner>
   <owner>skau@chromium.org</owner>

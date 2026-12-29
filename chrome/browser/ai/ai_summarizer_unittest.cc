@@ -7,6 +7,7 @@
 #include <tuple>
 
 #include "base/memory/weak_ptr.h"
+#include "base/metrics/statistics_recorder.h"
 #include "base/run_loop.h"
 #include "base/strings/string_util.h"
 #include "base/test/bind.h"
@@ -18,10 +19,10 @@
 #include "base/test/scoped_feature_list.h"
 #include "base/test/task_environment.h"
 #include "base/test/test_future.h"
+#include "base/time/time.h"
 #include "base/types/expected.h"
 #include "build/build_config.h"
 #include "chrome/browser/ai/ai_test_utils.h"
-#include "chrome/browser/ai/features.h"
 #include "chrome/browser/optimization_guide/mock_optimization_guide_keyed_service.h"
 #include "chrome/browser/optimization_guide/optimization_guide_keyed_service_factory.h"
 #include "components/optimization_guide/core/model_execution/configs/substitution_builder.h"
@@ -37,6 +38,7 @@
 #include "components/optimization_guide/proto/features/summarize.pb.h"
 #include "components/optimization_guide/proto/string_value.pb.h"
 #include "content/public/browser/web_contents.h"
+#include "content/public/test/test_renderer_host.h"
 #include "mojo/public/cpp/test_support/test_utils.h"
 #include "services/network/public/mojom/permissions_policy/permissions_policy_feature.mojom.h"
 #include "services/on_device_model/public/cpp/features.h"
@@ -876,6 +878,62 @@ TEST_F(AISummarizerTest, SpeculativeDecodingDisabledUsesDefaultSampling) {
   // chunk.
   EXPECT_THAT(responses, testing::Contains(testing::HasSubstr("TopK:")));
 }
+
+TEST_F(AISummarizerTest, DestroyAIManagerCancelsPendingPrefill) {
+  SetSolutionConfig(CreateSolution(/*prefill_shared_context=*/true));
+  fake_broker_->settings().set_append_delay(base::Seconds(10));
+
+  base::HistogramTester histogram_tester;
+  base::StatisticsRecorder::HistogramWaiter prefill_started(
+      "OptimizationGuide.ModelExecution.OnDeviceAddContextResult.Summarize");
+
+  TestCreateSummarizerClient create_client;
+  auto options = GetDefaultOptions();
+  options->shared_context = kSharedContextString;
+  GetAIManagerRemote()->CreateSummarizer(
+      create_client.BindNewPipeAndPassRemote(), std::move(options),
+      /*monitor=*/mojo::NullRemote());
+
+  prefill_started.Wait();
+  EXPECT_EQ(GetAIManagerContextBoundObjectSetSize(), 1u);
+  EXPECT_FALSE(create_client.result().IsReady());
+
+  ai_manager_.reset();
+  task_environment()->FastForwardBy(base::Seconds(10));
+  EXPECT_THAT(histogram_tester.GetTotalCountsForPrefix(
+                  "OptimizationGuide.ModelExecution."
+                  "OnDeviceContextTokensProcessed."),
+              testing::IsEmpty());
+}
+
+TEST_F(AISummarizerTest, DisconnectCreateClientCancelsPendingPrefill) {
+  SetSolutionConfig(CreateSolution(/*prefill_shared_context=*/true));
+  fake_broker_->settings().set_append_delay(base::Seconds(10));
+
+  base::HistogramTester histogram_tester;
+  base::StatisticsRecorder::HistogramWaiter prefill_started(
+      "OptimizationGuide.ModelExecution.OnDeviceAddContextResult.Summarize");
+
+  auto create_client = std::make_unique<TestCreateSummarizerClient>();
+  auto options = GetDefaultOptions();
+  options->shared_context = kSharedContextString;
+  GetAIManagerRemote()->CreateSummarizer(
+      create_client->BindNewPipeAndPassRemote(), std::move(options),
+      /*monitor=*/mojo::NullRemote());
+
+  prefill_started.Wait();
+  EXPECT_EQ(GetAIManagerContextBoundObjectSetSize(), 1u);
+  EXPECT_FALSE(create_client->result().IsReady());
+
+  create_client.reset();
+  ASSERT_TRUE(base::test::RunUntil(
+      [&] { return GetAIManagerContextBoundObjectSetSize() == 0u; }));
+  task_environment()->FastForwardBy(base::Seconds(10));
+  EXPECT_THAT(histogram_tester.GetTotalCountsForPrefix(
+                  "OptimizationGuide.ModelExecution."
+                  "OnDeviceContextTokensProcessed."),
+              testing::IsEmpty());
+}
 #endif  // !BUILDFLAG(IS_ANDROID)
 
 TEST_F(AISummarizerTest, VerifyPromptComposition) {
@@ -915,6 +973,17 @@ TEST_F(AISummarizerTest, VerifyPromptComposition) {
 
 #if !BUILDFLAG(IS_ANDROID)
 constexpr uint32_t kSpeedMaxExecuteTokens = 8192;
+
+// Returns options that satisfy all speed preference compatibility checks.
+// Negative speed-preference tests mutate a single field from this baseline so
+// they isolate the intended incompatibility check.
+blink::mojom::AISummarizerCreateOptionsPtr GetDefaultSpeedOptions() {
+  auto options = GetDefaultOptions();
+  options->preference = blink::mojom::PerformancePreference::kSpeed;
+  options->format = blink::mojom::AISummarizerFormat::kPlainText;
+  options->output_language = blink::mojom::AILanguageCode::New("en");
+  return options;
+}
 
 class AISummarizerWithFeatureConfigTest : public AISummarizerTest {
  public:
@@ -1035,19 +1104,6 @@ INSTANTIATE_TEST_SUITE_P(
                         blink::mojom::AISummarizerLength::kLong)));
 
 TEST_F(AISummarizerWithFeatureConfigTest,
-       CanCreateSummarizerWithSpeedPreferenceDownloadable) {
-  auto options = GetDefaultOptions();
-  options->preference = blink::mojom::PerformancePreference::kSpeed;
-  options->output_language = blink::mojom::AILanguageCode::New("en");
-
-  base::test::TestFuture<blink::mojom::ModelAvailabilityCheckResult> future;
-  GetAIManagerInterface()->CanCreateSummarizer(options.Clone(),
-                                               future.GetCallback());
-  EXPECT_EQ(future.Get(),
-            blink::mojom::ModelAvailabilityCheckResult::kDownloadable);
-}
-
-TEST_F(AISummarizerWithFeatureConfigTest,
        CanCreateAndCreateWithManifestAutoPreference) {
   // Even if gemma4 assets are available, it shouldn't use it by default.
   // Since summarizer_api is the default use case, and it's not downloaded yet,
@@ -1108,26 +1164,55 @@ TEST_F(AISummarizerWithFeatureConfigTest,
 }
 
 TEST_F(AISummarizerWithFeatureConfigTest,
-       CanCreateIncompatibleFormatForSpeedPreference) {
-  auto options = GetDefaultOptions();
-  options->preference = blink::mojom::PerformancePreference::kSpeed;
-  options->format = blink::mojom::AISummarizerFormat::kMarkDown;
+       CanCreateMarkdownFormatForSpeedPreference) {
+  auto* tester = content::RenderFrameHostTester::For(main_rfh());
+  const size_t baseline_count = tester->GetConsoleMessages().size();
 
-  base::MockCallback<AIManager::CanCreateSummarizerCallback> callback;
-  EXPECT_CALL(callback, Run(blink::mojom::ModelAvailabilityCheckResult::
-                                kUnavailableIncompatiblePreferenceOptions));
+  // Plain text is compatible and does not log the markdown warning.
+  {
+    base::test::TestFuture<blink::mojom::ModelAvailabilityCheckResult> future;
+    GetAIManagerInterface()->CanCreateSummarizer(GetDefaultSpeedOptions(),
+                                                 future.GetCallback());
+    EXPECT_EQ(future.Get(),
+              blink::mojom::ModelAvailabilityCheckResult::kDownloadable);
+    EXPECT_EQ(tester->GetConsoleMessages().size(), baseline_count);
+  }
 
-  GetAIManagerInterface()->CanCreateSummarizer(std::move(options),
-                                               callback.Get());
+  // Markdown format is compatible with speed preference and logs a warning
+  // once.
+  {
+    auto options = GetDefaultSpeedOptions();
+    options->format = blink::mojom::AISummarizerFormat::kMarkDown;
+    base::test::TestFuture<blink::mojom::ModelAvailabilityCheckResult> future;
+    GetAIManagerInterface()->CanCreateSummarizer(std::move(options),
+                                                 future.GetCallback());
+    EXPECT_EQ(future.Get(),
+              blink::mojom::ModelAvailabilityCheckResult::kDownloadable);
+    const auto& messages = tester->GetConsoleMessages();
+    ASSERT_EQ(messages.size(), baseline_count + 1);
+    EXPECT_EQ(messages.back(),
+              "The 'speed' performance preference utilizes a model with "
+              "limited support for 'markdown' format.");
+  }
+
+  // Calling again with markdown does not duplicate the console warning.
+  {
+    auto options = GetDefaultSpeedOptions();
+    options->format = blink::mojom::AISummarizerFormat::kMarkDown;
+    base::test::TestFuture<blink::mojom::ModelAvailabilityCheckResult> future;
+    GetAIManagerInterface()->CanCreateSummarizer(std::move(options),
+                                                 future.GetCallback());
+    EXPECT_EQ(future.Get(),
+              blink::mojom::ModelAvailabilityCheckResult::kDownloadable);
+    EXPECT_EQ(tester->GetConsoleMessages().size(), baseline_count + 1);
+  }
 }
 
 TEST_F(AISummarizerWithFeatureConfigTest,
        CanCreateIncompatibleTypeForSpeedPreference) {
   // Incompatible because speed preference does not support kTeaser type.
-  auto options = GetDefaultOptions();
-  options->preference = blink::mojom::PerformancePreference::kSpeed;
+  auto options = GetDefaultSpeedOptions();
   options->type = blink::mojom::AISummarizerType::kTeaser;
-  options->output_language = blink::mojom::AILanguageCode::New("en");
 
   base::MockCallback<AIManager::CanCreateSummarizerCallback> callback;
   EXPECT_CALL(callback, Run(blink::mojom::ModelAvailabilityCheckResult::
@@ -1139,22 +1224,37 @@ TEST_F(AISummarizerWithFeatureConfigTest,
 
 TEST_F(AISummarizerWithFeatureConfigTest,
        CanCreateIncompatibleOutputLanguageForSpeedPreference) {
-  auto options = GetDefaultOptions();
-  options->preference = blink::mojom::PerformancePreference::kSpeed;
-  options->output_language = blink::mojom::AILanguageCode::New("fr");
+  // Non-English output language is incompatible with speed preference.
+  {
+    auto options = GetDefaultSpeedOptions();
+    options->output_language = blink::mojom::AILanguageCode::New("fr");
 
-  base::MockCallback<AIManager::CanCreateSummarizerCallback> callback;
-  EXPECT_CALL(callback, Run(blink::mojom::ModelAvailabilityCheckResult::
-                                kUnavailableIncompatiblePreferenceOptions));
+    base::MockCallback<AIManager::CanCreateSummarizerCallback> callback;
+    EXPECT_CALL(callback, Run(blink::mojom::ModelAvailabilityCheckResult::
+                                  kUnavailableIncompatiblePreferenceOptions));
 
-  GetAIManagerInterface()->CanCreateSummarizer(std::move(options),
-                                               callback.Get());
+    GetAIManagerInterface()->CanCreateSummarizer(std::move(options),
+                                                 callback.Get());
+  }
+
+  // Missing (empty) output language with no inferred language is also
+  // incompatible with speed preference.
+  {
+    auto options = GetDefaultSpeedOptions();
+    options->output_language = blink::mojom::AILanguageCode::New("");
+
+    base::MockCallback<AIManager::CanCreateSummarizerCallback> callback;
+    EXPECT_CALL(callback, Run(blink::mojom::ModelAvailabilityCheckResult::
+                                  kUnavailableIncompatiblePreferenceOptions));
+
+    GetAIManagerInterface()->CanCreateSummarizer(std::move(options),
+                                                 callback.Get());
+  }
 }
 
 TEST_F(AISummarizerWithFeatureConfigTest,
        CanCreateIncompatibleInputLanguageForSpeedPreference) {
-  auto options = GetDefaultOptions();
-  options->preference = blink::mojom::PerformancePreference::kSpeed;
+  auto options = GetDefaultSpeedOptions();
   options->expected_input_languages = AITestUtils::ToMojoLanguageCodes({"fr"});
 
   base::MockCallback<AIManager::CanCreateSummarizerCallback> callback;
@@ -1167,8 +1267,7 @@ TEST_F(AISummarizerWithFeatureConfigTest,
 
 TEST_F(AISummarizerWithFeatureConfigTest,
        CanCreateIncompatibleContextLanguageForSpeedPreference) {
-  auto options = GetDefaultOptions();
-  options->preference = blink::mojom::PerformancePreference::kSpeed;
+  auto options = GetDefaultSpeedOptions();
   options->expected_context_languages =
       AITestUtils::ToMojoLanguageCodes({"fr"});
 
@@ -1182,8 +1281,7 @@ TEST_F(AISummarizerWithFeatureConfigTest,
 
 TEST_F(AISummarizerWithFeatureConfigTest,
        CanCreateIncompatibleSharedContextForSpeedPreference) {
-  auto options = GetDefaultOptions();
-  options->preference = blink::mojom::PerformancePreference::kSpeed;
+  auto options = GetDefaultSpeedOptions();
   options->shared_context = "non-empty context";
 
   base::MockCallback<AIManager::CanCreateSummarizerCallback> callback;
@@ -1200,11 +1298,8 @@ TEST_F(AISummarizerWithFeatureConfigTest,
   scoped_feature_list.InitAndDisableFeature(
       blink::features::kAISummarizationPerformancePreference);
 
-  auto options = GetDefaultOptions();
-  options->preference = blink::mojom::PerformancePreference::kSpeed;
-
   mojo::test::BadMessageObserver observer;
-  GetAIManagerRemote()->CanCreateSummarizer(std::move(options),
+  GetAIManagerRemote()->CanCreateSummarizer(GetDefaultSpeedOptions(),
                                             base::DoNothing());
   EXPECT_EQ(observer.WaitForBadMessage(),
             "Speed preference requested but feature disabled");
@@ -1224,10 +1319,8 @@ TEST_F(AISummarizerWithFeatureConfigTest,
 TEST_F(AISummarizerWithFeatureConfigTest,
        CreateIncompatibleOptionsForSpeedPreference) {
   // Incompatible because speed preference does not support kTeaser type.
-  auto options = GetDefaultOptions();
-  options->preference = blink::mojom::PerformancePreference::kSpeed;
+  auto options = GetDefaultSpeedOptions();
   options->type = blink::mojom::AISummarizerType::kTeaser;
-  options->output_language = blink::mojom::AILanguageCode::New("en");
 
   TestCreateSummarizerClient create_summarizer_client;
   mojo::test::BadMessageObserver observer;
@@ -1241,16 +1334,12 @@ TEST_F(AISummarizerWithFeatureConfigTest,
 
 TEST_F(AISummarizerWithFeatureConfigTest,
        SummarizeWithSpeedPreferenceAndContextFails) {
-  auto options = GetDefaultOptions();
-  options->preference = blink::mojom::PerformancePreference::kSpeed;
-  options->output_language = blink::mojom::AILanguageCode::New("en");
-
   fake_broker_->client().RequestAssetsFor(
       "summarizer_small_expert_model");
 
   TestCreateSummarizerClient summarizer_client;
   GetAIManagerRemote()->CreateSummarizer(
-      summarizer_client.BindNewPipeAndPassRemote(), std::move(options),
+      summarizer_client.BindNewPipeAndPassRemote(), GetDefaultSpeedOptions(),
       /*monitor=*/mojo::NullRemote());
 
   auto result = summarizer_client.result().Take();
@@ -1269,16 +1358,12 @@ TEST_F(AISummarizerWithFeatureConfigTest,
 
 TEST_F(AISummarizerWithFeatureConfigTest,
        InputLimitExceededErrorSpeedPreference) {
-  auto options = GetDefaultOptions();
-  options->preference = blink::mojom::PerformancePreference::kSpeed;
-  options->output_language = blink::mojom::AILanguageCode::New("en");
-
   fake_broker_->client().RequestAssetsFor(
       "summarizer_small_expert_model");
 
   TestCreateSummarizerClient summarizer_client;
   GetAIManagerRemote()->CreateSummarizer(
-      summarizer_client.BindNewPipeAndPassRemote(), std::move(options),
+      summarizer_client.BindNewPipeAndPassRemote(), GetDefaultSpeedOptions(),
       /*monitor=*/mojo::NullRemote());
 
   auto result = summarizer_client.result().Take();
@@ -1302,7 +1387,8 @@ TEST_F(AISummarizerWithFeatureConfigTest,
        CanCreateAndCreateWithManifestGemma4) {
   base::test::ScopedFeatureList scoped_feature_list;
   scoped_feature_list.InitAndEnableFeatureWithParameters(
-      kAIApiFoundationalModel, {{"model_version", "v4"}});
+      on_device_model::features::kAIApiFoundationalModel,
+      {{"model_version", "v4"}});
 
   fake_broker_->client().RequestAssetsFor("summarizer_gemma4");
   ASSERT_TRUE(base::test::RunUntil([&] {
@@ -1326,7 +1412,8 @@ TEST_F(AISummarizerWithFeatureConfigTest,
        CanCreateBeforeDownloadGemma4) {
   base::test::ScopedFeatureList scoped_feature_list;
   scoped_feature_list.InitAndEnableFeatureWithParameters(
-      kAIApiFoundationalModel, {{"model_version", "v4"}});
+      on_device_model::features::kAIApiFoundationalModel,
+      {{"model_version", "v4"}});
 
   // Assets are requested for summarizer_api, but since gemma4 is the configured
   // model_version, we should get kDownloadable for gemma4.

@@ -37,7 +37,6 @@
 #include "components/signin/public/base/signin_metrics.h"
 #include "components/signin/public/base/signin_switches.h"
 #include "components/signin/public/identity_manager/identity_manager.h"
-#include "components/tabs/public/tab_interface.h"
 #include "google_apis/gaia/core_account_id.h"
 #include "google_apis/gaia/gaia_auth_util.h"
 
@@ -381,8 +380,10 @@ void DiceWebSigninInterceptorDelegate::ShowFirstRunExperienceInNewProfile(
   SigninViewController::From(browser)
       ->ShowModalInterceptFirstRunExperienceDialog(
           account_id,
-          interception_type ==
-              WebSigninInterceptor::SigninInterceptionType::kEnterpriseForced);
+          signin_metrics::AccessPoint::kSigninInterceptFirstRunExperience,
+          {.is_forced_intercept = interception_type ==
+                                  WebSigninInterceptor::SigninInterceptionType::
+                                      kEnterpriseForced});
 }
 
 void DiceWebSigninInterceptorDelegate::ShowSigninError(
@@ -393,8 +394,7 @@ void DiceWebSigninInterceptorDelegate::ShowSigninError(
   }
 
   BrowserWindowInterface* browser =
-      tabs::TabInterface::GetFromContents(web_contents)
-          ->GetBrowserWindowInterface();
+      GlobalBrowserCollection::GetInstance()->FindBrowserWithTab(web_contents);
   if (!browser) {
     return;
   }

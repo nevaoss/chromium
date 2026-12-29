@@ -62,6 +62,7 @@ using syncer::RemoteDeviceInfo;
 
 using testing::ElementsAre;
 using testing::Field;
+using testing::HasSubstr;
 using testing::UnorderedElementsAre;
 
 class SendTabToSelfSubMenuModelTest : public ChromeRenderViewHostTestHarness {
@@ -228,12 +229,16 @@ TEST_F(SendTabToSelfSubMenuModelTest,
 }
 
 // Tests that `BuildMenu` adds the device items and the "Manage Devices" item
-// to the submenu model with the expected localized label.
+// to the submenu model with mnemonics disabled and literal accessible names
+// preserved on all device rows (including device names containing '&').
 TEST_F(SendTabToSelfSubMenuModelTest, BuildMenuAddsDevicesAndManageItem) {
   base::Time now = base::Time::Now();
   std::vector<RemoteDeviceInfo> devices;
   devices.emplace_back("Device 0", "guid0", FormFactor::kDesktop,
                        OsType::kLinux, now,
+                       /*has_high_precision_timestamp=*/false);
+  devices.emplace_back("Work & Home", "guid1", FormFactor::kPhone,
+                       OsType::kAndroid, now,
                        /*has_high_precision_timestamp=*/false);
   model()->SetTargetDeviceInfoSortedList(devices);
 
@@ -242,14 +247,28 @@ TEST_F(SendTabToSelfSubMenuModelTest, BuildMenuAddsDevicesAndManageItem) {
           web_contents(), ShareEntryPoint::kContentMenu);
   ASSERT_TRUE(submenu);
 
-  // Expect: 1 device item + 1 separator + 1 manage devices item = 3 items.
-  ASSERT_EQ(submenu->GetItemCount(), 3u);
+  // Expect: 2 device items + 1 separator + 1 manage devices item = 4 items.
+  ASSERT_EQ(submenu->GetItemCount(), 4u);
   EXPECT_EQ(submenu->GetCommandIdAt(0),
             IDC_CONTENT_CONTEXT_SEND_TAB_TO_SELF_DEVICE1);
-  EXPECT_EQ(submenu->GetTypeAt(1), ui::MenuModel::TYPE_SEPARATOR);
-  EXPECT_EQ(submenu->GetCommandIdAt(2),
+  EXPECT_FALSE(submenu->MayHaveMnemonicsAt(0));
+  EXPECT_EQ(submenu->GetAccessibleNameAt(0), submenu->GetLabelAt(0));
+
+  EXPECT_EQ(submenu->GetCommandIdAt(1),
+            IDC_CONTENT_CONTEXT_SEND_TAB_TO_SELF_DEVICE1 + 1);
+  EXPECT_FALSE(submenu->MayHaveMnemonicsAt(1));
+  EXPECT_EQ(submenu->GetAccessibleNameAt(1), submenu->GetLabelAt(1));
+  EXPECT_THAT(base::UTF16ToUTF8(submenu->GetLabelAt(1)),
+              HasSubstr("Work & Home"));
+  EXPECT_THAT(base::UTF16ToUTF8(submenu->GetAccessibleNameAt(1)),
+              HasSubstr("Work & Home"));
+
+  EXPECT_EQ(submenu->GetTypeAt(2), ui::MenuModel::TYPE_SEPARATOR);
+  EXPECT_EQ(submenu->GetCommandIdAt(3),
             IDC_CONTENT_CONTEXT_SEND_TAB_TO_SELF_MANAGE_DEVICES);
-  EXPECT_EQ(submenu->GetLabelAt(2),
+  EXPECT_TRUE(submenu->MayHaveMnemonicsAt(3));
+  EXPECT_TRUE(submenu->GetAccessibleNameAt(3).empty());
+  EXPECT_EQ(submenu->GetLabelAt(3),
             l10n_util::GetStringUTF16(
                 IDS_CONTEXT_MENU_SEND_TAB_TO_SELF_MANAGE_DEVICES));
 }
@@ -459,11 +478,9 @@ TEST_F(SendTabToSelfSubMenuModelTest,
             nullptr);
 }
 
-// Tests that `MaybeCreateForTab` allows `kOfferFeature` unconditionally, gates
-// `kOfferSignIn` and `kOfferReauth` behind `kSendTabToSelfSubmenuSigninPromos`,
-// and requires both `kSendTabToSelfSubmenuSigninPromos` and
-// `switches::kCrossDeviceSigninFromDesktopFollowup` for
-// `kInformNoTargetDevice`.
+// Tests that `MaybeCreateForTab` allows `kOfferFeature` unconditionally and
+// gates `kOfferSignIn`, `kOfferReauth`, and `kInformNoTargetDevice` behind
+// `switches::kCrossDeviceSigninFromDesktopFollowup`.
 TEST_F(SendTabToSelfSubMenuModelTest, MaybeCreateForTabByDisplayReason) {
   sync_service()->SetEntryPointDisplayReason(
       EntryPointDisplayReason::kOfferFeature);
@@ -471,83 +488,63 @@ TEST_F(SendTabToSelfSubMenuModelTest, MaybeCreateForTabByDisplayReason) {
                 web_contents(), ShareEntryPoint::kContentMenu),
             nullptr);
 
-  sync_service()->SetEntryPointDisplayReason(
-      EntryPointDisplayReason::kOfferSignIn);
-  EXPECT_EQ(SendTabToSelfSubMenuModel::MaybeCreateForTab(
-                web_contents(), ShareEntryPoint::kContentMenu),
-            nullptr);
-
-  sync_service()->SetEntryPointDisplayReason(
-      EntryPointDisplayReason::kInformNoTargetDevice);
-  EXPECT_EQ(SendTabToSelfSubMenuModel::MaybeCreateForTab(
-                web_contents(), ShareEntryPoint::kContentMenu),
-            nullptr);
-
-  sync_service()->SetEntryPointDisplayReason(
-      EntryPointDisplayReason::kOfferReauth);
-  EXPECT_EQ(SendTabToSelfSubMenuModel::MaybeCreateForTab(
-                web_contents(), ShareEntryPoint::kContentMenu),
-            nullptr);
-
   {
-    base::test::ScopedFeatureList feature_list(
-        kSendTabToSelfSubmenuSigninPromos);
+#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
+    base::test::ScopedFeatureList disabled_feature_list;
+    disabled_feature_list.InitAndDisableFeature(
+        switches::kCrossDeviceSigninFromDesktopFollowup);
+#endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
+
     sync_service()->SetEntryPointDisplayReason(
         EntryPointDisplayReason::kOfferSignIn);
-    EXPECT_NE(SendTabToSelfSubMenuModel::MaybeCreateForTab(
+    EXPECT_EQ(SendTabToSelfSubMenuModel::MaybeCreateForTab(
+                  web_contents(), ShareEntryPoint::kContentMenu),
+              nullptr);
+
+    sync_service()->SetEntryPointDisplayReason(
+        EntryPointDisplayReason::kInformNoTargetDevice);
+    EXPECT_EQ(SendTabToSelfSubMenuModel::MaybeCreateForTab(
                   web_contents(), ShareEntryPoint::kContentMenu),
               nullptr);
 
     sync_service()->SetEntryPointDisplayReason(
         EntryPointDisplayReason::kOfferReauth);
-    EXPECT_NE(SendTabToSelfSubMenuModel::MaybeCreateForTab(
-                  web_contents(), ShareEntryPoint::kContentMenu),
-              nullptr);
-
-    sync_service()->SetEntryPointDisplayReason(
-        EntryPointDisplayReason::kInformNoTargetDevice);
     EXPECT_EQ(SendTabToSelfSubMenuModel::MaybeCreateForTab(
                   web_contents(), ShareEntryPoint::kContentMenu),
               nullptr);
   }
 
 #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
-  {
-    base::test::ScopedFeatureList feature_list(
-        switches::kCrossDeviceSigninFromDesktopFollowup);
-    sync_service()->SetEntryPointDisplayReason(
-        EntryPointDisplayReason::kInformNoTargetDevice);
-    EXPECT_EQ(SendTabToSelfSubMenuModel::MaybeCreateForTab(
-                  web_contents(), ShareEntryPoint::kContentMenu),
-              nullptr);
-  }
+  base::test::ScopedFeatureList feature_list(
+      switches::kCrossDeviceSigninFromDesktopFollowup);
 
-  {
-    base::test::ScopedFeatureList feature_list;
-    feature_list.InitWithFeatures(
-        {kSendTabToSelfSubmenuSigninPromos,
-         switches::kCrossDeviceSigninFromDesktopFollowup},
-        {});
-    sync_service()->SetEntryPointDisplayReason(
-        EntryPointDisplayReason::kInformNoTargetDevice);
-    EXPECT_NE(SendTabToSelfSubMenuModel::MaybeCreateForTab(
-                  web_contents(), ShareEntryPoint::kContentMenu),
-              nullptr);
-  }
-#endif
+  sync_service()->SetEntryPointDisplayReason(
+      EntryPointDisplayReason::kOfferSignIn);
+  EXPECT_NE(SendTabToSelfSubMenuModel::MaybeCreateForTab(
+                web_contents(), ShareEntryPoint::kContentMenu),
+            nullptr);
+
+  sync_service()->SetEntryPointDisplayReason(
+      EntryPointDisplayReason::kOfferReauth);
+  EXPECT_NE(SendTabToSelfSubMenuModel::MaybeCreateForTab(
+                web_contents(), ShareEntryPoint::kContentMenu),
+            nullptr);
+
+  sync_service()->SetEntryPointDisplayReason(
+      EntryPointDisplayReason::kInformNoTargetDevice);
+  EXPECT_NE(SendTabToSelfSubMenuModel::MaybeCreateForTab(
+                web_contents(), ShareEntryPoint::kContentMenu),
+            nullptr);
+#endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 }
 
+#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 class SendTabToSelfSubMenuModelSigninPromosTest
     : public SendTabToSelfSubMenuModelTest {
  public:
   SendTabToSelfSubMenuModelSigninPromosTest() {
-    feature_list_.InitWithFeatures(
-        {kSendTabToSelfSubmenuSigninPromos,
-#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
-         switches::kCrossDeviceSigninFromDesktopFollowup
-#endif
-        },
-        {});
+    feature_list_.InitAndEnableFeature(
+        switches::kCrossDeviceSigninFromDesktopFollowup);
   }
 
  private:
@@ -576,6 +573,7 @@ TEST_F(SendTabToSelfSubMenuModelSigninPromosTest, BuildMenuForOfferSignIn) {
   EXPECT_EQ(
       content_menu->GetLabelAt(1),
       l10n_util::GetStringUTF16(IDS_CONTEXT_MENU_SEND_TAB_TO_SELF_SIGN_IN));
+  EXPECT_TRUE(content_menu->MayHaveMnemonicsAt(1));
   EXPECT_FALSE(content_menu->GetIconAt(1).IsEmpty());
   content_menu->OnMenuWillShow(content_menu.get());
   histogram_tester.ExpectTotalCount("Sharing.SendTabToSelf.TargetDeviceCount",
@@ -589,6 +587,7 @@ TEST_F(SendTabToSelfSubMenuModelSigninPromosTest, BuildMenuForOfferSignIn) {
   EXPECT_EQ(share_menu->GetLabelAt(1),
             l10n_util::GetStringUTF16(
                 IDS_SEND_TAB_TO_SELF_SIGN_IN_PROMO_BUTTON_LABEL));
+  EXPECT_TRUE(share_menu->MayHaveMnemonicsAt(1));
 }
 
 // Tests that `BuildMenu` adds the "Not signed in" title and "Sign in to
@@ -613,7 +612,6 @@ TEST_F(SendTabToSelfSubMenuModelSigninPromosTest, BuildMenuForOfferReauth) {
   EXPECT_FALSE(menu->GetIconAt(1).IsEmpty());
 }
 
-#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 // Tests that `BuildMenu` adds the "No other device found" title and "Sign
 // in on your phone" action item with an icon for `kInformNoTargetDevice`, using
 // context-menu capitalization for context menus and sentence case for the
@@ -647,7 +645,7 @@ TEST_F(SendTabToSelfSubMenuModelSigninPromosTest,
   EXPECT_EQ(share_menu->GetLabelAt(1),
             l10n_util::GetStringUTF16(IDS_SEND_TAB_TO_SELF_SIGN_IN_ON_PHONE));
 }
-#endif
+#endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 
 // Tests that `ExecuteCommand` does not crash when called for the "Manage
 // Devices" or sign-in promo command with a destroyed `WebContents`.

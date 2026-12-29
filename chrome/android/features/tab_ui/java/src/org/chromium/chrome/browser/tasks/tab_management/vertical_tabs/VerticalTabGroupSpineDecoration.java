@@ -70,19 +70,19 @@ class VerticalTabGroupSpineDecoration extends RecyclerView.ItemDecoration {
             new TabGroupObserver() {
                 @Override
                 public void didChangeTabGroupColor(
-                        Token tabGroupId, @TabGroupColorId int newColor) {
+                        TabGroupId tabGroupId, @TabGroupColorId int newColor) {
                     mInvalidationTrigger.run();
                 }
 
                 @Override
                 public void didChangeTabGroupCollapsed(
-                        Token tabGroupId, boolean isCollapsed, boolean animate) {
+                        TabGroupId tabGroupId, boolean isCollapsed, boolean animate) {
                     long durationMs = isCollapsed ? COLLAPSE_DURATION_MS : EXPAND_DURATION_MS;
 
-                    mCollapsingOrExpandingGroupIds.add(tabGroupId);
+                    mCollapsingOrExpandingGroupIds.add(tabGroupId.getToken());
                     mHandler.postDelayed(
                             () -> {
-                                mCollapsingOrExpandingGroupIds.remove(tabGroupId);
+                                mCollapsingOrExpandingGroupIds.remove(tabGroupId.getToken());
                                 mInvalidationTrigger.run();
                             },
                             durationMs);

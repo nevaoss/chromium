@@ -4,20 +4,32 @@
 
 #include "chrome/enterprise_companion/device_management_storage/dm_storage.h"
 
+#include <stdint.h>
+
+#include <array>
+#include <memory>
 #include <string>
+#include <string_view>
 
 #include "base/base64url.h"
-#include "base/check.h"
 #include "base/files/file_path.h"
 #include "base/files/file_util.h"
-#include "base/files/important_file_writer.h"
-#include "base/hash/sha1.h"
 #include "base/logging.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/strings/string_util.h"
 #include "chrome/updater/updater_branding.h"
+#include "crypto/obsolete/sha1.h"
 
 namespace device_management_storage {
+
+// Returns the SHA-1 hash of `machine_id`. The result must match
+// `policy::Sha1ForMachineId()`, which the browser uses for the same device ID.
+// Not in the unnamed namespace because crypto/obsolete/sha1.h friends it.
+std::array<uint8_t, crypto::obsolete::kSha1Size> Sha1ForDeviceId(
+    std::string_view machine_id) {
+  return crypto::obsolete::Sha1::Hash(machine_id);
+}
+
 namespace {
 
 constexpr char kEnrollmentTokenFilePath[] =
@@ -29,7 +41,7 @@ constexpr char kDmTokenFilePath[] =
 constexpr int kExpectedMachineIdSize = 32;
 
 // Determines the CBE DeviceID derived from /etc/machine-id as implemented by
-// |BrowserDMTokenStorageLinux::InitClientId|.
+// `BrowserDMTokenStorageLinux::InitClientId()`.
 std::string DetermineDeviceID() {
   std::string machine_id;
   if (!base::ReadFileToString(base::FilePath("/etc/machine-id"), &machine_id)) {
@@ -44,7 +56,7 @@ std::string DetermineDeviceID() {
     return std::string();
   }
 
-  return base::Base64UrlEncode(base::SHA1HashString(trimmed_machine_id),
+  return base::Base64UrlEncode(Sha1ForDeviceId(trimmed_machine_id),
                                base::Base64UrlEncodePolicy::OMIT_PADDING);
 }
 

@@ -14,6 +14,7 @@ import {TrackedElementManager} from '//resources/js/tracked_element/tracked_elem
 import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
 import type {PropertyValues} from '//resources/lit/v3_0/lit.rollup.js';
 import {DragEventSource} from '//resources/mojo/ui/base/dragdrop/mojom/drag_drop_types.mojom-webui.js';
+import {AnimationTracker} from '/shared/animation_tracker.js';
 import {IconTable} from '/shared/icon_table.js';
 import {TimerHelper} from '/shared/timer_helper.js';
 import {isMacContextClick} from '/shared/toolbar_button.js';
@@ -48,6 +49,13 @@ const initialState: SecurityChipState = {
   isVisible: true,
   isContextMenuVisible: false,
 };
+
+// URLs of the Google Super G logo, as sent by the IconTable for the known
+// resource images in known_resource_images.cc (Chrome-branded builds only).
+const SUPER_G_ICON_URLS: ReadonlySet<string> = new Set([
+  'chrome://theme/IDR_GOOGLE_G_GRADIENT_16_ALT',
+  'chrome://theme/IDR_GOOGLE_G_GRADIENT_20',
+]);
 
 const LocationIconElementBase = ToolbarActionMixin(CrLitElement, initialState);
 
@@ -85,6 +93,11 @@ export class LocationIconElement extends LocationIconElementBase {
         reflect: true,
         attribute: 'is-text-dangerous',
       },
+      isSuperG: {
+        type: Boolean,
+        reflect: true,
+        attribute: 'is-super-g',
+      },
       glowUpEnabled: {type: Boolean},
       glowUpActive: {
         type: Boolean,
@@ -109,6 +122,10 @@ export class LocationIconElement extends LocationIconElementBase {
   // True specifically when the text is exactly "Dangerous" (e.g. Malware).
   // This is a higher alert state than just isDangerous.
   accessor isTextDangerous: boolean = false;
+
+  // True when the icon is the Google Super G logo, which has its own
+  // background color.
+  accessor isSuperG: boolean = false;
 
   accessor glowUpEnabled: boolean = loadTimeData.getBoolean('enableGlowUp');
   accessor glowUpActive: boolean = false;
@@ -148,6 +165,7 @@ export class LocationIconElement extends LocationIconElementBase {
       const iconInfo = IconTable.getInstance().getIconInfo(this.state.icon);
       this.isSecureIcon_ =
           iconInfo?.urlOrName === 'webui-toolbar:page_info_custom';
+      this.isSuperG = SUPER_G_ICON_URLS.has(iconInfo?.urlOrName ?? '');
 
       if (this.state.text) {
         // Intentionally do not clear displayText when state.text becomes empty.
@@ -165,6 +183,11 @@ export class LocationIconElement extends LocationIconElementBase {
 
   override updated(changedProperties: PropertyValues<this>) {
     super.updated(changedProperties);
+
+    if (!this.glowUpActive && this.isAnimating_) {
+      this.animationTimer_.clearTimeout();
+      this.isAnimating_ = false;
+    }
 
     if (changedProperties.has('state')) {
       const oldState = changedProperties.get('state');
@@ -190,22 +213,32 @@ export class LocationIconElement extends LocationIconElementBase {
 
   private computeGlowUpActive_(changedProperties: PropertyValues<this>):
       boolean {
-    if (!this.glowUpEnabled || !this.isSecureIcon_ ||
+    // Glow-up icons use SVG SMIL animations, so CSS prefers-reduced-motion
+    // rules do not suppress them.
+    if (!this.glowUpEnabled || !AnimationTracker.showAnimations ||
+        !this.isSecureIcon_ ||
         this.state.securityLevel !== SecurityLevel.kSecure) {
       return false;
     }
 
-    const oldState = changedProperties.get('state');
-    const wasContextMenuVisible =
-        oldState ? oldState.isContextMenuVisible : false;
-    const isContextMenuClosing =
-        wasContextMenuVisible && !this.state.isContextMenuVisible;
-
-    return this.state.isContextMenuVisible || this.isAnimating_ ||
-        isContextMenuClosing;
+    const wasContextMenuVisible = changedProperties.has('state') ?
+        Boolean(changedProperties.get('state')?.isContextMenuVisible) :
+        this.state.isContextMenuVisible;
+    const isContextMenuOpening =
+        !wasContextMenuVisible && this.state.isContextMenuVisible;
+    // `this.glowUpActive` still holds the prior render's value in
+    // willUpdate(); only sustain or reverse a glow-up that started on open.
+    return isContextMenuOpening || this.isAnimating_ ||
+        (wasContextMenuVisible && this.glowUpActive);
   }
 
   private onContextMenuVisibleChanged_() {
+    this.animationTimer_.clearTimeout();
+    if (!this.glowUpActive) {
+      this.isAnimating_ = false;
+      return;
+    }
+
     this.isAnimating_ = true;
     this.requestUpdate();
 

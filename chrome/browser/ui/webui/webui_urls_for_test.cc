@@ -37,6 +37,7 @@ base::span<const std::string_view> GetChromeUrlsForTest() {
       "chrome://actor-internals",
       "chrome://actor-overlay",
       "chrome://actor-task-side-panel.top-chrome",
+      "chrome://agents-flyout.top-chrome",
       "chrome://autofill-ml-internals",
       "chrome://autofill-internals",
 
@@ -333,6 +334,7 @@ base::span<const std::string_view> GetUntestedChromeUrlsForTest() {
       "chrome://glic",
       "chrome://glic-fre",
       "chrome://glic-experimental-opt-in",
+      "chrome://glic-tab-picker",
       "chrome-untrusted://glic",
       "chrome://history-sync-optin",
       // Not a valid URL; only internals/session-service is valid.

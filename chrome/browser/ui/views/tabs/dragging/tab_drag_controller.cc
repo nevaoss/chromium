@@ -356,18 +356,17 @@ class TabDragController::SourceTabStripEmptinessTracker
  public:
   explicit SourceTabStripEmptinessTracker(TabStripModel* tabstrip,
                                           TabDragController* parent)
-      : tab_strip_(tabstrip), parent_(parent) {
-    tab_strip_->AddObserver(this);
+      : parent_(parent) {
+    tabstrip->AddObserver(this);
   }
 
  private:
   void TabStripEmpty() override {
-    tab_strip_->RemoveObserver(this);
+    TabStripModelObserver::StopObservingAll(this);
     parent_->OnSourceTabStripEmpty();
   }
 
-  const raw_ptr<TabStripModel, AcrossTasksDanglingUntriaged> tab_strip_;
-  const raw_ptr<TabDragController, AcrossTasksDanglingUntriaged> parent_;
+  const raw_ptr<TabDragController> parent_;
 };
 
 class TabDragController::DraggedTabsClosedTracker
@@ -399,7 +398,7 @@ class TabDragController::DraggedTabsClosedTracker
   }
 
  private:
-  const raw_ptr<TabDragController, DanglingUntriaged> parent_;
+  const raw_ptr<TabDragController> parent_;
 };
 
 ///////////////////////////////////////////////////////////////////////////////

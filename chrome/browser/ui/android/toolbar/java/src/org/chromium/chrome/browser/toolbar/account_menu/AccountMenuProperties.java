@@ -13,6 +13,7 @@ import androidx.annotation.StringRes;
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
 import org.chromium.chrome.browser.signin.services.DisplayableProfileData;
+import org.chromium.chrome.browser.signin.services.ProfileDataCache;
 import org.chromium.components.signin.base.AccountInfo;
 import org.chromium.components.sync.UserActionableError;
 import org.chromium.ui.modelutil.PropertyKey;
@@ -36,7 +37,8 @@ public class AccountMenuProperties {
         ItemType.PROMO_CARD,
         ItemType.IDENTITY_CARD,
         ItemType.ERROR_CARD,
-        ItemType.PROFILE_ROW
+        ItemType.PROFILE_ROW,
+        ItemType.SECTION_HEADER
     })
     @Retention(RetentionPolicy.SOURCE)
     public @interface ItemType {
@@ -46,6 +48,7 @@ public class AccountMenuProperties {
         int IDENTITY_CARD = 3;
         int ERROR_CARD = 4;
         int PROFILE_ROW = 5;
+        int SECTION_HEADER = 6;
     }
 
     /** Properties for menu items in the Account Menu. */
@@ -158,8 +161,21 @@ public class AccountMenuProperties {
         public static final WritableObjectPropertyKey<OnClickListener>
                 MANAGED_HEADER_CLICK_LISTENER = new WritableObjectPropertyKey<>();
 
+        /**
+         * The space, in pixels, that the avatar image leaves around the avatar for the AI tier
+         * ring, see {@link ProfileDataCache#getAiTierRingPadding()}. Only set when the avatar can
+         * have the AI tier ring: the card then makes room for the ring.
+         *
+         * <p>TODO(crbug.com/576944682): Remove the non-ring path after flag cleanup.
+         */
+        public static final WritableIntPropertyKey AI_TIER_RING_PADDING =
+                new WritableIntPropertyKey();
+
         public static final PropertyKey[] ALL_KEYS = {
-            PROFILE_DATA, SHOULD_DISPLAY_MANAGED_HEADER, MANAGED_HEADER_CLICK_LISTENER
+            PROFILE_DATA,
+            SHOULD_DISPLAY_MANAGED_HEADER,
+            MANAGED_HEADER_CLICK_LISTENER,
+            AI_TIER_RING_PADDING
         };
 
         private IdentityCardProperties() {}
@@ -217,6 +233,10 @@ public class AccountMenuProperties {
         public static final WritableObjectPropertyKey<String> NAME =
                 new WritableObjectPropertyKey<>();
 
+        /** Click listener for the row. */
+        public static final WritableObjectPropertyKey<OnClickListener> CLICK_LISTENER =
+                new WritableObjectPropertyKey<>();
+
         /** Whether this row is at the top of a containment section. */
         public static final WritableBooleanPropertyKey IS_SECTION_TOP =
                 new WritableBooleanPropertyKey();
@@ -225,18 +245,40 @@ public class AccountMenuProperties {
         public static final WritableBooleanPropertyKey IS_SECTION_BOTTOM =
                 new WritableBooleanPropertyKey();
 
-        public static final PropertyKey[] ALL_KEYS = {NAME, IS_SECTION_TOP, IS_SECTION_BOTTOM};
+        public static final PropertyKey[] ALL_KEYS = {
+            NAME, CLICK_LISTENER, IS_SECTION_TOP, IS_SECTION_BOTTOM
+        };
 
         private ProfileRowProperties() {}
 
         /** Factory helper to create a PropertyModel. */
         public static PropertyModel createModel(
-                String name, boolean isSectionTop, boolean isSectionBottom) {
+                String name,
+                OnClickListener clickListener,
+                boolean isSectionTop,
+                boolean isSectionBottom) {
             return new PropertyModel.Builder(ALL_KEYS)
                     .with(NAME, name)
+                    .with(CLICK_LISTENER, clickListener)
                     .with(IS_SECTION_TOP, isSectionTop)
                     .with(IS_SECTION_BOTTOM, isSectionBottom)
                     .build();
+        }
+    }
+
+    /** Properties for a section header in the Account Menu. */
+    public static class SectionHeaderProperties {
+        /** Title text of the header. */
+        public static final WritableObjectPropertyKey<String> TITLE =
+                new WritableObjectPropertyKey<>();
+
+        public static final PropertyKey[] ALL_KEYS = {TITLE};
+
+        private SectionHeaderProperties() {}
+
+        /** Factory helper to create a PropertyModel. */
+        public static PropertyModel createModel(String title) {
+            return new PropertyModel.Builder(ALL_KEYS).with(TITLE, title).build();
         }
     }
 }

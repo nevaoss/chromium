@@ -157,11 +157,19 @@ class ViewTransitionStyleTracker
       PseudoId pseudo_id,
       const AtomicString& view_transition_name) const;
 
+  enum class PostPrePaintResult {
+    // Constraints are satisfied and no invalidation occurred.
+    kClean,
+    // Constraints are satisfied, but invalidation requires repeating the
+    // lifecycle.
+    kNeedsLifecycleRepeat,
+    // Constraints were violated and the transition should be skipped.
+    kFailed,
+  };
+
   // Dispatched after the pre-paint lifecycle stage after each rendering
   // lifecycle update when a transition is in progress.
-  // Returns false if the transition constraints were broken and the transition
-  // should be skipped.
-  bool RunPostPrePaintSteps();
+  PostPrePaintResult RunPostPrePaintSteps();
 
   // Provides a UA stylesheet applied to ::transition* pseudo-elements.
   CSSStyleSheet& UAStyleSheet();
@@ -457,7 +465,7 @@ class ViewTransitionStyleTracker
   // This is the scope element in the case of a scoped transition, or the
   // root (html) element in the case of a document transition. It can be null
   // in the rare case that the root element has been removed from the DOM.
-  Element* OriginatingElement() const;
+  Element* Scope() const;
 
   // Returns true if we have potentially created pseudo-elements that should not
   // be exposed via getComputedStyle or should not have author styles applied.

@@ -529,7 +529,6 @@ using segmentation_platform::TipIdentifier;
                                          GetForProfile(profile)
                          authService:self.authService
                          prefService:prefs
-                          localState:GetApplicationContext()->GetLocalState()
                      moduleMediators:moduleMediators
                          tipsManager:TipsManagerIOSFactory::GetForProfile(
                                          profile)
@@ -916,6 +915,10 @@ using segmentation_platform::TipIdentifier;
       }
       [self.delegate openMainCustomizationMenuWithIconBubbleOnDismiss:YES
                                                        scrollToBottom:YES];
+      break;
+    }
+    case TipIdentifier::kGemini: {
+      // TODO(crbug.com/590071937): Route tap to the Gemini entry flow.
       break;
     }
   }

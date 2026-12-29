@@ -13,16 +13,17 @@
 #include "base/check.h"
 #include "base/functional/bind.h"
 #include "base/types/expected.h"
-#include "chrome/browser/actor/actor_surface.h"
 #include "chrome/browser/actor/tools/click_tool_request.h"
 #include "chrome/browser/actor/tools/observation_delay_controller.h"
 #include "chrome/browser/actor/tools/page_target_util.h"
+#include "chrome/browser/actor/tools/sensitive_data_taint.h"
 #include "chrome/browser/actor/tools/tool_callbacks.h"
 #include "chrome/browser/actor/tools/tool_delegate.h"
 #include "chrome/browser/password_manager/chrome_password_change_service.h"
 #include "chrome/browser/password_manager/password_change_service_factory.h"
 #include "chrome/common/actor.mojom.h"
 #include "chrome/common/actor/action_result.h"
+#include "components/actor/core/actor_surface.h"
 #include "components/actor/core/shared_types.h"
 #include "components/actor/public/mojom/actor_types.mojom-shared.h"
 #include "components/autofill/content/browser/renderer_forms_from_browser_form.h"
@@ -167,11 +168,23 @@ mojom::ActionResultPtr ChangePasswordTool::TimeOfUseValidation(
   if (!validation_result.IsOk()) {
     return ToErrorResult(validation_result);
   }
+  target_document_ = rfh->GetWeakDocumentPtr();
 
   return MakeOkResult();
 }
 
 void ChangePasswordTool::Invoke(DeprecatedToolCallback callback) {
+  // Filling is scoped to the validated driver's document.
+  content::RenderFrameHost* rfh = target_document_.AsRenderFrameHostIfValid();
+  if (!rfh || !rfh->IsActive()) {
+    PostResponseTask(
+        std::move(callback),
+        MakeResult(mojom::ActionResultCode::kFrameWentAway,
+                   /*requires_page_stabilization=*/false,
+                   "Target frame or password manager driver is unavailable."));
+    return;
+  }
+  TaintDocument(*rfh);
   filling_helper_.FillChangePasswordForm(
       base::BindOnce(&ChangePasswordTool::OnChangePasswordFormFilled,
                      weak_factory_.GetWeakPtr(), std::move(callback)));

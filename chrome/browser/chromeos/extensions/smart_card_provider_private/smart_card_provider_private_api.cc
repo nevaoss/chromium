@@ -5,7 +5,9 @@
 #include "chrome/browser/chromeos/extensions/smart_card_provider_private/smart_card_provider_private_api.h"
 
 #include "base/containers/circular_deque.h"
+#include "base/containers/map_util.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/no_destructor.h"
 #include "base/notreached.h"
@@ -21,6 +23,7 @@
 #include "extensions/common/event_args.h"
 #include "mojo/public/cpp/bindings/pending_associated_remote.h"
 #include "mojo/public/cpp/bindings/pending_remote.h"
+#include "mojo/public/cpp/bindings/remote.h"
 #include "services/device/public/mojom/smart_card.mojom.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
@@ -431,16 +434,13 @@ void SmartCardProviderPrivateAPI::OnMojoContextDisconnected() {
   // Disconnect all mojom::SmartCardConnection receivers created on this context
   // as their handles will all become invalid at PC/SC level once the context
   // is released.
-  auto connection_receiver_ids =
-      std::move(context_data.connection_receiver_ids);
-  for (mojo::ReceiverId connection_receiver_id : connection_receiver_ids) {
-    connection_receivers_.Remove(connection_receiver_id);
-  }
+  CloseContextConnections(context_data);
 
   RunOrQueueRequest(
       scard_context,
       base::BindOnce(&SmartCardProviderPrivateAPI::SendReleaseContext,
-                     weak_ptr_factory_.GetWeakPtr(), scard_context));
+                     weak_ptr_factory_.GetWeakPtr(), scard_context,
+                     base::DoNothing()));
 }
 
 void SmartCardProviderPrivateAPI::OnMojoConnectionDisconnected() {
@@ -539,7 +539,15 @@ void SmartCardProviderPrivateAPI::RunOrQueueRequest(ContextId scard_context,
   std::move(request).Run();
 }
 
-void SmartCardProviderPrivateAPI::SendReleaseContext(ContextId scard_context) {
+void SmartCardProviderPrivateAPI::SendReleaseContext(ContextId scard_context,
+                                                     PlainCallback callback) {
+  // Connect() requests that were ahead of the release in the queue may have
+  // added connections.
+  if (ContextData* context_data =
+          base::FindOrNull(context_data_map_, scard_context)) {
+    CloseContextConnections(*context_data);
+  }
+
   RequestId request_id = request_id_generator_.GenerateNextId();
 
   auto event_args = base::MakeRefCounted<extensions::EventArgs>(
@@ -553,13 +561,16 @@ void SmartCardProviderPrivateAPI::SendReleaseContext(ContextId scard_context) {
       &*browser_context_);
 
   ASSIGN_OR_RETURN(const std::string provider_extension_id,
-                   GetListenerExtensionId(*event), [this, scard_context] {
-                     // No provider can release the context, so just forget it.
-                     context_data_map_.erase(scard_context);
+                   GetListenerExtensionId(*event),
+                   [this, scard_context, &callback] {
+                     FinishReleaseContext(
+                         scard_context, std::move(callback),
+                         SmartCardResult::NewError(SmartCardError::kNoService));
                    });
 
   auto pending = std::make_unique<PendingResult>();
   pending->scard_context = scard_context;
+  pending->callback = std::move(callback);
   pending->timer.Start(
       FROM_HERE, response_time_limit_,
       base::BindOnce(&SmartCardProviderPrivateAPI::OnReleaseContextTimeout,
@@ -776,7 +787,7 @@ void SmartCardProviderPrivateAPI::ReportEstablishContextResult(
     if (result->is_success() && scard_context) {
       LOG(WARNING) << "Releasing scard_context from an unknown "
                       "EstablishContext request.";
-      SendReleaseContext(scard_context);
+      SendReleaseContext(scard_context, base::DoNothing());
     }
     return;
   }
@@ -824,6 +835,16 @@ void SmartCardProviderPrivateAPI::ReportReleaseContextResult(
     return;
   }
 
+  CHECK(std::holds_alternative<PlainCallback>(pending->callback));
+  FinishReleaseContext(pending->scard_context,
+                       std::move(std::get<PlainCallback>(pending->callback)),
+                       std::move(result));
+}
+
+void SmartCardProviderPrivateAPI::FinishReleaseContext(
+    ContextId scard_context,
+    PlainCallback callback,
+    SmartCardResultPtr result) {
   if (result->is_error()) {
     // There's nothing really to be done about it.
     LOG(WARNING) << "Failed to release context: " << result->get_error();
@@ -831,7 +852,9 @@ void SmartCardProviderPrivateAPI::ReportReleaseContextResult(
 
   // A context released because it came from an unknown EstablishContext
   // request has no ContextData.
-  context_data_map_.erase(pending->scard_context);
+  context_data_map_.erase(scard_context);
+
+  std::move(callback).Run(std::move(result));
 }
 
 void SmartCardProviderPrivateAPI::ProcessListReadersResult(
@@ -958,22 +981,24 @@ void SmartCardProviderPrivateAPI::ProcessConnectResult(
 
 void SmartCardProviderPrivateAPI::RunNextRequestForContext(
     ContextId scard_context) {
-  auto it = context_data_map_.find(scard_context);
-  CHECK(it != context_data_map_.end());
-
-  ContextData& context_data = it->second;
+  ContextData* context_data =
+      base::FindOrNull(context_data_map_, scard_context);
+  CHECK(context_data);
 
   // Context must be free, since this method is called after a pending request
   // finishes processing the received result.
   CHECK(!IsContextBusy(scard_context));
 
-  if (context_data.task_queue.empty()) {
-    return;
+  // Loop because a request that fails synchronously (e.g. no provider
+  // listening) leaves the context free for the next queued task.
+  while (context_data && !context_data->task_queue.empty() &&
+         !IsContextBusy(scard_context)) {
+    auto task = std::move(context_data->task_queue.front());
+    context_data->task_queue.pop_front();
+    std::move(task).Run();
+    // Re-lookup in case `task` erased the context.
+    context_data = base::FindOrNull(context_data_map_, scard_context);
   }
-
-  auto task = std::move(context_data.task_queue.front());
-  context_data.task_queue.pop_front();
-  std::move(task).Run();
 }
 
 void SmartCardProviderPrivateAPI::ProcessDataResult(
@@ -1284,6 +1309,36 @@ void SmartCardProviderPrivateAPI::Connect(
                      weak_ptr_factory_.GetWeakPtr(), scard_context, reader,
                      share_mode, std::move(preferred_protocols),
                      std::move(callback)));
+}
+
+void SmartCardProviderPrivateAPI::Release(
+    mojo::PendingRemote<device::mojom::SmartCardContextReleaseObserver>
+        observer) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+
+  const ContextId scard_context = context_receivers_.current_context();
+  CHECK(!scard_context.is_null());
+
+  // Close the context's pipe immediately so no further methods can be invoked
+  // on it. Removing the receiver doesn't trigger OnMojoContextDisconnected().
+  context_receivers_.Remove(context_receivers_.current_receiver());
+
+  CloseContextConnections(GetContextData(scard_context));
+
+  auto notify_observer = base::BindOnce(
+      [](mojo::Remote<device::mojom::SmartCardContextReleaseObserver>
+             observer_remote,
+         SmartCardResultPtr result) {
+        observer_remote->DidRelease(std::move(result));
+      },
+      mojo::Remote<device::mojom::SmartCardContextReleaseObserver>(
+          std::move(observer)));
+
+  RunOrQueueRequest(
+      scard_context,
+      base::BindOnce(&SmartCardProviderPrivateAPI::SendReleaseContext,
+                     weak_ptr_factory_.GetWeakPtr(), scard_context,
+                     std::move(notify_observer)));
 }
 
 void SmartCardProviderPrivateAPI::SendConnect(
@@ -1679,5 +1734,14 @@ REPORT_RESULT_FUNCTION_IMPL(
     ProviderResultCodeToSmartCardResult(params->result_code))
 
 #undef REPORT_RESULT_FUNCTION_IMPL
+
+void SmartCardProviderPrivateAPI::CloseContextConnections(
+    ContextData& context_data) {
+  auto connection_receiver_ids =
+      std::exchange(context_data.connection_receiver_ids, {});
+  for (mojo::ReceiverId connection_receiver_id : connection_receiver_ids) {
+    connection_receivers_.Remove(connection_receiver_id);
+  }
+}
 
 }  // namespace extensions

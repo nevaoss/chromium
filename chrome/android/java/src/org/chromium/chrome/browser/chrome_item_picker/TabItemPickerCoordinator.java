@@ -65,6 +65,7 @@ import org.chromium.chrome.browser.tasks.tab_management.data_provider.TabListDat
 import org.chromium.chrome.browser.ui.messages.snackbar.SnackbarManager;
 import org.chromium.chrome.browser.ui.native_page.NativePage;
 import org.chromium.components.browser_ui.modaldialog.AppModalPresenter;
+import org.chromium.components.embedder_support.util.UrlUtilities;
 import org.chromium.ui.modaldialog.ModalDialogManager;
 import org.chromium.ui.modaldialog.ModalDialogManager.ModalDialogType;
 
@@ -95,6 +96,7 @@ public class TabItemPickerCoordinator {
     private final Set<TabListEditorItemSelectionId> mInitialSelectedTabIds = new HashSet<>();
     private final int mAllowedSelectionCount;
     private final boolean mIncludePdfTabs;
+    private final boolean mIncludeNtpTabs;
     private final boolean mShouldShowSelectTabsIph;
     private final Set<Integer> mCachedTabIdsSet = new HashSet<>();
     private final Set<Integer> mEligibleTabIds = new HashSet<>();
@@ -117,6 +119,7 @@ public class TabItemPickerCoordinator {
             ArrayList<Integer> preselectedTabIds,
             int allowedSelectionCount,
             boolean includePdfTabs,
+            boolean includeNtpTabs,
             boolean shouldShowSelectTabsIph) {
 
         mProfileSupplier = profileSupplier;
@@ -128,6 +131,7 @@ public class TabItemPickerCoordinator {
         mPreselectedTabIds = preselectedTabIds;
         mAllowedSelectionCount = allowedSelectionCount;
         mIncludePdfTabs = includePdfTabs;
+        mIncludeNtpTabs = includeNtpTabs;
         mShouldShowSelectTabsIph = shouldShowSelectTabsIph;
 
         mBackPressCallback =
@@ -319,6 +323,9 @@ public class TabItemPickerCoordinator {
     private boolean isTabEligibleForPicker(@Nullable Tab tab) {
         if (tab == null) return false;
         if (FuseboxTabUtils.isTabEligibleForAttachment(tab)) return true;
+        if (mIncludeNtpTabs && !tab.isIncognitoBranded() && UrlUtilities.isNtpUrl(tab.getUrl())) {
+            return true;
+        }
         // Local PDFs have a chrome-native:// URL, so they are not eligible above.
         return mIncludePdfTabs && !tab.isIncognitoBranded() && isPdfTab(tab);
     }
@@ -375,21 +382,36 @@ public class TabItemPickerCoordinator {
                 tabs,
                 /* tabGroupSyncIds= */ Collections.emptyList(),
                 /* recyclerViewPosition= */ position);
-        if (mShouldShowSelectTabsIph && !tabs.isEmpty()) {
+        boolean hasPreselectedTabs = selectPreselectedTabs(controller, mTabModelSelector);
+        Profile profile = mProfileSupplier.get();
+        if (mShouldShowSelectTabsIph
+                && !tabs.isEmpty()
+                && !hasPreselectedTabs
+                && profile != null
+                && !profile.isOffTheRecord()) {
             mTabListEditorCoordinator.maybeShowSelectTabsIph();
         }
-        if (mPreselectedTabIds.isEmpty()) return;
-        Set<TabListEditorItemSelectionId> selectionSet = new HashSet<>();
+    }
+
+    /**
+     * Preselects any tabs from {@link #mPreselectedTabIds} that are still present in {@code
+     * tabModelSelector}, ignoring stale or closed tab IDs, and records them in {@link
+     * #mInitialSelectedTabIds}.
+     *
+     * @return Whether at least one tab was preselected.
+     */
+    private boolean selectPreselectedTabs(
+            TabListEditorController controller, TabModelSelector tabModelSelector) {
+        if (mPreselectedTabIds.isEmpty()) return false;
         for (Integer id : mPreselectedTabIds) {
             if (id == null) continue;
-            @Nullable Tab tab = mTabModelSelector.getTabById(id);
+            Tab tab = tabModelSelector.getTabById(id);
             if (tab != null) {
-                var selectionId = TabListEditorItemSelectionId.createTabId(tab.getId());
-                selectionSet.add(selectionId);
-                mInitialSelectedTabIds.add(selectionId);
+                mInitialSelectedTabIds.add(TabListEditorItemSelectionId.createTabId(tab.getId()));
             }
         }
-        controller.selectTabs(selectionSet);
+        controller.selectTabs(new HashSet<>(mInitialSelectedTabIds));
+        return !mInitialSelectedTabIds.isEmpty();
     }
 
     private void notifyIphNewTabsSelected() {
@@ -566,8 +588,9 @@ public class TabItemPickerCoordinator {
             }
 
             Tab tab = mTabModelSelector.getTabById(tabId);
-            // PDF tabs are not reloaded here. Their content is read from the PDF file rather
-            // than from a renderer, so no on-demand load is needed.
+            // PDF and NTP tabs are not reloaded here. PDF content is read from the file rather
+            // than from a renderer, and NTPs are native/internal surfaces with no web content to
+            // fetch.
             if (tab == null
                     || isPdfTab(tab)
                     || !FuseboxTabUtils.isTabEligibleForAttachment(tab)

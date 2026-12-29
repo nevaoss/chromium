@@ -5,6 +5,7 @@
 #ifndef CHROME_BROWSER_GLIC_HOST_GLIC_GUEST_OBSERVER_H_
 #define CHROME_BROWSER_GLIC_HOST_GLIC_GUEST_OBSERVER_H_
 
+#include "base/callback_list.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/raw_ref.h"
 #include "base/time/time.h"
@@ -56,8 +57,7 @@ class GlicGuestObserver
     ~Metrics();
 
     void DidFinishNavigation(content::NavigationHandle* navigation_handle);
-    void DocumentOnLoadCompletedInPrimaryMainFrame(
-        content::WebContents* web_contents);
+    void DocumentOnLoadCompletedInPrimaryMainFrame();
 
    private:
     const base::TimeTicks creation_time_ = base::TimeTicks::Now();
@@ -72,10 +72,12 @@ class GlicGuestObserver
   void MaybeEnableMojoJsBindings(content::NavigationHandle* navigation_handle);
   void MaybeSetBackgroundColor(content::RenderFrameHost* render_frame_host);
   void MaybeUpdateTopLevelScreenInfo();
+  void OnContentsManagerDestroyed();
 
   WEB_CONTENTS_USER_DATA_KEY_DECL();
 
   raw_ref<GlicWebContentsManager> contents_manager_;
+  base::CallbackListSubscription contents_manager_destroyed_subscription_;
   raw_ptr<Host> host_ = nullptr;
   Metrics metrics_;
 };

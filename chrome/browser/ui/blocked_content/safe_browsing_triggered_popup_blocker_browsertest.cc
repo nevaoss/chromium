@@ -14,17 +14,16 @@
 #include "base/test/bind.h"
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/scoped_feature_list.h"
+#include "base/values.h"
 #include "build/build_config.h"
 #include "chrome/browser/content_settings/host_content_settings_map_factory.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/safe_browsing/db/test_safe_browsing_database_helper.h"
-#include "chrome/browser/ui/browser_commands.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/common/pref_names.h"
 #include "chrome/test/base/in_process_browser_test.h"
 #include "chrome/test/base/ui_test_utils.h"
-#include "components/back_forward_cache/back_forward_cache_disable.h"
 #include "components/blocked_content/popup_blocker_tab_helper.h"
 #include "components/content_settings/browser/page_specific_content_settings.h"
 #include "components/content_settings/core/browser/host_content_settings_map.h"
@@ -41,14 +40,15 @@
 #include "components/safe_browsing/core/browser/db/v5_embedded_test_server_util.h"
 #include "components/safe_browsing/core/common/features.h"
 #include "components/subresource_filter/core/browser/subresource_filter_features.h"
+#include "content/public/browser/back_forward_cache.h"
 #include "content/public/browser/render_frame_host.h"
-#include "content/public/browser/render_process_host.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/test/back_forward_cache_util.h"
 #include "content/public/test/browser_test.h"
 #include "content/public/test/browser_test_utils.h"
 #include "content/public/test/prerender_test_util.h"
 #include "content/public/test/test_navigation_observer.h"
+#include "content/public/test/test_utils.h"
 #include "net/dns/mock_host_resolver.h"
 #include "net/test/embedded_test_server/embedded_test_server.h"
 #include "testing/gtest/include/gtest/gtest.h"
@@ -357,26 +357,70 @@ IN_PROC_BROWSER_TEST_P(SafeBrowsingTriggeredPopupBlockerBrowserTest,
                    ->IsContentBlocked(ContentSettingsType::POPUPS));
 
   // Since the policy change can take effect without browser restart, verify
-  // that enabling the policy here should disallow opening new tabs or windows
-  // from any new tab opened after the policy is set.
+  // that enabling the policy disallows opening new tabs or windows from the
+  // page that was already committed in this tab while the policy was disabled.
   policy.Set(policy::key::kAbusiveExperienceInterventionEnforce,
              policy::POLICY_LEVEL_MANDATORY, policy::POLICY_SCOPE_USER,
              policy::POLICY_SOURCE_ENTERPRISE_DEFAULT, base::Value(true),
              nullptr);
   UpdatePolicy(policy);
 
-  // Open a new tab to make sure the SafeBrowsingTriggeredPopupBlocker gets
-  // created for the new tab.
-  chrome::NewTab(browser(), NewTabTypes::kNoUserAction);
-
-  // Navigate to a_url, should trigger the popup blocker.
-  ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), a_url));
-  content::WebContents* web_contents1 =
-      browser()->GetTabStripModel()->GetActiveWebContents();
-  EXPECT_EQ(false, content::EvalJs(web_contents1, "openWindow()"));
+  EXPECT_EQ(false, content::EvalJs(web_contents, "openWindow()"));
   // Make sure the popup UI was shown.
   EXPECT_TRUE(PageSpecificContentSettings::GetForFrame(
-                  web_contents1->GetPrimaryMainFrame())
+                  web_contents->GetPrimaryMainFrame())
+                  ->IsContentBlocked(ContentSettingsType::POPUPS));
+
+  // Navigate the same tab to `a_url` again, should trigger the popup blocker.
+  ASSERT_TRUE(content::NavigateToURL(web_contents, a_url));
+  EXPECT_EQ(false, content::EvalJs(web_contents, "openWindow()"));
+  EXPECT_TRUE(PageSpecificContentSettings::GetForFrame(
+                  web_contents->GetPrimaryMainFrame())
+                  ->IsContentBlocked(ContentSettingsType::POPUPS));
+}
+
+// Verifies that an abusive page committed while the policy is disabled stays
+// in the back-forward cache and blocks popups once restored after the policy
+// is enabled, since its Safe Browsing verdict is kept in per-page data.
+IN_PROC_BROWSER_TEST_P(SafeBrowsingTriggeredPopupBlockerBrowserTest,
+                       EnablingPolicyBlocksPopupAfterBackForwardCacheRestore) {
+  if (!content::BackForwardCache::IsBackForwardCacheFeatureEnabled()) {
+    GTEST_SKIP();
+  }
+
+  policy::PolicyMap policy;
+  policy.Set(policy::key::kAbusiveExperienceInterventionEnforce,
+             policy::POLICY_LEVEL_MANDATORY, policy::POLICY_SCOPE_USER,
+             policy::POLICY_SOURCE_ENTERPRISE_DEFAULT, base::Value(false),
+             nullptr);
+  UpdatePolicy(policy);
+
+  const char kWindowOpenPath[] = "/subresource_filter/window_open.html";
+  const GURL a_url(embedded_test_server()->GetURL("a.com", kWindowOpenPath));
+  const GURL b_url(embedded_test_server()->GetURL("b.com", "/title1.html"));
+  ConfigureAsAbusive(a_url);
+
+  content::WebContents* web_contents =
+      browser()->GetTabStripModel()->GetActiveWebContents();
+  ASSERT_TRUE(content::NavigateToURL(web_contents, a_url));
+  content::RenderFrameHostWrapper rfh_a(web_contents->GetPrimaryMainFrame());
+
+  ASSERT_TRUE(content::NavigateToURL(web_contents, b_url));
+  ASSERT_FALSE(rfh_a.IsDestroyed());
+  ASSERT_EQ(content::RenderFrameHost::LifecycleState::kInBackForwardCache,
+            rfh_a->GetLifecycleState());
+
+  policy.Set(policy::key::kAbusiveExperienceInterventionEnforce,
+             policy::POLICY_LEVEL_MANDATORY, policy::POLICY_SCOPE_USER,
+             policy::POLICY_SOURCE_ENTERPRISE_DEFAULT, base::Value(true),
+             nullptr);
+  UpdatePolicy(policy);
+
+  ASSERT_TRUE(content::HistoryGoBack(web_contents));
+  ASSERT_EQ(rfh_a.get(), web_contents->GetPrimaryMainFrame());
+  EXPECT_EQ(false, content::EvalJs(web_contents, "openWindow()"));
+  EXPECT_TRUE(PageSpecificContentSettings::GetForFrame(
+                  web_contents->GetPrimaryMainFrame())
                   ->IsContentBlocked(ContentSettingsType::POPUPS));
 }
 
@@ -716,31 +760,45 @@ INSTANTIATE_TEST_SUITE_P(All,
                          SafeBrowsingTriggeredInterceptingBrowserTest,
                          ::testing::Bool());
 
+// Verifies that an abusive page committed while enforcement is enabled is
+// stored in the back-forward cache and still blocks popups once restored,
+// since its Safe Browsing verdict is kept in per-page data.
 IN_PROC_BROWSER_TEST_P(SafeBrowsingTriggeredPopupBlockerBrowserTest,
-                       AbusivePagesAreNotPutIntoBackForwardCache) {
-  content::BackForwardCacheDisabledTester back_forward_cache_tester;
-  const GURL a_url(embedded_test_server()->GetURL("a.com", "/title1.html"));
+                       AbusivePageBlocksPopupAfterBackForwardCacheRestore) {
+  if (!content::BackForwardCache::IsBackForwardCacheFeatureEnabled()) {
+    GTEST_SKIP();
+  }
+
+  const char kWindowOpenPath[] = "/subresource_filter/window_open.html";
+  const GURL a_url(embedded_test_server()->GetURL("a.com", kWindowOpenPath));
   const GURL b_url(embedded_test_server()->GetURL("b.com", "/title1.html"));
   ConfigureAsAbusive(a_url);
 
-  // Navigate to an abusive page.
-  ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), a_url));
+  content::WebContents* web_contents =
+      browser()->GetTabStripModel()->GetActiveWebContents();
+  ASSERT_TRUE(content::NavigateToURL(web_contents, a_url));
+  content::RenderFrameHostWrapper rfh_a(web_contents->GetPrimaryMainFrame());
 
-  content::RenderFrameHost* main_frame = browser()
-                                             ->GetTabStripModel()
-                                             ->GetActiveWebContents()
-                                             ->GetPrimaryMainFrame();
-  int main_frame_process_id = main_frame->GetProcess()->GetDeprecatedID();
-  int main_frame_routing_id = main_frame->GetRoutingID();
+  // Navigate away before attempting any popup: a blocked popup makes
+  // `PopupBlockerTabHelper` opt the page out of the back-forward cache.
+  ASSERT_TRUE(content::NavigateToURL(web_contents, b_url));
+  ASSERT_FALSE(rfh_a.IsDestroyed());
+  ASSERT_EQ(content::RenderFrameHost::LifecycleState::kInBackForwardCache,
+            rfh_a->GetLifecycleState());
 
-  // Navigate away from the abusive page. This should block bfcache.
-  ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), b_url));
+  base::HistogramTester histogram_tester;
+  ASSERT_TRUE(content::HistoryGoBack(web_contents));
+  ASSERT_EQ(rfh_a.get(), web_contents->GetPrimaryMainFrame());
 
-  EXPECT_TRUE(back_forward_cache_tester.IsDisabledForFrameWithReason(
-      main_frame_process_id, main_frame_routing_id,
-      back_forward_cache::DisabledReason(
-          back_forward_cache::DisabledReasonId::
-              kSafeBrowsingTriggeredPopupBlocker)));
+  EXPECT_EQ(false, content::EvalJs(web_contents, "openWindow()"));
+  EXPECT_TRUE(PageSpecificContentSettings::GetForFrame(
+                  web_contents->GetPrimaryMainFrame())
+                  ->IsContentBlocked(ContentSettingsType::POPUPS));
+  histogram_tester.ExpectBucketCount(
+      "ContentSettings.Popups.StrongBlockerActions",
+      std::to_underlying(
+          blocked_content::SafeBrowsingTriggeredPopupBlocker::Action::kBlocked),
+      1);
 }
 
 // Tests that the popup blocker UI is shown when a sub frame tries to

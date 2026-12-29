@@ -337,37 +337,48 @@ source_set("policy_specific_browser_tests") {
   sources = [
     "policy_network_browsertest.cc",
     "site_isolation_policy_browsertest.cc",
+    "test/allow_cross_origin_auth_prompt_policy_browsertest.cc",
     "test/autoplay_policy_browsertest.cc",
     "test/back_forward_cache_policy_browsertest.cc",
     "test/certificate_transparency_policy_browsertest.cc",
     "test/default_file_system_read_guard_setting_policy_browsertest.cc",
     "test/disable_3d_apis_policy_browsertest.cc",
+    "test/file_system_access_policy_browsertest.cc",
+    "test/file_system_read_ask_for_urls_policy_browsertest.cc",
+    "test/file_system_write_guard_policy_browsertest.cc",
+    "test/force_foreground_priority_for_urls_policy_browsertest.cc",
     "test/force_permission_policy_unload_default_enabled_policy_browsertest.cc",
     "test/hsts_policy_browsertest.cc",
     "test/network_prediction_policy_browsertest.cc",
+    "test/origin_agent_cluster_default_enabled_policy_browsertest.cc",
     "test/policy_statistics_collector_browsertest.cc",
     "test/proxy_policies_browsertest.cc",
     "test/restrict_background_fetch_policy_browsertest.cc",
     "test/safe_browsing_policy_browsertest.cc",
+    "test/shared_dictionary_policy_browsertest.cc",
     "test/ssl_error_overriding_allowed_policy_browsertest.cc",
     "test/standardized_browser_zoom_browsertest.cc",
     "test/web_rtc_udp_port_range_policy_browsertest.cc",
+    "test/window_management_policy_browsertest.cc",
     "test/xslt_policy_browsertest.cc",
   ]
   deps = [
     ":test_support",
     "//base",
+    "//base/test:test_support",
     "//chrome/app:command_ids",
     "//chrome/browser:chrome_content_browser_client",
     "//chrome/browser:intranet_redirect_detector",
     "//chrome/browser/component_updater",
     "//chrome/browser/content_settings:content_settings_factory",
+    "//chrome/browser/file_system_access",
     "//chrome/browser/media/webrtc",
     "//chrome/browser/net",
     "//chrome/browser/policy",
     "//chrome/browser/preloading:prefs",
     "//chrome/browser/profiles:misc",
     "//chrome/browser/ui/autofill",
+    "//chrome/browser/ui/login",
     "//chrome/common",
     "//chrome/test:test_support",
     "//chrome/test/base:chrome_test_utils",
@@ -375,6 +386,7 @@ source_set("policy_specific_browser_tests") {
     "//components/content_settings/core/common",
     "//components/heap_profiling/in_process",
     "//components/omnibox/browser",
+    "//components/performance_manager",
     "//components/policy/core/common",
     "//components/policy/core/common:test_support",
     "//components/prefs",
@@ -429,7 +441,6 @@ source_set("policy_specific_browser_tests") {
       "test/local_fonts_policy_browsertest.cc",
       "test/partitioned_blob_url_browsertest.cc",
       "test/quic_allowed_browsertest.cc",
-      "test/shared_dictionary_policy_browsertest.cc",
       "test/signed_exchange_browsertest.cc",
       "test/static_storage_quota_policy_browsertest.cc",
       "test/task_manager_end_process_enabled_browsertest.cc",
@@ -437,7 +448,6 @@ source_set("policy_specific_browser_tests") {
       "test/web_rtc_event_log_collection_allowed_policy_browsertest.cc",
       "test/web_rtc_local_ips_allowed_urls_policy_browsertest.cc",
       "test/web_rtc_text_log_collection_allowed_policy_browsertest.cc",
-      "test/window_management_policy_browsertest.cc",
     ]
 
     deps += [
@@ -478,7 +488,11 @@ source_set("policy_specific_browser_tests") {
   }
 
   if (is_android) {
-    deps += [ "//chrome/browser/safe_browsing/android:test_support" ]
+    deps += [
+      "//chrome/browser/safe_browsing/android:test_support",
+      "//components/permissions:permissions_common",
+      "//ui/android",
+    ]
   }
 
   # translator_api_policy_browsertest.cc uses desktop Browser* and
@@ -551,6 +565,7 @@ source_set("browser_tests") {
     "//content/test:test_support",
     "//google_apis",
     "//net",
+    "//services/device/public/cpp:device_features",
     "//services/network:test_support",
     "//services/network/public/cpp",
     "//services/network/public/mojom",
@@ -562,6 +577,8 @@ source_set("browser_tests") {
     deps += [
       "//chrome/browser/enterprise",
       "//chrome/browser/ui/webui/signin:signin_utils",
+      "//components/device_signals/core/browser",
+      "//components/device_signals/core/browser:pref_names",
     ]
   }
 
@@ -705,10 +722,15 @@ source_set("browser_tests") {
     ]
   }
 
-  if (is_win || is_linux || is_chromeos) {
+  if (is_win || is_linux || is_chromeos || is_android) {
     sources += [ "test/full_screen_allowed_policy_browsertest.cc" ]
+    deps += [
+      "//chrome/common:constants",
+      "//content/public/browser",
+      "//extensions/buildflags",
+    ]
 
-    if (enable_extensions) {
+    if (enable_platform_apps) {
       deps += [ "//chrome/browser/apps/app_service" ]
     }
   }
@@ -819,8 +841,10 @@ source_set("platform_browser_tests") {
     "test/browsing_history_policy_browsertest.cc",
     "test/dinosaur_easter_egg_policy_browsertest.cc",
     "test/file_system_write_ask_for_urls_policy_browsertest.cc",
+    "test/file_system_write_blocked_for_urls_policy_browsertest.cc",
     "test/media_stream_policy_browsertest.cc",
     "test/policy_refresh_rate_browsertest.cc",
+    "test/tab_discarding_exceptions_policy_browsertest.cc",
   ]
 
   deps = [
@@ -831,7 +855,11 @@ source_set("platform_browser_tests") {
     "//chrome/browser/autocomplete",
     "//chrome/browser/content_settings:content_settings_factory",
     "//chrome/browser/media/webrtc",
+    "//chrome/browser/performance_manager",
+    "//chrome/browser/policy",
+    "//chrome/browser/profiles:misc",
     "//chrome/browser/profiles:profile",
+    "//chrome/browser/profiles:profile_test_util",
     "//chrome/browser/ui/omnibox",
     "//chrome/common",
     "//chrome/common:constants",
@@ -841,6 +869,7 @@ source_set("platform_browser_tests") {
     "//components/content_settings/core/common",
     "//components/enterprise:test_support",
     "//components/omnibox/browser",
+    "//components/performance_manager",
     "//components/permissions",
     "//components/permissions:test_support",
     "//components/policy:generated",
@@ -859,12 +888,14 @@ source_set("platform_browser_tests") {
     "//content/test:test_support",
     "//net",
     "//net:test_support",
+    "//services/network:test_support",
     "//testing/gmock",
     "//testing/gtest",
     "//third_party/blink/public/common",
     "//ui/base",
     "//ui/events:dom_keycode_converter",
     "//ui/events:events_base",
+    "//ui/shell_dialogs",
     "//url",
   ]
 }
@@ -976,6 +1007,7 @@ source_set("unit_tests") {
       "client_data_delegate_desktop_unittest.cc",
       "restrict_signin_to_pattern_policy_handler_unittest.cc",
     ]
+    deps += [ "//components/device_signals/core/browser:pref_names" ]
   }
 
   if (enable_devtools_frontend) {
@@ -993,7 +1025,10 @@ source_set("unit_tests") {
       "chrome_browser_cloud_management_controller_android_unittest.cc",
       "client_data_delegate_android_unittest.cc",
     ]
-    deps += [ "//chrome/browser/net" ]
+    deps += [
+      "//chrome/browser/net",
+      "//components/signin/public/base",
+    ]
   }
 
   if (is_linux || is_chromeos) {

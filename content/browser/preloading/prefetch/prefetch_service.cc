@@ -228,31 +228,6 @@ void RecordRedirectResult(PrefetchRedirectResult result) {
   UMA_HISTOGRAM_ENUMERATION("PrefetchProxy.Redirect.Result", result);
 }
 
-void RecordRedirectNetworkContextTransition(
-    bool previous_requires_isolated_network_context,
-    bool redirect_requires_isolated_network_context) {
-  PrefetchRedirectNetworkContextTransition transition;
-  if (!previous_requires_isolated_network_context &&
-      !redirect_requires_isolated_network_context) {
-    transition = PrefetchRedirectNetworkContextTransition::kDefaultToDefault;
-  }
-  if (!previous_requires_isolated_network_context &&
-      redirect_requires_isolated_network_context) {
-    transition = PrefetchRedirectNetworkContextTransition::kDefaultToIsolated;
-  }
-  if (previous_requires_isolated_network_context &&
-      !redirect_requires_isolated_network_context) {
-    transition = PrefetchRedirectNetworkContextTransition::kIsolatedToDefault;
-  }
-  if (previous_requires_isolated_network_context &&
-      redirect_requires_isolated_network_context) {
-    transition = PrefetchRedirectNetworkContextTransition::kIsolatedToIsolated;
-  }
-
-  UMA_HISTOGRAM_ENUMERATION(
-      "PrefetchProxy.Redirect.NetworkContextStateTransition", transition);
-}
-
 bool IsReferrerPolicySufficientlyStrict(
     const network::mojom::ReferrerPolicy& referrer_policy) {
   // https://github.com/WICG/nav-speculation/blob/main/prefetch.bs#L606
@@ -406,6 +381,37 @@ base::WeakPtr<PrefetchContainer> PrefetchService::AddPrefetchRequestInternal(
   CHECK(prefetch_request);
   CHECK_EQ(prefetch_request->browser_context(), GetBrowserContext());
 
+  // Force the off-the-main-thread code path for testing. This is done before
+  // conflict resolution (e.g. `Action`) below, so conflict resolution is
+  // applied to PrePrefetch-initiated prefetches consistently upon promotion to
+  // `PrefetchContainer`, both:
+  // - In production code at `AddPrefetchRequestFromPrePrefetch()`, and
+  // - In the force-OMT testing path here.
+  //
+  // `AddPrefetchRequestInternal()` is called again below with non-null
+  // `pre_prefetch_container`, so it is not intercepted again by
+  // `ShouldForceOffTheMainThreadForTesting()`.
+  //
+  // TODO(crbug.com/577560692): Currently the force-OMT path initiates
+  // PrePrefetch network requests before conflict resolution below; eventually
+  // General OMT Prefetch will apply unified deduplication before sending
+  // network requests across all cases including the force-OMT path.
+  if (ShouldForceOffTheMainThreadForTesting(  // IN-TEST
+          *prefetch_request, pre_prefetch_container.get())) {
+    std::unique_ptr<PrePrefetchContainer> forced_pre_prefetch_container =
+        PostStartPrePrefetchAndWaitForTesting(  // IN-TEST
+            std::move(prefetch_request));
+    // While theoretically `forced_pre_prefetch_container` can be null here, we
+    // `CHECK()` here just to simplify the tests, assuming such theoretical
+    // failures don't occur on the existing tests.
+    CHECK(forced_pre_prefetch_container);
+    std::unique_ptr<const PrefetchRequest> prefetch_request_of_pre_prefetch =
+        forced_pre_prefetch_container->TakePrefetchRequestOnUIThread();
+    return AddPrefetchRequestInternal(
+        std::move(prefetch_request_of_pre_prefetch),
+        std::move(forced_pre_prefetch_container));
+  }
+
   enum class Action {
     kTakeOldWithMigration,
     kReplaceOldWithNew,
@@ -498,8 +504,43 @@ base::WeakPtr<PrefetchContainer> PrefetchService::AddPrefetchRequestInternal(
   }
 }
 
-base::WeakPtr<PrefetchContainer>
-PrefetchService::CreatePrefetchContainerFromPrePrefetchForTesting(  // IN-TEST
+// static
+bool PrefetchService::ShouldForceOffTheMainThreadForTesting(  // IN-TEST
+    const PrefetchRequest& prefetch_request,
+    const PrePrefetchContainer* pre_prefetch_container) {
+  if (!base::FeatureList::IsEnabled(
+          features::kPrefetchOffTheMainThreadForceForTesting)) {
+    return false;
+  }
+
+  // If `pre_prefetch_container` is non-null, it's already from the
+  // off-the-main-thread path and thus don't force the off-the-main-thread
+  // path again.
+  if (pre_prefetch_container) {
+    return false;
+  }
+
+  const auto origin = url::Origin::Create(prefetch_request.key().url());
+
+  // Currently off-the-main-thread prefetch is only for same-site requests.
+  if (prefetch_request.IsCrossSiteRequest(origin)) {
+    return false;
+  }
+
+  // Also don't trigger off-the-main-thread prefetch if still we need a
+  // proxy. This mirrors the condition for
+  // `PreloadingEligibility::kSameSiteCrossOriginPrefetchRequiredProxy`.
+  if (prefetch_request.IsProxyRequiredForURL(origin) &&
+      !ShouldPrefetchBypassProxyForTestHost(
+          prefetch_request.key().url().GetHost())) {
+    return false;
+  }
+
+  return true;
+}
+
+std::unique_ptr<PrePrefetchContainer>
+PrefetchService::PostStartPrePrefetchAndWaitForTesting(  // IN-TEST
     std::unique_ptr<const PrefetchRequest> prefetch_request) {
   CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M159);
   CHECK(base::FeatureList::IsEnabled(
@@ -552,56 +593,12 @@ PrefetchService::CreatePrefetchContainerFromPrePrefetchForTesting(  // IN-TEST
       static_cast<PrePrefetchHandleImpl&>(*pre_prefetch_handle)
           .TakePrePrefetchContainerOnUIThread();
   CHECK(pre_prefetch_container);
-  std::unique_ptr<const PrefetchRequest> prefetch_request_of_pre_prefetch =
-      pre_prefetch_container->TakePrefetchRequestOnUIThread();
-  return CreatePrefetchContainer(std::move(prefetch_request_of_pre_prefetch),
-                                 std::move(pre_prefetch_container));
+  return pre_prefetch_container;
 }
 
 base::WeakPtr<PrefetchContainer> PrefetchService::CreatePrefetchContainer(
     std::unique_ptr<const PrefetchRequest> prefetch_request,
     std::unique_ptr<PrePrefetchContainer> pre_prefetch_container) {
-  if (base::FeatureList::IsEnabled(
-          features::kPrefetchOffTheMainThreadForceForTesting)) {
-    const bool is_eligible_for_force_pre_prefetch = [&]() {
-      // If `pre_prefetch_container` is non-null, it's already from the
-      // off-the-main-thread path and thus don't force the off-the-main-thread
-      // path again.
-      if (pre_prefetch_container) {
-        return false;
-      }
-
-      const auto origin = url::Origin::Create(prefetch_request->key().url());
-
-      // Currently off-the-main-thread prefetch is only for same-site requests.
-      if (prefetch_request->IsCrossSiteRequest(origin)) {
-        return false;
-      }
-
-      // Also don't trigger off-the-main-thread prefetch if still we need a
-      // proxy. This mirrors the condition for
-      // `PreloadingEligibility::kSameSiteCrossOriginPrefetchRequiredProxy`.
-      if (prefetch_request->IsProxyRequiredForURL(origin) &&
-          !ShouldPrefetchBypassProxyForTestHost(
-              prefetch_request->key().url().GetHost())) {
-        return false;
-      }
-
-      return true;
-    }();
-
-    if (is_eligible_for_force_pre_prefetch) {
-      base::WeakPtr<PrefetchContainer> prefetch_container =
-          CreatePrefetchContainerFromPrePrefetchForTesting(  // IN-TEST
-              std::move(prefetch_request));
-      // While theoretically `prefetch_container` can be null here, we `CHECK()`
-      // here just to simplify the tests, assuming such theoretical failures
-      // don't occur on the existing tests.
-      CHECK(prefetch_container);
-      return prefetch_container;
-    }
-  }
-
   auto owned_prefetch_container = PrefetchContainer::Create(
       base::PassKey<PrefetchService>(), std::move(prefetch_request),
       std::move(pre_prefetch_container));
@@ -1891,12 +1888,6 @@ void PrefetchService::OnPrefetchRedirect(
                                   weak_method_factory_.GetWeakPtr(),
                                   redirect_info, std::move(redirect_head))});
 
-  RecordRedirectNetworkContextTransition(
-      prefetch_container
-          ->IsIsolatedNetworkContextRequiredForPreviousRedirectHop(),
-      prefetch_container->request().IsIsolatedNetworkContextRequired(
-          redirect_info.new_url));
-
   if (GetInjectedEligibilityCheckForTesting()) {
     GetInjectedEligibilityCheckForTesting().Run(  // IN-TEST
         base::BindOnce(
@@ -1953,9 +1944,6 @@ void PrefetchService::OnPrefetchCompletedOrFailed(
 
   RemoveFromSchedulerAndProgressAsync(prefetch_container);
 }
-
-void PrefetchService::OnPrefetchStale(
-    const PrefetchContainer& prefetch_container) {}
 
 void PrefetchService::DumpPrefetchesForDebug() const {
 #if DCHECK_IS_ON()

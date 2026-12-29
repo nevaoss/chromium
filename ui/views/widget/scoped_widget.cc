@@ -12,6 +12,7 @@
 #include "base/check_op.h"
 #include "base/functional/bind.h"
 #include "base/location.h"
+#include "base/memory/weak_ptr.h"
 #include "base/task/single_thread_task_runner.h"
 #include "ui/views/widget/widget.h"
 #include "ui/views/widget/widget_delegate.h"
@@ -28,6 +29,11 @@ void ScheduleDelegateDeletion(std::unique_ptr<WidgetDelegate> delegate) {
   base::SingleThreadTaskRunner::GetCurrentDefault()->DeleteSoon(
       FROM_HERE, std::move(delegate));
 }
+
+struct DeferredTeardown {
+  std::unique_ptr<WidgetDelegate> owned_delegate;
+  std::unique_ptr<Widget> widget;
+};
 
 }  // namespace
 
@@ -151,8 +157,81 @@ ScopedWidget ScopedWidget::AdoptWithUnownedDelegate(
                std::move(on_close));
 }
 
-void ScopedWidget::Close(Widget::ClosedReason reason) {
-  if (!widget_ || in_close_callback_ || pending_close_reason_.has_value()) {
+// static
+void ScopedWidget::ShowSelfOwned(Widget::InitParams params,
+                                 std::unique_ptr<WidgetDelegate> delegate,
+                                 OnCloseCallback on_close) {
+  ScopedWidget widget =
+      Create(std::move(params), std::move(delegate), std::move(on_close));
+  base::WeakPtr<Widget> weak_widget = widget->GetWeakPtr();
+  OwnSelfUntilClosed(std::move(widget));
+
+  if (weak_widget && !weak_widget->IsClosed()) {
+    weak_widget->Show();
+  }
+}
+
+// static
+void ScopedWidget::OwnSelfUntilClosed(ScopedWidget widget) {
+  if (!widget) {
+    return;
+  }
+
+  auto owned = std::make_unique<ScopedWidget>(std::move(widget));
+  OnCloseCallback existing_on_close = std::move(owned->on_close_);
+  ScopedWidget* raw = owned.get();
+  OnCloseCallback close_self = base::BindOnce(
+      [](std::unique_ptr<ScopedWidget> self, OnCloseCallback callback,
+         Widget::ClosedReason reason) {
+        if (callback) {
+          std::move(callback).Run(reason);
+        }
+
+        self->Close(reason, /*call_callback=*/false);
+      },
+      std::move(owned), std::move(existing_on_close));
+
+  // If the widget is already closed, `OnNativeWidgetDestroyed` will not fire
+  // again, so tear it down now instead of retaining a self-owning callback.
+  if ((*raw)->IsClosed()) {
+    std::move(close_self).Run((*raw)->closed_reason());
+    return;
+  }
+
+  raw->on_close_ = std::move(close_self);
+}
+
+void ScopedWidget::Close(Widget::ClosedReason reason, bool call_callback) {
+  if (!widget_) {
+    return;
+  }
+
+  if (!call_callback) {
+    on_close_.Reset();
+    in_close_callback_ = false;
+    pending_close_reason_.reset();
+    weak_ptr_factory_.InvalidateWeakPtrs();
+
+    DeferredTeardown teardown{std::move(owned_delegate_), std::move(widget_)};
+
+    const Widget::ClosedReason effective_reason =
+        reason != Widget::ClosedReason::kUnspecified
+            ? reason
+            : teardown.widget->closed_reason();
+    teardown.widget->CloseWithReason(effective_reason);
+
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostNonNestableTask(
+        FROM_HERE,
+        base::BindOnce(
+            [](DeferredTeardown pending) {
+              pending.widget.reset();
+              ScheduleDelegateDeletion(std::move(pending.owned_delegate));
+            },
+            std::move(teardown)));
+    return;
+  }
+
+  if (in_close_callback_ || pending_close_reason_.has_value()) {
     return;
   }
 

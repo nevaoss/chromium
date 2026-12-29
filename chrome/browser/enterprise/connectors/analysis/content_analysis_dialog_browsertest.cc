@@ -4,6 +4,7 @@
 
 #include "base/memory/raw_ptr.h"
 #include "base/run_loop.h"
+#include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/test/bind.h"
@@ -16,6 +17,7 @@
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/enterprise/connectors/analysis/content_analysis_delegate.h"
 #include "chrome/browser/enterprise/connectors/analysis/content_analysis_dialog_controller.h"
+#include "chrome/browser/enterprise/connectors/analysis/content_analysis_dialog_delegate.h"
 #include "chrome/browser/enterprise/connectors/analysis/content_analysis_downloads_delegate.h"
 #include "chrome/browser/enterprise/connectors/test/deep_scanning_browsertest_base.h"
 #include "chrome/browser/enterprise/connectors/test/deep_scanning_test_utils.h"
@@ -37,20 +39,34 @@
 #include "content/public/browser/web_contents_observer.h"
 #include "content/public/test/browser_test.h"
 #include "content/public/test/browser_test_utils.h"
+#include "ui/accessibility/ax_enums.mojom.h"
 #include "ui/accessibility/ax_node_data.h"
 #include "ui/base/clipboard/clipboard_format_type.h"
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/base/mojom/dialog_button.mojom.h"
 #include "ui/base/page_transition_types.h"
 #include "ui/base/resource/resource_bundle.h"
+#include "ui/compositor/layer.h"
+#include "ui/events/event.h"
+#include "ui/events/keycodes/keyboard_codes.h"
 #include "ui/gfx/color_utils.h"
 #include "ui/views/accessibility/view_accessibility.h"
+#include "ui/views/controls/button/md_text_button.h"
 #include "ui/views/controls/image_view.h"
+#include "ui/views/controls/label.h"
+#include "ui/views/controls/link.h"
+#include "ui/views/controls/scroll_view.h"
+#include "ui/views/controls/scrollbar/scroll_bar.h"
+#include "ui/views/controls/styled_label.h"
 #include "ui/views/controls/textarea/textarea.h"
 #include "ui/views/controls/throbber.h"
 #include "ui/views/controls/webview/web_dialog_view.h"
+#include "ui/views/focus/focus_manager.h"
+#include "ui/views/layout/layout_provider.h"
 #include "ui/views/test/ax_event_counter.h"
 #include "ui/views/test/views_test_utils.h"
+#include "ui/views/widget/widget.h"
+#include "ui/views/window/client_view.h"
 #include "ui/web_dialogs/test/test_web_dialog_delegate.h"
 #include "url/gurl.h"
 #include "url/url_constants.h"
@@ -80,10 +96,10 @@ class ContentAnalysisDialogBehaviorBrowserTest
     expected_scan_result_ = dlp_success() && malware_success();
   }
 
-  void ConstructorCalled(ContentAnalysisDialogDelegate* dialog,
+  void ConstructorCalled(ContentAnalysisDialogDelegateBase* dialog,
                          base::TimeTicks timestamp) override {
     ctor_called_timestamp_ = timestamp;
-    dialog_ = dialog;
+    dialog_ = static_cast<ContentAnalysisDialogDelegate*>(dialog);
 
     // The scan should be pending when constructed.
     EXPECT_TRUE(dialog_->is_pending());
@@ -93,7 +109,7 @@ class ContentAnalysisDialogBehaviorBrowserTest
     ctor_called_ = true;
   }
 
-  void ViewsFirstShown(ContentAnalysisDialogDelegate* dialog,
+  void ViewsFirstShown(ContentAnalysisDialogDelegateBase* dialog,
                        base::TimeTicks timestamp) override {
     DCHECK_EQ(dialog, dialog_);
     first_shown_timestamp_ = timestamp;
@@ -125,25 +141,24 @@ class ContentAnalysisDialogBehaviorBrowserTest
 
     // The initial dialog should only have the top views that are present on
     // every state initialized, and everything else should be null.
-    EXPECT_TRUE(dialog->GetTopImageForTesting());
-    EXPECT_TRUE(dialog->GetSideIconSpinnerForTesting());
-    EXPECT_TRUE(dialog->GetMessageForTesting());
-    EXPECT_FALSE(dialog->GetLearnMoreLinkForTesting());
-    EXPECT_FALSE(dialog->GetBypassJustificationLabelForTesting());
-    EXPECT_FALSE(dialog->GetBypassJustificationTextareaForTesting());
-    EXPECT_FALSE(dialog->GetJustificationTextLengthForTesting());
+    EXPECT_TRUE(dialog_->GetTopImageForTesting());
+    EXPECT_TRUE(dialog_->GetSideIconSpinnerForTesting());
+    EXPECT_TRUE(dialog_->GetMessageForTesting());
+    EXPECT_FALSE(dialog_->GetLearnMoreLinkForTesting());
+    EXPECT_FALSE(dialog_->GetBypassJustificationLabelForTesting());
+    EXPECT_FALSE(dialog_->GetBypassJustificationTextareaForTesting());
+    EXPECT_FALSE(dialog_->GetJustificationTextLengthForTesting());
 
     dialog_first_shown_ = true;
   }
 
-  void DialogUpdated(ContentAnalysisDialogDelegate* dialog,
+  void DialogUpdated(ContentAnalysisDialogDelegateBase* dialog,
                      FinalContentAnalysisResult result) override {
     DCHECK_EQ(dialog, dialog_);
     dialog_updated_timestamp_ = base::TimeTicks::Now();
 
     // The dialog should not be updated if the failure was shown immediately.
     EXPECT_TRUE(pending_shown_);
-
 
     // The dialog can only be updated to the success or failure case.
     EXPECT_TRUE(dialog_->is_result());
@@ -170,22 +185,22 @@ class ContentAnalysisDialogBehaviorBrowserTest
 #endif
 
     // The updated dialog should have every relevant view initialized.
-    EXPECT_TRUE(dialog->GetTopImageForTesting());
-    EXPECT_FALSE(dialog->GetSideIconSpinnerForTesting());
-    EXPECT_TRUE(dialog->GetMessageForTesting());
-    EXPECT_EQ(!!dialog->GetLearnMoreLinkForTesting(),
-              dialog->has_learn_more_url());
-    EXPECT_EQ(!!dialog->GetBypassJustificationLabelForTesting(),
-              dialog->bypass_requires_justification());
-    EXPECT_EQ(!!dialog->GetBypassJustificationTextareaForTesting(),
-              dialog->bypass_requires_justification());
-    EXPECT_EQ(!!dialog->GetJustificationTextLengthForTesting(),
-              dialog->bypass_requires_justification());
+    EXPECT_TRUE(dialog_->GetTopImageForTesting());
+    EXPECT_FALSE(dialog_->GetSideIconSpinnerForTesting());
+    EXPECT_TRUE(dialog_->GetMessageForTesting());
+    EXPECT_EQ(!!dialog_->GetLearnMoreLinkForTesting(),
+              dialog_->has_learn_more_url());
+    EXPECT_EQ(!!dialog_->GetBypassJustificationLabelForTesting(),
+              dialog_->bypass_requires_justification());
+    EXPECT_EQ(!!dialog_->GetBypassJustificationTextareaForTesting(),
+              dialog_->bypass_requires_justification());
+    EXPECT_EQ(!!dialog_->GetJustificationTextLengthForTesting(),
+              dialog_->bypass_requires_justification());
 
     dialog_updated_ = true;
   }
 
-  void CancelDialogAndDeleteCalled(ContentAnalysisDialogDelegate* dialog,
+  void CancelDialogAndDeleteCalled(ContentAnalysisDialogDelegateBase* dialog,
                                    FinalContentAnalysisResult result) override {
     EXPECT_EQ(dialog_, dialog);
     EXPECT_NE(result, FinalContentAnalysisResult::FAIL_CLOSED);
@@ -196,7 +211,7 @@ class ContentAnalysisDialogBehaviorBrowserTest
     }
   }
 
-  void DestructorCalled(ContentAnalysisDialogDelegate* dialog) override {
+  void DestructorCalled(ContentAnalysisDialogDelegateBase* dialog) override {
     dtor_called_timestamp_ = base::TimeTicks::Now();
 
     EXPECT_TRUE(dialog);
@@ -343,15 +358,17 @@ class ContentAnalysisDialogCancelPendingScanBrowserTest
     ContentAnalysisDialogController::SetObserverForTesting(this);
   }
 
-  void ViewsFirstShown(ContentAnalysisDialogDelegate* dialog,
+  void ViewsFirstShown(ContentAnalysisDialogDelegateBase* dialog,
                        base::TimeTicks timestamp) override {
     // Simulate the user clicking "Cancel" after the dialog is first shown.
     base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
-        FROM_HERE, base::BindOnce(&views::DialogDelegate::CancelDialog,
-                                  base::Unretained(dialog)));
+        FROM_HERE,
+        base::BindOnce(
+            &ContentAnalysisDialogDelegateBase::CancelDialogForTesting,
+            base::Unretained(dialog)));
   }
 
-  void DestructorCalled(ContentAnalysisDialogDelegate* dialog) override {
+  void DestructorCalled(ContentAnalysisDialogDelegateBase* dialog) override {
     // The test is over once the dialog is destroyed.
     CallQuitClosure();
   }
@@ -405,23 +422,23 @@ class ContentAnalysisDialogWarningBrowserTest
     ContentAnalysisDialogController::SetObserverForTesting(this);
   }
 
-  void ViewsFirstShown(ContentAnalysisDialogDelegate* dialog,
+  void ViewsFirstShown(ContentAnalysisDialogDelegateBase* dialog,
                        base::TimeTicks timestamp) override {
     // The dialog is first shown in the pending state.
     ASSERT_TRUE(dialog->is_pending());
 
-    ASSERT_EQ(dialog->buttons(),
+    ASSERT_EQ(static_cast<ContentAnalysisDialogDelegate*>(dialog)->buttons(),
               static_cast<int>(ui::mojom::DialogButton::kCancel));
   }
 
-  void DialogUpdated(ContentAnalysisDialogDelegate* dialog,
+  void DialogUpdated(ContentAnalysisDialogDelegateBase* dialog,
                      FinalContentAnalysisResult result) override {
     ASSERT_TRUE(dialog->is_warning());
 
     // The dialog's buttons should be Ok and Cancel.
     ASSERT_EQ(static_cast<int>(ui::mojom::DialogButton::kOk) |
                   static_cast<int>(ui::mojom::DialogButton::kCancel),
-              dialog->buttons());
+              static_cast<ContentAnalysisDialogDelegate*>(dialog)->buttons());
 
     base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
         FROM_HERE,
@@ -430,11 +447,11 @@ class ContentAnalysisDialogWarningBrowserTest
             base::Unretained(this), dialog));
   }
 
-  void SimulateClickAndEndTest(ContentAnalysisDialogDelegate* dialog) {
+  void SimulateClickAndEndTest(ContentAnalysisDialogDelegateBase* dialog) {
     if (user_bypasses_warning()) {
-      dialog->AcceptDialog();
+      dialog->AcceptDialogForTesting();
     } else {
-      dialog->CancelDialog();
+      dialog->CancelDialogForTesting();
     }
 
     CallQuitClosure();
@@ -459,8 +476,9 @@ class ContentAnalysisDialogAppearanceBrowserTest
     ContentAnalysisDialogController::SetObserverForTesting(this);
   }
 
-  void ViewsFirstShown(ContentAnalysisDialogDelegate* dialog,
+  void ViewsFirstShown(ContentAnalysisDialogDelegateBase* dialog_base,
                        base::TimeTicks timestamp) override {
+    auto* dialog = static_cast<ContentAnalysisDialogDelegate*>(dialog_base);
     // The dialog initially shows the pending message for the appropriate access
     // point and scan type.
     std::u16string pending_message = dialog->GetMessageForTesting()->GetText();
@@ -489,8 +507,9 @@ class ContentAnalysisDialogAppearanceBrowserTest
     ASSERT_TRUE(dialog->GetSideIconSpinnerForTesting());
   }
 
-  void DialogUpdated(ContentAnalysisDialogDelegate* dialog,
+  void DialogUpdated(ContentAnalysisDialogDelegateBase* dialog_base,
                      FinalContentAnalysisResult result) override {
+    auto* dialog = static_cast<ContentAnalysisDialogDelegate*>(dialog_base);
     // The dialog shows the failure or success message for the appropriate
     // access point and scan type.
     std::u16string final_message = dialog->GetMessageForTesting()->GetText();
@@ -533,7 +552,7 @@ class ContentAnalysisDialogAppearanceBrowserTest
                      files_count);
   }
 
-  void DestructorCalled(ContentAnalysisDialogDelegate* dialog) override {
+  void DestructorCalled(ContentAnalysisDialogDelegateBase* dialog) override {
     // End the test once the dialog gets destroyed.
     CallQuitClosure();
   }
@@ -559,8 +578,9 @@ class ContentAnalysisDialogAppearanceBrowserTest
 class ContentAnalysisDialogCustomMessageBrowserTest
     : public ContentAnalysisDialogAppearanceBrowserTest {
  private:
-  void DialogUpdated(ContentAnalysisDialogDelegate* dialog,
+  void DialogUpdated(ContentAnalysisDialogDelegateBase* dialog_base,
                      FinalContentAnalysisResult result) override {
+    auto* dialog = static_cast<ContentAnalysisDialogDelegate*>(dialog_base);
     // The dialog shows the failure or success message for the appropriate
     // access point and scan type.
     views::StyledLabel* final_message = dialog->GetMessageForTesting();
@@ -738,8 +758,9 @@ IN_PROC_BROWSER_TEST_F(ContentAnalysisDialogCancelPendingScanBrowserTest,
       base::BindOnce(
           [](bool* called, const ContentAnalysisDelegate::Data& data,
              ContentAnalysisDelegate::Result& result) {
-            for (bool paths_result : result.paths_results)
+            for (bool paths_result : result.paths_results) {
               ASSERT_FALSE(paths_result);
+            }
             *called = true;
           },
           &called),
@@ -893,8 +914,9 @@ IN_PROC_BROWSER_TEST_P(ContentAnalysisDialogAppearanceBrowserTest, Test) {
       base::BindLambdaForTesting(
           [this, &called](const ContentAnalysisDelegate::Data& data,
                           ContentAnalysisDelegate::Result& result) {
-            for (bool paths_result : result.paths_results)
+            for (bool paths_result : result.paths_results) {
               ASSERT_EQ(paths_result, success());
+            }
             called = true;
           }),
       access_point());
@@ -1091,6 +1113,12 @@ class ContentAnalysisDialogPlainTests : public InProcessBrowserTest {
         DeepScanAccessPoint::DOWNLOAD, 0, result);
   }
 
+  ContentAnalysisDialogDelegate* GetDialogDelegate(
+      ContentAnalysisDialogController* controller) {
+    return static_cast<ContentAnalysisDialogDelegate*>(
+        controller->dialog_delegate_for_testing());
+  }
+
   int times_open_called_ = 0;
   int times_discard_called_ = 0;
 };
@@ -1103,7 +1131,7 @@ IN_PROC_BROWSER_TEST_F(ContentAnalysisDialogPlainTests, TestCustomMessage) {
       std::move(delegate), FinalContentAnalysisResult::SUCCESS);
   controller->ShowResult(FinalContentAnalysisResult::WARNING);
 
-  auto* dialog = controller->dialog_delegate_for_testing();
+  auto* dialog = GetDialogDelegate(controller);
   EXPECT_TRUE(dialog->IsDialogButtonEnabled(ui::mojom::DialogButton::kOk));
   EXPECT_EQ(dialog->GetMessageForTesting()->GetText(), u"Test");
 }
@@ -1117,7 +1145,7 @@ IN_PROC_BROWSER_TEST_F(ContentAnalysisDialogPlainTests, TestCustomRuleMessage) {
       std::move(delegate), FinalContentAnalysisResult::SUCCESS);
   controller->ShowResult(FinalContentAnalysisResult::WARNING);
 
-  auto* dialog = controller->dialog_delegate_for_testing();
+  auto* dialog = GetDialogDelegate(controller);
   EXPECT_TRUE(dialog->IsDialogButtonEnabled(ui::mojom::DialogButton::kOk));
   EXPECT_EQ(dialog->GetMessageForTesting()->GetText(), u"Test");
 }
@@ -1130,7 +1158,7 @@ IN_PROC_BROWSER_TEST_F(ContentAnalysisDialogPlainTests,
       std::move(delegate), FinalContentAnalysisResult::SUCCESS);
   controller->ShowResult(FinalContentAnalysisResult::WARNING);
 
-  auto* dialog = controller->dialog_delegate_for_testing();
+  auto* dialog = GetDialogDelegate(controller);
   EXPECT_FALSE(dialog->IsDialogButtonEnabled(ui::mojom::DialogButton::kOk));
   dialog->GetBypassJustificationTextareaForTesting()->InsertOrReplaceText(
       u"test");
@@ -1145,7 +1173,7 @@ IN_PROC_BROWSER_TEST_F(ContentAnalysisDialogPlainTests,
       std::move(delegate), FinalContentAnalysisResult::SUCCESS);
   controller->ShowResult(FinalContentAnalysisResult::WARNING);
 
-  auto* dialog = controller->dialog_delegate_for_testing();
+  auto* dialog = GetDialogDelegate(controller);
   EXPECT_FALSE(dialog->IsDialogButtonEnabled(ui::mojom::DialogButton::kOk));
   dialog->GetBypassJustificationTextareaForTesting()->InsertOrReplaceText(
       u"This is a very long string. In fact, it is over two hundred characters "
@@ -1158,8 +1186,8 @@ IN_PROC_BROWSER_TEST_F(ContentAnalysisDialogPlainTests,
 
 IN_PROC_BROWSER_TEST_F(ContentAnalysisDialogPlainTests,
                        TestOpenInDefaultPendingState) {
-  auto* dialog = CreateContentAnalysisDialog(std::make_unique<MockDelegate>())
-                     ->dialog_delegate_for_testing();
+  auto* dialog = GetDialogDelegate(
+      CreateContentAnalysisDialog(std::make_unique<MockDelegate>()));
   EXPECT_TRUE(dialog->GetSideIconSpinnerForTesting());
   EXPECT_EQ(
       dialog->GetMessageForTesting()->GetText(),
@@ -1168,10 +1196,8 @@ IN_PROC_BROWSER_TEST_F(ContentAnalysisDialogPlainTests,
 
 IN_PROC_BROWSER_TEST_F(ContentAnalysisDialogPlainTests,
                        TestOpenInWarningState) {
-  auto* dialog =
-      CreateContentAnalysisDialog(std::make_unique<MockDelegate>(),
-                                  FinalContentAnalysisResult::WARNING)
-          ->dialog_delegate_for_testing();
+  auto* dialog = GetDialogDelegate(CreateContentAnalysisDialog(
+      std::make_unique<MockDelegate>(), FinalContentAnalysisResult::WARNING));
   EXPECT_EQ(nullptr, dialog->GetSideIconSpinnerForTesting());
   EXPECT_EQ(dialog->GetMessageForTesting()->GetText(),
             u"This data or your device doesn’t meet some of your organization’s"
@@ -1180,10 +1206,8 @@ IN_PROC_BROWSER_TEST_F(ContentAnalysisDialogPlainTests,
 }
 
 IN_PROC_BROWSER_TEST_F(ContentAnalysisDialogPlainTests, TestOpenInBlockState) {
-  auto* dialog =
-      CreateContentAnalysisDialog(std::make_unique<MockDelegate>(),
-                                  FinalContentAnalysisResult::FAILURE)
-          ->dialog_delegate_for_testing();
+  auto* dialog = GetDialogDelegate(CreateContentAnalysisDialog(
+      std::make_unique<MockDelegate>(), FinalContentAnalysisResult::FAILURE));
   EXPECT_EQ(nullptr, dialog->GetSideIconSpinnerForTesting());
   EXPECT_EQ(dialog->GetMessageForTesting()->GetText(),
             u"This data or your device doesn’t meet some of your organization’s"
@@ -1193,10 +1217,9 @@ IN_PROC_BROWSER_TEST_F(ContentAnalysisDialogPlainTests, TestOpenInBlockState) {
 
 IN_PROC_BROWSER_TEST_F(ContentAnalysisDialogPlainTests,
                        TestOpenInFailClosedState) {
-  auto* dialog =
+  auto* dialog = GetDialogDelegate(
       CreateContentAnalysisDialog(std::make_unique<MockDelegate>(),
-                                  FinalContentAnalysisResult::FAIL_CLOSED)
-          ->dialog_delegate_for_testing();
+                                  FinalContentAnalysisResult::FAIL_CLOSED));
   EXPECT_EQ(nullptr, dialog->GetSideIconSpinnerForTesting());
   EXPECT_EQ(dialog->GetMessageForTesting()->GetText(),
             u"Scan failed. This action is blocked by your administrator.");
@@ -1204,10 +1227,9 @@ IN_PROC_BROWSER_TEST_F(ContentAnalysisDialogPlainTests,
 
 IN_PROC_BROWSER_TEST_F(ContentAnalysisDialogPlainTests,
                        TestOpenInLargeFilesState) {
-  auto* dialog =
+  auto* dialog = GetDialogDelegate(
       CreateContentAnalysisDialog(std::make_unique<MockDelegate>(),
-                                  FinalContentAnalysisResult::LARGE_FILES)
-          ->dialog_delegate_for_testing();
+                                  FinalContentAnalysisResult::LARGE_FILES));
   EXPECT_EQ(nullptr, dialog->GetSideIconSpinnerForTesting());
   EXPECT_EQ(dialog->GetMessageForTesting()->GetText(),
             u"Some of these files are too big for a security check. You can "
@@ -1216,10 +1238,9 @@ IN_PROC_BROWSER_TEST_F(ContentAnalysisDialogPlainTests,
 
 IN_PROC_BROWSER_TEST_F(ContentAnalysisDialogPlainTests,
                        TestOpenInEncryptedFilesState) {
-  auto* dialog =
+  auto* dialog = GetDialogDelegate(
       CreateContentAnalysisDialog(std::make_unique<MockDelegate>(),
-                                  FinalContentAnalysisResult::ENCRYPTED_FILES)
-          ->dialog_delegate_for_testing();
+                                  FinalContentAnalysisResult::ENCRYPTED_FILES));
   EXPECT_EQ(nullptr, dialog->GetSideIconSpinnerForTesting());
   EXPECT_EQ(dialog->GetMessageForTesting()->GetText(),
             u"Some of these files are encrypted. Ask their owner to decrypt.");
@@ -1227,10 +1248,9 @@ IN_PROC_BROWSER_TEST_F(ContentAnalysisDialogPlainTests,
 
 IN_PROC_BROWSER_TEST_F(ContentAnalysisDialogPlainTests,
                        TestOpenInForceSaveToCloudState) {
-  auto* dialog = CreateContentAnalysisDialog(
-                     std::make_unique<MockDelegate>(),
-                     FinalContentAnalysisResult::FORCE_SAVE_TO_CLOUD)
-                     ->dialog_delegate_for_testing();
+  auto* dialog = GetDialogDelegate(CreateContentAnalysisDialog(
+      std::make_unique<MockDelegate>(),
+      FinalContentAnalysisResult::FORCE_SAVE_TO_CLOUD));
   EXPECT_EQ(nullptr, dialog->GetSideIconSpinnerForTesting());
   EXPECT_EQ(dialog->GetMessageForTesting()->GetText(),
             u"This file has sensitive data. Your organization "
@@ -1250,7 +1270,8 @@ IN_PROC_BROWSER_TEST_F(ContentAnalysisDialogPlainTests,
                              base::Unretained(this)),
               &mock_download_item,
               ContentAnalysisResponse::Result::TriggeredRule::
-                  CustomRuleMessage(), u""),
+                  CustomRuleMessage(),
+              u""),
           FinalContentAnalysisResult::WARNING)
           ->dialog_delegate_for_testing();
 
@@ -1258,9 +1279,8 @@ IN_PROC_BROWSER_TEST_F(ContentAnalysisDialogPlainTests,
   EXPECT_EQ(0, times_discard_called_);
 
   std::u16string test_user_justification = u"user's justification for bypass";
-  dialog->GetBypassJustificationTextareaForTesting()->InsertOrReplaceText(
-      test_user_justification);
-  dialog->AcceptDialog();
+  dialog->SetJustificationForTesting(test_user_justification);
+  dialog->AcceptDialogForTesting();
   EXPECT_EQ(1, times_open_called_);
   EXPECT_EQ(0, times_discard_called_);
   enterprise_connectors::ScanResult* stored_result =
@@ -1283,14 +1303,15 @@ IN_PROC_BROWSER_TEST_F(ContentAnalysisDialogPlainTests,
                              base::Unretained(this)),
               nullptr,
               ContentAnalysisResponse::Result::TriggeredRule::
-                  CustomRuleMessage(), u""),
+                  CustomRuleMessage(),
+              u""),
           FinalContentAnalysisResult::WARNING)
           ->dialog_delegate_for_testing();
 
   EXPECT_EQ(0, times_open_called_);
   EXPECT_EQ(0, times_discard_called_);
 
-  dialog->CancelDialog();
+  dialog->CancelDialogForTesting();
   EXPECT_EQ(0, times_open_called_);
   EXPECT_EQ(1, times_discard_called_);
 }
@@ -1307,14 +1328,15 @@ IN_PROC_BROWSER_TEST_F(ContentAnalysisDialogPlainTests,
                              base::Unretained(this)),
               nullptr,
               ContentAnalysisResponse::Result::TriggeredRule::
-                  CustomRuleMessage(), u""),
+                  CustomRuleMessage(),
+              u""),
           FinalContentAnalysisResult::FAILURE)
           ->dialog_delegate_for_testing();
 
   EXPECT_EQ(0, times_open_called_);
   EXPECT_EQ(0, times_discard_called_);
 
-  dialog->CancelDialog();
+  dialog->CancelDialogForTesting();
   EXPECT_EQ(0, times_open_called_);
   EXPECT_EQ(1, times_discard_called_);
 }
@@ -1327,7 +1349,7 @@ IN_PROC_BROWSER_TEST_F(ContentAnalysisDialogPlainTests,
       std::move(delegate), FinalContentAnalysisResult::SUCCESS);
   controller->ShowResult(FinalContentAnalysisResult::WARNING);
 
-  auto* dialog = controller->dialog_delegate_for_testing();
+  auto* dialog = GetDialogDelegate(controller);
   // We need the label and its `AXNodeData` to verify that the textarea's name
   // matches the name of the label, and that the textarea's labelledby id is
   // the accessible id of the label.
@@ -1372,6 +1394,313 @@ IN_PROC_BROWSER_TEST_F(ContentAnalysisDialogPlainTests,
 
   ContentAnalysisDialogController::SetDialogShownCountForTesting(0);
 }
+
+// Tests how the dialog lays out custom messages of different lengths, with
+// `kEnterpriseCustomMessageImprovements` enabled or disabled.
+class ContentAnalysisDialogLongCustomMessageTest
+    : public ContentAnalysisDialogPlainTests,
+      public testing::WithParamInterface<bool> {
+ public:
+  ContentAnalysisDialogLongCustomMessageTest() {
+    scoped_feature_list_.InitWithFeatureState(
+        kEnterpriseCustomMessageImprovements, scrollable_message());
+  }
+
+  bool scrollable_message() const { return GetParam(); }
+
+  // Returns a message as long as the longest one an admin can set, 5,000
+  // characters, ending with `kLinkText`.
+  static std::u16string LongMessage() {
+    std::u16string message;
+    message.reserve(5000);
+    for (int i = 0; i < 499; ++i) {
+      message.append(u"Long text ");
+    }
+    message.append(kLinkText);
+    CHECK_EQ(message.size(), 5000u);
+    return message;
+  }
+
+  // Shows a warning dialog with `message`, with a link on the trailing
+  // `kLinkText`, and lays it out.
+  ContentAnalysisDialogDelegate* ShowWarningDialog(
+      const std::u16string& message) {
+    CHECK(message.ends_with(kLinkText));
+    auto delegate = std::make_unique<MockCustomMessageDelegate>(
+        message,
+        std::vector{std::pair{
+            gfx::Range(message.size() - kLinkText.size(), message.size()),
+            GURL("https://www.example.com")}});
+    auto* dialog = static_cast<ContentAnalysisDialogDelegate*>(
+        CreateContentAnalysisDialog(std::move(delegate),
+                                    FinalContentAnalysisResult::WARNING)
+            ->dialog_delegate_for_testing());
+    views::test::RunScheduledLayout(dialog->GetWidget());
+    return dialog;
+  }
+
+  static int NormalWidth() {
+    return views::LayoutProvider::Get()->GetDistanceMetric(
+        views::DISTANCE_MODAL_DIALOG_PREFERRED_WIDTH);
+  }
+  static int LargeWidth() {
+    return views::LayoutProvider::Get()->GetDistanceMetric(
+        views::DISTANCE_LARGE_MODAL_DIALOG_PREFERRED_WIDTH);
+  }
+
+  // The maximum height of the message scroll view.
+  static int MaxMessageHeight() {
+    return views::LayoutProvider::Get()->GetDistanceMetric(
+        views::DISTANCE_MODAL_DIALOG_SCROLLABLE_AREA_MAX_HEIGHT);
+  }
+
+  // The width of the message column in a dialog of normal width: the dialog
+  // width minus the side icon column and the trailing padding.
+  static constexpr int kNormalMessageColumnWidth = 448 - 88 - 48;
+
+  static constexpr std::u16string_view kLinkText = u"Learn more";
+
+ private:
+  base::test::ScopedFeatureList scoped_feature_list_;
+};
+
+IN_PROC_BROWSER_TEST_P(ContentAnalysisDialogLongCustomMessageTest,
+                       LongMessage) {
+  ContentAnalysisDialogDelegate* dialog = ShowWarningDialog(LongMessage());
+  views::StyledLabel* message = dialog->GetMessageForTesting();
+  views::ScrollView* scroll_view = dialog->GetMessageScrollViewForTesting();
+  views::Widget* widget = dialog->GetWidget();
+  ASSERT_TRUE(widget);
+
+  if (!scrollable_message()) {
+    // The message isn't in a scroll view and is laid out at its full height,
+    // as before the feature.
+    EXPECT_FALSE(scroll_view);
+    EXPECT_FALSE(views::ScrollView::GetScrollViewForContents(message));
+    EXPECT_EQ(dialog->fixed_width(), NormalWidth());
+    EXPECT_EQ(message->height(), message->GetHeightForWidth(message->width()));
+    EXPECT_GT(message->height(),
+              views::LayoutProvider::Get()->GetDistanceMetric(
+                  views::DISTANCE_DIALOG_SCROLLABLE_AREA_MAX_HEIGHT));
+    return;
+  }
+
+  ASSERT_TRUE(scroll_view);
+  EXPECT_EQ(scroll_view, views::ScrollView::GetScrollViewForContents(message));
+
+  // The dialog is shown with its final verdict, and the message would scroll
+  // at the normal width, so it uses the large width. The message scrolls
+  // inside a scroll view capped at the standard height of a scrollable area in
+  // a modal dialog.
+  EXPECT_EQ(dialog->fixed_width(), LargeWidth());
+  EXPECT_EQ(widget->client_view()->width(), LargeWidth());
+  EXPECT_EQ(scroll_view->width(),
+            LargeWidth() - (NormalWidth() - kNormalMessageColumnWidth));
+  EXPECT_EQ(scroll_view->GetMaxHeight(), MaxMessageHeight());
+  EXPECT_EQ(scroll_view->height(), MaxMessageHeight());
+  EXPECT_GT(message->height(), MaxMessageHeight());
+  EXPECT_TRUE(scroll_view->vertical_scroll_bar()->GetVisible());
+  EXPECT_FALSE(scroll_view->horizontal_scroll_bar()->GetVisible());
+
+  // The message fades out at the bottom, where there's more text.
+  ASSERT_TRUE(scroll_view->layer());
+  EXPECT_TRUE(scroll_view->layer()->HasGradientMask());
+
+  // The message wraps to the width left next to the scroll bar, so no text is
+  // cut off on the right.
+  EXPECT_EQ(message->width(), scroll_view->GetVisibleRect().width());
+
+  // The dialog height is bounded by the cap rather than by the message, and
+  // both buttons are inside the dialog.
+  const gfx::Rect widget_bounds = widget->GetWindowBoundsInScreen();
+  EXPECT_LT(widget_bounds.height(), message->height());
+  for (views::View* button :
+       {static_cast<views::View*>(dialog->GetOkButton()),
+        static_cast<views::View*>(dialog->GetCancelButton())}) {
+    ASSERT_TRUE(button);
+    EXPECT_TRUE(button->IsDrawn());
+    EXPECT_TRUE(widget_bounds.Contains(button->GetBoundsInScreen()));
+    EXPECT_FALSE(scroll_view->Contains(button));
+  }
+
+  // The message overflows, so the scroll view can be focused to scroll with
+  // the keyboard. Views drops
+  // non-focusable children of a focusable view from the accessibility tree, so
+  // the scroll view takes the message as its name, and the label is ignored so
+  // it isn't read twice where it would be kept (ChromeOS).
+  // Browser tests can't rely on the widget being active, which focusing needs,
+  // so key presses go straight to the scroll view.
+  EXPECT_EQ(scroll_view->GetFocusBehavior(),
+            views::View::FocusBehavior::ALWAYS);
+  EXPECT_TRUE(scroll_view->IsFocusable());
+  ui::AXNodeData node_data;
+  scroll_view->GetViewAccessibility().GetAccessibleNodeData(&node_data);
+  EXPECT_FALSE(node_data.HasState(ax::mojom::State::kIgnored));
+  EXPECT_EQ(node_data.GetString16Attribute(ax::mojom::StringAttribute::kName),
+            LongMessage());
+  EXPECT_EQ(node_data.GetNameFrom(), ax::mojom::NameFrom::kRelatedElement);
+  EXPECT_EQ(
+      node_data.GetIntListAttribute(
+          ax::mojom::IntListAttribute::kLabelledbyIds),
+      std::vector<int32_t>{message->GetViewAccessibility().GetUniqueId()});
+  EXPECT_TRUE(message->GetViewAccessibility().GetIsIgnored());
+  EXPECT_EQ(scroll_view->CurrentOffset().y(), 0);
+  EXPECT_TRUE(scroll_view->OnKeyPressed(
+      ui::KeyEvent(ui::EventType::kKeyPressed, ui::VKEY_DOWN, ui::EF_NONE)));
+  const float offset_after_key_press = scroll_view->CurrentOffset().y();
+  EXPECT_GT(offset_after_key_press, 0);
+
+  // The link at the end of the message still works, and scrolls into view the
+  // way focusing it does.
+  views::Link* link = message->GetFirstLinkForTesting();
+  ASSERT_TRUE(link);
+  link->ScrollViewToVisible();
+  EXPECT_GT(scroll_view->CurrentOffset().y(), offset_after_key_press);
+  EXPECT_TRUE(scroll_view->GetVisibleRect().Contains(link->bounds()));
+  content::WebContentsAddedObserver new_tab_observer;
+  message->ClickFirstLinkForTesting();
+  EXPECT_EQ(GURL("https://www.example.com"),
+            new_tab_observer.GetWebContents()->GetVisibleURL());
+}
+
+// A dialog that starts pending, with a short message, keeps the normal width
+// and scrolls the long message when the verdict comes back with it.
+IN_PROC_BROWSER_TEST_P(ContentAnalysisDialogLongCustomMessageTest,
+                       PendingToLongMessage) {
+  const std::u16string message = LongMessage();
+  auto* controller =
+      CreateContentAnalysisDialog(std::make_unique<MockCustomMessageDelegate>(
+          message,
+          std::vector{std::pair{
+              gfx::Range(message.size() - kLinkText.size(), message.size()),
+              GURL("https://www.example.com")}}));
+  auto* dialog = static_cast<ContentAnalysisDialogDelegate*>(
+      controller->dialog_delegate_for_testing());
+  views::Widget* widget = dialog->GetWidget();
+  ASSERT_TRUE(widget);
+  ASSERT_TRUE(dialog->is_pending());
+  EXPECT_EQ(dialog->fixed_width(), NormalWidth());
+
+  controller->ShowResult(FinalContentAnalysisResult::WARNING);
+  views::test::RunScheduledLayout(widget);
+  ASSERT_TRUE(dialog->is_warning());
+
+  if (!scrollable_message()) {
+    EXPECT_EQ(dialog->fixed_width(), NormalWidth());
+    return;
+  }
+
+  // The message scrolls at the capped height, and the buttons are still in
+  // the dialog.
+  EXPECT_EQ(dialog->fixed_width(), NormalWidth());
+  EXPECT_EQ(widget->client_view()->width(), NormalWidth());
+  views::ScrollView* scroll_view = dialog->GetMessageScrollViewForTesting();
+  ASSERT_TRUE(scroll_view);
+  EXPECT_EQ(scroll_view->height(), MaxMessageHeight());
+  EXPECT_TRUE(scroll_view->vertical_scroll_bar()->GetVisible());
+  // The pending message fit, but the verdict's long message overflows, so the
+  // scroll view becomes focusable and takes the new message as its name.
+  EXPECT_EQ(scroll_view->GetFocusBehavior(),
+            views::View::FocusBehavior::ALWAYS);
+  EXPECT_EQ(scroll_view->GetViewAccessibility().GetCachedName(), message);
+  EXPECT_TRUE(
+      dialog->GetMessageForTesting()->GetViewAccessibility().GetIsIgnored());
+  const gfx::Rect widget_bounds = widget->GetWindowBoundsInScreen();
+  for (views::View* button :
+       {static_cast<views::View*>(dialog->GetOkButton()),
+        static_cast<views::View*>(dialog->GetCancelButton())}) {
+    ASSERT_TRUE(button);
+    EXPECT_TRUE(button->IsDrawn());
+    EXPECT_TRUE(widget_bounds.Contains(button->GetBoundsInScreen()));
+  }
+}
+
+// A download block dialog that opens directly with its final verdict, as for
+// a blocked download, uses the large width, scrolls a long message and keeps
+// "Discard file" visible.
+IN_PROC_BROWSER_TEST_P(ContentAnalysisDialogLongCustomMessageTest,
+                       DownloadBlockOpensWithLongMessage) {
+  ContentAnalysisResponse::Result::TriggeredRule::CustomRuleMessage rule;
+  rule.add_message_segments()->set_text(base::UTF16ToUTF8(LongMessage()));
+  download::MockDownloadItem item;
+  auto* controller = new ContentAnalysisDialogController(
+      std::make_unique<ContentAnalysisDownloadsDelegate>(
+          u"file.txt", u"", GURL(), /*bypass_justification_required=*/false,
+          base::DoNothing(), base::DoNothing(), &item, rule,
+          l10n_util::GetStringFUTF16(
+              IDS_DEEP_SCANNING_DIALOG_DOWNLOADS_SENSITIVE_DATA, u"file.txt")),
+      /*is_cloud=*/true, browser()->GetTabStripModel()->GetActiveWebContents(),
+      DeepScanAccessPoint::DOWNLOAD, /*files_count=*/1,
+      FinalContentAnalysisResult::FAILURE, &item);
+  auto* dialog = static_cast<ContentAnalysisDialogDelegate*>(
+      controller->dialog_delegate_for_testing());
+  views::Widget* widget = dialog->GetWidget();
+  ASSERT_TRUE(widget);
+  views::test::RunScheduledLayout(widget);
+  ASSERT_TRUE(dialog->is_failure());
+
+  views::MdTextButton* discard_button = dialog->GetCancelButton();
+  ASSERT_TRUE(discard_button);
+  EXPECT_EQ(discard_button->GetText(),
+            l10n_util::GetStringUTF16(
+                IDS_DEEP_SCANNING_DIALOG_DOWNLOADS_DISCARD_FILE_BUTTON));
+  EXPECT_FALSE(dialog->GetOkButton());
+  EXPECT_FALSE(dialog->GetLearnMoreLinkForTesting());
+
+  if (!scrollable_message()) {
+    EXPECT_EQ(dialog->fixed_width(), NormalWidth());
+    return;
+  }
+
+  views::ScrollView* scroll_view = dialog->GetMessageScrollViewForTesting();
+  ASSERT_TRUE(scroll_view);
+  EXPECT_TRUE(scroll_view->vertical_scroll_bar()->GetVisible());
+  EXPECT_EQ(scroll_view->height(), MaxMessageHeight());
+  EXPECT_EQ(dialog->fixed_width(), LargeWidth());
+  EXPECT_EQ(widget->client_view()->width(), LargeWidth());
+  EXPECT_TRUE(discard_button->IsDrawn());
+  EXPECT_TRUE(widget->GetWindowBoundsInScreen().Contains(
+      discard_button->GetBoundsInScreen()));
+}
+
+IN_PROC_BROWSER_TEST_P(ContentAnalysisDialogLongCustomMessageTest,
+                       ShortMessage) {
+  ContentAnalysisDialogDelegate* dialog =
+      ShowWarningDialog(base::StrCat({u"Short message. ", kLinkText}));
+  views::StyledLabel* message = dialog->GetMessageForTesting();
+  views::ScrollView* scroll_view = dialog->GetMessageScrollViewForTesting();
+
+  // A short message keeps the normal width either way.
+  EXPECT_EQ(dialog->fixed_width(), NormalWidth());
+  if (!scrollable_message()) {
+    EXPECT_FALSE(scroll_view);
+    return;
+  }
+
+  // A short message fits, so the scroll view is shorter than the cap (it is
+  // only as tall as its table row, which the side icon can make taller than
+  // the message) and shows no scroll bar. It isn't focusable and has no name,
+  // so screen readers read the label as usual.
+  ASSERT_TRUE(scroll_view);
+  EXPECT_LT(scroll_view->height(), scroll_view->GetMaxHeight());
+  EXPECT_GE(scroll_view->height(), message->height());
+  EXPECT_FALSE(scroll_view->vertical_scroll_bar()->GetVisible());
+  EXPECT_EQ(scroll_view->GetFocusBehavior(), views::View::FocusBehavior::NEVER);
+  EXPECT_FALSE(scroll_view->GetViewAccessibility().IsAccessibilityFocusable());
+  EXPECT_TRUE(scroll_view->GetViewAccessibility().GetCachedName().empty());
+  ui::AXNodeData message_data;
+  message->GetViewAccessibility().GetAccessibleNodeData(&message_data);
+  EXPECT_FALSE(message_data.HasState(ax::mojom::State::kIgnored));
+  EXPECT_EQ(
+      message_data.GetString16Attribute(ax::mojom::StringAttribute::kName),
+      message->GetText());
+  EXPECT_FALSE(scroll_view->layer() && scroll_view->layer()->HasGradientMask());
+  EXPECT_EQ(scroll_view->width(), kNormalMessageColumnWidth);
+}
+
+INSTANTIATE_TEST_SUITE_P(,
+                         ContentAnalysisDialogLongCustomMessageTest,
+                         /*scrollable_message=*/testing::Bool());
 
 class ContentAnalysisDialogUiTest
     : public DialogBrowserTest,
@@ -1449,6 +1778,75 @@ INSTANTIATE_TEST_SUITE_P(
                         FinalContentAnalysisResult::LARGE_FILES,
                         FinalContentAnalysisResult::ENCRYPTED_FILES)));
 
+// Pixel tests for a block dialog with custom messages of different lengths,
+// with `kEnterpriseCustomMessageImprovements` enabled.
+enum class CustomMessageLength { kShort, kLong };
+
+class ContentAnalysisDialogCustomMessagePixelTest
+    : public DialogBrowserTest,
+      public testing::WithParamInterface<CustomMessageLength> {
+ public:
+  ContentAnalysisDialogCustomMessagePixelTest() {
+    ContentAnalysisDialogController::SetShowDialogDelayForTesting(kNoDelay);
+  }
+
+  std::u16string GetCustomMessage() const {
+    switch (GetParam()) {
+      case CustomMessageLength::kShort:
+        return u"Short custom message.";
+      case CustomMessageLength::kLong: {
+        std::u16string message;
+        message.reserve(5000);
+        for (int i = 0; i < 500; ++i) {
+          message.append(u"Long text ");
+        }
+        return message;
+      }
+    }
+  }
+
+  // DialogBrowserTest:
+  void ShowUi(const std::string& name) override {
+    auto delegate = std::make_unique<ContentAnalysisDownloadsDelegate>(
+        u"File Name", GetCustomMessage(), GURL(),
+        /*bypass_justification_required=*/false, base::DoNothing(),
+        base::DoNothing(), nullptr,
+        ContentAnalysisResponse::Result::TriggeredRule::CustomRuleMessage(),
+        l10n_util::GetStringFUTF16(
+            IDS_DEEP_SCANNING_DIALOG_DOWNLOADS_SENSITIVE_DATA, u"file.txt"));
+
+    // The controller is deleted by the constrained_window code.
+    new ContentAnalysisDialogController(
+        std::move(delegate), true,
+        browser()->GetTabStripModel()->GetActiveWebContents(),
+        DeepScanAccessPoint::DOWNLOAD, 1, FinalContentAnalysisResult::FAILURE);
+  }
+
+ private:
+  base::test::ScopedFeatureList scoped_feature_list_{
+      kEnterpriseCustomMessageImprovements};
+};
+
+IN_PROC_BROWSER_TEST_P(ContentAnalysisDialogCustomMessagePixelTest,
+                       InvokeUi_default) {
+  if (GetParam() == CustomMessageLength::kLong) {
+    // TODO(b/593191981): Verify the bounds once the dialog fits the browser
+    // window. A long message makes it taller than small test displays.
+    set_should_verify_dialog_bounds(false);
+  }
+  set_baseline("8849869");
+  ShowAndVerifyUi();
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    ,
+    ContentAnalysisDialogCustomMessagePixelTest,
+    testing::Values(CustomMessageLength::kShort, CustomMessageLength::kLong),
+    [](const testing::TestParamInfo<CustomMessageLength>& info) {
+      return info.param == CustomMessageLength::kShort ? "ShortMessage"
+                                                       : "LongMessage";
+    });
+
 class ContentAnalysisDialogCustomRuleMessageUiTest
     : public ContentAnalysisDialogUiTest {
  public:
@@ -1516,17 +1914,17 @@ class ContentAnalysisDialogDownloadObserverTest
     ContentAnalysisDialogController::SetObserverForTesting(this);
   }
 
-  void ConstructorCalled(ContentAnalysisDialogDelegate* dialog,
+  void ConstructorCalled(ContentAnalysisDialogDelegateBase* dialog,
                          base::TimeTicks timestamp) override {
     ctor_called_ = true;
   }
 
-  void ViewsFirstShown(ContentAnalysisDialogDelegate* dialog,
+  void ViewsFirstShown(ContentAnalysisDialogDelegateBase* dialog,
                        base::TimeTicks timestamp) override {
     std::move(views_first_shown_closure_).Run();
   }
 
-  void DestructorCalled(ContentAnalysisDialogDelegate* dialog) override {
+  void DestructorCalled(ContentAnalysisDialogDelegateBase* dialog) override {
     std::move(dtor_called_closure_).Run();
   }
 
@@ -1701,14 +2099,13 @@ IN_PROC_BROWSER_TEST_F(ContentAnalysisDialogCopyJustificationBrowserTest,
       ShowForCopyJustification(
           browser()->GetTabStripModel()->GetActiveWebContents(),
           base::WrapUnique(delegate));
-  base::WeakPtr<enterprise_connectors::ContentAnalysisDialogDelegate>
-      active_dialog = controller->dialog_delegate_for_testing()->GetWeakPtr();
+  auto* active_dialog = controller->dialog_delegate_for_testing();
 
   ASSERT_TRUE(active_dialog);
   EXPECT_TRUE(active_dialog->is_warning());
 
   // Cancel the dialog.
-  active_dialog->CancelDialog();
+  active_dialog->CancelDialogForTesting();
   run_loop.Run();
   EXPECT_TRUE(callback_called);
 }
@@ -1756,22 +2153,19 @@ IN_PROC_BROWSER_TEST_F(ContentAnalysisDialogCopyJustificationBrowserTest,
       ShowForCopyJustification(
           browser()->GetTabStripModel()->GetActiveWebContents(),
           base::WrapUnique(delegate));
-  base::WeakPtr<enterprise_connectors::ContentAnalysisDialogDelegate>
-      active_dialog = controller->dialog_delegate_for_testing()->GetWeakPtr();
+  auto* active_dialog = static_cast<ContentAnalysisDialogDelegate*>(
+      controller->dialog_delegate_for_testing());
 
   ASSERT_TRUE(active_dialog);
   EXPECT_TRUE(active_dialog->is_warning());
   EXPECT_FALSE(
       active_dialog->IsDialogButtonEnabled(ui::mojom::DialogButton::kOk));
-  views::Textarea* textarea =
-      active_dialog->GetBypassJustificationTextareaForTesting();
-  ASSERT_TRUE(textarea);
-  textarea->InsertOrReplaceText(u"My justification text");
+  active_dialog->SetJustificationForTesting(u"My justification text");
   EXPECT_TRUE(
       active_dialog->IsDialogButtonEnabled(ui::mojom::DialogButton::kOk));
 
   // Accept the dialog.
-  active_dialog->AcceptDialog();
+  active_dialog->AcceptDialogForTesting();
   run_loop.Run();
   EXPECT_TRUE(callback_called);
 }

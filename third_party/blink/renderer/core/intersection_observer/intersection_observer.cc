@@ -8,6 +8,7 @@
 #include <cmath>
 #include <limits>
 
+#include "base/check.h"
 #include "base/numerics/clamped_math.h"
 #include "base/time/time.h"
 #include "third_party/blink/public/mojom/use_counter/metrics/web_feature.mojom-blink.h"
@@ -222,7 +223,7 @@ String StringifyMargin(const Vector<Length>& margin) {
     append_length(margin[3]);
   }
 
-  return string_builder.ToString();
+  return string_builder.ReleaseString();
 }
 
 }  // anonymous namespace
@@ -409,6 +410,13 @@ void IntersectionObserver::unobserve(Element* target,
   if (!observation)
     return;
 
+  if (root()) {
+    if (auto* controller =
+            root()->GetDocument().GetIntersectionObserverController()) {
+      CHECK(!controller->IsComputingIntersections());
+    }
+  }
+
   observation->Disconnect();
   observations_.erase(observation);
   active_observations_.erase(observation);
@@ -478,15 +486,20 @@ IntersectionObserver::GetDeliveryBehavior() const {
   return delegate_->GetDeliveryBehavior();
 }
 
-void IntersectionObserver::Deliver() {
-  if (!NeedsDelivery())
-    return;
+bool IntersectionObserver::Deliver() {
+  if (!NeedsDelivery()) {
+    return false;
+  }
   HeapVector<Member<IntersectionObserverEntry>> entries;
-  for (auto& observation : observations_)
+  for (auto& observation : observations_) {
     observation->TakeRecords(entries);
+  }
   active_observations_.clear();
-  if (entries.size())
-    delegate_->Deliver(entries, *this);
+  if (entries.empty()) {
+    return false;
+  }
+  delegate_->Deliver(entries, *this);
+  return true;
 }
 
 bool IntersectionObserver::HasPendingActivity() const {

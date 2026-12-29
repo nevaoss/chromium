@@ -26,6 +26,7 @@ source_set("tab_groups") {
   deps = [
     ":tab_group_consumer",
     ":tab_group_mutator",
+    ":tab_group_removal_commands",
     ":tab_groups_constant",
     ":tab_groups_ui",
     "//base",
@@ -45,10 +46,12 @@ source_set("tab_groups") {
     "//ios/chrome/browser/net/model:crurl",
     "//ios/chrome/browser/policy/model:policy_util",
     "//ios/chrome/browser/saved_tab_groups/coordinator",
+    "//ios/chrome/browser/saved_tab_groups/coordinator:tab_group_removal",
     "//ios/chrome/browser/saved_tab_groups/favicon/coordinator",
     "//ios/chrome/browser/saved_tab_groups/favicon/ui",
     "//ios/chrome/browser/saved_tab_groups/model",
     "//ios/chrome/browser/saved_tab_groups/ui",
+    "//ios/chrome/browser/saved_tab_groups/ui:tab_group_removal_type",
     "//ios/chrome/browser/saved_tab_groups/ui:utils",
     "//ios/chrome/browser/share_kit/model",
     "//ios/chrome/browser/share_kit/model:constants",
@@ -69,7 +72,6 @@ source_set("tab_groups") {
     "//ios/chrome/browser/tab_switcher/tab_grid/base_grid/coordinator:mediator",
     "//ios/chrome/browser/tab_switcher/ui_bundled",
     "//ios/chrome/browser/tab_switcher/ui_bundled:items",
-    "//ios/chrome/browser/tab_switcher/ui_bundled:tab_group_confirmation",
     "//ios/chrome/browser/tab_switcher/ui_bundled:utils",
     "//ios/chrome/browser/tab_switcher/ui_bundled/tab_grid:tab_grid_activity_observer",
     "//ios/chrome/browser/tab_switcher/ui_bundled/tab_grid:tab_grid_idle_status_handler",
@@ -163,6 +165,7 @@ source_set("tab_groups_ui") {
     "tab_groups_panel_notification_cell.mm",
     "tab_groups_panel_out_of_date_message_cell.h",
     "tab_groups_panel_out_of_date_message_cell.mm",
+    "tab_groups_panel_removal_commands.h",
     "tab_groups_panel_view_controller.h",
     "tab_groups_panel_view_controller.mm",
   ]
@@ -170,6 +173,7 @@ source_set("tab_groups_ui") {
     ":tab_group_consumer",
     ":tab_group_edition_delegate",
     ":tab_group_mutator",
+    ":tab_group_removal_commands",
     ":tab_groups_constant",
     "//base",
     "//base:i18n",
@@ -180,6 +184,7 @@ source_set("tab_groups_ui") {
     "//ios/chrome/browser/net/model:crurl",
     "//ios/chrome/browser/saved_tab_groups/favicon/ui",
     "//ios/chrome/browser/saved_tab_groups/ui",
+    "//ios/chrome/browser/saved_tab_groups/ui:tab_group_removal_type",
     "//ios/chrome/browser/share_kit/model",
     "//ios/chrome/browser/share_kit/model:constants",
     "//ios/chrome/browser/shared/coordinator/scene/state",
@@ -193,7 +198,6 @@ source_set("tab_groups_ui") {
     "//ios/chrome/browser/shared/ui/table_view:utils",
     "//ios/chrome/browser/shared/ui/util",
     "//ios/chrome/browser/shared/ui/util/color_palette:group_color",
-    "//ios/chrome/browser/tab_switcher/ui_bundled:tab_group_confirmation",
     "//ios/chrome/browser/tab_switcher/ui_bundled/tab_grid:tab_grid_paging",
     "//ios/chrome/browser/tab_switcher/ui_bundled/tab_grid/grid:grid_ui",
     "//ios/chrome/browser/tab_switcher/ui_bundled/tab_grid/grid:grid_ui_constants",
@@ -267,6 +271,11 @@ source_set("snapshots_view") {
   ]
 }
 
+source_set("tab_group_removal_commands") {
+  sources = [ "tab_group_removal_commands.h" ]
+  deps = [ "//base" ]
+}
+
 source_set("tab_group_consumer") {
   sources = [
     "tab_group_consumer.h",
@@ -312,11 +321,14 @@ source_set("unit_tests") {
     "tab_groups_panel_coordinator_unittest.mm",
     "tab_groups_panel_item_unittest.mm",
     "tab_groups_panel_mediator_unittest.mm",
+    "tab_groups_panel_view_controller_unittest.mm",
   ]
   deps = [
     ":tab_group_consumer",
     ":tab_group_creation",
+    ":tab_group_removal_commands",
     ":tab_groups",
+    ":tab_groups_constant",
     ":tab_groups_ui",
     "//base/test:test_support",
     "//components/collaboration:test_support",
@@ -328,18 +340,22 @@ source_set("unit_tests") {
     "//components/saved_tab_groups/test_support",
     "//components/sync_preferences:test_support",
     "//components/tab_groups",
+    "//ios/chrome/app/strings",
     "//ios/chrome/browser/collaboration/model",
     "//ios/chrome/browser/collaboration/model/messaging",
     "//ios/chrome/browser/data_sharing/model",
     "//ios/chrome/browser/drag_and_drop/model",
     "//ios/chrome/browser/main/model",
     "//ios/chrome/browser/policy/model:policy_util",
+    "//ios/chrome/browser/saved_tab_groups/coordinator:tab_group_removal",
     "//ios/chrome/browser/saved_tab_groups/model",
     "//ios/chrome/browser/saved_tab_groups/model:tab_group_service",
+    "//ios/chrome/browser/saved_tab_groups/ui:tab_group_removal_type",
     "//ios/chrome/browser/saved_tab_groups/ui:test_support",
     "//ios/chrome/browser/share_kit/model:constants",
     "//ios/chrome/browser/share_kit/model:factory",
     "//ios/chrome/browser/share_kit/model:test_support",
+    "//ios/chrome/browser/shared/coordinator/alert",
     "//ios/chrome/browser/shared/model/browser",
     "//ios/chrome/browser/shared/model/browser/test:test_support",
     "//ios/chrome/browser/shared/model/profile/test",
@@ -347,8 +363,11 @@ source_set("unit_tests") {
     "//ios/chrome/browser/shared/model/web_state_list/test:test_support",
     "//ios/chrome/browser/shared/public/commands",
     "//ios/chrome/browser/shared/public/features",
+    "//ios/chrome/browser/signin/model:authentication_service_factory",
     "//ios/chrome/browser/snapshots/model",
     "//ios/chrome/browser/snapshots/model:snapshot_source",
+    "//ios/chrome/browser/sync/model",
+    "//ios/chrome/browser/sync/model:test_support",
     "//ios/chrome/browser/tab_switcher/ui_bundled",
     "//ios/chrome/browser/tab_switcher/ui_bundled/tab_grid:tab_grid_mode",
     "//ios/chrome/browser/tab_switcher/ui_bundled/tab_grid/grid:grid_toolbars_mutator",
@@ -360,10 +379,12 @@ source_set("unit_tests") {
     "//ios/chrome/browser/tab_switcher/ui_bundled/test:drag_drop_test_utils",
     "//ios/chrome/browser/tab_switcher/ui_bundled/test:fakes",
     "//ios/chrome/test:test_support",
+    "//ios/chrome/test/app:test_support",
     "//ios/web/public/test",
     "//ios/web/public/test/fakes",
     "//testing/gtest",
     "//third_party/ocmock",
+    "//ui/base",
   ]
 }
 

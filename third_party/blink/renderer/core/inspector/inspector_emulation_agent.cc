@@ -320,6 +320,12 @@ protocol::Response InspectorEmulationAgent::setPageScaleFactor(
   protocol::Response response = AssertPage();
   if (!response.IsSuccess())
     return response;
+  // The page scale factor lives on the main frame, which is not this frame for
+  // subframes and is remote in the renderer of an out-of-process iframe.
+  if (web_local_frame_ != GetWebViewImpl()->MainFrameImpl()) {
+    return protocol::Response::ServerError(
+        "Operation is only supported for the main frame");
+  }
   GetWebViewImpl()->SetPageScaleFactor(static_cast<float>(page_scale_factor));
   return response;
 }
@@ -673,6 +679,16 @@ void InspectorEmulationAgent::PrepareRequest(DocumentLoader* loader,
   // Bypassing caching to prevent the use of the previously loaded and cached
   // images.
   request.SetCacheMode(mojom::blink::FetchCacheMode::kBypassCache);
+}
+
+void InspectorEmulationAgent::ShouldUpgradeResourceRequestForLoader(
+    bool* should_upgrade) const {
+  if (!accept_language_override_.Get().empty() ||
+      !disabled_image_types_.IsEmpty() ||
+      data_saver_override_.Get() != DataSaverOverride::Unset ||
+      ua_metadata_override_.has_value()) {
+    *should_upgrade = true;
+  }
 }
 
 protocol::Response InspectorEmulationAgent::setNavigatorOverrides(

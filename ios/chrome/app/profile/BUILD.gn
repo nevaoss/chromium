@@ -41,6 +41,7 @@ source_set("profile_controller") {
     ":actor_profile_agent",
     ":application_storage_metrics",
     ":certificate_policy_profile_agent",
+    ":deferred_first_run_profile_agent",
     ":features",
     ":first_run_profile_agent",
     ":identity_confirmation_profile_agent",
@@ -90,6 +91,7 @@ source_set("profile_controller") {
     "//ios/chrome/browser/sessions/model:session_restoration_service_factory",
     "//ios/chrome/browser/share_kit/model:factory",
     "//ios/chrome/browser/shared/coordinator/scene:scene_state_header",
+    "//ios/chrome/browser/shared/model/application_context",
     "//ios/chrome/browser/shared/model/browser",
     "//ios/chrome/browser/shared/model/prefs:pref_names",
     "//ios/chrome/browser/shared/model/profile",
@@ -178,6 +180,26 @@ source_set("certificate_policy_profile_agent") {
   ]
 }
 
+source_set("deferred_first_run_profile_agent") {
+  sources = [
+    "deferred_first_run_profile_agent.h",
+    "deferred_first_run_profile_agent.mm",
+  ]
+  deps = [
+    ":profile",
+    "//base",
+    "//ios/chrome/browser/feature_engagement/model",
+    "//ios/chrome/browser/first_run/model:deferred_first_run_util",
+    "//ios/chrome/browser/promos_manager/model",
+    "//ios/chrome/browser/promos_manager/model:constants",
+    "//ios/chrome/browser/promos_manager/model:factory",
+    "//ios/chrome/browser/shared/model/application_context",
+    "//ios/chrome/browser/shared/model/profile",
+    "//ios/chrome/browser/signin/model:authentication_service_factory",
+    "//ios/chrome/browser/sync/model",
+  ]
+}
+
 source_set("post_restore_profile_agent") {
   sources = [
     "post_restore_profile_agent.h",
@@ -217,6 +239,7 @@ source_set("first_run_profile_agent") {
     "//ios/chrome/browser/device_orientation/ui_bundled",
     "//ios/chrome/browser/feature_engagement/model",
     "//ios/chrome/browser/first_run/coordinator:first_run_provider",
+    "//ios/chrome/browser/first_run/model:deferred_first_run_util",
     "//ios/chrome/browser/first_run/public:features",
     "//ios/chrome/browser/safari_data_import/public",
     "//ios/chrome/browser/scoped_ui_blocker/ui_bundled",
@@ -412,6 +435,7 @@ source_set("unit_tests") {
   sources = [
     "actor_profile_agent_unittest.mm",
     "certificate_policy_profile_agent_unittest.mm",
+    "deferred_first_run_profile_agent_unittest.mm",
     "first_run_profile_agent_unittest.mm",
     "observing_profile_agent_unittest.mm",
     "post_restore_profile_agent_unittest.mm",
@@ -423,6 +447,7 @@ source_set("unit_tests") {
   deps = [
     ":actor_profile_agent",
     ":certificate_policy_profile_agent",
+    ":deferred_first_run_profile_agent",
     ":first_run_profile_agent",
     ":post_restore_profile_agent",
     ":profile",
@@ -434,7 +459,6 @@ source_set("unit_tests") {
     "//components/feature_engagement/public",
     "//components/feature_engagement/test:test_support",
     "//components/prefs",
-    "//components/prefs:test_support",
     "//components/sync:test_support",
     "//components/sync_preferences:features",
     "//components/sync_preferences:test_support",
@@ -463,7 +487,6 @@ source_set("unit_tests") {
     "//ios/chrome/browser/shared/model/application_context",
     "//ios/chrome/browser/shared/model/browser",
     "//ios/chrome/browser/shared/model/browser/test:test_support",
-    "//ios/chrome/browser/shared/model/prefs:browser_prefs",
     "//ios/chrome/browser/shared/model/prefs:pref_names",
     "//ios/chrome/browser/shared/model/profile",
     "//ios/chrome/browser/shared/model/profile/test",
@@ -480,6 +503,7 @@ source_set("unit_tests") {
     "//ios/chrome/browser/sync/model:test_support",
     "//ios/chrome/browser/synced_set_up/public:metrics",
     "//ios/chrome/browser/synced_set_up/public:utils",
+    "//ios/chrome/test:block_cleanup_test",
     "//ios/chrome/test:test_support",
     "//ios/web/public/security",
     "//ios/web/public/session",

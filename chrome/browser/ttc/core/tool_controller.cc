@@ -25,8 +25,8 @@
 #include "base/types/expected.h"
 #include "base/values.h"
 #include "build/build_config.h"
-#include "chrome/browser/actor/actor_surface.h"
-#include "chrome/browser/actor/actor_surface_handle.h"
+#include "chrome/browser/actor/actor_metrics.h"
+#include "chrome/browser/actor/actor_tab_data.h"
 #include "chrome/browser/actor/actor_task.h"
 #include "chrome/browser/actor/actor_task_metadata.h"
 #include "chrome/browser/actor/tab_observation_strategy.h"
@@ -35,6 +35,7 @@
 #include "chrome/browser/actor/tools/find_and_highlight_tool_request.h"
 #include "chrome/browser/actor/tools/gemini_panel_tool_request.h"
 #include "chrome/browser/actor/tools/get_pointer/get_pointer_tool_request.h"
+#include "chrome/browser/actor/tools/get_pointer/pointer_snapshot.h"
 #include "chrome/browser/actor/tools/get_screenshot_tool_request.h"
 #include "chrome/browser/actor/tools/history_tool_request.h"
 #include "chrome/browser/actor/tools/media_control_tool_request.h"
@@ -52,6 +53,7 @@
 #include "chrome/browser/actor/tools/tool_result.h"
 #include "chrome/browser/actor/tools/translate_page_tool_request.h"
 #include "chrome/browser/actor/tools/type_tool_request.h"
+#include "chrome/browser/actor/tools/undo_close_tab_tool_request.h"
 #include "chrome/browser/actor/tools/window_management_tool_request.h"
 #include "chrome/browser/glic/public/glic_passkeys.h"
 #include "chrome/browser/lookalikes/lookalike_url_service.h"
@@ -62,6 +64,8 @@
 #include "chrome/browser/ttc/core/features.h"
 #include "chrome/browser/ttc/core/get_pointer_tool.h"
 #include "chrome/browser/ttc/core/open_url_policy.h"
+#include "chrome/browser/ttc/core/page_context_util.h"
+#include "chrome/browser/ttc/core/pointer_snapshot_cache.h"
 #include "chrome/browser/ttc/core/session_controller_impl.h"
 #include "chrome/browser/ttc/core/session_journal_impl.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
@@ -69,12 +73,16 @@
 #include "chrome/common/actor/action_result.h"
 #include "chrome/common/webui_url_constants.h"
 #include "components/actor/core/actor_features.h"
+#include "components/actor/core/actor_surface.h"
+#include "components/actor/core/actor_surface_handle.h"
 #include "components/actor/core/journal_details_builder.h"
 #include "components/actor/core/shared_types.h"
 #include "components/lookalikes/core/lookalike_url_util.h"
+#include "components/optimization_guide/content/browser/page_content_proto_provider.h"
 #include "components/search_engines/template_url_service.h"
 #include "components/sessions/core/session_id.h"
 #include "components/tabs/public/tab_interface.h"
+#include "content/public/browser/media_session.h"
 #include "content/public/browser/render_widget_host_view.h"
 #include "content/public/browser/visibility.h"
 #include "content/public/browser/web_contents.h"
@@ -413,6 +421,9 @@ void ToolController::RunToolCall(const ToolRequest& tool_request,
           return;
         }
         break;
+      case actor::ToolId::kUndoCloseTab:
+        UndoCloseTab(std::move(callback));
+        return;
       default:
         break;
     }
@@ -469,6 +480,7 @@ std::vector<ToolDefinition> ToolController::GetToolDefinitions() {
       actor::ToolId::kOpenUrl,          actor::ToolId::kEnterFullscreen,
       actor::ToolId::kExitFullscreen,   actor::ToolId::kOpenKnownPage,
       actor::ToolId::kSiteBasedSearch,  actor::ToolId::kGetScreenshot,
+      actor::ToolId::kUndoCloseTab,
   };
 
   actor::ToolIdSet supported_tool_ids = kSupportedToolIds;
@@ -654,6 +666,29 @@ void ToolController::ClickElement(const base::DictValue& arguments,
     return;
   }
 
+#if !BUILDFLAG(IS_ANDROID)
+  if (base::FeatureList::IsEnabled(kTtcHotlClickConfirmation)) {
+    content::WebContents* contents =
+        session_controller_->GetVoiceFocusedWebContents();
+    tabs::TabInterface* active_tab =
+        contents ? tabs::TabInterface::MaybeGetFromContents(contents) : nullptr;
+    actor::ActorSurfaceHandle surface_handle =
+        active_tab ? actor::ActorSurfaceHandle::From(active_tab->GetHandle())
+                   : actor::ActorSurfaceHandle();
+    if (surface_handle.is_null()) {
+      std::move(callback).Run(ToolResponse::Error(
+          actor::mojom::ActionResultCode::kTabWentAway, "No active tab"));
+      return;
+    }
+    optimization_guide::GetAIPageContent(
+        contents, CreateActionablePageContentOptions(),
+        base::BindOnce(&ToolController::OnClickPageContentFetched,
+                       weak_factory_.GetWeakPtr(), surface_handle,
+                       std::move(*page_target), std::move(callback)));
+    return;
+  }
+#endif
+
   PerformActionOnTrackedContents(
       [&page_target](actor::ActorSurfaceHandle actor_surface_handle)
           -> std::unique_ptr<actor::ToolRequest> {
@@ -663,6 +698,39 @@ void ToolController::ClickElement(const base::DictValue& arguments,
       },
       std::move(callback));
 }
+
+#if !BUILDFLAG(IS_ANDROID)
+void ToolController::OnClickPageContentFetched(
+    actor::ActorSurfaceHandle surface_handle,
+    actor::PageTarget page_target,
+    ToolResponseCallback callback,
+    optimization_guide::AIPageContentResultOrError result) {
+  session_controller_->EnsureActorTaskCreated();
+  tabs::TabInterface* tab = surface_handle.GetTabHandle().Get();
+  if (!tab ||
+      tab->GetContents() != session_controller_->GetVoiceFocusedWebContents()) {
+    std::move(callback).Run(ToolResponse::Error(
+        actor::mojom::ActionResultCode::kTabWentAway, "Active tab changed"));
+    return;
+  }
+  auto* tab_data = actor::ActorTabData::From(surface_handle);
+  if (!result.has_value() || !tab_data) {
+    std::move(callback).Run(
+        ToolResponse::Error(actor::mojom::ActionResultCode::kActionsCancelled,
+                            "No target to confirm."));
+    return;
+  }
+  tab_data->DidObserveContent(*result, actor::ApcSource::kActor);
+  PerformActionOnTrackedContents(
+      [&page_target](actor::ActorSurfaceHandle actor_surface_handle)
+          -> std::unique_ptr<actor::ToolRequest> {
+        return std::make_unique<actor::ClickToolRequest>(
+            actor_surface_handle, page_target, actor::mojom::ClickType::kLeft,
+            actor::mojom::ClickCount::kSingle);
+      },
+      std::move(callback));
+}
+#endif
 
 void ToolController::CloseCurrentTab(ToolResponseCallback callback) {
   PerformActionOnTrackedContents(
@@ -713,7 +781,7 @@ void ToolController::CreateNewTab(ToolResponseCallback callback) {
           -> std::unique_ptr<actor::ToolRequest> {
         return std::make_unique<actor::OpenUrlToolRequest>(
             actor_surface_handle, GURL(chrome::kChromeUINewTabURL),
-            /*open_in_new_tab=*/true);
+            actor::OpenUrlToolRequest::TargetTab::kNewForegroundTab);
       },
       std::move(callback));
 }
@@ -748,26 +816,60 @@ void ToolController::GetPointer(ToolResponseCallback callback) {
   callback = base::BindOnce(&ToolController::OnGetPointerDone,
                             weak_factory_.GetWeakPtr(), base::ElapsedTimer(),
                             std::move(callback));
-  std::vector<actor::PointerLocation> locations =
-      ResolvePointerLocations(*session_controller_);
-  // The tool's description follows the same param.
-  const actor::GetPointerResultOptions options{
-      .use_selection = actor::kActorGetPointerToolUseSelection.Get()};
-  // Whether the user has selected something is only known once the page is
-  // captured.
-  if (locations.empty() && !options.use_selection) {
-    std::move(callback).Run(ToolResponse::Success(
-        base::DictValue().Set("status", "no_active_pointer")));
+  // Nothing is captured for a session that has ended.
+  if (session_controller_->GetSessionLifecycle() ==
+      SessionLifecycle::kFinished) {
+    std::move(callback).Run(
+        ToolResponse::Error(actor::mojom::ActionResultCode::kActionsCancelled));
     return;
   }
+  std::vector<actor::PointerLocation> locations =
+      ResolvePointerLocations(*session_controller_);
+  // The tool runs even if the user did not point. It asks for the snapshots
+  // made as the user spoke, and if there are none it captures the page and
+  // answers from where the pointer is or from what the user has selected,
+  // which is only known from the capture.
+  actor::PointerSnapshotSource snapshot_source;
+  if (session_controller_->pointer_snapshot_cache()) {
+    snapshot_source = base::BindRepeating(&ToolController::TakePointerSnapshots,
+                                          weak_factory_.GetWeakPtr());
+  }
   PerformActionOnTrackedContents(
-      [&locations, &options](actor::ActorSurfaceHandle actor_surface_handle)
+      [&locations,
+       &snapshot_source](actor::ActorSurfaceHandle actor_surface_handle)
           -> std::unique_ptr<actor::ToolRequest> {
         return std::make_unique<actor::GetPointerToolRequest>(
-            actor_surface_handle, std::move(locations), options,
-            actor::kActorGetPointerToolCaptureTimeout.Get());
+            actor_surface_handle, std::move(locations),
+            actor::kActorGetPointerToolCaptureTimeout.Get(),
+            std::move(snapshot_source));
       },
       std::move(callback));
+}
+
+void ToolController::TakePointerSnapshots(
+    actor::PointerSnapshotsCallback callback) {
+  // The cache lives as long as the session, and so as long as this.
+  PointerSnapshotCache* cache = session_controller_->pointer_snapshot_cache();
+  CHECK(cache);
+  // This waits for the captures of words just spoken, if any are under way.
+  cache->TakeSnapshots(base::BindOnce(&ToolController::OnPointerSnapshotsTaken,
+                                      weak_factory_.GetWeakPtr(),
+                                      std::move(callback)));
+}
+
+void ToolController::OnPointerSnapshotsTaken(
+    actor::PointerSnapshotsCallback callback,
+    std::vector<actor::PointerSnapshot> snapshots) {
+  // Ending the session clears the snapshot cache, which answers a call that
+  // was waiting on it with no snapshots. Nothing is captured for a session
+  // that has ended, so the tool is told to give up rather than capture the
+  // page.
+  if (session_controller_->GetSessionLifecycle() ==
+      SessionLifecycle::kFinished) {
+    std::move(callback).Run(std::nullopt);
+    return;
+  }
+  std::move(callback).Run(std::move(snapshots));
 }
 
 void ToolController::OnGetPointerDone(base::ElapsedTimer timer,
@@ -895,7 +997,9 @@ void ToolController::OpenUrl(const base::DictValue& arguments,
       [&parsed_url, &new_tab](actor::ActorSurfaceHandle actor_surface_handle)
           -> std::unique_ptr<actor::ToolRequest> {
         return std::make_unique<actor::OpenUrlToolRequest>(
-            actor_surface_handle, parsed_url, *new_tab);
+            actor_surface_handle, parsed_url,
+            *new_tab ? actor::OpenUrlToolRequest::TargetTab::kNewForegroundTab
+                     : actor::OpenUrlToolRequest::TargetTab::kExistingTab);
       },
       std::move(callback));
 }
@@ -947,8 +1051,10 @@ void ToolController::ContinueOpenUrlAfterLookalikeCheck(
   PerformActionOnTrackedContents(
       [&target_url, new_tab](actor::ActorSurfaceHandle actor_surface_handle)
           -> std::unique_ptr<actor::ToolRequest> {
-        return std::make_unique<actor::OpenUrlToolRequest>(actor_surface_handle,
-                                                           target_url, new_tab);
+        return std::make_unique<actor::OpenUrlToolRequest>(
+            actor_surface_handle, target_url,
+            new_tab ? actor::OpenUrlToolRequest::TargetTab::kNewForegroundTab
+                    : actor::OpenUrlToolRequest::TargetTab::kExistingTab);
       },
       std::move(callback));
 }
@@ -968,8 +1074,10 @@ void ToolController::PauseVideo(ToolResponseCallback callback) {
   PerformActionOnTrackedContents(
       [](actor::ActorSurfaceHandle actor_surface_handle)
           -> std::unique_ptr<actor::ToolRequest> {
+        // TTC acts on the user's behalf, so use kUI (same as global media
+        // controls).
         return std::make_unique<actor::PauseMediaToolRequest>(
-            actor_surface_handle);
+            actor_surface_handle, content::MediaSession::SuspendType::kUI);
       },
       std::move(callback));
 }
@@ -998,8 +1106,11 @@ void ToolController::PlayVideo(ToolResponseCallback callback) {
   PerformActionOnTrackedContents(
       [](actor::ActorSurfaceHandle actor_surface_handle)
           -> std::unique_ptr<actor::ToolRequest> {
+        // TTC acts on the user's behalf, so use kUI (same as global media
+        // controls). This lets play_video resume media the user paused
+        // themselves.
         return std::make_unique<actor::PlayMediaToolRequest>(
-            actor_surface_handle);
+            actor_surface_handle, content::MediaSession::SuspendType::kUI);
       },
       std::move(callback));
 }
@@ -1255,6 +1366,11 @@ void ToolController::TranslatePage(const base::DictValue& arguments,
             actor_surface_handle, *target_language);
       },
       std::move(callback));
+}
+
+void ToolController::UndoCloseTab(ToolResponseCallback callback) {
+  PerformAction(std::make_unique<actor::UndoCloseTabToolRequest>(),
+                std::move(callback));
 }
 
 void ToolController::PerformActionOnTrackedContents(

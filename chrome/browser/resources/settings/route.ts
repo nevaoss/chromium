@@ -200,7 +200,9 @@ function addSharedPeopleRoutes(r: Partial<SettingsRoutes>, parent: Route) {
   r.SIGN_OUT.isNavigableDialog = true;
   r.IMPORT_DATA = parent.createChild('/importData');
   r.IMPORT_DATA.isNavigableDialog = true;
-  r.MANAGE_PROFILE = parent.createChild('/manageProfile');
+  if (!loadTimeData.getBoolean('replaceManageProfileWithDialog')) {
+    r.MANAGE_PROFILE = parent.createChild('/manageProfile');
+  }
   // </if>
 
   r.SYNC = parent.createChild('/syncSetup');
@@ -333,7 +335,7 @@ function createRoutes(): SettingsRoutes {
     r.TRAVEL = r.AUTOFILL.createChild('/travel', 'settings20:travel');
     if (loadTimeData.getBoolean('offersAndLoyaltyCardsSettingsEnabled')) {
       r.OFFERS_AND_LOYALTY_CARDS = r.AUTOFILL.createChild(
-          '/offersAndLoyaltyCards', 'settings20:loyalty-programs');
+          '/dealsAndRewards', 'settings20:loyalty-programs');
     }
     if (loadTimeData.getBoolean('shoppingIntegrationEnabled')) {
       r.SHOPPING =

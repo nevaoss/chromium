@@ -679,8 +679,6 @@ const Metric kAllocatorDumpNamesForMetrics[] = {
      EmitTo::kSizeInUkmAndUma, &Memory_Experimental::SetSqlite},
     {"sync", "Sync", MetricSize::kLarge, kEffectiveSize,
      EmitTo::kSizeInUkmAndUma, &Memory_Experimental::SetSync},
-    {"tab_restore", "TabRestore", MetricSize::kSmall, kEffectiveSize,
-     EmitTo::kSizeInUkmAndUma, &Memory_Experimental::SetTabRestore},
     {"ui", "UI", MetricSize::kSmall, kEffectiveSize, EmitTo::kSizeInUkmAndUma,
      &Memory_Experimental::SetUI},
     {"v8", "V8", MetricSize::kLarge, kEffectiveSize, EmitTo::kSizeInUkmAndUma,
@@ -1515,7 +1513,6 @@ void ProcessMemoryMetricsEmitter::ReceivedMemoryDump(
   uint32_t renderer_private_footprint_visible_or_higher_total_kb = 0;
 #endif  // BUILDFLAG(IS_ANDROID)
   uint32_t renderer_private_footprint_total_kb = 0;
-  uint32_t renderer_malloc_total_kb = 0;
   uint32_t renderer_blink_gc_total_kb = 0;
   uint32_t renderer_blink_gc_fragmentation_total_kb = 0;
   uint32_t shared_footprint_total_kb = 0;
@@ -1630,10 +1627,6 @@ void ProcessMemoryMetricsEmitter::ReceivedMemoryDump(
             single_page_info = &process_info->page_infos[0];
           }
         }
-
-        // Sum malloc memory from all renderers.
-        renderer_malloc_total_kb +=
-            pmd.GetMetric("malloc", "effective_size").value_or(0) / kKiB;
 
         // Sum Blink memory from all renderers.
         const uint64_t blink_gc_bytes =
@@ -1767,8 +1760,6 @@ void ProcessMemoryMetricsEmitter::ReceivedMemoryDump(
 #endif  // BUILDFLAG(IS_ANDROID)
     UMA_HISTOGRAM_MEMORY_LARGE_MB("Memory.Total.RendererPrivateMemoryFootprint",
                                   renderer_private_footprint_total_kb / kKiB);
-    UMA_HISTOGRAM_MEMORY_LARGE_MB("Memory.Total.RendererMalloc",
-                                  renderer_malloc_total_kb / kKiB);
     UMA_HISTOGRAM_MEMORY_LARGE_MB("Memory.Total.RendererBlinkGC",
                                   renderer_blink_gc_total_kb / kKiB);
     UMA_HISTOGRAM_MEMORY_LARGE_MB(

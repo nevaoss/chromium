@@ -4,24 +4,21 @@
 
 #import "ios/chrome/browser/tab_switcher/ui_bundled/tab_grid/tab_groups/tab_groups_panel_coordinator.h"
 
-#import "base/functional/callback_helpers.h"
-#import "base/memory/weak_ptr.h"
+#import "base/check_op.h"
 #import "base/strings/sys_string_conversions.h"
-#import "components/collaboration/public/collaboration_flow_entry_point.h"
-#import "components/collaboration/public/collaboration_flow_type.h"
-#import "components/collaboration/public/collaboration_service.h"
 #import "components/prefs/pref_service.h"
 #import "components/saved_tab_groups/public/tab_group_sync_service.h"
 #import "ios/chrome/browser/collaboration/model/collaboration_service_factory.h"
-#import "ios/chrome/browser/collaboration/model/ios_collaboration_controller_delegate.h"
 #import "ios/chrome/browser/collaboration/model/messaging/messaging_backend_service_factory.h"
 #import "ios/chrome/browser/data_sharing/model/data_sharing_service_factory.h"
 #import "ios/chrome/browser/favicon/model/ios_chrome_favicon_loader_factory.h"
 #import "ios/chrome/browser/policy/model/policy_util.h"
 #import "ios/chrome/browser/saved_tab_groups/coordinator/face_pile_configuration.h"
 #import "ios/chrome/browser/saved_tab_groups/coordinator/face_pile_coordinator.h"
+#import "ios/chrome/browser/saved_tab_groups/coordinator/tab_group_removal_coordinator.h"
 #import "ios/chrome/browser/saved_tab_groups/model/ios_tab_group_action_context.h"
 #import "ios/chrome/browser/saved_tab_groups/model/tab_group_sync_service_factory.h"
+#import "ios/chrome/browser/saved_tab_groups/ui/tab_group_removal_type.h"
 #import "ios/chrome/browser/share_kit/model/share_kit_service_factory.h"
 #import "ios/chrome/browser/shared/model/browser/browser.h"
 #import "ios/chrome/browser/shared/model/browser/browser_list_factory.h"
@@ -32,19 +29,14 @@
 #import "ios/chrome/browser/shared/public/commands/tab_groups_commands.h"
 #import "ios/chrome/browser/tab_switcher/ui_bundled/tab_grid/grid/disabled_grid_view_controller.h"
 #import "ios/chrome/browser/tab_switcher/ui_bundled/tab_grid/grid/grid_container_view_controller.h"
+#import "ios/chrome/browser/tab_switcher/ui_bundled/tab_grid/tab_groups/tab_groups_panel_item.h"
 #import "ios/chrome/browser/tab_switcher/ui_bundled/tab_grid/tab_groups/tab_groups_panel_mediator.h"
 #import "ios/chrome/browser/tab_switcher/ui_bundled/tab_grid/tab_groups/tab_groups_panel_mediator_delegate.h"
+#import "ios/chrome/browser/tab_switcher/ui_bundled/tab_grid/tab_groups/tab_groups_panel_removal_commands.h"
 #import "ios/chrome/browser/tab_switcher/ui_bundled/tab_grid/tab_groups/tab_groups_panel_view_controller.h"
-#import "ios/chrome/browser/tab_switcher/ui_bundled/tab_group_action_type.h"
-#import "ios/chrome/browser/tab_switcher/ui_bundled/tab_group_confirmation_coordinator.h"
 
 using collaboration::CollaborationServiceFactory;
-using collaboration::FlowType;
-using collaboration::IOSCollaborationControllerDelegate;
 using collaboration::messaging::MessagingBackendServiceFactory;
-using ResultCallback =
-    collaboration::CollaborationControllerDelegate::ResultCallback;
-using collaboration::CollaborationControllerDelegate;
 
 namespace {
 
@@ -53,12 +45,8 @@ constexpr CGFloat kFacePileAvatarSize = 24;
 
 }  // namespace
 
-@interface TabGroupsPanelCoordinator () <TabGroupsPanelMediatorDelegate>
-
-// Callback invoked upon confirming leaving or deleting a shared group.
-@property(nonatomic, copy) void (^leaveOrDeleteCompletion)
-    (CollaborationControllerDelegate::Outcome);
-
+@interface TabGroupsPanelCoordinator () <TabGroupsPanelRemovalCommands,
+                                         TabGroupsPanelMediatorDelegate>
 @end
 
 @implementation TabGroupsPanelCoordinator {
@@ -68,7 +56,7 @@ constexpr CGFloat kFacePileAvatarSize = 24;
   __weak id<DisabledGridViewControllerDelegate> _disabledViewControllerDelegate;
   // The coordinator to handle the confirmation dialog for the action taken for
   // a tab group.
-  TabGroupConfirmationCoordinator* _tabGroupConfirmationCoordinator;
+  TabGroupRemovalCoordinator* _tabGroupRemovalCoordinator;
   // Cache of FacePileCoordinators, keyed by group ID.
   NSMutableDictionary<NSString*, FacePileCoordinator*>* _facePileCoordinators;
 }
@@ -146,17 +134,14 @@ constexpr CGFloat kFacePileAvatarSize = 24;
   _mediator.consumer = _gridViewController;
   _mediator.delegate = self;
   _gridViewController.mutator = _mediator;
+  _gridViewController.tabGroupsPanelRemovalHandler = self;
   _gridViewController.itemDataSource = _mediator;
 }
 
 - (void)stop {
   [super stop];
 
-  [self clearLeaveOrDeleteCompletion];
-  if (_tabGroupConfirmationCoordinator) {
-    [_tabGroupConfirmationCoordinator stop];
-    _tabGroupConfirmationCoordinator = nil;
-  }
+  [self stopTabGroupRemovalCoordinator];
 
   for (FacePileCoordinator* coordinator in _facePileCoordinators.allValues) {
     [coordinator stop];
@@ -178,11 +163,31 @@ constexpr CGFloat kFacePileAvatarSize = 24;
 }
 
 - (void)stopChildCoordinators {
-  if (_tabGroupConfirmationCoordinator) {
-    [_tabGroupConfirmationCoordinator stop];
-    _tabGroupConfirmationCoordinator = nil;
-  }
+  [self stopTabGroupRemovalCoordinator];
   [_gridViewController dismissModals];
+}
+
+#pragma mark - TabGroupsPanelRemovalCommands
+
+- (void)requestTabGroupRemoval:(TabGroupRemovalType)removalType
+                          item:(TabGroupsPanelItem*)item
+                    sourceView:(UIView*)sourceView {
+  // The panel lists saved groups, which may not be open in any window. Ungroup
+  // keeps a group's tabs open without the group, so it only applies to groups
+  // open locally and is never offered here.
+  CHECK_NE(removalType, TabGroupRemovalType::kUngroup);
+  [self stopTabGroupRemovalCoordinator];
+  _tabGroupRemovalCoordinator = [[TabGroupRemovalCoordinator alloc]
+      initWithBaseViewController:self.baseViewController
+                         browser:self.browser
+                     removalType:removalType
+                         groupID:item.savedTabGroupID
+                      sourceView:sourceView];
+  __weak TabGroupsPanelCoordinator* weakSelf = self;
+  _tabGroupRemovalCoordinator.completion = ^(BOOL confirmed) {
+    [weakSelf stopTabGroupRemovalCoordinator];
+  };
+  [_tabGroupRemovalCoordinator start];
 }
 
 #pragma mark - TabGroupsPanelMediatorDelegate
@@ -194,80 +199,6 @@ constexpr CGFloat kFacePileAvatarSize = 24;
   tabGroupSyncService->OpenTabGroup(
       syncID,
       std::make_unique<tab_groups::IOSTabGroupActionContext>(self.browser));
-}
-
-- (void)tabGroupsPanelMediator:(TabGroupsPanelMediator*)tabGroupsPanelMediator
-    showDeleteGroupConfirmationWithSyncID:(const base::Uuid)syncID
-                               sourceView:(UIView*)sourceView {
-  _tabGroupConfirmationCoordinator = [[TabGroupConfirmationCoordinator alloc]
-      initWithBaseViewController:self.baseViewController
-                         browser:self.browser
-                      actionType:TabGroupActionType::kDeleteTabGroup
-                      sourceView:sourceView];
-  __weak TabGroupsPanelCoordinator* weakSelf = self;
-  _tabGroupConfirmationCoordinator.primaryAction = ^{
-    [weakSelf deleteSyncedTabGroup:syncID];
-  };
-
-  [_tabGroupConfirmationCoordinator start];
-}
-
-- (void)tabGroupsPanelMediator:(TabGroupsPanelMediator*)tabGroupsPanelMediator
-    startLeaveOrDeleteSharedGroupWithSyncID:(const base::Uuid)syncID
-                                 groupTitle:(NSString*)groupTitle
-                                  forAction:(TabGroupActionType)actionType
-                                 sourceView:(UIView*)sourceView {
-  __weak __typeof(self) weakSelf = self;
-  base::OnceCallback<void(ResultCallback)> completionCallback =
-      base::BindOnce(^(ResultCallback resultCallback) {
-        TabGroupsPanelCoordinator* strongSelf = weakSelf;
-        if (!strongSelf) {
-          std::move(resultCallback)
-              .Run(CollaborationControllerDelegate::Outcome::kCancel);
-          return;
-        }
-        auto completionBlock = base::CallbackToBlock(std::move(resultCallback));
-        strongSelf.leaveOrDeleteCompletion =
-            ^(CollaborationControllerDelegate::Outcome outcome) {
-              completionBlock(outcome);
-            };
-
-        switch (actionType) {
-          case TabGroupActionType::kLeaveSharedTabGroup:
-          case TabGroupActionType::kDeleteSharedTabGroup:
-            [strongSelf
-                showLeaveOrDeleteSharedGroupConfirmationWithActionType:
-                    actionType
-                                                            groupTitle:
-                                                                groupTitle
-                                                            sourceView:
-                                                                sourceView];
-            break;
-          case TabGroupActionType::kUngroupTabGroup:
-          case TabGroupActionType::kDeleteTabGroup:
-            NOTREACHED();
-        }
-      });
-
-  Browser* browser = self.browser;
-  collaboration::CollaborationService* collaborationService =
-      collaboration::CollaborationServiceFactory::GetForProfile(
-          browser->GetProfile());
-  if (!collaborationService) {
-    return;
-  }
-
-  std::unique_ptr<IOSCollaborationControllerDelegate> delegate =
-      std::make_unique<IOSCollaborationControllerDelegate>(
-          browser,
-          CreateControllerDelegateParamsFromProfile(
-              self.profile, self.baseViewController, FlowType::kLeaveOrDelete));
-  delegate->SetLeaveOrDeleteConfirmationCallback(std::move(completionCallback));
-
-  collaboration::CollaborationServiceLeaveOrDeleteEntryPoint entryPoint =
-      collaboration::CollaborationServiceLeaveOrDeleteEntryPoint::kUnknown;
-  collaborationService->StartLeaveOrDeleteFlow(std::move(delegate), syncID,
-                                               entryPoint);
 }
 
 - (id<FacePileProviding>)facePileProviderForGroupID:
@@ -291,54 +222,10 @@ constexpr CGFloat kFacePileAvatarSize = 24;
 
 #pragma mark - Private
 
-// Displays a confirmation dialog anchoring to `sourceView` on iPad or at the
-// bottom on iPhone to confirm that the shared group is going to be leaved or
-// deleted.
-- (void)
-    showLeaveOrDeleteSharedGroupConfirmationWithActionType:
-        (TabGroupActionType)actionType
-                                                groupTitle:(NSString*)groupTitle
-                                                sourceView:(UIView*)sourceView {
-  _tabGroupConfirmationCoordinator = [[TabGroupConfirmationCoordinator alloc]
-      initWithBaseViewController:self.baseViewController
-                         browser:self.browser
-                      actionType:actionType
-                      sourceView:sourceView];
-  _tabGroupConfirmationCoordinator.tabGroupName = groupTitle;
-  __weak TabGroupsPanelCoordinator* weakSelf = self;
-  _tabGroupConfirmationCoordinator.primaryAction = ^{
-    [weakSelf runLeaveOrDeleteCompletion];
-  };
-  _tabGroupConfirmationCoordinator.dismissAction = ^{
-    [weakSelf clearLeaveOrDeleteCompletion];
-  };
-
-  [_tabGroupConfirmationCoordinator start];
-}
-
-// Deletes a synced tab group and dismisses the confirmation coordinator.
-- (void)deleteSyncedTabGroup:(const base::Uuid&)syncID {
-  [_mediator deleteSyncedTabGroup:syncID];
-  [_tabGroupConfirmationCoordinator stop];
-  _tabGroupConfirmationCoordinator = nil;
-}
-
-// Clears `leaveOrDeleteCompletion`. If not nil, calls it with `kCancel`.
-- (void)clearLeaveOrDeleteCompletion {
-  if (self.leaveOrDeleteCompletion) {
-    self.leaveOrDeleteCompletion(
-        CollaborationControllerDelegate::Outcome::kCancel);
-  }
-  self.leaveOrDeleteCompletion = nil;
-}
-
-// Runs `leaveOrDeleteCompletion`. If not nil, calls it with `kSuccess`.
-- (void)runLeaveOrDeleteCompletion {
-  if (self.leaveOrDeleteCompletion) {
-    self.leaveOrDeleteCompletion(
-        CollaborationControllerDelegate::Outcome::kSuccess);
-  }
-  self.leaveOrDeleteCompletion = nil;
+// Stops `_tabGroupRemovalCoordinator`.
+- (void)stopTabGroupRemovalCoordinator {
+  [_tabGroupRemovalCoordinator stop];
+  _tabGroupRemovalCoordinator = nil;
 }
 
 @end

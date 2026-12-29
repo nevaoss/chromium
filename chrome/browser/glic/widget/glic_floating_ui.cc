@@ -14,6 +14,7 @@
 #include "chrome/browser/glic/common/panel_focus_dependent_hotkey_manager.h"
 #include "chrome/browser/glic/common/panel_visibility_dependent_hotkey_manager.h"
 #include "chrome/browser/glic/glic_profile_manager.h"
+#include "chrome/browser/glic/host/host.h"
 #include "chrome/browser/glic/public/features.h"
 #include "chrome/browser/glic/service/glic_instance_helper.h"
 #include "chrome/browser/glic/service/metrics/glic_instance_metrics.h"
@@ -159,10 +160,12 @@ void GlicFloatingUi::CreateAndSetupWidget(gfx::Rect initial_bounds) {
   glic_view->ConfigureLoadingPlaceholder(
       GlicLoadingPlaceholderView::Mode::kFloating,
       base::BindRepeating(&GlicFloatingUi::ClosePanel,
-                          weak_ptr_factory_.GetWeakPtr()));
+                          weak_ptr_factory_.GetWeakPtr()),
+      base::BindRepeating(&Host::OnPanelUserInteraction,
+                          delegate_->host().GetWeakPtr()));
   glic_view->SetShowingLoadingPlaceholder(
       delegate_->host().IsShowingNativeLoading());
-  glic_view->SetWebContents(delegate_->host().webui_contents());
+  glic_view->SetWebContents(delegate_->host().active_web_contents());
   glic_delegate_ =
       GlicWidget::CreateWidgetDelegate(std::move(glic_view), user_resizable_);
   glic_delegate_->SetAccessibleTitle(
@@ -430,7 +433,7 @@ void GlicFloatingUi::ContentsCreated() {
   if (auto* glic_view = GetGlicView()) {
     glic_view->SetShowingLoadingPlaceholder(
         delegate_->host().IsShowingNativeLoading());
-    glic_view->SetWebContents(delegate_->host().webui_contents());
+    glic_view->SetWebContents(delegate_->host().active_web_contents());
   }
   delegate_->host().AttachModalDialogManagerDelegate(
       scoped_modal_dialog_delegate_);
@@ -451,7 +454,7 @@ void GlicFloatingUi::Focus() {
     return;
   }
   GetGlicWidget()->Activate();
-  if (auto* web_contents = delegate_->host().webui_contents();
+  if (auto* web_contents = delegate_->host().active_web_contents();
       web_contents && !delegate_->host().IsShowingNativeLoading()) {
     web_contents->Focus();
   } else if (auto* glic_view = GetGlicView()) {

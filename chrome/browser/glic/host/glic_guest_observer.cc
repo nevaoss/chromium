@@ -7,15 +7,15 @@
 #include <tuple>
 
 #include "base/feature_list.h"
+#include "base/functional/bind.h"
 #include "base/logging.h"
 #include "base/memory/ptr_util.h"
 #include "base/metrics/histogram_functions.h"
 #include "build/build_config.h"
 #include "chrome/browser/glic/host/glic_theme_util.h"
+#include "chrome/browser/glic/host/glic_web_contents_manager.h"
 #include "chrome/browser/glic/host/guest_util.h"
-#include "chrome/browser/glic/public/glic_keyed_service.h"
 #include "chrome/browser/profiles/profile.h"
-#include "components/guest_view/browser/guest_view_base.h"
 #include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/render_widget_host_view.h"
@@ -56,14 +56,6 @@ GlicGuestObserver::Metrics::~Metrics() = default;
 
 void GlicGuestObserver::Metrics::DidFinishNavigation(
     content::NavigationHandle* navigation_handle) {
-  Profile* profile =
-      navigation_handle && navigation_handle->GetWebContents()
-          ? Profile::FromBrowserContext(
-                navigation_handle->GetWebContents()->GetBrowserContext())
-          : nullptr;
-  if (!GlicKeyedService::IsNoWebviewEnabled(profile)) {
-    return;
-  }
   if (navigation_handle->IsInPrimaryMainFrame() &&
       navigation_handle->HasCommitted() &&
       !navigation_handle->IsSameDocument() &&
@@ -74,15 +66,7 @@ void GlicGuestObserver::Metrics::DidFinishNavigation(
   }
 }
 
-void GlicGuestObserver::Metrics::DocumentOnLoadCompletedInPrimaryMainFrame(
-    content::WebContents* web_contents) {
-  Profile* profile =
-      web_contents
-          ? Profile::FromBrowserContext(web_contents->GetBrowserContext())
-          : nullptr;
-  if (!GlicKeyedService::IsNoWebviewEnabled(profile)) {
-    return;
-  }
+void GlicGuestObserver::Metrics::DocumentOnLoadCompletedInPrimaryMainFrame() {
   if (!navigation_commit_time_.is_null() && !has_recorded_load_complete_) {
     has_recorded_load_complete_ = true;
     base::UmaHistogramTimes("Glic.Contents.LoadCompleteTime",
@@ -127,7 +111,11 @@ GlicGuestObserver::GlicGuestObserver(content::WebContents& web_contents,
                                      GlicWebContentsManager& contents_manager)
     : content::WebContentsObserver(&web_contents),
       content::WebContentsUserData<GlicGuestObserver>(web_contents),
-      contents_manager_(contents_manager) {
+      contents_manager_(contents_manager),
+      contents_manager_destroyed_subscription_(
+          contents_manager.AddWillDestroyCallback(
+              base::BindOnce(&GlicGuestObserver::OnContentsManagerDestroyed,
+                             base::Unretained(this)))) {
   MaybeUpdateTopLevelScreenInfo();
 }
 
@@ -172,7 +160,7 @@ void GlicGuestObserver::DidFinishNavigation(
 }
 
 void GlicGuestObserver::DocumentOnLoadCompletedInPrimaryMainFrame() {
-  metrics_.DocumentOnLoadCompletedInPrimaryMainFrame(web_contents());
+  metrics_.DocumentOnLoadCompletedInPrimaryMainFrame();
 }
 
 void GlicGuestObserver::MaybeEnableMojoJsBindings(
@@ -212,12 +200,8 @@ void GlicGuestObserver::MaybeUpdateTopLevelScreenInfo() {
       !base::FeatureList::IsEnabled(kGlicUpdateHiddenScreenInfo)) {
     return;
   }
-  content::WebContents* top =
-      GlicKeyedService::IsNoWebviewEnabled(web_contents()->GetBrowserContext())
-          ? web_contents()
-          : guest_view::GuestViewBase::GetTopLevelWebContents(web_contents());
-  if (!top || top->GetVisibility() != content::Visibility::HIDDEN ||
-      (!HasEmptyScreenInfo(top) && !HasEmptyScreenInfo(web_contents()))) {
+  if (web_contents()->GetVisibility() != content::Visibility::HIDDEN ||
+      !HasEmptyScreenInfo(web_contents())) {
     return;
   }
   // TODO(b/573268718): When kPopulateUnattachedAuraScreenInfo is disabled,
@@ -227,9 +211,17 @@ void GlicGuestObserver::MaybeUpdateTopLevelScreenInfo() {
   // warmup. Pulsing IncrementCapturerCount(stay_hidden=true) triggers
   // ShowWithVisibility(kHiddenButPainting) -> UpdateScreenInfo() ->
   // Hide() while keeping the WebContents hidden.
-  std::ignore = top->IncrementCapturerCount(gfx::Size(), /*stay_hidden=*/true,
-                                            /*stay_awake=*/false,
-                                            /*is_activity=*/false);
+  std::ignore = web_contents()->IncrementCapturerCount(gfx::Size(),
+                                                       /*stay_hidden=*/true,
+                                                       /*stay_awake=*/false,
+                                                       /*is_activity=*/false);
+}
+
+void GlicGuestObserver::OnContentsManagerDestroyed() {
+  if (web_contents()) {
+    web_contents()->RemoveUserData(UserDataKey());
+    // `this` is destroyed by RemoveUserData().
+  }
 }
 
 }  // namespace glic

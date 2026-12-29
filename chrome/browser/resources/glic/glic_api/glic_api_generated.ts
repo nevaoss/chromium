@@ -9,10 +9,11 @@
 import type {                        //
              AdditionalContextPart,  //
              ImageOriginAnnotations, //
-             InvocationPayload,      //
+             LegacyOrigin,           //
              Point,                  //
              Rect,                   //
              ResponseStopCause,      //
+             SerializedOrigin,       //
 } from './glic_api.js';
 
 export enum OpenSignInTabResult {
@@ -685,6 +686,18 @@ export enum SwitchAssistantResult {
   ERROR_INVALID_TARGET = 3,
 }
 
+// Reason why a conversation requires user attention.
+export enum ConversationAttentionReason {
+  // Unspecified or unknown attention reason.
+  UNKNOWN = 0,
+  // Waiting for user confirmation or plan approval (e.g., Start task card).
+  CONFIRMATION = 1,
+  // Waiting for user clarification or structured elicitation input.
+  CLARIFICATION = 2,
+  // Waiting for user authorization or sign-in.
+  AUTHORIZATION = 3,
+}
+
 // Describes the duration of the actions in the task.  This is used by the actor
 // to customize the task UI.
 export enum TaskDuration {
@@ -895,6 +908,8 @@ export enum InvocationSource {
   HISTORY_PAGE_CRITICAL_ACTION_CHAT_LINKOUT = 51,
   // From the Context Hub Record Replay UI.
   CONTEXT_HUB_RECORD_REPLAY = 52,
+  // Invoked when a tab is added to an actor task.
+  ACTOR_TASK_TAB_ADDED = 53,
 }
 
 // Target for actuation.
@@ -1537,7 +1552,7 @@ export declare interface AdditionalContext {
   // relationship persists as tab contents change.
   tabId?: string;
   // Origin of the frame where the data came from (if it came from a frame).
-  origin?: string;
+  origin?: LegacyOrigin;
   // url of the frame where the data came from (if it came from a frame).
   frameUrl?: string;
   // The parts of the context.
@@ -1596,7 +1611,7 @@ export declare interface WebPageData {
 // Text information about a web document.
 export declare interface DocumentData {
   // Origin of the document.
-  origin: string;
+  origin: LegacyOrigin;
   // The innerText of the document at its current state.
   // Currently includes embedded same-origin iframes.
   innerText?: string;
@@ -1607,7 +1622,7 @@ export declare interface DocumentData {
 // Information about a PDF document.
 export declare interface PdfDocumentData {
   // Origin of the PDF document. This may not match the origin of the tab.
-  origin: string;
+  origin: LegacyOrigin;
   // Raw PDF bytes.
   pdfData?: ReadableStream<Uint8Array>;
   // Whether the the PDF size exceeds the requested limit. If true, pdf data is
@@ -1727,7 +1742,7 @@ export declare interface ImageInfo {
   // Caption of the image if available.
   caption?: string;
   // Security origin of the image resource.
-  sourceOrigin?: string;
+  sourceOrigin?: SerializedOrigin;
   // Source URL of the image.
   url: string;
   // The image encoding format represented as a MIME type (e.g., image/jpeg).
@@ -1764,6 +1779,8 @@ export declare interface DriveFileSelection {
   // Optional resource key required alongside `id` to access link-shared Drive
   // files.
   resourceKey?: string;
+  // Optional duration of a video file in seconds, when reported by Drive.
+  videoDurationSec?: number;
 }
 
 // Options for showing the Drive picker.
@@ -1786,6 +1803,11 @@ export declare interface SwitchAssistantOptions {
 export declare interface SwitchAssistantResponse {
   // The result of attempting to switch the active assistant provider.
   result: SwitchAssistantResult;
+}
+
+// Details for a conversation that requires user attention.
+export declare interface ConversationNeedsAttention {
+  reason?: ConversationAttentionReason;
 }
 
 // Contains information about the task.
@@ -1818,7 +1840,7 @@ export declare interface Credential {
   // formatted for display.
   sourceSiteOrApp: string;
   // The origin for which this credential was requested.
-  requestOrigin?: string;
+  requestOrigin?: LegacyOrigin;
   // The login method for this credential.
   type?: CredentialType;
 }
@@ -1957,6 +1979,14 @@ export declare interface ScrollToSelector {
   node?: ScrollToNodeSelector;
 }
 
+// Union representing source-specific payloads.
+export declare interface InvocationPayload {
+  universalCart?: UniversalCartPayload;
+  skillsPayload?: SkillsPayload;
+  experimentalTriggering?: ExperimentalTriggeringPayload;
+  captureRegion?: CaptureRegionPayload;
+}
+
 // A region captured by the user from a document in a tab.
 //
 // This is a union of different possible region shapes. Currently only
@@ -1999,4 +2029,22 @@ export declare interface DrivePickerResult {
   files?: DriveFileSelection[];
   // The reason the picker could not be shown or failed.
   errorReason?: DrivePickerErrorReason;
+}
+
+// Live status of a Glic conversation.
+//
+// This is a union, only one arm is active. More arms may be added in future
+// versions.
+export declare interface ConversationStatus {
+  // No active turn or pending user action (initial, history-loaded, cancelled,
+  // or locally dismissed).
+  idle?: {};
+  // Model is actively working / streaming a response.
+  responding?: {};
+  // Conversation is blocked awaiting user input or confirmation.
+  needsAttention?: ConversationNeedsAttention;
+  // Turn completed with a response ready for the user.
+  responseReady?: {};
+  // Turn failed with an error.
+  error?: {};
 }

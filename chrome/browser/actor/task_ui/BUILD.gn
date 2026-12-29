@@ -19,54 +19,8 @@ source_set("task_ui") {
   ]
   public_deps = [
     "//base",
-    "//chrome/browser/actor",
+    "//components/actor/core:actor_surface",
     "//components/actor/core:task_id",
-  ]
-}
-
-# Not testonly: --actor-task-ui-fake-scenario wires the fake into non-official
-# builds for local UI development without a server.
-source_set("fake_task_ui_model") {
-  visibility = [
-    ":*",
-    "//chrome/browser/actor:*",
-  ]
-  sources = [
-    "fake_actor_task_ui_model.cc",
-    "fake_actor_task_ui_model.h",
-  ]
-  public_deps = [
-    ":task_ui",
-    "//base",
-  ]
-}
-
-# Not testonly: --actor-task-ui-fake-scenario wires scripted scenarios into
-# non-official builds for local UI development without a server.
-source_set("scripted_task_ui_model") {
-  visibility = [
-    ":*",
-    "//chrome/browser/actor:*",
-  ]
-  sources = [
-    "scripted_actor_task_ui_model.cc",
-    "scripted_actor_task_ui_model.h",
-  ]
-  public_deps = [
-    ":fake_task_ui_model",
-    ":task_ui",
-    "//base",
-  ]
-}
-
-# Forwarding target for tests outside //chrome/browser/actor:* so they can use
-# FakeActorTaskUiModel and ScriptedActorTaskUiModel without widening visibility
-# on the non-testonly targets.
-group("test_support") {
-  testonly = true
-  public_deps = [
-    ":fake_task_ui_model",
-    ":scripted_task_ui_model",
   ]
 }
 
@@ -90,27 +44,29 @@ source_set("impl") {
   ]
   deps = [
     "//chrome/browser/actor",
+    "//chrome/browser/tab_list",
+    "//chrome/browser/ui/browser_window",
     "//components/actor/core",
+    "//components/tabs:public",
+    "//ui/base",
   ]
 }
 
 source_set("unit_tests") {
   testonly = true
-  sources = [
-    "actor_task_ui_model_impl_unittest.cc",
-    "fake_actor_task_ui_model_unittest.cc",
-    "scripted_actor_task_ui_model_unittest.cc",
-  ]
+  sources = [ "actor_task_ui_model_impl_unittest.cc" ]
   deps = [
-    ":fake_task_ui_model",
     ":impl",
-    ":scripted_task_ui_model",
     ":task_ui",
     "//base",
     "//base/test:test_support",
     "//chrome/browser/actor",
+    "//chrome/browser/actor:impl_test_support",
     "//chrome/browser/actor:test_support",
     "//chrome/browser/profiles:profile",
+    "//chrome/browser/tab_list",
+    "//chrome/browser/tab_list:test_support",
+    "//chrome/browser/ui/browser_window/test:test_support",
     "//chrome/common",
     "//chrome/test:test_support",
     "//components/actor/core",
@@ -120,5 +76,7 @@ source_set("unit_tests") {
     "//content/test:test_support",
     "//testing/gmock",
     "//testing/gtest",
+    "//ui/base:test_support",
+    "//ui/base/unowned_user_data",
   ]
 }

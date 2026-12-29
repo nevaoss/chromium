@@ -132,6 +132,7 @@
   _tabContextMenuHelper = [[TabContextMenuHelper alloc]
              initWithProfile:self.profile
       tabContextMenuDelegate:self.tabContextMenuDelegate];
+  _tabContextMenuHelper.tabGroupRemovalHandler = self;
 
   if (_incognitoEnabled) {
     self.gridViewController = [self createGridViewController];

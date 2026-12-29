@@ -26,6 +26,7 @@
 #import "ios/chrome/browser/drag_and_drop/model/drag_item_util.h"
 #import "ios/chrome/browser/favicon/model/favicon_service_factory.h"
 #import "ios/chrome/browser/history/model/history_service_factory.h"
+#import "ios/chrome/browser/saved_tab_groups/model/ios_tab_group_sync_test_utils.h"
 #import "ios/chrome/browser/saved_tab_groups/model/tab_group_sync_service_factory.h"
 #import "ios/chrome/browser/saved_tab_groups/ui/tab_group_utils.h"
 #import "ios/chrome/browser/shared/model/browser/browser_list.h"
@@ -1094,50 +1095,6 @@ TEST_F(TabStripMediatorTest, AddTabInGroupOutsideOfGroup) {
   EXPECT_EQ(nullptr, web_state_list_->GetGroupOfWebStateAt(3));
 }
 
-// Tests that ungrouping tabs in a group works.
-TEST_F(TabStripMediatorTest, UngroupTabs) {
-  AddWebState();
-  AddWebState();
-  const TabGroup* group =
-      web_state_list_->CreateGroup({0, 1}, {}, TabGroupId::GenerateNew());
-  TabGroupItem* groupItem = [[TabGroupItem alloc] initWithTabGroup:group];
-
-  InitializeMediator();
-
-  ASSERT_EQ(1, web_state_list_->active_index());
-  ASSERT_EQ(2, web_state_list_->count());
-  ASSERT_TRUE(web_state_list_->ContainsGroup(group));
-
-  [mediator_ ungroupGroup:groupItem];
-
-  // Check model is updated.
-  EXPECT_EQ(1, web_state_list_->active_index());
-  EXPECT_EQ(2, web_state_list_->count());
-  EXPECT_FALSE(web_state_list_->ContainsGroup(group));
-}
-
-// Tests that deleting a group works.
-TEST_F(TabStripMediatorTest, DeleteGroup) {
-  AddWebState();
-  AddWebState();
-  const TabGroup* group =
-      web_state_list_->CreateGroup({0, 1}, {}, TabGroupId::GenerateNew());
-  TabGroupItem* groupItem = [[TabGroupItem alloc] initWithTabGroup:group];
-
-  InitializeMediator();
-
-  ASSERT_EQ(1, web_state_list_->active_index());
-  ASSERT_EQ(2, web_state_list_->count());
-  ASSERT_TRUE(web_state_list_->ContainsGroup(group));
-
-  [mediator_ deleteGroup:groupItem];
-
-  // Check model is updated.
-  EXPECT_EQ(WebStateList::kInvalidIndex, web_state_list_->active_index());
-  EXPECT_EQ(0, web_state_list_->count());
-  EXPECT_FALSE(web_state_list_->ContainsGroup(group));
-}
-
 // Tests that closing a group works.
 TEST_F(TabStripMediatorTest, CloseGroup) {
   AddWebState();
@@ -1754,6 +1711,58 @@ TEST_F(TabStripMediatorTest, CancelTabMoveDifferentBrowser) {
   EXPECT_EQ(visual_data,
             other_web_state_list->GetGroupOfWebStateAt(3)->visual_data());
   EXPECT_EQ(web_state, other_web_state_list->GetWebStateAt(3));
+}
+
+// Tests that cancelling a tab move with an in-flight pending navigation syncs
+// the committed URL and title rather than the pending URL.
+TEST_F(TabStripMediatorTest,
+       CancelTabMovePendingNavigationUsesCommittedURLAndTitle) {
+  WebStateList* web_state_list = browser_->GetWebStateList();
+  CloseAllWebStates(*web_state_list, WebStateList::ClosingReason::kDefault);
+  WebStateListBuilderFromDescription builder(web_state_list);
+  ASSERT_TRUE(builder.BuildWebStateListFromDescription("| a* b c ",
+                                                       browser_->GetProfile()));
+
+  const GURL committed_url("https://committed.example/");
+  const std::u16string committed_title = u"Committed Title";
+  web::FakeWebState* web_state =
+      static_cast<web::FakeWebState*>(web_state_list->GetWebStateAt(1));
+  web::WebStateID web_state_id = web_state->GetUniqueIdentifier();
+  tab_groups::utils::ConfigurePendingNavigation(
+      web_state, committed_url, committed_title,
+      GURL("https://pending.example/"), u"pending.example");
+
+  InitializeMediator();
+
+  tab_groups::TabGroupVisualData visual_data{
+      u"My title", tab_groups::TabGroupColorId::kCyan};
+  const base::Uuid saved_id = base::Uuid::GenerateRandomV4();
+  const tab_groups::TabGroupId local_id = tab_groups::TabGroupId::GenerateNew();
+
+  SavedTabGroup saved_group = TestSavedGroup(saved_id);
+  SavedTabGroupTab saved_tab = CreateSavedTab(saved_id);
+  saved_group.saved_tabs().push_back(saved_tab);
+
+  EXPECT_CALL(*tab_group_sync_service_, GetGroup(saved_id))
+      .WillOnce(Return(saved_group));
+  EXPECT_CALL(*tab_group_sync_service_,
+              UpdateLocalTabGroupMapping(saved_id, local_id, _))
+      .Times(1);
+  EXPECT_CALL(*tab_group_sync_service_,
+              UpdateLocalTabId(local_id, saved_tab.saved_tab_guid(),
+                               web_state_id.identifier()))
+      .Times(1);
+  EXPECT_CALL(*tab_group_sync_service_,
+              NavigateTab(local_id, web_state_id.identifier(),
+                          Eq(committed_url), Eq(committed_title)))
+      .Times(1);
+
+  [mediator_ cancelMoveForTab:web_state_id
+                originBrowser:browser_.get()
+                  originIndex:2
+                   visualData:visual_data
+                 localGroupID:local_id
+                      savedID:saved_id];
 }
 
 // Tests that the group item in the tab strip has the notification dot in its

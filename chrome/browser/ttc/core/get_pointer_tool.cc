@@ -26,22 +26,32 @@ namespace ttc {
 
 namespace {
 
-// Returns the points that get_pointer's `response` tells the model about.
-std::vector<gfx::Point> GetPointsInResponse(const ToolResponse& response) {
+// The points that a response of get_pointer tells the model about.
+struct ResponsePoints {
   std::vector<gfx::Point> points;
+  // Whether they come from spoken words. The points of a response are all of
+  // one sort: where words were spoken, or where the pointer rested.
+  bool from_words = false;
+};
+
+ResponsePoints GetPointsInResponse(const ToolResponse& response) {
+  ResponsePoints result;
   const base::ListValue* list = response.GetResult().FindList("points");
   if (!list) {
-    return points;
+    return result;
   }
   for (const base::Value& value : *list) {
     const base::DictValue& point = value.GetDict();
+    if (point.FindStr("kind") == "word") {
+      result.from_words = true;
+    }
     const std::optional<int> x = point.FindInt("x");
     const std::optional<int> y = point.FindInt("y");
     if (x && y) {
-      points.emplace_back(*x, *y);
+      result.points.emplace_back(*x, *y);
     }
   }
-  return points;
+  return result;
 }
 
 GetPointerOutcome ToGetPointerOutcome(const ToolResponse& response) {
@@ -97,9 +107,15 @@ void RecordGetPointerResponse(SessionControllerImpl& session_controller,
   const GetPointerOutcome outcome = ToGetPointerOutcome(response);
   base::UmaHistogramEnumeration("Ttc.GetPointer.Outcome", outcome);
 
-  if (outcome == GetPointerOutcome::kOk) {
+  // The page is captured for the answer that the user is not pointing too, to
+  // see whether they have selected something, so its latency counts as well.
+  if (outcome == GetPointerOutcome::kOk ||
+      outcome == GetPointerOutcome::kNoActivePointer) {
     base::UmaHistogramTimes("Ttc.GetPointer.TotalLatency", latency);
-    const std::vector<gfx::Point> points = GetPointsInResponse(response);
+  }
+  if (outcome == GetPointerOutcome::kOk) {
+    const ResponsePoints response_points = GetPointsInResponse(response);
+    const std::vector<gfx::Point>& points = response_points.points;
     base::UmaHistogramExactLinear("Ttc.GetPointer.LocationCount", points.size(),
                                   10);
     const size_t image_bytes = response.visual_content()->image_data.size();
@@ -112,7 +128,9 @@ void RecordGetPointerResponse(SessionControllerImpl& session_controller,
                  base::WriteJson(response.GetResult()).value_or(std::string()))
             .Add("image_bytes", image_bytes)
             .Build());
-    if (!points.empty()) {
+    // The observers were told the points that come from words when the words
+    // were heard.
+    if (!points.empty() && !response_points.from_words) {
       session_controller.NotifyPointerLocationsReported(points);
     }
   }

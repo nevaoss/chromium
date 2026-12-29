@@ -361,6 +361,19 @@ public class BaseJUnit4ClassRunner extends AndroidJUnit4ClassRunner {
         return Collections.emptyList();
     }
 
+    /**
+     * Override this method to return a list of command-line flags that should be applied by default
+     * to all tests run with this test runner. Tests can opt out with
+     * {@code @CommandLineFlags.Remove}.
+     *
+     * <p>Additional flags can be added to the list using {@link #addToList}: {@code return
+     * addToList(super.getDefaultCommandLineFlags(), flag1, flag2);}
+     */
+    @CallSuper
+    protected List<String> getDefaultCommandLineFlags() {
+        return Collections.emptyList();
+    }
+
     /** Evaluate whether a FrameworkMethod is ignored based on {@code SkipCheck}s. */
     @Override
     protected boolean isIgnored(FrameworkMethod method) {
@@ -652,7 +665,7 @@ public class BaseJUnit4ClassRunner extends AndroidJUnit4ClassRunner {
 
         mTestStartTimeMs = SystemClock.uptimeMillis();
         boolean firstTestMethod = ResettersForTesting.getState() != State.BETWEEN_METHODS;
-        ResettersForTesting.beforeHooksWillExecute();
+        runResettersOnUiThread(ResettersForTesting::beforeHooksWillExecute);
         if (firstTestMethod) {
             mJniZeroSnapshot = JniTestInstancesSnapshot.snapshotOverridesForTesting();
         } else {
@@ -660,7 +673,8 @@ public class BaseJUnit4ClassRunner extends AndroidJUnit4ClassRunner {
         }
 
         Class<?> testClass = getTestClass().getJavaClass();
-        CommandLineFlags.reset(testClass.getAnnotations(), method.getAnnotations());
+        CommandLineFlags.reset(
+                getDefaultCommandLineFlags(), testClass.getAnnotations(), method.getAnnotations());
         TestAnimations.reset(testClass, method.getMethod());
 
         blockUnitTestsFromStartingBrowser(method);
@@ -674,7 +688,7 @@ public class BaseJUnit4ClassRunner extends AndroidJUnit4ClassRunner {
 
     protected void onBeforeTestClass() {
         Class<?> testClass = getTestClass().getJavaClass();
-        ResettersForTesting.beforeClassHooksWillExecute();
+        runResettersOnUiThread(ResettersForTesting::beforeClassHooksWillExecute);
 
         // Reset SharedPreferences only between test classes (not methods) since some tests rely
         // on state persisting between methods (e.g. when an Activity remains open).
@@ -687,7 +701,8 @@ public class BaseJUnit4ClassRunner extends AndroidJUnit4ClassRunner {
         // so all test cases in the same run have the same set of features enabled,
         // so we can set the method-level command-line flags here in onBeforeTestClass().
         Annotation[] testMethodAnnotations = getTestMethodAnnotations();
-        CommandLineFlags.reset(testClass.getAnnotations(), testMethodAnnotations);
+        CommandLineFlags.reset(
+                getDefaultCommandLineFlags(), testClass.getAnnotations(), testMethodAnnotations);
         TestAnimations.reset(testClass, null);
 
         LibraryLoader libraryLoader = LibraryLoader.getInstance();
@@ -795,10 +810,7 @@ public class BaseJUnit4ClassRunner extends AndroidJUnit4ClassRunner {
 
         // Do not reset things here for state we may want to persist when set via @BeforeClass.
         try {
-            // Run resetters on UI thread so as to minimize the number of failed thread check
-            // assertions, and to match the semantics of Robolectric's runners.
-            BaseChromiumAndroidJUnitRunner.sInstance.runOnMainSync(
-                    ResettersForTesting::afterHooksDidExecute);
+            runResettersOnUiThread(ResettersForTesting::afterHooksDidExecute);
             JniTestInstancesSnapshot.restoreSnapshotForTesting(mJniZeroSnapshot);
             clearJobSchedulerJobs();
             AsyncTask.cancelAllTasksForTesting();
@@ -816,10 +828,7 @@ public class BaseJUnit4ClassRunner extends AndroidJUnit4ClassRunner {
     }
 
     protected void onAfterTestClass(boolean afterClassPassed) {
-        // Run resetters on UI thread so as to minimize the number of failed thread check
-        // assertions, and to match the semantics of Robolectric's runners.
-        BaseChromiumAndroidJUnitRunner.sInstance.runOnMainSync(
-                ResettersForTesting::afterClassHooksDidExecute);
+        runResettersOnUiThread(ResettersForTesting::afterClassHooksDidExecute);
         boolean finishSuccess = ActivityFinisher.finishAll();
         JniTestInstancesSnapshot.clearAllForTesting();
 
@@ -849,6 +858,12 @@ public class BaseJUnit4ClassRunner extends AndroidJUnit4ClassRunner {
         } else {
             LifetimeAssert.resetForTesting();
         }
+    }
+
+    // Run resetters on UI thread to minimize failed thread-check assertions, avoid deadlocks with
+    // UI-thread ResettersForTesting.register() calls, and match Robolectric's runners.
+    private static void runResettersOnUiThread(Runnable hook) {
+        BaseChromiumAndroidJUnitRunner.sInstance.runOnMainSync(hook);
     }
 
     /** Loop through all the {@code SkipCheck}s to confirm whether a test should be ignored */

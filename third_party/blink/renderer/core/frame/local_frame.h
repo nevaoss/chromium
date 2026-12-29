@@ -33,9 +33,11 @@
 #include <vector>
 
 #include "base/callback_list.h"
+#include "base/functional/function_ref.h"
 #include "base/gtest_prod_util.h"
 #include "base/memory/raw_ptr.h"
 #include "base/time/time.h"
+#include "base/types/pass_key.h"
 #include "base/unguessable_token.h"
 #include "build/build_config.h"
 #include "cc/metrics/begin_main_frame_metrics.h"
@@ -170,6 +172,7 @@ class WebAutofillClient;
 class ExtensionScriptTracker;
 class WebContentSettingsClient;
 class WebInputEventAttribution;
+class WebLocalFrameImpl;
 class WebPluginContainerImpl;
 class WebPrescientNetworking;
 class WindowControlsOverlayChangedDelegate;
@@ -274,12 +277,11 @@ class CORE_EXPORT LocalFrame final
   void SetInheritedEffectiveTouchAction(TouchAction) override;
   void DidFocus() override;
   bool IsAdFrame() const override;
+  String UniqueName() const override;
 
   // BackForwardCacheLoaderHelperImpl::Delegate:
   void EvictFromBackForwardCache(mojom::blink::RendererEvictionReason reason,
                                  SourceLocation* source_location) override;
-  void DidBufferLoadWhileInBackForwardCache(bool update_process_wide_count,
-                                            size_t num_bytes) override;
 
   void DidChangeThemeColor(bool update_theme_color_cache);
   void DidChangeBackgroundColor(SkColor4f background_color, bool color_adjust);
@@ -491,6 +493,9 @@ class CORE_EXPORT LocalFrame final
   Document* DocumentAtPoint(const PhysicalOffset&);
 
   void RemoveSpellingMarkersUnderWords(const Vector<String>& words);
+  // Removes the spelling and grammar markers whose text `matches` returns true
+  // for.
+  void RemoveSpellingMarkersIf(base::FunctionRef<bool(const String&)> matches);
 
   bool ShouldThrottleRendering() const;
 
@@ -1033,7 +1038,27 @@ class CORE_EXPORT LocalFrame final
     return want_error_message_stack_trace_;
   }
 
+  // Initializes the unique name propagated during frame creation and optionally
+  // freezes it so subsequent name changes do not recalculate it. Bypasses
+  // `UniqueNameHelper::Freeze()` and does not notify the embedder.
+  void InitializeUniqueName(base::PassKey<WebLocalFrameImpl>,
+                            const String& unique_name,
+                            bool freeze);
+  // Copies the unique name from `other` during swap. Bypasses
+  // `UniqueNameHelper::Freeze()` and does not notify the embedder.
+  void CopyUniqueNameFrom(base::PassKey<Frame>, const Frame& other);
+  // Generates a unique name for a new child of this frame using
+  // `requested_name` (either the browsing context name or a container fallback
+  // attribute value).
+  String GenerateNewChildFrameUniqueName(base::PassKey<WebLocalFrameImpl>,
+                                         const String& requested_name,
+                                         bool is_created_by_script) const;
+  // Updates the unique name if no navigation has committed yet, then notifies
+  // the embedder of the browsing context name change.
+  void DidChangeName(base::PassKey<FrameTree>, const AtomicString& name);
+
  private:
+  class UniqueNameFrameAdapter;
   friend class FrameNavigationDisabler;
   // LocalFrameMojoHandler is a part of LocalFrame.
   friend class LocalFrameMojoHandler;
@@ -1303,6 +1328,8 @@ class CORE_EXPORT LocalFrame final
   // True if the frame host wants stack traces on JavaScript console messages of
   // kError severity.
   bool want_error_message_stack_trace_ = false;
+
+  Member<UniqueNameFrameAdapter> unique_name_frame_adapter_;
 };
 
 inline FrameLoader& LocalFrame::Loader() const {

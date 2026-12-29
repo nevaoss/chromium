@@ -54,7 +54,6 @@
 #import "ios/chrome/browser/tab_switcher/tab_strip/ui/tab_strip_tab_item.h"
 #import "ios/chrome/browser/tab_switcher/ui_bundled/tab_collection_drag_drop_metrics.h"
 #import "ios/chrome/browser/tab_switcher/ui_bundled/tab_grid/tab_groups/tab_group_sync_service_observer_bridge.h"
-#import "ios/chrome/browser/tab_switcher/ui_bundled/tab_group_action_type.h"
 #import "ios/chrome/browser/tab_switcher/ui_bundled/tab_group_item.h"
 #import "ios/chrome/browser/tab_switcher/ui_bundled/tab_snapshot_and_favicon_configurator.h"
 #import "ios/chrome/browser/tab_switcher/ui_bundled/tab_utils.h"
@@ -308,8 +307,6 @@ NSMutableArray<TabStripItemIdentifier*>* CreateItemIdentifiers(
   std::set<tab_groups::LocalTabGroupID> _dirtyGroups;
   // `YES` if a local drag operation is in progress.
   BOOL _localDragInProgress;
-  // Tab to close when user confirm closing action.
-  TabSwitcherItem* _tabToClose;
 }
 
 - (instancetype)
@@ -422,8 +419,8 @@ NSMutableArray<TabStripItemIdentifier*>* CreateItemIdentifiers(
 
   const web::WebState* const webState =
       afterMoveWebStateList->GetWebStateAt(afterMoveIndex);
-  const std::u16string title = webState->GetTitle();
-  const GURL url = webState->GetVisibleURL();
+  const auto [URL, title] =
+      tab_groups::utils::GetSavedTabGroupURLAndTitle(webState);
 
   {
     // As this is a "undo" the usual mechanisms should be paused as the tab
@@ -442,7 +439,7 @@ NSMutableArray<TabStripItemIdentifier*>* CreateItemIdentifiers(
         localGroupID, savedGroup->saved_tabs()[0].saved_tab_guid(),
         tabID.identifier());
 
-    _tabGroupSyncService->NavigateTab(localGroupID, tabID.identifier(), url,
+    _tabGroupSyncService->NavigateTab(localGroupID, tabID.identifier(), URL,
                                       title);
   }
 }
@@ -454,46 +451,6 @@ NSMutableArray<TabStripItemIdentifier*>* CreateItemIdentifiers(
 
 - (void)deleteSavedGroupWithID:(const base::Uuid&)savedID {
   _tabGroupSyncService->RemoveGroup(savedID);
-}
-
-- (void)ungroupGroup:(TabGroupItem*)tabGroupItem {
-  if (!self.webStateList || !tabGroupItem.tabGroup) {
-    return;
-  }
-  base::RecordAction(base::UserMetricsAction("MobileTabStripUngroupTabs"));
-
-  const WebStateList::ScopedBatchOperation batch =
-      self.webStateList->StartBatchOperation();
-  self.webStateList->DeleteGroup(tabGroupItem.tabGroup);
-}
-
-- (void)deleteGroup:(TabGroupItem*)tabGroupItem {
-  if (!self.webStateList || !tabGroupItem.tabGroup) {
-    return;
-  }
-  base::RecordAction(base::UserMetricsAction("MobileTabStripDeleteGroup"));
-  CloseAllWebStatesInGroup(*_webStateList, tabGroupItem.tabGroup,
-                           WebStateList::ClosingReason::kUserAction);
-}
-
-- (void)closeSavedTabFromGroup:(TabGroupItem*)tabGroupItem {
-  if (!self.webStateList) {
-    return;
-  }
-  int index = GetWebStateIndex(
-      self.webStateList,
-      WebStateSearchCriteria{
-          .identifier = _tabToClose.identifier,
-          .pinned_state = WebStateSearchCriteria::PinnedState::kNonPinned,
-      });
-  if (index == WebStateList::kInvalidIndex) {
-    return;
-  }
-  CHECK_EQ(tabGroupItem.tabGroup,
-           self.webStateList->GetGroupOfWebStateAt(index));
-  self.webStateList->CloseWebStateAt(index,
-                                     WebStateList::ClosingReason::kUserAction);
-  _tabToClose = nil;
 }
 
 #pragma mark - Public properties
@@ -973,25 +930,6 @@ NSMutableArray<TabStripItemIdentifier*>* CreateItemIdentifiers(
   }
   base::RecordAction(base::UserMetricsAction("MobileTabStripNewTabInGroup"));
   [self insertAndActivateNewWebStateInGroup:tabGroupItem.tabGroup];
-}
-
-- (void)ungroupGroup:(TabGroupItem*)tabGroupItem
-          sourceView:(UIView*)sourceView {
-  // Show the confirmation dialog only when the tab group sync feature is
-  // enabled.
-  [_tabStripHandler
-      showTabGroupConfirmationForAction:TabGroupActionType::kUngroupTabGroup
-                              groupItem:tabGroupItem
-                             sourceView:sourceView];
-}
-
-- (void)deleteGroup:(TabGroupItem*)tabGroupItem sourceView:(UIView*)sourceView {
-  // Show the confirmation dialog only when the tab group sync feature is
-  // enabled.
-  [_tabStripHandler
-      showTabGroupConfirmationForAction:TabGroupActionType::kDeleteTabGroup
-                              groupItem:tabGroupItem
-                             sourceView:sourceView];
 }
 
 - (void)closeGroup:(TabGroupItem*)tabGroupItem {

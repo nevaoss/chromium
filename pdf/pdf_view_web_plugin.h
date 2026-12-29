@@ -324,8 +324,9 @@ class PdfViewWebPlugin final : public PDFiumEngineClient,
   bool ExecuteEditCommand(const blink::WebString& name,
                           const blink::WebString& value) override;
   blink::WebURL LinkAtPosition(const gfx::Point& /*position*/) const override;
-  std::optional<WordAtPosition> GetWordAtPosition(
+  std::optional<TextForLookup> GetWordAtPosition(
       const gfx::PointF& position) override;
+  std::optional<TextForLookup> GetSelectedTextForLookup() override;
   bool StartFind(const blink::WebString& search_text,
                  bool case_sensitive,
                  int identifier) override;
@@ -400,9 +401,10 @@ class PdfViewWebPlugin final : public PDFiumEngineClient,
                   base::span<const uint8_t> data) override;
   std::unique_ptr<UrlLoader> CreateUrlLoader() override;
   v8::Isolate* GetIsolate() override;
-  std::vector<SearchStringResult> SearchString(const std::u16string& needle,
-                                               const std::u16string& haystack,
-                                               bool case_sensitive) override;
+  std::vector<SearchStringResult> SearchString(
+      const std::u16string& needle,
+      const std::u16string& haystack,
+      base::i18n::StringSearchSensitivity sensitivity) override;
   void DocumentLoadComplete() override;
   void OnFirstContentPainted() override;
   void DocumentLoadFailed() override;

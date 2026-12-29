@@ -88,6 +88,7 @@
 #include "ui/aura/client/aura_constants.h"
 #include "ui/aura/env.h"
 #include "ui/aura/window.h"
+#include "ui/wm/core/shadow_types.h"  // nogncheck
 #endif
 
 #if BUILDFLAG(IS_WIN)
@@ -1097,7 +1098,7 @@ void VideoOverlayWindowViews::SetUpViews() {
 
   auto controls_scrim_view = std::make_unique<views::View>();
   controls_scrim_view->SetBackground(
-      views::CreateSolidBackground(kColorPipWindowScrimFull));
+      views::CreateLayerBasedSolidBackground(kColorPipWindowScrimFull));
 
   auto controls_container_view = std::make_unique<views::View>();
   auto title_view = std::make_unique<views::View>();
@@ -1320,8 +1321,7 @@ void VideoOverlayWindowViews::SetUpViews() {
   video_view->layer()->SetName("VideoOverlayWindowViews:VideoView");
 
   // views::View that holds the scrim, which appears with the controls. -------
-  controls_scrim_view->SetPaintToLayer(ui::LAYER_TEXTURED);
-  controls_scrim_view->layer()->SetFillsBoundsOpaquely(false);
+  controls_scrim_view->SetPaintToLayer(ui::LAYER_SOLID_COLOR);
   controls_scrim_view->layer()->SetName(
       "VideoOverlayWindowViews:ControlsScrimView");
 
@@ -1442,8 +1442,8 @@ void VideoOverlayWindowViews::SetUpViews() {
 void VideoOverlayWindowViews::OnRootViewReady() {
 #if BUILDFLAG(IS_CHROMEOS)
   GetNativeWindow()->SetProperty(ash::kWindowPipTypeKey, true);
-  highlight_border_overlay_ =
-      std::make_unique<HighlightBorderOverlay>(this, nullptr);
+  GetNativeWindow()->SetProperty(wm::kWindowHighlightBorderKey,
+                                 wm::HighlightBorderType::kCentered);
 #endif  // BUILDFLAG(IS_CHROMEOS)
 
   GetRootView()->SetPaintToLayer(ui::LAYER_TEXTURED);
@@ -1881,9 +1881,9 @@ gfx::Rect VideoOverlayWindowViews::GetBounds() {
 }
 
 void VideoOverlayWindowViews::UpdateNaturalSize(const gfx::Size& natural_size) {
-  // TODO(crbug.com/576771786): CHECK-exclusion: Convert to a CHECK once we are
-  // confident it won't be triggered.
-  DCHECK(!natural_size.IsEmpty());
+  if (natural_size.IsEmpty()) {
+    return;
+  }
   natural_size_ = natural_size;
   SetAspectRatio(gfx::SizeF(natural_size_));
 

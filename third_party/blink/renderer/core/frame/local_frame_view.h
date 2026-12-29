@@ -60,6 +60,7 @@
 #include "third_party/blink/renderer/platform/graphics/subtree_paint_property_update_reason.h"
 #include "third_party/blink/renderer/platform/heap/collection_support/heap_hash_map.h"
 #include "third_party/blink/renderer/platform/heap/collection_support/heap_linked_hash_set.h"
+#include "third_party/blink/renderer/platform/heap/collection_support/heap_vector.h"
 #include "third_party/blink/renderer/platform/scheduler/public/post_cancellable_task.h"
 #include "third_party/blink/renderer/platform/timer.h"
 #include "third_party/blink/renderer/platform/wtf/allocator/allocator.h"
@@ -238,8 +239,6 @@ class CORE_EXPORT LocalFrameView final
   void UpdateGeometry() override;
 
   bool LoadAllLazyLoadedIframes();
-
-  void UpdateStyleAndLayout();
 
   // Marks this frame, and ancestor frames, as needing one intersection
   // observation. This overrides throttling for one frame through
@@ -475,6 +474,7 @@ class CORE_EXPORT LocalFrameView final
   // run yet, they will execute here.
   void DidBeginMainFrame();
   bool InvalidationDisallowed() const;
+  bool IsComputingIntersections() const;
 
   void ScheduleVisualUpdateForVisualOverflowIfNeeded();
   void ScheduleVisualUpdateForPaintInvalidationIfNeeded();
@@ -551,6 +551,17 @@ class CORE_EXPORT LocalFrameView final
 
   void AddScrollableAreaWithScrollNode(PaintLayerScrollableArea&);
   void RemoveScrollableAreaWithScrollNode(PaintLayerScrollableArea&);
+
+  // State for PaintLayerScrollableArea::DelayScrollOffsetClampScope.
+  void BeginDelayScrollOffsetClamp();
+  // Returns the scrollable areas to clamp when the last scope ends, and an
+  // empty list otherwise. Either way the stored list is then empty whenever
+  // no scope is alive.
+  HeapVector<Member<PaintLayerScrollableArea>> EndDelayScrollOffsetClamp();
+  bool IsScrollOffsetClampingDelayed() const {
+    return delay_scroll_offset_clamp_count_ > 0;
+  }
+  void AddNeedsScrollOffsetClamp(PaintLayerScrollableArea&);
 
   void ServiceScrollAnimations(base::TimeTicks);
 
@@ -968,6 +979,8 @@ class CORE_EXPORT LocalFrameView final
   void ProcessDeferredScrollEvents();
 
  private:
+  // For UpdateStyleAndLayout().
+  friend class Document;
   friend class NaturalSizeLayoutScope;
 
   LocalFrameView(LocalFrame&, gfx::Rect);
@@ -1035,6 +1048,7 @@ class CORE_EXPORT LocalFrameView final
   friend class AllowThrottlingScope;
   friend class DisallowThrottlingScope;
   friend class ForceThrottlingScope;
+  friend class ComputeIntersectionsContext;
 
   PaintControllerPersistentData& EnsurePaintControllerPersistentData();
 
@@ -1085,6 +1099,11 @@ class CORE_EXPORT LocalFrameView final
   bool HasPendingResponsiveIframeResize();
   void UpdateResponsiveIframeSizesIfNeeded();
   void UpdateStyleAndLayoutIfNeededRecursive();
+  // Updates style and layout for this frame. Outside this class, call
+  // Document::UpdateStyleAndLayout() instead: when layout was already clean,
+  // this leaves the document's lifecycle wherever the style update put it, and
+  // only Document::UpdateStyleAndLayout() then advances it to kLayoutClean.
+  void UpdateStyleAndLayout();
   bool UpdateStyleAndLayoutInternal();
   void UpdateLayout();
   void PerformLayout();
@@ -1173,6 +1192,8 @@ class CORE_EXPORT LocalFrameView final
 
   bool RunContainerQueryListSteps();
 
+  // Runs post-prepaint view transition steps. Returns true if the lifecycle
+  // needs to be repeated.
   bool RunViewTransitionSteps(DocumentLifecycle::LifecycleState target_state);
 
   bool CheckLayoutInvalidationIsAllowed() const;
@@ -1183,8 +1204,7 @@ class CORE_EXPORT LocalFrameView final
   // again before proceeding.
   bool RunPostLayoutIntersectionObserverSteps();
   // This is a recursive helper for determining intersection observations which
-  // need to happen in post-layout. Returns true if there are any active
-  // post-layout observations.
+  // need to happen in post-layout.
   void ComputePostLayoutIntersections(
       IntersectionObservation::ComputeFlags parent_flags,
       ComputeIntersectionsContext&);
@@ -1260,6 +1280,10 @@ class CORE_EXPORT LocalFrameView final
   // All scrollable areas in the frame's document.
   ScrollableAreaMap scrollable_areas_;
   ScrollableAreaSet scrollable_areas_with_scroll_node_;
+
+  // See PaintLayerScrollableArea::DelayScrollOffsetClampScope.
+  int delay_scroll_offset_clamp_count_ = 0;
+  HeapVector<Member<PaintLayerScrollableArea>> needs_scroll_offset_clamp_list_;
 
   BoxModelObjectSet background_attachment_fixed_objects_;
   Member<FrameViewAutoSizeInfo> auto_size_info_;
@@ -1341,6 +1365,9 @@ class CORE_EXPORT LocalFrameView final
   // 2) It won't force document lifecycle updates. Dirty layout will be treated
   //    as degenerate "not intersecting" status.
   bool needs_update_delayed_intersection_ = false;
+  // True while computing intersections for the local frame tree; only set on
+  // the local root LocalFrameView. Used to detect reentry.
+  bool computing_intersections_ = false;
 
   mojom::blink::ViewportIntersectionState last_intersection_state_;
 

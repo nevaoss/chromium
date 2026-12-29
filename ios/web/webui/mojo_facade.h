@@ -42,11 +42,11 @@ class MojoFacade : public web::WebStateObserver,
   // Mojo.
   void AwaitNextMessage();
 
-  // Handles Mojo message received from WebUI page. Returns a valid JSON string
-  // on success or empty string if supplied JSON does not have required
-  // structure. Every message must have "name" and "args" keys, where "name" is
-  // a string representing the name of Mojo message and "args" is a dictionary
-  // with arguments specific for each message name.
+  // Handles Mojo message received from WebUI page and invokes `completion` with
+  // `message_id` and the structured `base::Value` response (or a NONE value if
+  // no response value is produced). Every message must have "name" and "args"
+  // keys, where "name" is a string representing the name of Mojo message and
+  // "args" is a dictionary with arguments specific for each message name.
   // Supported message names with their handler methods in parenthesis:
   //   Mojo.bindInterface (HandleMojoBindInterface)
   //   MojoHandle.close (HandleMojoHandleClose)
@@ -56,7 +56,7 @@ class MojoFacade : public web::WebStateObserver,
   //   MojoWatcher.cancel (HandleMojoWatcherCancel)
   void HandleMojoMessage(int message_id,
                          const base::DictValue* message,
-                         base::OnceCallback<void(int, std::string)> completion);
+                         base::OnceCallback<void(int, base::Value)> completion);
 
  private:
   // Callback for AwaitNextMessage completion.
@@ -66,6 +66,8 @@ class MojoFacade : public web::WebStateObserver,
 
   // Connects to specified Mojo interface. Returns MojoResult as a number
   // (MOJO_RESULT_OK on success, MOJO_RESULT_INVALID_ARGUMENT on failure).
+  // Returns MOJO_RESULT_FAILED_PRECONDITION if no main-frame `InterfaceBinder`
+  // is active.
   // `args` is a dictionary with the following keys:
   //   - "interfaceName" (a string representing an interface name);
   //   - "requestHandle" (a number representing MojoHandle of the interface

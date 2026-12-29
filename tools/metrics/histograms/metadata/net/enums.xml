@@ -905,6 +905,16 @@ historical analysis. -->
 
 <!-- LINT.ThenChange(//net/dns/dns_client.h:FallbackFromSecureTransactionPreferredReason) -->
 
+<!-- LINT.IfChange(GzipFilterDecodingStatus) -->
+
+<enum name="GzipFilterDecodingStatus">
+  <int value="0" label="In progress"/>
+  <int value="1" label="Done"/>
+  <int value="2" label="Error"/>
+</enum>
+
+<!-- LINT.ThenChange(//net/filter/gzip_source_stream.h:GzipFilterDecodingStatus) -->
+
 <enum name="HSTSRedirectUpgradeReason">
   <int value="0" label="URL not HTTP"/>
   <int value="1" label="HSTS unavailable"/>
@@ -1271,10 +1281,15 @@ historical analysis. -->
   <int value="2" label="rfc"/>
 </enum>
 
+<!-- LINT.IfChange(NegotiatedWebTransportVersion) -->
+
 <enum name="NegotiatedWebTransportVersion">
   <int value="0" label="draft-02"/>
   <int value="1" label="draft-07"/>
+  <int value="2" label="draft-17"/>
 </enum>
+
+<!-- LINT.ThenChange(//net/quic/dedicated_web_transport_http3_client.cc:NegotiatedWebTransportVersion) -->
 
 <!-- LINT.IfChange(NegotiateTargetHostValidationResult) -->
 
@@ -3984,6 +3999,7 @@ Called by update_net_trust_anchors.py.-->
   <int value="12" label="The client and server ticket age were too far apart."/>
   <int value="13"
       label="QUIC parameters differ between this connection and the original."/>
+  <int value="14" label="The local ALPS settings did not match the session."/>
 </enum>
 
 <enum name="SSLKeyLogFileAction">
@@ -4196,6 +4212,16 @@ Called by update_net_trust_anchors.py.-->
   </int>
 </enum>
 
+<!-- LINT.IfChange(WebSocketPerMessageDeflateStatus) -->
+
+<enum name="WebSocketPerMessageDeflateStatus">
+  <int value="0" label="In progress"/>
+  <int value="1" label="Done"/>
+  <int value="2" label="Error"/>
+</enum>
+
+<!-- LINT.ThenChange(//net/websockets/websocket_deflate_stream.h:WebSocketPerMessageDeflateStatus) -->
+
 <!-- LINT.IfChange(WinHttpStatus) -->
 
 <enum name="WinHttpStatus">
@@ -4218,6 +4244,18 @@ Called by update_net_trust_anchors.py.-->
   <int value="0" label="Attempted and succeeded"/>
   <int value="1" label="Attempted and rejected"/>
   <int value="2" label="Not Attempted"/>
+</enum>
+
+<enum name="ZlibErrorCode">
+  <summary>
+    The return codes of inflate() and deflate() in //third_party/zlib that are
+    errors. The Rust zlib-rs crate uses the same values.
+  </summary>
+  <int value="-5" label="Z_BUF_ERROR"/>
+  <int value="-4" label="Z_MEM_ERROR"/>
+  <int value="-3" label="Z_DATA_ERROR"/>
+  <int value="-2" label="Z_STREAM_ERROR"/>
+  <int value="2" label="Z_NEED_DICT"/>
 </enum>
 
 <enum name="ZstdFilterDecodingStatus">

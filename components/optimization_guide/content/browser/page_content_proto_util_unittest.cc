@@ -5,6 +5,8 @@
 #include "components/optimization_guide/content/browser/page_content_proto_util.h"
 
 #include <cstdint>
+#include <limits>
+#include <optional>
 #include <utility>
 
 #include "base/test/bind.h"
@@ -22,7 +24,9 @@
 #include "testing/gtest/include/gtest/gtest.h"
 #include "third_party/blink/public/common/features.h"
 #include "third_party/blink/public/mojom/content_extraction/ai_page_content.mojom.h"
+#include "third_party/blink/public/mojom/forms/form_control_type.mojom-shared.h"
 #include "third_party/skia/include/core/SkColor.h"
+#include "ui/accessibility/ax_enums.mojom-shared.h"
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/rect.h"
 
@@ -1637,6 +1641,69 @@ TEST_F(PageContentProtoUtilTest, ConvertFormControlData) {
   EXPECT_EQ(
       form_control_data_proto.redaction_decision(),
       optimization_guide::proto::REDACTION_DECISION_NO_REDACTION_NECESSARY);
+  EXPECT_TRUE(form_control_data_proto.has_has_datalist());
+  EXPECT_FALSE(form_control_data_proto.has_datalist());
+  EXPECT_FALSE(form_control_data_proto.has_aria_autocomplete());
+}
+
+TEST_F(PageContentProtoUtilTest, ConvertFormControlAutocompleteSignals) {
+  struct TestCase {
+    bool has_datalist;
+    std::optional<blink::mojom::AIPageContentAriaAutocomplete>
+        mojom_aria_autocomplete;
+    bool expected_has_aria_autocomplete;
+    optimization_guide::proto::AriaAutocomplete
+        expected_proto_aria_autocomplete;
+  };
+  static constexpr TestCase kTestCases[] = {
+      {true, std::nullopt, false,
+       optimization_guide::proto::ARIA_AUTOCOMPLETE_UNSPECIFIED},
+      {false, blink::mojom::AIPageContentAriaAutocomplete::kNone, true,
+       optimization_guide::proto::ARIA_AUTOCOMPLETE_NONE},
+      {false, blink::mojom::AIPageContentAriaAutocomplete::kInline, true,
+       optimization_guide::proto::ARIA_AUTOCOMPLETE_INLINE},
+      {true, blink::mojom::AIPageContentAriaAutocomplete::kList, true,
+       optimization_guide::proto::ARIA_AUTOCOMPLETE_LIST},
+      {false, blink::mojom::AIPageContentAriaAutocomplete::kBoth, true,
+       optimization_guide::proto::ARIA_AUTOCOMPLETE_BOTH},
+  };
+
+  for (const auto& test_case : kTestCases) {
+    SCOPED_TRACE(testing::Message()
+                 << "has_datalist=" << test_case.has_datalist
+                 << " expected_aria_autocomplete="
+                 << test_case.expected_proto_aria_autocomplete);
+    auto root_content = CreatePageContent();
+    auto form_control_node = CreateContentNode(
+        blink::mojom::AIPageContentAttributeType::kFormControl);
+    form_control_node->content_attributes->form_control_data =
+        blink::mojom::AIPageContentFormControlData::New();
+    form_control_node->content_attributes->form_control_data
+        ->form_control_type = blink::mojom::FormControlType::kInputText;
+    form_control_node->content_attributes->form_control_data->has_datalist =
+        test_case.has_datalist;
+    form_control_node->content_attributes->form_control_data
+        ->aria_autocomplete = test_case.mojom_aria_autocomplete;
+    form_control_node->content_attributes->redaction_decision =
+        blink::mojom::AIPageContentRedactionDecision::kNoRedactionNecessary;
+    root_content->root_node->children_nodes.emplace_back(
+        std::move(form_control_node));
+
+    AIPageContentResult page_content;
+    EXPECT_TRUE(
+        ConvertAIPageContentToProto(root_content, page_content).has_value());
+    ASSERT_EQ(page_content.proto.root_node().children_nodes_size(), 1);
+    const auto& form_control_data_proto = page_content.proto.root_node()
+                                              .children_nodes(0)
+                                              .content_attributes()
+                                              .form_control_data();
+    EXPECT_TRUE(form_control_data_proto.has_has_datalist());
+    EXPECT_EQ(form_control_data_proto.has_datalist(), test_case.has_datalist);
+    EXPECT_EQ(form_control_data_proto.has_aria_autocomplete(),
+              test_case.expected_has_aria_autocomplete);
+    EXPECT_EQ(form_control_data_proto.aria_autocomplete(),
+              test_case.expected_proto_aria_autocomplete);
+  }
 }
 
 TEST_F(PageContentProtoUtilTest, ConvertRangeGroupFormControlData) {
@@ -3682,6 +3749,194 @@ TEST_F(PageContentProtoUtilTest, ScriptToolsFilteredByRenderFrameInfo) {
     ASSERT_EQ(page_content.proto.main_frame_data().script_tools().size(), 1);
     EXPECT_EQ(page_content.proto.main_frame_data().script_tools(0).name(),
               "forged_tool");
+  }
+}
+
+// Tests that `AIPageContentRangeData` fields (`min_value`, `max_value`,
+// `current_value`, and `step`) are converted to `RangeData` proto fields.
+TEST_F(PageContentProtoUtilTest, ConvertRangeData) {
+  auto root_content = CreatePageContent();
+  auto slider_node =
+      CreateContentNode(blink::mojom::AIPageContentAttributeType::kContainer);
+  slider_node->content_attributes->aria_role = ax::mojom::Role::kSlider;
+  slider_node->content_attributes->range_data =
+      blink::mojom::AIPageContentRangeData::New();
+  slider_node->content_attributes->range_data->min_value = 0.0;
+  slider_node->content_attributes->range_data->max_value = 100.0;
+  slider_node->content_attributes->range_data->current_value = 45.0;
+  slider_node->content_attributes->range_data->step = 5.0;
+  root_content->root_node->children_nodes.emplace_back(std::move(slider_node));
+
+  AIPageContentResult page_content;
+  ASSERT_TRUE(
+      ConvertAIPageContentToProto(root_content, page_content).has_value());
+  ASSERT_EQ(page_content.proto.root_node().children_nodes_size(), 1);
+  const auto& attrs =
+      page_content.proto.root_node().children_nodes(0).content_attributes();
+  ASSERT_TRUE(attrs.has_range_data());
+  EXPECT_TRUE(attrs.range_data().has_min_value());
+  EXPECT_EQ(attrs.range_data().min_value(), 0.0);
+  EXPECT_EQ(attrs.range_data().max_value(), 100.0);
+  EXPECT_EQ(attrs.range_data().current_value(), 45.0);
+  EXPECT_EQ(attrs.range_data().step(), 5.0);
+}
+
+// Tests that `IsValidRangeData()` and `ConvertRangeData()` reject non-finite
+// doubles, non-positive `step`, inverted bounds (`max_value < min_value`), and
+// empty `RangeData`, while allowing equal bounds (`max_value == min_value`).
+TEST_F(PageContentProtoUtilTest, ConvertRangeData_RejectsInvalidRangeData) {
+  auto root_content = CreatePageContent();
+
+  auto nan_node =
+      CreateContentNode(blink::mojom::AIPageContentAttributeType::kContainer);
+  nan_node->content_attributes->range_data =
+      blink::mojom::AIPageContentRangeData::New();
+  nan_node->content_attributes->range_data->min_value =
+      std::numeric_limits<double>::quiet_NaN();
+  nan_node->content_attributes->range_data->max_value =
+      std::numeric_limits<double>::infinity();
+  nan_node->content_attributes->range_data->current_value =
+      -std::numeric_limits<double>::infinity();
+  nan_node->content_attributes->range_data->step = 0.0;
+  EXPECT_FALSE(IsValidRangeData(*nan_node->content_attributes->range_data));
+  root_content->root_node->children_nodes.emplace_back(std::move(nan_node));
+
+  auto negative_step_node =
+      CreateContentNode(blink::mojom::AIPageContentAttributeType::kContainer);
+  negative_step_node->content_attributes->range_data =
+      blink::mojom::AIPageContentRangeData::New();
+  negative_step_node->content_attributes->range_data->min_value = 0.0;
+  negative_step_node->content_attributes->range_data->step = -1.0;
+  EXPECT_FALSE(
+      IsValidRangeData(*negative_step_node->content_attributes->range_data));
+  root_content->root_node->children_nodes.emplace_back(
+      std::move(negative_step_node));
+
+  auto inf_step_node =
+      CreateContentNode(blink::mojom::AIPageContentAttributeType::kContainer);
+  inf_step_node->content_attributes->range_data =
+      blink::mojom::AIPageContentRangeData::New();
+  inf_step_node->content_attributes->range_data->min_value = 0.0;
+  inf_step_node->content_attributes->range_data->step =
+      std::numeric_limits<double>::infinity();
+  EXPECT_FALSE(
+      IsValidRangeData(*inf_step_node->content_attributes->range_data));
+  root_content->root_node->children_nodes.emplace_back(
+      std::move(inf_step_node));
+
+  auto inverted_bounds_node =
+      CreateContentNode(blink::mojom::AIPageContentAttributeType::kContainer);
+  inverted_bounds_node->content_attributes->range_data =
+      blink::mojom::AIPageContentRangeData::New();
+  inverted_bounds_node->content_attributes->range_data->min_value = 10.0;
+  inverted_bounds_node->content_attributes->range_data->max_value = 5.0;
+  EXPECT_FALSE(
+      IsValidRangeData(*inverted_bounds_node->content_attributes->range_data));
+  root_content->root_node->children_nodes.emplace_back(
+      std::move(inverted_bounds_node));
+
+  auto empty_node =
+      CreateContentNode(blink::mojom::AIPageContentAttributeType::kContainer);
+  empty_node->content_attributes->range_data =
+      blink::mojom::AIPageContentRangeData::New();
+  EXPECT_FALSE(IsValidRangeData(*empty_node->content_attributes->range_data));
+  root_content->root_node->children_nodes.emplace_back(std::move(empty_node));
+
+  auto equal_bounds_node =
+      CreateContentNode(blink::mojom::AIPageContentAttributeType::kContainer);
+  equal_bounds_node->content_attributes->range_data =
+      blink::mojom::AIPageContentRangeData::New();
+  equal_bounds_node->content_attributes->range_data->min_value = 10.0;
+  equal_bounds_node->content_attributes->range_data->max_value = 10.0;
+  equal_bounds_node->content_attributes->range_data->current_value = 10.0;
+  EXPECT_TRUE(
+      IsValidRangeData(*equal_bounds_node->content_attributes->range_data));
+  root_content->root_node->children_nodes.emplace_back(
+      std::move(equal_bounds_node));
+
+  AIPageContentResult page_content;
+  ASSERT_TRUE(
+      ConvertAIPageContentToProto(root_content, page_content).has_value());
+  ASSERT_EQ(page_content.proto.root_node().children_nodes_size(), 6);
+  for (int i = 0; i < 5; ++i) {
+    EXPECT_FALSE(page_content.proto.root_node()
+                     .children_nodes(i)
+                     .content_attributes()
+                     .has_range_data());
+  }
+  const auto& equal_attrs =
+      page_content.proto.root_node().children_nodes(5).content_attributes();
+  ASSERT_TRUE(equal_attrs.has_range_data());
+  EXPECT_EQ(equal_attrs.range_data().min_value(), 10.0);
+  EXPECT_EQ(equal_attrs.range_data().max_value(), 10.0);
+  EXPECT_EQ(equal_attrs.range_data().current_value(), 10.0);
+}
+
+// Tests that Autofill redaction strips `current_value` on sensitive
+// `<input type="number">` fields while preserving structural bounds and `step`.
+TEST_P(PageContentProtoUtilAutofillRedactionTest,
+       ConvertRangeDataWithAutofill_RedactsSensitiveNumberValue) {
+  auto form_control_node =
+      CreateContentNode(blink::mojom::AIPageContentAttributeType::kFormControl);
+  form_control_node->content_attributes->form_control_data =
+      blink::mojom::AIPageContentFormControlData::New();
+  form_control_node->content_attributes->form_control_data->form_control_type =
+      blink::mojom::FormControlType::kInputNumber;
+  form_control_node->content_attributes->form_control_data->field_value =
+      "1234";
+  form_control_node->content_attributes->range_data =
+      blink::mojom::AIPageContentRangeData::New();
+  form_control_node->content_attributes->range_data->min_value = 0.0;
+  form_control_node->content_attributes->range_data->max_value = 9999.0;
+  form_control_node->content_attributes->range_data->current_value = 1234.0;
+  form_control_node->content_attributes->range_data->step = 1.0;
+
+  AIPageContentResult page_content =
+      ConvertFormControlDataWithAutofill(std::move(form_control_node));
+
+  ASSERT_EQ(page_content.proto.root_node().children_nodes_size(), 1);
+  const auto& attrs =
+      page_content.proto.root_node().children_nodes(0).content_attributes();
+  ASSERT_TRUE(attrs.has_range_data());
+  EXPECT_TRUE(attrs.range_data().has_min_value());
+  EXPECT_EQ(attrs.range_data().min_value(), 0.0);
+  EXPECT_EQ(attrs.range_data().max_value(), 9999.0);
+  EXPECT_EQ(attrs.range_data().step(), 1.0);
+  if (ShouldEnableCreditCardRedaction()) {
+    EXPECT_FALSE(attrs.range_data().has_current_value());
+  } else {
+    EXPECT_TRUE(attrs.range_data().has_current_value());
+    EXPECT_EQ(attrs.range_data().current_value(), 1234.0);
+  }
+}
+
+// Tests that `range_data` is cleared entirely when Autofill redaction removes
+// `current_value` and no other `RangeData` fields are populated.
+TEST_P(PageContentProtoUtilAutofillRedactionTest,
+       ConvertRangeDataWithAutofill_ClearsEmptyRangeDataWhenFullyRedacted) {
+  auto form_control_node =
+      CreateContentNode(blink::mojom::AIPageContentAttributeType::kFormControl);
+  form_control_node->content_attributes->form_control_data =
+      blink::mojom::AIPageContentFormControlData::New();
+  form_control_node->content_attributes->form_control_data->form_control_type =
+      blink::mojom::FormControlType::kInputNumber;
+  form_control_node->content_attributes->form_control_data->field_value =
+      "1234";
+  form_control_node->content_attributes->range_data =
+      blink::mojom::AIPageContentRangeData::New();
+  form_control_node->content_attributes->range_data->current_value = 1234.0;
+
+  AIPageContentResult page_content =
+      ConvertFormControlDataWithAutofill(std::move(form_control_node));
+
+  ASSERT_EQ(page_content.proto.root_node().children_nodes_size(), 1);
+  const auto& attrs =
+      page_content.proto.root_node().children_nodes(0).content_attributes();
+  if (ShouldEnableCreditCardRedaction()) {
+    EXPECT_FALSE(attrs.has_range_data());
+  } else {
+    ASSERT_TRUE(attrs.has_range_data());
+    EXPECT_EQ(attrs.range_data().current_value(), 1234.0);
   }
 }
 

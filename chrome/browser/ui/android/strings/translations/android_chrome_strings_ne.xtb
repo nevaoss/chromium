@@ -146,6 +146,7 @@ Chrome मा तपाईंलाई अझ राम्रो ब्राउ
 <translation id="1515901671075971249">ट्याब नेभिगेसनका सर्टकटहरू</translation>
 <translation id="1516966594427080024">इन्कोग्निटो मोडमा नयाँ विन्डो खोलियोस्</translation>
 <translation id="152204906462707884">आफ्नो ब्राउजिङ हिस्ट्री तुरुन्तै मेटाउनुहोस् र आफ्नो गोपनीयता अझ बढी नियन्त्रण गर्नुहोस्</translation>
+<translation id="1531038290222364269">ट्याबहरू देखाउनुहोस्</translation>
 <translation id="153446405401665083">Chrome को नयाँ संस्करण उपलब्ध छ</translation>
 <translation id="1537160738459068682">विकासकर्ताका टुलका एलिमेन्टहरू खोल्नुहोस्</translation>
 <translation id="1540012742443808215">एड्रेस बार हाल सिरानमा छ</translation>
@@ -168,6 +169,7 @@ Chrome मा तपाईंलाई अझ राम्रो ब्राउ
 <translation id="1600756129506222718"><ph name="TAB_TITLE" />, सेयरिङ ट्याब</translation>
 <translation id="1601378265092360672">ब्राउजिङ डेटामा तपाईंको ब्राउजिङ हिस्ट्री, कुकी तथा अन्य साइट डेटा, क्यास गरिएका फोटो तथा फाइल र खुला ट्याबहरू समावेश हुन्छन्</translation>
 <translation id="160275202205869636">यो सुविधा अन हुँदा आफ्नो Google खातामा डेटा प्रयोग र सेभ गर्नुहोस्। यो सुविधा अफ हुँदा उक्त डेटा यो डिभाइसमा मात्र सेभ गरिन्छ।</translation>
+<translation id="1620510694547887537">क्यामेरा</translation>
 <translation id="1628019612362412531">{NUM_SELECTED,plural, =1{चयन गरिएको १ वस्तु हटाउनुहोस्}other{चयन गरिएका # वस्तुहरू हटाउनुहोस्}}</translation>
 <translation id="1639239467298939599">लोड गर्दै</translation>
 <translation id="1641113438599504367">सुरक्षित ब्राउजिङ</translation>
@@ -579,6 +581,7 @@ Chrome मा तपाईंलाई अझ राम्रो ब्राउ
 <translation id="3232754137068452469">वेब एप</translation>
 <translation id="3236059992281584593">१ मिनेट बाँकी छ</translation>
 <translation id="3237087289225714896">पेज प्रिलोड गर्ने डिफल्ट मोड:</translation>
+<translation id="3242123554343253302">Chrome प्रोफाइल हाल्नुहोस्</translation>
 <translation id="3243650379537999343">चित्र बनाउनुहोस्</translation>
 <translation id="3244271242291266297">MM</translation>
 <translation id="3245429137663807393">तपाईंले Chrome को प्रयोगसम्बन्धी रिपोर्टहरू पनि सेयर गर्नुभयो भने ती रिपोर्टमा तपाईंले खोलेका URL हरू समावेश हुन्छन्</translation>
@@ -769,6 +772,7 @@ Chrome मा तपाईंलाई अझ राम्रो ब्राउ
 <translation id="4024768890073681126">तपाईंका अभिभावक तपाईंको ब्राउजर व्यवस्थापन गर्नुहुन्छ</translation>
 <translation id="4027569221211770437"><ph name="FOLDER_TITLE" /> फोल्डर</translation>
 <translation id="4034817413553209278">{HOURS,plural, =1{# घन्टा}other{# घन्टा}}</translation>
+<translation id="4035877632587724847">अनुमति नदिनुहोस्</translation>
 <translation id="4042941173059740150"><ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" /> प्रयोग गरी <ph name="SITE_ETLD_PLUS_ONE" /> मा साइन इन गर्नुहोस्</translation>
 <translation id="4044708993631234325">पुछारको पाना</translation>
 <translation id="4045441967987592849">फेरि खोल्नुहोस्</translation>
@@ -1403,6 +1407,7 @@ Chrome मा तपाईंलाई अझ राम्रो ब्राउ
 <translation id="6411219469806822692">योभन्दा माथि जान मिल्दैन। यो पेजको अझै माथिल्लो भागबाट ड्रयाग गरी हेर्नुहोस्।</translation>
 <translation id="6412215853589222273"><ph name="TAB_TITLE" />, एकभन्दा बढी विकल्प चयन गरिएको ट्याब</translation>
 <translation id="641643625718530986">प्रिन्ट गर्नुहोस्...</translation>
+<translation id="6421842534761702437">कुनै साइटले तपाईंको डेटा एक्सेस गर्ने तरिका परिवर्तन गर्न यो मेनुमा रहेको <ph name="EXTENSION_NAME" /> अन्तर्गत “तपाईंले क्लिक गरेपछि मात्र” चयन गर्नुहोस्।</translation>
 <translation id="6433501201775827830">आफ्नो सर्च इन्जिन छनौट गर्नुहोस्</translation>
 <translation id="6434309073475700221">त्याग्नुहोस्</translation>
 <translation id="6435307030888827407">साइन आउट अवस्थामा रहिरहनुहोस्</translation>
@@ -2133,6 +2138,7 @@ Chrome मा तपाईंलाई अझ राम्रो ब्राउ
 <translation id="9027728231343310283"><ph name="SITE" /> अन्डू गर्नुहोस्</translation>
 <translation id="9035378196785279980">सारेर यहाँ ल्याउनुहोस्\u2026</translation>
 <translation id="9038316201889095704">सेभ नगरिएका परिवर्तनहरू भएकाले पेजमा खोज्ने सुविधा अफ गरिएको छ।</translation>
+<translation id="9038940927403120310">फुल स्क्रिन मोड खोल्नुहोस् वा त्यसबाट बाहिरिनुहोस्</translation>
 <translation id="904146253922032365">ट्याबहरू ठाडो रूपमा देखाउन टच गरिराख्नुहोस्</translation>
 <translation id="9042893549633094279">गोपनीयता र सुरक्षा</translation>
 <translation id="9047347135558855162">Chrome मा तुरुन्तै खोज्न थाल्नुहोस्</translation>

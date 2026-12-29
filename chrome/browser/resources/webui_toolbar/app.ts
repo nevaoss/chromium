@@ -269,6 +269,7 @@ export class ToolbarAppElement extends AppElementBase {
     avatarControlState: {
       state: AvatarToolbarButtonState.kNormal,
       icon: {handleId: 0n},
+      hoveredIcon: {handleId: 0n},
       text: '',
       tooltip: '',
       accessibilityName: '',
@@ -351,6 +352,10 @@ export class ToolbarAppElement extends AppElementBase {
       () => void = () => this.layoutResponsiveControls();
 
   private isRtl_: boolean = loadTimeData.getString('textdirection') === 'rtl';
+
+  // Set to something other than -1 if we're in between
+  // onFocusRequest_(kFirstFocusable) and `focusFirst_()`.
+  private focusFirstRequest_: number = -1;
 
   get browserProxyForTesting(): BrowserProxy {
     return this.browserProxy_;
@@ -721,6 +726,8 @@ export class ToolbarAppElement extends AppElementBase {
   override disconnectedCallback() {
     super.disconnectedCallback();
 
+    this.cancelAnyFocusFirstRequest_();
+
     delete window.__webuiToolbarApplyBoundProfile;
     clearBoundColorsCss();
 
@@ -841,8 +848,18 @@ export class ToolbarAppElement extends AppElementBase {
     // Build the array of targets.
     const focusableElements = this.getDeepFocusableElements(this.shadowRoot);
 
-    const currentIndex = focusableElements.indexOf(active);
-    assert(currentIndex !== -1);
+    let currentIndex = focusableElements.indexOf(active);
+    if (currentIndex === -1) {
+      // We ended up inside an element that's not normally focusable, likely
+      // due to elements being currently incorrectly mouse-focusable.
+      // Make arrows do something useful (which probably means focusing
+      // something in the location bar in practice, as it's the only thing
+      // that would be navigable when it's not the entire toolbar that is).
+      if (focusableElements.length === 0) {
+        return;
+      }
+      currentIndex = 0;
+    }
     let nextIndex: number = 0;
 
     const shouldAdvance =
@@ -879,18 +896,29 @@ export class ToolbarAppElement extends AppElementBase {
     }
 
     event.preventDefault();
+    this.cancelAnyFocusFirstRequest_();
     focusableElements[nextIndex]!.focus();
   }
 
+  private cancelAnyFocusFirstRequest_() {
+    if (this.focusFirstRequest_ !== -1) {
+      cancelAnimationFrame(this.focusFirstRequest_);
+      this.focusFirstRequest_ = -1;
+    }
+  }
+
   private onFocusRequest_(target: FocusRequestTarget) {
+    this.cancelAnyFocusFirstRequest_();
+
     if (target === FocusRequestTarget.kFirstFocusable) {
       // updateComplete won't catch the update of tabIndex of
       // location bar chips.
-      requestAnimationFrame(() => this.focusFirst_());
+      this.focusFirstRequest_ = requestAnimationFrame(() => this.focusFirst_());
     }
   }
 
   private focusFirst_() {
+    this.focusFirstRequest_ = -1;
     const focusableElements = this.getDeepFocusableElements(this.shadowRoot);
     if (focusableElements.length) {
       focusableElements[0]!.focus({focusVisible: true});
@@ -1130,6 +1158,21 @@ export class ToolbarAppElement extends AppElementBase {
   }
 
   /**
+   * Returns element identifiers of overflowed controls that should be tracked
+   * on the overflow button while they are hidden due to overflow.
+   */
+  private getOverflowedElementIds_(responsiveControls: ResponsiveControl[]):
+      string[] {
+    const elementIds: string[] = [];
+    for (const control of responsiveControls) {
+      if (control.getOverflowedElementIds) {
+        elementIds.push(...control.getOverflowedElementIds());
+      }
+    }
+    return elementIds;
+  }
+
+  /**
    * Resizes / shows / hides responsive controls based on available space in the
    * toolbar.
    *
@@ -1194,6 +1237,13 @@ export class ToolbarAppElement extends AppElementBase {
       this.runLayoutPass(
           responsiveControls, locationBar, /*failOnOverflow=*/ false);
     }
+    // Passing `[]` when the overflow button is hidden is solely an
+    // optimization: no controls overflowed, so `getOverflowedElementIds_()`
+    // would return `[]` anyway.
+    overflowButton.setOverflowedElementIds(
+        overflowButton.hasAttribute('hidden') ?
+            [] :
+            this.getOverflowedElementIds_(responsiveControls));
   }
 
   private onDragOver_(e: DragEvent) {

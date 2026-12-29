@@ -24,7 +24,6 @@
 #include "third_party/blink/renderer/bindings/core/v8/v8_view_transition_callback.h"
 #include "third_party/blink/renderer/core/core_export.h"
 #include "third_party/blink/renderer/core/execution_context/execution_context_lifecycle_observer.h"
-#include "third_party/blink/renderer/core/page/chrome_client.h"
 #include "third_party/blink/renderer/core/view_transition/view_transition_request_forward.h"
 #include "third_party/blink/renderer/core/view_transition/view_transition_skip_reason.h"
 #include "third_party/blink/renderer/core/view_transition/view_transition_style_tracker.h"
@@ -32,6 +31,7 @@
 #include "third_party/blink/renderer/platform/graphics/paint/clip_paint_property_node.h"
 #include "third_party/blink/renderer/platform/graphics/paint/effect_paint_property_node.h"
 #include "third_party/blink/renderer/platform/heap/forward.h"
+#include "third_party/blink/renderer/platform/widget/frame_widget.h"
 #include "third_party/blink/renderer/platform/wtf/wtf_size_t.h"
 
 namespace blink {
@@ -46,7 +46,7 @@ class ViewTransitionPseudoElementBase;
 
 class CORE_EXPORT ViewTransition : public GarbageCollected<ViewTransition>,
                                    public ExecutionContextLifecycleObserver,
-                                   public ChromeClient::CommitObserver {
+                                   public FrameWidget::CommitObserver {
  public:
   using PassKey = base::PassKey<ViewTransition>;
 
@@ -202,13 +202,14 @@ class CORE_EXPORT ViewTransition : public GarbageCollected<ViewTransition>,
 
   // Dispatched during a lifecycle update after prepaint has finished its work.
   // This is only done if the lifecycle update was triggered outside of a main
-  // frame. For example by a script API like getComputedStyle.
-  void RunViewTransitionStepsOutsideMainFrame();
+  // frame (e.g., by a script API like getComputedStyle). Returns true if the
+  // lifecycle needs to be repeated.
+  bool RunViewTransitionStepsOutsideMainFrame();
 
   // Dispatched during a lifecycle update after prepaint has finished its work.
   // This is only done if we're in the main lifecycle update that will produce
-  // painted output.
-  void RunViewTransitionStepsDuringMainFrame();
+  // painted output. Returns true if the lifecycle needs to be repeated.
+  bool RunViewTransitionStepsDuringMainFrame();
 
   // This returns true if this transition object needs to gather tags as the
   // next step in the process. This is used to force activatable

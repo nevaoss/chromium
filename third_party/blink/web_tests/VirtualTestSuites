@@ -206,26 +206,6 @@
     "expires": "Nov 15, 2026"
   },
   {
-    "prefix": "background-fetch-service-worker-allowed",
-    "owners": [
-      "sisidovski@chromium.org"
-    ],
-    "platforms": [
-      "Android",
-      "Linux",
-      "Mac",
-      "Win"
-    ],
-    "bases": [
-      "wpt_internal/background-fetch/fetch-succeeds-with-allowlist.https.html"
-    ],
-    "exclusive_tests": "ALL",
-    "args": [
-      "--enable-features=RestrictBackgroundFetchFromServiceWorker:allowlist/https%3A%2F%2Fweb-platform.test%3A8444%2Chttps%3A%2F%2Fwww1.web-platform.test%3A8444%2Chttps%3A%2F%2F127.0.0.1%3A8444%2Chttps%3A%2F%2F127.0.0.1%3A8443%2Chttps%3A%2F%2Fweb-platform.test%3A8443"
-    ],
-    "expires": "Dec 1, 2026"
-  },
-  {
     "prefix": "blur-on-remove",
     "platforms": [
       "Linux",
@@ -729,27 +709,6 @@
     "exclusive_tests": "ALL",
     "args": ["--enable-features=DeclarativePerformanceObserver"],
     "expires": "May 27, 2027"
-  },
-  {
-    "prefix": "delay-async-when-lcp-in-html",
-    "platforms": [
-      "Linux",
-      "Mac",
-      "Win"
-    ],
-    "bases": [
-      "http/tests/delay-async-when-lcp-in-html"
-    ],
-    "exclusive_tests": "ALL",
-    "args": [
-      "--enable-features=LCPCriticalPathPredictor:lcpp_recorded_lcp_element_types/all",
-      "--enable-features=DelayAsyncScriptExecution:delay_async_exec_delay_type/till_first_lcp_candidate/delay_async_exec_when_lcp_found_in_html/true"
-    ],
-    "expires": "Sep 10, 2026",
-    "owners": [
-      "alexnj@google.com",
-      "chikamune@chromium.org"
-    ]
   },
   {
     "prefix": "devtools-improved-network-error",
@@ -2056,6 +2015,26 @@
     "expires": "Jun 1, 2027"
   },
   {
+    "prefix": "lcp-evaluate-candidates-at-paint-time-disabled",
+    "platforms": [
+      "Linux",
+      "Mac",
+      "Win"
+    ],
+    "bases": [
+      "external/wpt/largest-contentful-paint",
+      "external/wpt/soft-navigation-heuristics"
+    ],
+    "args": [
+      "--disable-blink-features=EvaluateLcpCandidatesAtPaintTime"
+    ],
+    "expires": "Apr 1, 2027",
+    "owners": [
+      "shaseley@chromium.org",
+      "mmocny@chromium.org"
+    ]
+  },
+  {
     "prefix": "lcp-script-observer",
     "platforms": [
       "Linux",
@@ -2074,26 +2053,6 @@
       "alexnj@google.com",
       "kouhei@chromium.org",
       "yoichio@chromium.org"
-    ]
-  },
-  {
-    "prefix": "lcpp",
-    "platforms": [
-      "Linux",
-      "Mac",
-      "Win"
-    ],
-    "bases": [
-      "http/tests/lcp_critical_path_predictor"
-    ],
-    "exclusive_tests": "ALL",
-    "args": [
-      "--enable-features=LCPCriticalPathPredictor:lcpp_adjust_image_load_priority/true"
-    ],
-    "expires": "Jun 5, 2026",
-    "owners": [
-      "chikamune@chromium.org",
-      "kouhei@chromium.org"
     ]
   },
   {
@@ -3862,6 +3821,7 @@
       "inspector-protocol/css/css-get-styles-for-view-transition.js",
       "inspector-protocol/css/css-view-transition-set-style-text.js",
       "inspector-protocol/dom/dom-breakpoint-skip-view-transition-during-recalc.js",
+      "inspector-protocol/dom/dom-breakpoint-view-transition-unbind.js",
       "inspector-protocol/dom/dom-get-dom-for-view-transition.js",
       "inspector-protocol/log/console-node-ids.js",
       "printing",
@@ -3910,6 +3870,7 @@
       "inspector-protocol/css/css-view-transition-set-style-text.js",
       "inspector-protocol/css/css-get-keyframes-for-view-transitions.js",
       "inspector-protocol/dom/dom-breakpoint-skip-view-transition-during-recalc.js",
+      "inspector-protocol/dom/dom-breakpoint-view-transition-unbind.js",
       "inspector-protocol/dom/dom-get-dom-for-view-transition.js",
       "inspector-protocol/log/console-node-ids.js",
       "external/wpt/soft-navigation-heuristics/navigation-api-view-transition.tentative.html",
@@ -4098,7 +4059,6 @@
       "http/tests/security/window-events-clear-port.html",
       "http/tests/security/window-events-pass.html",
       "http/tests/sendbeacon/beacon-detached-no-crash.html",
-      "external/wpt/battery-status/no-leak-on-detached-use.https.html",
       "external/wpt/document-picture-in-picture/clears-session-on-close.https.html",
       "external/wpt/fetch/api/basic/keepalive.any.js",
       "external/wpt/fetch/api/cors/cors-keepalive.any.js",

@@ -1,0 +1,56 @@
+# Copyright 2026 The Chromium Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//base/allocator/partition_allocator/partition_alloc.gni")
+
+source_set("finch_object_sanitizer") {
+  visibility = [
+    ":*",
+    "//components/memory_system:*",
+  ]
+
+  sources = [
+    "config.cc",
+    "config.h",
+    "finch_object_sanitizer.cc",
+    "finch_object_sanitizer.h",
+  ]
+
+  public_deps = [
+    "//base",
+
+    # Depend on the internal allocator_shim target directly rather than
+    # //base/allocator/partition_allocator:allocator_shim because the top-level
+    # group is guarded by `if (use_allocator_shim)`, whereas the internal target
+    # remains buildable (via shim/empty.cc) on sanitizer and Windows-debug
+    # builds where `use_allocator_shim` is false.
+    "//base/allocator/partition_allocator/src/partition_alloc:allocator_shim",
+  ]
+
+  deps = [ "//base/allocator/partition_allocator:buildflags" ]
+
+  if (use_partition_alloc_as_malloc) {
+    deps += [ "//base/allocator/partition_allocator/src/partition_alloc" ]
+  }
+}
+
+source_set("unit_tests") {
+  testonly = true
+  sources = [
+    "config_unittest.cc",
+    "finch_object_sanitizer_unittest.cc",
+  ]
+
+  deps = [
+    ":finch_object_sanitizer",
+    "//base",
+    "//base/allocator/partition_allocator:buildflags",
+    "//base/test:test_support",
+    "//testing/gtest",
+  ]
+
+  if (use_partition_alloc_as_malloc) {
+    deps += [ "//base/allocator/partition_allocator/src/partition_alloc" ]
+  }
+}

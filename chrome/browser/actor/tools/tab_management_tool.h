@@ -8,11 +8,11 @@
 #include "base/callback_list.h"
 #include "base/memory/weak_ptr.h"
 #include "base/scoped_observation.h"
-#include "chrome/browser/actor/actor_surface_handle.h"
 #include "chrome/browser/actor/tools/tool.h"
 #include "chrome/browser/actor/tools/tool_callbacks.h"
 #include "chrome/browser/actor/tools/tool_request.h"
 #include "chrome/browser/tab_list/tab_list_interface_observer.h"
+#include "components/actor/core/actor_surface_handle.h"
 #include "ui/base/mojom/window_open_disposition.mojom-forward.h"
 
 class BrowserWindowInterface;
@@ -43,6 +43,9 @@ class TabManagementTool : public Tool, public TabListInterfaceObserver {
 
   // actor::Tool:
   void Validate(DeprecatedToolCallback callback) override;
+  mojom::ActionResultPtr TimeOfUseValidation(
+      const optimization_guide::proto::AnnotatedPageContent* last_observation)
+      override;
   void Invoke(ToolResultCallback callback) override;
   std::string DebugString() const override;
   std::string JournalEvent() const override;
@@ -68,9 +71,15 @@ class TabManagementTool : public Tool, public TabListInterfaceObserver {
   void OnTabListDestroyed(TabListInterface& tab_list) final;
 
  private:
+  bool ShouldCreateOffscreenTab();
+  mojom::ActionResultPtr ValidateWindowForCreateTab();
+
   void CreateTab(TabListInterface* tab_list);
   void ActivateTab(TabListInterface* tab_list);
   void CloseTab(TabListInterface* tab_list);
+
+  void CreateOffscreenTab();
+  void OnOffscreenTabCreated(tabs::TabInterface* tab);
 
   // Called when the browser with `window_id_` has closed.
   void OnBrowserDidClose(BrowserWindowInterface* browser);
@@ -82,6 +91,11 @@ class TabManagementTool : public Tool, public TabListInterfaceObserver {
   // Used for activate or close action. For the create action, this will be
   // updated to the newly created tab after `Invoke()` is called.
   std::optional<tabs::TabHandle> target_tab_;
+
+  // Tracks an offscreen tab created by `CreateOffscreenTab()` until
+  // `UpdateTaskAfterInvoke()` takes ownership of attaching it to the task.
+  // If the tool is destroyed before then, the destructor discards the tab.
+  mutable std::optional<tabs::TabHandle> unattached_offscreen_tab_;
 
   // If creating a tab, whether to create in the foreground.
   std::optional<::ui::mojom::WindowOpenDisposition> create_disposition_;

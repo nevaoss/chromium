@@ -2476,6 +2476,21 @@ recorded in the same way, even if they fit the naming pattern. -->
   </summary>
 </histogram>
 
+<histogram name="Accessibility.PdfHeuristics.ImageClassification"
+    enum="PdfAccessibilityImageClassification" expires_after="2027-08-01">
+  <owner>kristislee@google.com</owner>
+  <owner>komo-eng@google.com</owner>
+  <owner>chrome-a11y-core@google.com</owner>
+  <summary>
+    Records the first matching trait, if any, of an image added to a PDF page's
+    accessibility tree when heuristic accessibility enhancements are enabled,
+    e.g. a full-page background, thin strip, or tiny icon. Unlabeled images
+    under 5px and images on pages that Chrome OCRs aren't added to the tree, so
+    they aren't recorded. Recorded once per image when the page's accessibility
+    tree is built.
+  </summary>
+</histogram>
+
 <histogram name="Accessibility.PdfHeuristics.ListEndReason"
     enum="PdfAccessibilityListEndReason" expires_after="2027-08-01">
   <owner>kristislee@google.com</owner>
@@ -2836,7 +2851,7 @@ recorded in the same way, even if they fit the naming pattern. -->
 
 <histogram
     name="Accessibility.Performance.BrowserAccessibilityCocoa::childrenChanged"
-    units="microseconds" expires_after="2027-04-04">
+    units="microseconds" expires_after="2027-06-06">
   <owner>dtseng@chromium.org</owner>
   <owner>chrome-a11y-core@google.com</owner>
   <summary>
@@ -2912,7 +2927,7 @@ recorded in the same way, even if they fit the naming pattern. -->
 </histogram>
 
 <histogram name="Accessibility.Performance.FinalizingTreeLifecycleStage"
-    units="microseconds" expires_after="2027-04-04">
+    units="microseconds" expires_after="2027-06-06">
   <owner>lucasradaelli@google.com</owner>
   <owner>mschillaci@google.com</owner>
   <owner>lucasradaelli@google.com</owner>
@@ -5031,6 +5046,35 @@ recorded in the same way, even if they fit the naming pattern. -->
     For distillable pages, records if the distillation result made it within the
     magic toolbar button timeout. Recorded when ReaderModeActionProvider gets a
     distillation result.
+  </summary>
+</histogram>
+
+<histogram name="DomDistiller.Android.Eligibility.Latency" units="ms"
+    expires_after="2027-06-01">
+  <owner>wylieb@google.com</owner>
+  <owner>chrome-reader-mode-team@google.com</owner>
+  <summary>
+    Records the time from starting a Reading Mode eligibility decision (at
+    DOMContentLoaded) to the result, including the start delay and the
+    Optimization Guide request. Logged when the eligibility decision completes
+    for the current page. Not logged when --reader-mode-heuristics forces the
+    result or when the page fails the URL or content type check. Only recorded
+    when ReaderModeEligibilityDecider is enabled.
+  </summary>
+</histogram>
+
+<histogram name="DomDistiller.Android.Eligibility.Result"
+    enum="ReaderModeHeuristicResult" expires_after="2027-06-01">
+  <owner>wylieb@google.com</owner>
+  <owner>chrome-reader-mode-team@google.com</owner>
+  <summary>
+    Records the result of the Reading Mode eligibility decision: the Readability
+    heuristic, followed by the Optimization Guide READER_MODE_ELIGIBLE hint when
+    the heuristic says eligible. Logged when the eligibility decision completes.
+    Not logged when --reader-mode-heuristics forces the result or when the page
+    fails the URL or content type check. Only recorded when
+    ReaderModeEligibilityDecider is enabled. Matches
+    IOS.ReaderMode.Heuristic.Result.
   </summary>
 </histogram>
 

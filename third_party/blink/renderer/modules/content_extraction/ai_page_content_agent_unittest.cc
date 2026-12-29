@@ -23,10 +23,12 @@
 #include "build/build_config.h"
 #include "mojo/public/cpp/base/big_buffer.h"
 #include "mojo/public/cpp/test_support/test_utils.h"
+#include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "third_party/blink/public/common/frame/frame_ad_evidence.h"
 #include "third_party/blink/public/common/input/web_mouse_event.h"
 #include "third_party/blink/public/mojom/content_extraction/ai_page_content.mojom-blink.h"
+#include "third_party/blink/public/mojom/forms/form_control_type.mojom-blink.h"
 #include "third_party/blink/public/web/web_document.h"
 #include "third_party/blink/public/web/web_script_source.h"
 #include "third_party/blink/renderer/bindings/core/v8/v8_binding_for_testing.h"
@@ -4483,6 +4485,134 @@ TEST_F(AIPageContentAgentTest, NativeReadOnlyTextInput) {
   ASSERT_TRUE(input);
   CheckFormControlNode(*input, mojom::blink::FormControlType::kInputText);
   EXPECT_TRUE(input->content_attributes->form_control_data->is_readonly);
+}
+
+TEST_F(AIPageContentAgentTest, ExplicitAutocompleteSignals) {
+  frame_test_helpers::LoadHTMLString(
+      helper_.LocalMainFrame(),
+      R"HTML(
+      <body>
+        <datalist id="fruits">
+          <option value="Apple"></option>
+        </datalist>
+        <div id="not-a-datalist"></div>
+        <input id="datalist-input" type="text" list="fruits">
+        <input id="missing-datalist" type="text" list="does-not-exist">
+        <input id="non-datalist-list" type="text" list="not-a-datalist">
+        <input id="password-datalist" type="password" list="fruits">
+        <input id="range-datalist" type="range" list="fruits"
+               aria-autocomplete="list">
+        <input id="number-autocomplete" type="number" aria-autocomplete="list">
+        <input id="aria-inline" type="text" aria-autocomplete="inline">
+        <input id="aria-list" type="text" aria-autocomplete=" LIST ">
+        <input id="aria-both" type="text" role="combobox" aria-autocomplete="Both">
+        <input id="aria-none" type="text" aria-autocomplete="none">
+        <input id="aria-invalid" type="text" aria-autocomplete="invalid">
+        <input id="aria-whitespace" type="text" aria-autocomplete="   ">
+        <input id="button-autocomplete" type="button" value="Click"
+               aria-autocomplete="list">
+        <textarea id="textarea-both" aria-autocomplete="both"></textarea>
+        <div id="aria-textbox" role="textbox" aria-autocomplete="list">Text</div>
+        <div id="aria-searchbox" role="searchbox"
+             aria-autocomplete="inline">Search</div>
+        <div id="aria-combobox" role="combobox"
+             aria-autocomplete="list">Combo</div>
+        <div id="aria-checkbox" role="checkbox"
+             aria-autocomplete="list">Check</div>
+        <input id="key-listener" type="text" onkeydown="return true;">
+      </body>
+      )HTML",
+      url_test_helpers::ToKURL("http://foobar.com"));
+
+  GetAIPageContentWithActionableElements();
+
+  using AriaAutocomplete = mojom::blink::AIPageContentAriaAutocomplete;
+
+  auto expect_form_control =
+      [&](const char* selector, mojom::blink::FormControlType expected_type,
+          bool expected_has_datalist,
+          std::optional<AriaAutocomplete> expected_aria_autocomplete) {
+        SCOPED_TRACE(selector);
+        const auto* node = FindNodeBySelector(selector);
+        ASSERT_TRUE(node);
+        ASSERT_TRUE(node->content_attributes->form_control_data);
+        CheckFormControlNode(*node, expected_type);
+        EXPECT_EQ(node->content_attributes->form_control_data->has_datalist,
+                  expected_has_datalist);
+        EXPECT_EQ(
+            node->content_attributes->form_control_data->aria_autocomplete,
+            expected_aria_autocomplete);
+      };
+
+  expect_form_control("#datalist-input",
+                      mojom::blink::FormControlType::kInputText,
+                      /*expected_has_datalist=*/true, std::nullopt);
+  expect_form_control("#missing-datalist",
+                      mojom::blink::FormControlType::kInputText,
+                      /*expected_has_datalist=*/false, std::nullopt);
+  expect_form_control("#non-datalist-list",
+                      mojom::blink::FormControlType::kInputText,
+                      /*expected_has_datalist=*/false, std::nullopt);
+  expect_form_control("#password-datalist",
+                      mojom::blink::FormControlType::kInputPassword,
+                      /*expected_has_datalist=*/false, std::nullopt);
+  expect_form_control("#range-datalist",
+                      mojom::blink::FormControlType::kInputRange,
+                      /*expected_has_datalist=*/true, std::nullopt);
+  expect_form_control("#number-autocomplete",
+                      mojom::blink::FormControlType::kInputNumber,
+                      /*expected_has_datalist=*/false, AriaAutocomplete::kList);
+  expect_form_control("#aria-inline", mojom::blink::FormControlType::kInputText,
+                      /*expected_has_datalist=*/false,
+                      AriaAutocomplete::kInline);
+  expect_form_control("#aria-list", mojom::blink::FormControlType::kInputText,
+                      /*expected_has_datalist=*/false, AriaAutocomplete::kList);
+  expect_form_control("#aria-both", mojom::blink::FormControlType::kInputText,
+                      /*expected_has_datalist=*/false, AriaAutocomplete::kBoth);
+  expect_form_control("#aria-none", mojom::blink::FormControlType::kInputText,
+                      /*expected_has_datalist=*/false, AriaAutocomplete::kNone);
+  expect_form_control("#aria-invalid",
+                      mojom::blink::FormControlType::kInputText,
+                      /*expected_has_datalist=*/false, std::nullopt);
+  expect_form_control("#aria-whitespace",
+                      mojom::blink::FormControlType::kInputText,
+                      /*expected_has_datalist=*/false, std::nullopt);
+  expect_form_control("#button-autocomplete",
+                      mojom::blink::FormControlType::kInputButton,
+                      /*expected_has_datalist=*/false, std::nullopt);
+  expect_form_control("#textarea-both",
+                      mojom::blink::FormControlType::kTextArea,
+                      /*expected_has_datalist=*/false, AriaAutocomplete::kBoth);
+  expect_form_control("#aria-textbox",
+                      mojom::blink::FormControlType::kInputText,
+                      /*expected_has_datalist=*/false, AriaAutocomplete::kList);
+  expect_form_control(
+      "#aria-searchbox", mojom::blink::FormControlType::kInputSearch,
+      /*expected_has_datalist=*/false, AriaAutocomplete::kInline);
+  // Non-native role="combobox" maps to kComboBoxGrouping and is emitted as a
+  // container rather than a form control in Blink.
+  const auto* aria_combobox = FindNodeBySelector("#aria-combobox");
+  ASSERT_TRUE(aria_combobox);
+  CheckContainerNode(*aria_combobox);
+  EXPECT_EQ(aria_combobox->content_attributes->aria_role,
+            ax::mojom::blink::Role::kComboBoxGrouping);
+  EXPECT_FALSE(aria_combobox->content_attributes->form_control_data);
+  expect_form_control("#aria-checkbox",
+                      mojom::blink::FormControlType::kInputCheckbox,
+                      /*expected_has_datalist=*/false, std::nullopt);
+
+  // Key-event listeners must remain distinct from explicit datalist/ARIA
+  // autocomplete metadata.
+  expect_form_control("#key-listener",
+                      mojom::blink::FormControlType::kInputText,
+                      /*expected_has_datalist=*/false, std::nullopt);
+  const auto* key_listener = FindNodeBySelector("#key-listener");
+  ASSERT_TRUE(key_listener);
+  ASSERT_TRUE(key_listener->content_attributes->node_interaction_info);
+  EXPECT_THAT(key_listener->content_attributes->node_interaction_info
+                  ->clickability_reasons,
+              testing::Contains(
+                  mojom::blink::AIPageContentClickabilityReason::kKeyEvents));
 }
 
 TEST_F(AIPageContentAgentTest, FrameDefaultLineHeightUsesCssPixels) {
@@ -13522,6 +13652,308 @@ TEST_F(AIPageContentAgentTest, ActionableModeEmitsElementsWithInterestingAria) {
     ASSERT_TRUE(kept_idl_p);
     EXPECT_EQ(kept_idl_p->content_attributes->label, "Specifications");
   }
+}
+
+// Tests that native `<input type="range">` and `<input type="number">`
+// controls populate `range_data` with HTML bounds, step, and unredacted
+// numeric values, and respect `aria-valuetext` and redaction.
+TEST_F(AIPageContentAgentTest, NativeRangeAndNumberInputsPopulateRangeData) {
+  frame_test_helpers::LoadHTMLString(
+      helper_.LocalMainFrame(),
+      R"HTML(
+        <body>
+          <input id='range-default' type='range'>
+          <input id='range-custom' type='range' min='-10' max='20' step='2.5'
+                 value='5' aria-valuetext='5 units'>
+          <input id='range-step-any' type='range' min='0' max='1' step='any'
+                 value='0.25'>
+          <input id='number-bounded' type='number' min='1' max='10' step='0.5'
+                 value='3.5'>
+          <input id='number-unbounded' type='number'>
+          <input id='number-step-any' type='number' step='any' value='42'>
+          <input id='number-tiny-step' type='number' step='1e-400' value='5'>
+          <input id='number-masked' type='number' min='0' max='9999' step='1'
+                 value='1234' aria-valuetext='secret'
+                 style='-webkit-text-security: disc'>
+          <input id='number-masked-step-any' type='number' step='any'
+                 value='1234' style='-webkit-text-security: disc'>
+          <input id='number-step-any-aria' type='number' step='any'
+                 role='spinbutton' aria-valuenow='99'>
+          <input id='number-inverted' type='number' min='10' max='5' value='7'>
+        </body>
+      )HTML",
+      url_test_helpers::ToKURL("http://foobar.com"));
+
+  GetAIPageContent();
+
+  // <input type='range'> gets HTML spec defaults (0..100, step 1, value 50).
+  const auto* range_default = FindNodeBySelector("#range-default");
+  ASSERT_TRUE(range_default);
+  CheckFormControlNode(*range_default,
+                       mojom::blink::FormControlType::kInputRange);
+  ASSERT_TRUE(range_default->content_attributes->range_data);
+  EXPECT_EQ(range_default->content_attributes->range_data->min_value, 0.0);
+  EXPECT_EQ(range_default->content_attributes->range_data->max_value, 100.0);
+  EXPECT_EQ(range_default->content_attributes->range_data->current_value, 50.0);
+  EXPECT_EQ(range_default->content_attributes->range_data->step, 1.0);
+  EXPECT_EQ(range_default->content_attributes->form_control_data->field_value,
+            "50");
+
+  const auto* range_custom = FindNodeBySelector("#range-custom");
+  ASSERT_TRUE(range_custom);
+  ASSERT_TRUE(range_custom->content_attributes->range_data);
+  EXPECT_EQ(range_custom->content_attributes->range_data->min_value, -10.0);
+  EXPECT_EQ(range_custom->content_attributes->range_data->max_value, 20.0);
+  EXPECT_EQ(range_custom->content_attributes->range_data->current_value, 5.0);
+  EXPECT_EQ(range_custom->content_attributes->range_data->step, 2.5);
+  EXPECT_EQ(range_custom->content_attributes->form_control_data->field_value,
+            "5 units");
+
+  const auto* range_step_any = FindNodeBySelector("#range-step-any");
+  ASSERT_TRUE(range_step_any);
+  ASSERT_TRUE(range_step_any->content_attributes->range_data);
+  EXPECT_EQ(range_step_any->content_attributes->range_data->min_value, 0.0);
+  EXPECT_EQ(range_step_any->content_attributes->range_data->max_value, 1.0);
+  EXPECT_EQ(range_step_any->content_attributes->range_data->current_value,
+            0.25);
+  EXPECT_FALSE(
+      range_step_any->content_attributes->range_data->step.has_value());
+
+  const auto* number_bounded = FindNodeBySelector("#number-bounded");
+  ASSERT_TRUE(number_bounded);
+  CheckFormControlNode(*number_bounded,
+                       mojom::blink::FormControlType::kInputNumber);
+  ASSERT_TRUE(number_bounded->content_attributes->range_data);
+  EXPECT_EQ(number_bounded->content_attributes->range_data->min_value, 1.0);
+  EXPECT_EQ(number_bounded->content_attributes->range_data->max_value, 10.0);
+  EXPECT_EQ(number_bounded->content_attributes->range_data->current_value, 3.5);
+  EXPECT_EQ(number_bounded->content_attributes->range_data->step, 0.5);
+
+  // <input type='number'> without min/max has no bounds and no current value,
+  // while keeping HTML's effective step of 1.
+  const auto* number_unbounded = FindNodeBySelector("#number-unbounded");
+  ASSERT_TRUE(number_unbounded);
+  ASSERT_TRUE(number_unbounded->content_attributes->range_data);
+  EXPECT_FALSE(
+      number_unbounded->content_attributes->range_data->min_value.has_value());
+  EXPECT_FALSE(
+      number_unbounded->content_attributes->range_data->max_value.has_value());
+  EXPECT_FALSE(number_unbounded->content_attributes->range_data->current_value
+                   .has_value());
+  EXPECT_EQ(number_unbounded->content_attributes->range_data->step, 1.0);
+
+  const auto* number_step_any = FindNodeBySelector("#number-step-any");
+  ASSERT_TRUE(number_step_any);
+  ASSERT_TRUE(number_step_any->content_attributes->range_data);
+  EXPECT_FALSE(
+      number_step_any->content_attributes->range_data->min_value.has_value());
+  EXPECT_FALSE(
+      number_step_any->content_attributes->range_data->max_value.has_value());
+  EXPECT_EQ(number_step_any->content_attributes->range_data->current_value,
+            42.0);
+  EXPECT_FALSE(
+      number_step_any->content_attributes->range_data->step.has_value());
+
+  // Extreme `blink::Decimal` steps that underflow `double` to `0.0` fall back
+  // to the HTML default step of `1.0` rather than omitting `step`.
+  const auto* number_tiny_step = FindNodeBySelector("#number-tiny-step");
+  ASSERT_TRUE(number_tiny_step);
+  ASSERT_TRUE(number_tiny_step->content_attributes->range_data);
+  EXPECT_EQ(number_tiny_step->content_attributes->range_data->step, 1.0);
+  EXPECT_EQ(number_tiny_step->content_attributes->range_data->current_value,
+            5.0);
+
+  // Redacted inputs keep structural bounds/step but redact `current_value` and
+  // `field_value`.
+  const auto* number_masked = FindNodeBySelector("#number-masked");
+  ASSERT_TRUE(number_masked);
+  ASSERT_TRUE(number_masked->content_attributes->range_data);
+  EXPECT_EQ(number_masked->content_attributes->range_data->min_value, 0.0);
+  EXPECT_EQ(number_masked->content_attributes->range_data->max_value, 9999.0);
+  EXPECT_EQ(number_masked->content_attributes->range_data->step, 1.0);
+  EXPECT_FALSE(
+      number_masked->content_attributes->range_data->current_value.has_value());
+  EXPECT_TRUE(number_masked->content_attributes->form_control_data->field_value
+                  .IsNull());
+
+  // Redacting the only populated field (`current_value`) omits `range_data`.
+  const auto* number_masked_step_any =
+      FindNodeBySelector("#number-masked-step-any");
+  ASSERT_TRUE(number_masked_step_any);
+  EXPECT_FALSE(number_masked_step_any->content_attributes->range_data);
+
+  // Native range/number inputs with empty `range_data` do not fall back to
+  // ARIA range extraction even when annotated with an ARIA range role.
+  const auto* number_step_any_aria =
+      FindNodeBySelector("#number-step-any-aria");
+  ASSERT_TRUE(number_step_any_aria);
+  EXPECT_FALSE(number_step_any_aria->content_attributes->range_data);
+
+  // Inverted bounds (`max < min`) clamp `max_value` to `min_value`.
+  const auto* number_inverted = FindNodeBySelector("#number-inverted");
+  ASSERT_TRUE(number_inverted);
+  ASSERT_TRUE(number_inverted->content_attributes->range_data);
+  EXPECT_EQ(number_inverted->content_attributes->range_data->min_value, 10.0);
+  EXPECT_EQ(number_inverted->content_attributes->range_data->max_value, 10.0);
+
+  // Clearing a previously masked input transitions `redaction_decision` to
+  // `kUnredacted_EmptyCustomPassword`, which must still suppress
+  // `aria-valuetext`.
+  Document* document = helper_.LocalMainFrame()->GetFrame()->GetDocument();
+  auto* masked_input = To<HTMLInputElement>(
+      document->getElementById(AtomicString("number-masked")));
+  ASSERT_TRUE(masked_input);
+  masked_input->SetValue(g_empty_string);
+  document->UpdateStyleAndLayout(DocumentUpdateReason::kTest);
+
+  GetAIPageContent();
+  const auto* number_masked_cleared = FindNodeBySelector("#number-masked");
+  ASSERT_TRUE(number_masked_cleared);
+  EXPECT_EQ(number_masked_cleared->content_attributes->redaction_decision,
+            mojom::blink::AIPageContentRedactionDecision::
+                kUnredacted_EmptyCustomPassword);
+  EXPECT_EQ(
+      number_masked_cleared->content_attributes->form_control_data->field_value,
+      "");
+}
+
+// Tests that ARIA range widgets (`slider`, `spinbutton`, `progressbar`,
+// `meter`, `scrollbar`) populate `range_data` from explicit ARIA numeric
+// attributes (including `<input type="text" role="spinbutton">`), respect
+// redaction on password inputs, and omit non-numeric or empty range metadata.
+TEST_F(AIPageContentAgentTest, AriaRangeWidgetsPopulateRangeData) {
+  frame_test_helpers::LoadHTMLString(
+      helper_.LocalMainFrame(),
+      R"HTML(
+        <body>
+          <div id='slider' role='slider' tabindex='0' aria-valuemin='0'
+               aria-valuemax='10' aria-valuenow='4.5'
+               aria-valuetext='4.5 stars'></div>
+          <div id='spinbutton' role='spinbutton' tabindex='0'
+               aria-valuemin='-5' aria-valuemax='5' aria-valuenow='-2'></div>
+          <input id='text-spinbutton' type='text' role='spinbutton'
+                 aria-valuemin='1' aria-valuemax='12' aria-valuenow='6'
+                 value='6'>
+          <input id='password-slider' type='password' role='slider'
+                 aria-valuemin='0' aria-valuemax='10' aria-valuenow='5'
+                 value='secret'>
+          <div id='progressbar' role='progressbar' aria-valuemin='0'
+               aria-valuemax='100' aria-valuenow='75'></div>
+          <div id='meter' role='meter' aria-valuemin='0' aria-valuemax='1'
+               aria-valuenow='0.8'></div>
+          <div id='scrollbar' role='scrollbar' aria-controls='target'
+               aria-valuemin='0' aria-valuemax='200' aria-valuenow='40'></div>
+          <div id='invalid-num' role='slider' aria-valuenow='abc'
+               aria-valuetext='high'></div>
+          <div id='unannotated-progressbar' role='progressbar'></div>
+          <div id='button-valuenow' role='button' aria-valuenow='5'>Click</div>
+          <div id='overflow-slider' role='slider' aria-valuemin='0'
+               aria-valuemax='1e400' aria-valuenow='5'></div>
+          <div id='inverted-slider' role='slider' aria-valuemin='10'
+               aria-valuemax='5' aria-valuenow='7'></div>
+          <div id='target'></div>
+        </body>
+      )HTML",
+      url_test_helpers::ToKURL("http://foobar.com"));
+
+  GetAIPageContentWithActionableElements();
+
+  const auto* slider = FindNodeBySelector("#slider");
+  ASSERT_TRUE(slider);
+  CheckContainerNode(*slider);
+  EXPECT_EQ(slider->content_attributes->aria_role,
+            ax::mojom::blink::Role::kSlider);
+  ASSERT_TRUE(slider->content_attributes->range_data);
+  EXPECT_EQ(slider->content_attributes->range_data->min_value, 0.0);
+  EXPECT_EQ(slider->content_attributes->range_data->max_value, 10.0);
+  EXPECT_EQ(slider->content_attributes->range_data->current_value, 4.5);
+  EXPECT_FALSE(slider->content_attributes->range_data->step.has_value());
+
+  const auto* spinbutton = FindNodeBySelector("#spinbutton");
+  ASSERT_TRUE(spinbutton);
+  CheckContainerNode(*spinbutton);
+  EXPECT_EQ(spinbutton->content_attributes->aria_role,
+            ax::mojom::blink::Role::kSpinButton);
+  ASSERT_TRUE(spinbutton->content_attributes->range_data);
+  EXPECT_EQ(spinbutton->content_attributes->range_data->min_value, -5.0);
+  EXPECT_EQ(spinbutton->content_attributes->range_data->max_value, 5.0);
+  EXPECT_EQ(spinbutton->content_attributes->range_data->current_value, -2.0);
+
+  // `<input type="text" role="spinbutton">` gets ARIA `range_data`, while
+  // `<input type="password" role="slider">` stays redacted.
+  const auto* text_spinbutton = FindNodeBySelector("#text-spinbutton");
+  ASSERT_TRUE(text_spinbutton);
+  CheckFormControlNode(*text_spinbutton,
+                       mojom::blink::FormControlType::kInputText);
+  ASSERT_TRUE(text_spinbutton->content_attributes->range_data);
+  EXPECT_EQ(text_spinbutton->content_attributes->range_data->min_value, 1.0);
+  EXPECT_EQ(text_spinbutton->content_attributes->range_data->max_value, 12.0);
+  EXPECT_EQ(text_spinbutton->content_attributes->range_data->current_value,
+            6.0);
+
+  const auto* password_slider = FindNodeBySelector("#password-slider");
+  ASSERT_TRUE(password_slider);
+  EXPECT_FALSE(password_slider->content_attributes->range_data);
+
+  const auto* progressbar = FindNodeBySelector("#progressbar");
+  ASSERT_TRUE(progressbar);
+  CheckContainerNode(*progressbar);
+  ASSERT_TRUE(progressbar->content_attributes->range_data);
+  EXPECT_EQ(progressbar->content_attributes->range_data->min_value, 0.0);
+  EXPECT_EQ(progressbar->content_attributes->range_data->max_value, 100.0);
+  EXPECT_EQ(progressbar->content_attributes->range_data->current_value, 75.0);
+
+  const auto* meter = FindNodeBySelector("#meter");
+  ASSERT_TRUE(meter);
+  CheckContainerNode(*meter);
+  ASSERT_TRUE(meter->content_attributes->range_data);
+  EXPECT_EQ(meter->content_attributes->range_data->min_value, 0.0);
+  EXPECT_EQ(meter->content_attributes->range_data->max_value, 1.0);
+  EXPECT_EQ(meter->content_attributes->range_data->current_value, 0.8);
+
+  const auto* scrollbar = FindNodeBySelector("#scrollbar");
+  ASSERT_TRUE(scrollbar);
+  CheckContainerNode(*scrollbar);
+  ASSERT_TRUE(scrollbar->content_attributes->range_data);
+  EXPECT_EQ(scrollbar->content_attributes->range_data->min_value, 0.0);
+  EXPECT_EQ(scrollbar->content_attributes->range_data->max_value, 200.0);
+  EXPECT_EQ(scrollbar->content_attributes->range_data->current_value, 40.0);
+
+  // Non-numeric `aria-valuenow` is ignored rather than coerced to 0.
+  const auto* invalid_num = FindNodeBySelector("#invalid-num");
+  ASSERT_TRUE(invalid_num);
+  CheckContainerNode(*invalid_num);
+  EXPECT_FALSE(invalid_num->content_attributes->range_data);
+
+  // Unannotated ARIA range widgets do not emit empty `range_data`.
+  const auto* unannotated = FindNodeBySelector("#unannotated-progressbar");
+  ASSERT_TRUE(unannotated);
+  EXPECT_FALSE(unannotated->content_attributes->range_data);
+
+  // Non-range roles ignore `aria-valuenow`.
+  const auto* button_valuenow = FindNodeBySelector("#button-valuenow");
+  ASSERT_TRUE(button_valuenow);
+  EXPECT_FALSE(button_valuenow->content_attributes->range_data);
+
+  // Overflowing ARIA numeric attributes are dropped as non-finite.
+  const auto* overflow_slider = FindNodeBySelector("#overflow-slider");
+  ASSERT_TRUE(overflow_slider);
+  ASSERT_TRUE(overflow_slider->content_attributes->range_data);
+  EXPECT_EQ(overflow_slider->content_attributes->range_data->min_value, 0.0);
+  EXPECT_FALSE(
+      overflow_slider->content_attributes->range_data->max_value.has_value());
+  EXPECT_EQ(overflow_slider->content_attributes->range_data->current_value,
+            5.0);
+
+  // Inverted ARIA bounds (`aria-valuemax < aria-valuemin`) clamp `max_value`
+  // to `min_value`.
+  const auto* inverted_slider = FindNodeBySelector("#inverted-slider");
+  ASSERT_TRUE(inverted_slider);
+  ASSERT_TRUE(inverted_slider->content_attributes->range_data);
+  EXPECT_EQ(inverted_slider->content_attributes->range_data->min_value, 10.0);
+  EXPECT_EQ(inverted_slider->content_attributes->range_data->max_value, 10.0);
+  EXPECT_EQ(inverted_slider->content_attributes->range_data->current_value,
+            7.0);
 }
 
 }  // namespace

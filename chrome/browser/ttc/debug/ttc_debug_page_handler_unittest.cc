@@ -4,7 +4,11 @@
 
 #include "chrome/browser/ttc/debug/ttc_debug_page_handler.h"
 
+#include <stdint.h>
+
+#include <algorithm>
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -24,6 +28,11 @@ namespace {
 // Records what the handler sends to the page.
 class FakePage : public ttc_debug::mojom::Page {
  public:
+  struct UpdateRecord {
+    uint64_t first_event_index = 0;
+    size_t new_events = 0;
+  };
+
   mojo::PendingRemote<ttc_debug::mojom::Page> BindNewPipeAndPassRemote() {
     return receiver_.BindNewPipeAndPassRemote();
   }
@@ -32,11 +41,20 @@ class FakePage : public ttc_debug::mojom::Page {
   void Flush() { receiver_.FlushForTesting(); }
 
   // ttc_debug::mojom::Page:
+  void OnSessionChanged() override { ++session_changes; }
   void OnState(ttc_debug::mojom::StatePtr state) override {
     states.push_back(std::move(state));
   }
+  void OnUpdate(
+      ttc_debug::mojom::SnapshotPtr snapshot,
+      uint64_t first_event_index,
+      std::vector<ttc_debug::mojom::TimelineEventPtr> new_events) override {
+    updates.push_back({first_event_index, new_events.size()});
+  }
 
+  int session_changes = 0;
   std::vector<ttc_debug::mojom::StatePtr> states;
+  std::vector<UpdateRecord> updates;
 
  private:
   mojo::Receiver<ttc_debug::mojom::Page> receiver_{this};
@@ -57,6 +75,12 @@ class TtcDebugPageHandlerTest : public testing::Test {
     handler_ = std::make_unique<TtcDebugPageHandler>(
         service_, page_.BindNewPipeAndPassRemote(),
         handler_remote_.BindNewPipeAndPassReceiver());
+  }
+
+  // Delivers pending session updates to the page.
+  void FlushUpdates() {
+    task_environment_.FastForwardBy(TtcDebugSession::kFlushInterval);
+    page_.Flush();
   }
 
   // Requests the state over the PageHandler pipe and returns what the handler
@@ -84,6 +108,132 @@ TEST_F(TtcDebugPageHandlerTest, RequestStateWithoutSession) {
   ASSERT_TRUE(state);
   ASSERT_TRUE(state->snapshot);
   EXPECT_FALSE(state->snapshot->has_session);
+  EXPECT_TRUE(state->events.empty());
+}
+
+TEST_F(TtcDebugPageHandlerTest, RequestStateSendsFullState) {
+  TtcDebugSession* session = service_.BeginSession(/*journal=*/nullptr);
+  session->OnTransportStateChanged(true);
+  session->OnError("boom");
+  CreateHandler();
+
+  ttc_debug::mojom::StatePtr state = RequestState();
+  ASSERT_TRUE(state);
+  ASSERT_TRUE(state->snapshot);
+  EXPECT_TRUE(state->snapshot->has_session);
+  EXPECT_TRUE(state->snapshot->transport_connected);
+  EXPECT_EQ(state->snapshot->last_error, "boom");
+  // The error is also an open issue.
+  EXPECT_EQ(state->snapshot->open_errors, 1);
+  EXPECT_EQ(state->snapshot->open_warnings, 0);
+  EXPECT_EQ(state->snapshot->dropped_items, 0);
+  EXPECT_EQ(state->events.size(), session->events().size());
+  auto error = std::ranges::find_if(
+      state->events, [](const auto& event) { return event->kind == "error"; });
+  ASSERT_NE(error, state->events.end());
+  EXPECT_EQ((*error)->label, "boom");
+}
+
+// The handler passes the session's event index through, so that the page can
+// line updates up with the state it fetched.
+TEST_F(TtcDebugPageHandlerTest, UpdatesCarryTheirFirstEventIndex) {
+  TtcDebugSession* session = service_.BeginSession(/*journal=*/nullptr);
+  session->OnTransportStateChanged(true);
+  CreateHandler();
+  const size_t first_new_event = session->events().size();
+
+  session->OnTransportStateChanged(false);
+  session->OnError("boom");
+  FlushUpdates();
+  session->OnTransportStateChanged(true);
+  FlushUpdates();
+
+  ASSERT_FALSE(page_.updates.empty());
+  EXPECT_EQ(page_.updates[0].first_event_index, first_new_event);
+  uint64_t next = first_new_event;
+  for (const FakePage::UpdateRecord& update : page_.updates) {
+    EXPECT_EQ(update.first_event_index, next);
+    next = update.first_event_index + update.new_events;
+  }
+  EXPECT_EQ(next, session->events().size());
+}
+
+// Every field reaches the page, with the record's names for its states.
+TEST_F(TtcDebugPageHandlerTest, ConvertsEveryField) {
+  TtcDebugSession::Snapshot snapshot;
+  snapshot.now_ms = 30;
+  snapshot.ended = true;
+  snapshot.transport_connected = true;
+  snapshot.server_session_id = "srv-1";
+  snapshot.chunks_sent = 1;
+  snapshot.bytes_sent = 2;
+  snapshot.frames_dropped = 3;
+  snapshot.server_frames = 4;
+  snapshot.audio_chunks_received = 5;
+  snapshot.audio_chunks_played = 6;
+  snapshot.speaking = true;
+  snapshot.no_response_suspected = true;
+  snapshot.no_response_detail = "no reply";
+  snapshot.last_error = "boom";
+  snapshot.audio_bytes = 7;
+  snapshot.audio_cap_bytes = 8;
+  snapshot.audio_cap_reached = true;
+  snapshot.open_errors = 9;
+  snapshot.open_warnings = 10;
+  snapshot.dropped_items = 11;
+  snapshot.frequent_events_truncated = true;
+  snapshot.events_truncated = true;
+  snapshot.stages[0].health = TtcDebugSession::Health::kWarning;
+  snapshot.stages[0].detail = "quiet";
+  snapshot.stages[1].health = TtcDebugSession::Health::kOk;
+  snapshot.stages[2].health = TtcDebugSession::Health::kError;
+  snapshot.stages[3].health = TtcDebugSession::Health::kIdle;
+  ttc_debug::mojom::SnapshotPtr state = TtcDebugPageHandler::ToMojo(snapshot);
+  EXPECT_TRUE(state->has_session);
+  EXPECT_EQ(state->now_ms, 30);
+  EXPECT_TRUE(state->ended);
+  EXPECT_TRUE(state->transport_connected);
+  EXPECT_EQ(state->server_session_id, "srv-1");
+  EXPECT_EQ(state->chunks_sent, 1);
+  EXPECT_EQ(state->bytes_sent, 2);
+  EXPECT_EQ(state->frames_dropped, 3);
+  EXPECT_EQ(state->server_frames, 4);
+  EXPECT_EQ(state->audio_chunks_received, 5);
+  EXPECT_EQ(state->audio_chunks_played, 6);
+  EXPECT_TRUE(state->speaking);
+  EXPECT_TRUE(state->no_response_suspected);
+  EXPECT_EQ(state->no_response_detail, "no reply");
+  EXPECT_EQ(state->last_error, "boom");
+  EXPECT_EQ(state->audio_bytes, 7u);
+  EXPECT_EQ(state->audio_cap_bytes, 8u);
+  EXPECT_TRUE(state->audio_cap_reached);
+  EXPECT_EQ(state->open_errors, 9);
+  EXPECT_EQ(state->open_warnings, 10);
+  EXPECT_EQ(state->dropped_items, 11);
+  EXPECT_TRUE(state->frequent_events_truncated);
+  EXPECT_TRUE(state->events_truncated);
+  ASSERT_EQ(state->stages.size(), TtcDebugSession::kStageCount);
+  EXPECT_EQ(state->stages[0]->name, "Mic");
+  EXPECT_EQ(state->stages[0]->health, ttc_debug::mojom::Health::kWarning);
+  EXPECT_EQ(state->stages[0]->detail, "quiet");
+  EXPECT_EQ(state->stages[1]->name, "Encode");
+  EXPECT_EQ(state->stages[1]->health, ttc_debug::mojom::Health::kOk);
+  EXPECT_EQ(state->stages[2]->name, "Send");
+  EXPECT_EQ(state->stages[2]->health, ttc_debug::mojom::Health::kError);
+  EXPECT_EQ(state->stages[3]->name, "Server");
+  EXPECT_EQ(state->stages[3]->health, ttc_debug::mojom::Health::kIdle);
+
+  TtcDebugSession::TimelineEvent event;
+  event.t_ms = 40;
+  event.kind = TtcDebugSession::EventKind::kFrameDropped;
+  event.value = 0.5f;
+  event.label = "dropped";
+  ttc_debug::mojom::TimelineEventPtr timeline_event =
+      TtcDebugPageHandler::ToMojo(event);
+  EXPECT_EQ(timeline_event->t_ms, 40);
+  EXPECT_EQ(timeline_event->kind, "frame_dropped");
+  EXPECT_EQ(timeline_event->value, 0.5f);
+  EXPECT_EQ(timeline_event->label, "dropped");
 }
 
 TEST_F(TtcDebugPageHandlerTest, RequestStateWithSession) {
@@ -103,6 +253,29 @@ TEST_F(TtcDebugPageHandlerTest, RequestStateAfterShutdown) {
   ASSERT_TRUE(state);
   ASSERT_TRUE(state->snapshot);
   EXPECT_FALSE(state->snapshot->has_session);
+}
+
+TEST_F(TtcDebugPageHandlerTest, ObservesNewSessions) {
+  CreateHandler();
+  TtcDebugSession* session = service_.BeginSession(/*journal=*/nullptr);
+  page_.Flush();
+  EXPECT_EQ(page_.session_changes, 1);
+
+  session->OnError("boom");
+  FlushUpdates();
+  ASSERT_FALSE(page_.updates.empty());
+  EXPECT_GT(
+      page_.updates.back().first_event_index + page_.updates.back().new_events,
+      0u);
+
+  // Ending the session is announced too, and the record stays available.
+  service_.EndSession(session);
+  page_.Flush();
+  EXPECT_EQ(page_.session_changes, 2);
+  ttc_debug::mojom::StatePtr state = RequestState();
+  ASSERT_TRUE(state);
+  EXPECT_TRUE(state->snapshot->has_session);
+  EXPECT_TRUE(state->snapshot->ended);
 }
 
 }  // namespace

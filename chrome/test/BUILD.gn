@@ -591,6 +591,7 @@ source_set("platform_browser_tests") {
   deps = [
     "//chrome/browser:platform_browser_tests",
     "//chrome/browser/browsing_data:platform_browser_tests",
+    "//chrome/browser/enterprise/connectors/device_trust:platform_browser_tests",
     "//chrome/browser/enterprise/net:platform_browser_tests",
     "//chrome/browser/enterprise/network_header_injection:browser_tests",
     "//chrome/browser/enterprise/reporting:platform_browser_tests",
@@ -662,10 +663,11 @@ if (is_android) {
       loadable_module_deps = [
         "//components/on_device_translation/service:mock_translate_kit_lib",
       ]
-      if (translate_kit_android_use_mock_library) {
+      if (!enable_bundled_translate_kit) {
         # `bundled_mock_translate_kit_lib` sets `output_name = "translatekit"`
         # so tests can exercise `BundledLibrarySource` resolving the bundled
-        # library name from the APK using the mock library.
+        # library name from the APK using the mock library when the prebuilt
+        # library is not bundled.
         loadable_modules += [ "$root_out_dir/libtranslatekit.so" ]
         loadable_module_deps += [ "//components/on_device_translation/service:bundled_mock_translate_kit_lib" ]
       }
@@ -712,6 +714,7 @@ if (is_android) {
       "//chrome/browser/engagement:android_browsertests",
       "//chrome/browser/enterprise/data_controls",
       "//chrome/browser/enterprise/data_controls:android_browsertests",
+      "//chrome/browser/enterprise/data_protection:android_browsertests",
       "//chrome/browser/enterprise/net:browser_test_support_java",
       "//chrome/browser/enterprise/platform_auth:android_browsertests",
       "//chrome/browser/enterprise/platform_auth:features",
@@ -1312,6 +1315,7 @@ if (!is_android) {
       "//chrome/browser/first_run:browser_tests",
       "//chrome/browser/geolocation:browser_tests",
       "//chrome/browser/glic:browser_tests",
+      "//chrome/browser/glic/tab_picker:browser_tests",
       "//chrome/browser/headless:browser_tests",
       "//chrome/browser/heavy_ad_intervention:browser_tests",
       "//chrome/browser/hid:browser_tests",
@@ -1444,6 +1448,7 @@ if (!is_android) {
       "//chrome/browser/ui/toolbar/pinned_toolbar:browser_tests",
       "//chrome/browser/ui/user_education:browser_tests",
       "//chrome/browser/ui/views:browser_tests",
+      "//chrome/browser/ui/views/agents:browser_tests",
       "//chrome/browser/ui/views/app_menu:browser_tests",
       "//chrome/browser/ui/views/apps/app_info_dialog:browser_tests",
       "//chrome/browser/ui/views/autofill/payments:browser_tests",
@@ -1535,7 +1540,6 @@ if (!is_android) {
       "//chrome/test/v8:browser_tests",
       "//components/offline_items_collection/core/test_support",
       "//components/origin_trials/test",
-      "//components/record_replay/content/renderer:browser_tests",
     ]
 
     # Runtime dependencies
@@ -1543,6 +1547,7 @@ if (!is_android) {
       "//chrome:browser_tests_pak",
       "//chrome/browser/resources/media/mei_preload:component",
       "//chrome/browser/web_applications/isolated_web_apps/key_distribution/preload:component",
+      "//chrome/test/data:test_data_without_webui",
       "//components/policy/proto",
       "//testing:test_scripts_shared",
       "//testing/buildbot/filters:browser_tests_filters",
@@ -1564,8 +1569,9 @@ if (!is_android) {
       data_deps += [ "//third_party/webrtc/rtc_tools:frame_analyzer" ]
     }
 
+    # NOTE: Do not add "data/" or "//chrome/test/data/" here; see
+    # //chrome/test/data:test_data_without_webui.
     data = [
-      "data/",
       "//chromeos/ash/experiences/arc/test/data/icons/",
       "//chrome/browser/page_load_metrics/integration_tests/data/",
       "//chrome/renderer/resources/extensions/",
@@ -1787,7 +1793,10 @@ if (!is_android) {
     }
 
     if (enable_pdf) {
-      deps += [ "../browser/pdf:browser_tests" ]
+      deps += [
+        "../browser/pdf:browser_tests",
+        "//chrome/browser/ui/pdf:browser_tests",
+      ]
     }
 
     if (enable_request_header_integrity) {
@@ -2502,8 +2511,11 @@ test("unit_tests") {
       "data/title1.html",
     ]
   } else {
+    # NOTE: Do not add "data/" or "//chrome/test/data/" here; see
+    # //chrome/test/data:test_data_without_webui.
+    data_deps += [ "//chrome/test/data:test_data_without_webui" ]
+
     data += [
-      "data/",
       "//tools/metrics/actions/actions.xml",
       "//tools/metrics/histograms/metadata/feature_engagement/histograms.xml",
       "//tools/metrics/histograms/metadata/user_education/histograms.xml",
@@ -2529,6 +2541,7 @@ test("unit_tests") {
     "//chrome/browser/accessibility:unit_tests",
     "//chrome/browser/actor:unit_tests",
     "//chrome/browser/actor/task_ui:unit_tests",
+    "//chrome/browser/actor/task_ui/test:unit_tests",
     "//chrome/browser/actor/ui:unit_tests",
     "//chrome/browser/apps:unit_tests",
     "//chrome/browser/autocomplete:unit_tests",
@@ -2556,6 +2569,7 @@ test("unit_tests") {
     "//chrome/browser/context_hub:unit_tests",
     "//chrome/browser/context_hub/auto_todos:unit_tests",
     "//chrome/browser/context_hub/memory_bank:unit_tests",
+    "//chrome/browser/context_hub/project_resume:unit_tests",
     "//chrome/browser/context_hub/storage:unit_tests",
     "//chrome/browser/context_hub/tab_group_store:unit_tests",
     "//chrome/browser/context_hub/topics:unit_tests",
@@ -2649,6 +2663,7 @@ test("unit_tests") {
     "//chrome/browser/push_messaging:unit_tests",
     "//chrome/browser/pwc:unit_tests",
     "//chrome/browser/readaloud:unit_tests",
+    "//chrome/browser/reader_mode:unit_tests",
     "//chrome/browser/regional_capabilities:unit_tests",
     "//chrome/browser/renderer_host:unit_tests",
     "//chrome/browser/safe_browsing:unit_tests",
@@ -2788,10 +2803,8 @@ test("unit_tests") {
       "../browser/enterprise/connectors/test:test_support",
       "../services/system_signals:unit_tests",
       "../services/system_signals/public/cpp/browser:unit_tests",
-      "//chrome/browser/sharing_hub:unit_tests",
       "//chrome/browser/ui/startup/default_browser_prompt:unit_tests",
       "//chrome/browser/ui/views/session_restore_infobar:unit_tests",
-      "//chrome/browser/ui/views/sharing_hub:unit_tests",
       "//chrome/browser/ui/webui/intro:unit_tests",
     ]
   }
@@ -3071,7 +3084,6 @@ test("unit_tests") {
       "//chrome/browser/page_info:unit_tests",
       "//chrome/browser/password_manager/password_change:unit_tests",
       "//chrome/browser/password_manager/remote_actor:unit_tests",
-      "//chrome/browser/record_replay:unit_tests",
       "//chrome/browser/renderer_context_menu:unit_tests",
       "//chrome/browser/resource_coordinator:unit_tests",
       "//chrome/browser/selection:unit_tests",
@@ -3079,6 +3091,7 @@ test("unit_tests") {
       "//chrome/browser/sharing/shared_clipboard:unit_tests",
       "//chrome/browser/site_protection:unit_tests",
       "//chrome/browser/tab_contents:unit_tests",
+      "//chrome/browser/text_selection:unit_tests",
       "//chrome/browser/ui/animation:unit_tests",
       "//chrome/browser/ui/bookmarks:unit_tests",
       "//chrome/browser/ui/browser_active_state_manager:unit_tests",
@@ -3104,6 +3117,7 @@ test("unit_tests") {
       "//chrome/browser/ui/toolbar/chrome_labs:unit_tests",
       "//chrome/browser/ui/user_education:unit_tests",
       "//chrome/browser/ui/views/accessibility:unit_tests",
+      "//chrome/browser/ui/views/agents:unit_tests",
       "//chrome/browser/ui/views/app_menu:unit_tests",
       "//chrome/browser/ui/views/autofill:unit_tests",
       "//chrome/browser/ui/views/autofill/autofill_ai:unit_tests",
@@ -3136,6 +3150,7 @@ test("unit_tests") {
       "//chrome/browser/ui/webui:favicon_source_unit_tests",
       "//chrome/browser/ui/webui:theme_source_unit_tests",
       "//chrome/browser/ui/webui/access_code_cast:unit_tests",
+      "//chrome/browser/ui/webui/agents_flyout:unit_tests",
       "//chrome/browser/ui/webui/ai_overlay_dialog:unit_tests",
       "//chrome/browser/ui/webui/app_management:unit_tests",
       "//chrome/browser/ui/webui/bookmarks:unit_tests",
@@ -3390,6 +3405,7 @@ test("unit_tests") {
       "//chrome/browser/agents:unit_tests",
       "//chrome/browser/clipboard:unit_tests",
       "//chrome/browser/extensions:unit_tests",
+      "//chrome/browser/glic/browser_ui/tab_picker_modal:unit_tests",
       "//chrome/browser/ui/webui/extensions:unit_tests",
       "//chrome/common/extensions:unit_tests",
       "//chrome/renderer/extensions:unit_tests",
@@ -3443,6 +3459,10 @@ test("unit_tests") {
     if (is_mac) {
       deps += [ "//chrome/utility/safe_browsing/mac:unit_tests" ]
     }
+  }
+
+  if (is_linux || (is_win && !is_chrome_branded)) {
+    deps += [ "//chrome/browser/ui/webui/help:unit_tests" ]
   }
 
   if (is_linux) {
@@ -3694,8 +3714,9 @@ if (!is_android && !is_chromeos_device) {
       configs += [ "//build/config/gcc:rpath_for_built_shared_libraries" ]
     }
 
+    # NOTE: Do not add "data/" or "//chrome/test/data/" here; see
+    # //chrome/test/data:test_data_without_webui.
     data = [
-      "data/",
       "//components/test/data/autofill/",
       "//components/test/data/actor/",
       "//content/test/data/",
@@ -3827,6 +3848,7 @@ if (!is_android && !is_chromeos_device) {
     # Runtime dependencies
     data_deps = [
       "//chrome:browser_tests_pak",
+      "//chrome/test/data:test_data_without_webui",
       "//testing/buildbot/filters:interactive_ui_tests_filters",
       "//third_party/angle:includes",
       "//ui/resources:ui_test_pak_data",
@@ -4314,6 +4336,12 @@ if (!is_android) {
     } else {
       args += [ "--browser=release" ]
     }
+    if (is_win || is_mac || is_linux) {
+      # TODO(b/452923192): Remove once Telemetry's `extension_unittest.py`
+      # (`testWebApp`) migrates `simple_app` off a deprecated MV2 Chrome App
+      # background page.
+      args += [ "--extra-browser-args=--disable-features=BlockDeprecatedChromeAppBackgroundPages" ]
+    }
     deps = [ "//tools/perf/chrome_telemetry_build:telemetry_chrome_test" ]
 
     data = [
@@ -4410,6 +4438,7 @@ if (is_win) {
       "//base",
       "//base/test:test_support",
       "//chrome",
+      "//chrome/common:buildflags",
       "//chrome/common/win:core_dlls",
       "//chrome/install_static:install_static_util",
       "//chrome/install_static/test:test_support",

@@ -125,9 +125,6 @@ class CORE_EXPORT EmptyChromeClient : public ChromeClient {
   void SetOverscrollBehavior(LocalFrame& frame,
                              const cc::OverscrollBehavior&) override {}
   void BeginLifecycleUpdates(LocalFrame& main_frame) override {}
-  void RegisterForCommitObservation(CommitObserver*) override {}
-  void UnregisterFromCommitObservation(CommitObserver*) override {}
-  void WillSnapshotCommitState() override {}
   std::unique_ptr<cc::ScopedPauseRendering> PauseRendering(
       LocalFrame&) override;
   std::optional<int> GetMaxRenderBufferBounds(LocalFrame& frame) const override;
@@ -227,7 +224,7 @@ class CORE_EXPORT EmptyChromeClient : public ChromeClient {
       DateTimeChooserClient*,
       const DateTimeChooserParameters&) override;
   void OpenTextDataListChooser(HTMLInputElement&) override;
-  void OpenFileChooser(LocalFrame*, scoped_refptr<FileChooser>) override;
+  void OpenFileChooser(LocalFrame*, FileChooser*) override;
   void SetCursor(const ui::Cursor&, LocalFrame* local_root) override {}
   void SetCursorOverridden(bool) override {}
   ui::Cursor LastSetCursorForTesting() const override {

@@ -146,6 +146,7 @@ Untuk setelan lainnya yang menggunakan data guna meningkatkan pengalaman Chrome 
 <translation id="1515901671075971249">Pintasan navigasi tab</translation>
 <translation id="1516966594427080024">Membuka jendela baru dalam mode Samaran</translation>
 <translation id="152204906462707884">Hapus histori penjelajahan Anda dengan cepat dan kontrol privasi Anda sepenuhnya</translation>
+<translation id="1531038290222364269">Tampilkan tab</translation>
 <translation id="153446405401665083">Chrome versi baru telah tersedia</translation>
 <translation id="1537160738459068682">Buka Elemen Developer Tools</translation>
 <translation id="1540012742443808215">Kolom URL saat ini berada di atas</translation>
@@ -168,6 +169,7 @@ Hanya orang yang memiliki frasa sandi Anda yang dapat membaca data terenkripsi A
 <translation id="1600756129506222718"><ph name="TAB_TITLE" />, Tab yang Sedang Berbagi</translation>
 <translation id="1601378265092360672">Data penjelajahan mencakup histori penjelajahan, cookie dan data situs lainnya, gambar dan file dalam cache, serta tab terbuka</translation>
 <translation id="160275202205869636">Jika diaktifkan, data akan digunakan dan disimpan di Akun Google Anda. Jika dinonaktifkan, data hanya disimpan di perangkat ini.</translation>
+<translation id="1620510694547887537">Kamera</translation>
 <translation id="1628019612362412531">{NUM_SELECTED,plural, =1{Hapus 1 item yang dipilih}other{Hapus # item yang dipilih}}</translation>
 <translation id="1639239467298939599">Memuat</translation>
 <translation id="1641113438599504367">Safe Browsing</translation>
@@ -579,6 +581,7 @@ Hanya orang yang memiliki frasa sandi Anda yang dapat membaca data terenkripsi A
 <translation id="3232754137068452469">Aplikasi Web</translation>
 <translation id="3236059992281584593">1 menit lagi</translation>
 <translation id="3237087289225714896">Pramuat standar:</translation>
+<translation id="3242123554343253302">Tambahkan profil Chrome</translation>
 <translation id="3243650379537999343">Gambar</translation>
 <translation id="3244271242291266297">MM</translation>
 <translation id="3245429137663807393">Jika Anda juga membagikan laporan penggunaan Chrome, laporan tersebut akan menyertakan URL yang Anda buka</translation>
@@ -769,6 +772,7 @@ Hanya orang yang memiliki frasa sandi Anda yang dapat membaca data terenkripsi A
 <translation id="4024768890073681126">Browser dikelola oleh orang tuamu</translation>
 <translation id="4027569221211770437">Folder <ph name="FOLDER_TITLE" /></translation>
 <translation id="4034817413553209278">{HOURS,plural, =1{# jam}other{# jam}}</translation>
+<translation id="4035877632587724847">Jangan izinkan</translation>
 <translation id="4042941173059740150">Lanjutkan ke <ph name="SITE_ETLD_PLUS_ONE" /> dengan <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" /></translation>
 <translation id="4044708993631234325">Sheet bawah</translation>
 <translation id="4045441967987592849">Buka kembali</translation>
@@ -1404,6 +1408,7 @@ Misalnya, beberapa situs web mungkin menanggapi permintaan ini dengan menayangka
 <translation id="6411219469806822692">Tidak dapat lebih tinggi lagi. Coba mulai dari bagian yang lebih atas pada halaman.</translation>
 <translation id="6412215853589222273"><ph name="TAB_TITLE" />, Tab yang Dipilih Beberapa Kali</translation>
 <translation id="641643625718530986">Cetak...</translation>
+<translation id="6421842534761702437">Pilih “Hanya saat Anda mengklik” di bagian <ph name="EXTENSION_NAME" /> dalam menu ini untuk mengubah cara situs mengakses data Anda.</translation>
 <translation id="6433501201775827830">Pilih mesin telusur Anda</translation>
 <translation id="6434309073475700221">Buang</translation>
 <translation id="6435307030888827407">Tetap logout</translation>
@@ -2134,6 +2139,7 @@ Untuk mengubah setelan ini, <ph name="BEGIN_LINK" />hapus data Chrome di akun An
 <translation id="9027728231343310283">Urungkan <ph name="SITE" /></translation>
 <translation id="9035378196785279980">Pindahkan ke\u2026</translation>
 <translation id="9038316201889095704">Cari di halaman dinonaktifkan saat ada perubahan yang belum disimpan.</translation>
+<translation id="9038940927403120310">Masuk atau keluar dari layar penuh</translation>
 <translation id="904146253922032365">Sentuh lama untuk menampilkan tab secara vertikal</translation>
 <translation id="9042893549633094279">Privasi dan keamanan</translation>
 <translation id="9047347135558855162">Mulai penelusuran dengan cepat di Chrome</translation>

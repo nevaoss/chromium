@@ -33,6 +33,7 @@ Vissa funktioner kanske inte är tillgängliga och ändringar i inställningarna
 <translation id="1278833599417554002">Starta om för att uppdatera &amp;Chrome</translation>
 <translation id="1289911795790071537">Öppna sökning med Chrome</translation>
 <translation id="1290883685122687410">Konfigureringsfel: <ph name="METAINSTALLER_EXIT_CODE" />. <ph name="WINDOWS_ERROR" /></translation>
+<translation id="1294709357058979305">Öppna Chrome och logga in om du vill använda den här profilen med Sök med Chrome</translation>
 <translation id="1330562121671411446">Identifiera språk</translation>
 <translation id="1333654552732143316">Starta Chrome</translation>
 <translation id="1341711321000856656">Du kan byta för att se lösenord från en annan Chrome-profil</translation>
@@ -229,6 +230,7 @@ Om sidan inte fungerar som förväntat kan du testa att tillåta optimering.</tr
 <translation id="3100998948628680988">Ge Chrome-profilen ett namn</translation>
 <translation id="310459126943037700">Det gick inte att avsluta uppgiften/uppgifterna.</translation>
 <translation id="3112458742631356345">Den här nedladdningen blockerades av Chrome eftersom filen inte brukar laddas ned och den kan vara farlig</translation>
+<translation id="3119234755690025886">Visa webbplatsgenvägar i Chrome</translation>
 <translation id="3119573284443908657">Den här nedladdningen blockerades av Chrome eftersom arkivfilen innehåller andra filer som kan dölja skadlig kod</translation>
 <translation id="3124332159330678621">Anpassa Chrome så att webbläsaren får ett nytt utseende</translation>
 <translation id="3125851611828811913">Sök och ställ frågor var du än är, även när Chrome är minimerat. Tillåter att Chrome körs i bakgrunden.</translation>
@@ -640,6 +642,7 @@ Google Chrome kan inte återställa dina inställningar.</translation>
 <translation id="7140653346177713799">{COUNT,plural, =0{Det finns en ny Chrome-uppdatering som tillämpas så snart du startar om.}=1{Det finns en ny Chrome-uppdatering som tillämpas så snart du startar om. Inkognitofönstret öppnas inte igen.}other{Det finns en ny Chrome-uppdatering som tillämpas så snart du startar om. De # inkognitofönstren öppnas inte igen.}}</translation>
 <translation id="7161904924553537242">Välkommen till Google Chrome</translation>
 <translation id="7193885263065350793">Organisationen avslutar Chrome när det inte har använts på <ph name="TIMEOUT_DURATION" />.</translation>
+<translation id="7194833607346290233">Få tillgång till mer av din sparade Chrome-information</translation>
 <translation id="7274402351400635015">Du kan använda Chrome varje gång du klickar på länkar i meddelanden, dokument och andra appar. Det fästs även i aktivitetsfältet.</translation>
 <translation id="7285616922384953075"><ph name="MANAGER" /> hanterar Chrome</translation>
 <translation id="7285990705317078173">Ladda ned Chrome på telefonen för att bevaka priser och få aviseringar när priset sänks på en webbplats</translation>
@@ -791,6 +794,7 @@ Nya bokmärken kan inte sparas i ditt konto förrän du har raderat några. Om d
 <translation id="8533056045953418157">Ställ in Google Chrome som standard PDF-läsare</translation>
 <translation id="854593887324189900">Sök i den här bilden med Google Lens</translation>
 <translation id="8555465886620020932">Tjänstfel: <ph name="SERVICE_ERROR" />.</translation>
+<translation id="8563392812123748563">När du använder samma konto i Chrome på alla dina enheter kan du få tillgång till mer av din data och fortsätta där du slutade.</translation>
 <translation id="8564408666201523086">Klart! Nu kan du enkelt ställa frågor i sidopanelen medan du surfar med Google Sök</translation>
 <translation id="856656450041460113">Sök efter språklista</translation>
 <translation id="8568499811906962479">Du kan fästa Google Sök-panelen för att ställa frågor medan du surfar</translation>
@@ -860,6 +864,7 @@ Nya bokmärken kan inte sparas i ditt konto förrän du har raderat några. Om d
 <translation id="911206726377975832">Vill du även ta bort din webbinformation?</translation>
 <translation id="9138603949443464873">Ändringarna tillämpas när du startar om Chrome</translation>
 <translation id="9148058034647219655">Avsluta</translation>
+<translation id="9199638038421375114">Du kan alltid hantera ditt konto i Chrome från den här menyn.</translation>
 <translation id="9210313013767007472"><ph name="USER_NAME_OR_EMAIL" />. Google-medlemskap.</translation>
 <translation id="922152298093051471">Anpassa Chrome</translation>
 <translation id="93760716455950538">Starta om ChromeOS Flex</translation>

@@ -14,6 +14,7 @@
 #include "base/files/scoped_file.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
+#include "base/time/time.h"
 #include "base/timer/timer.h"
 #include "ui/gfx/frame_data.h"
 #include "ui/gfx/gpu_fence_handle.h"
@@ -166,10 +167,11 @@ class WaylandFrameManager {
   // Checks if ACKs for swaps should be sent immediately instead of sending
   // frames to wayland.
   // This is done when window is SUSPENDED or hidden (unmapped) during video
-  // capture, or when a visible window is SUSPENDED with
-  // --disable-backgrounding-occluded-windows, to ensure rendering continues
-  // when compositors throttle occluded windows or the surface has no shell
-  // role.
+  // capture, when a visible window is SUSPENDED with
+  // --disable-backgrounding-occluded-windows, or when a hidden window has no
+  // shell role (so no configure event can arrive), to ensure rendering
+  // continues when compositors throttle occluded windows or the surface can
+  // never commit.
   void EvaluateShouldAckSwapWithoutCommit();
 
   // Checks if frames should be sent without setting frame callbacks. This is
@@ -189,8 +191,13 @@ class WaylandFrameManager {
                                             bool needs_opaque_region);
 
   void MaybeProcessSubmittedFrames();
-  void SetFakeFeedback(WaylandFrame* frame);
+  void SetFakeFeedback(WaylandFrame* frame, base::TimeDelta interval);
   void ProcessOldSubmittedFrame(WaylandFrame* frame);
+
+  // Returns the refresh interval of the window's wl_output mode, or zero if
+  // unknown. Used when wp_presentation is unavailable or reports no refresh
+  // interval (e.g. with variable refresh rate).
+  base::TimeDelta GetOutputRefreshInterval() const;
 
   // Gets presentation feedback information ready to be sent for submitted
   // frames. Also updates `presentation_acked` of corresponding frames to true.
@@ -215,9 +222,7 @@ class WaylandFrameManager {
   void HandleFrameCallback(wl_callback* callback);
   // Drops the in-flight frame callback and clears the occlusion state.
   void ResetFrameCallback();
-  // Like ResetFrameCallback() but keeps the occlusion state.
-  void ClearFrameCallback();
-  void MaybeStartFrameCallbackOcclusionTimer();
+  bool UseFrameCallbackOcclusionFallback() const;
   void FrameCallbackOcclusionTimeout();
   void SetFrameCallbackOccluded(bool occluded);
 
@@ -298,8 +303,11 @@ class WaylandFrameManager {
   uint32_t frame_callback_surface_id_ = 0;
   uint32_t frame_callback_frame_id_ = 0;
 
+  // Two-stage timeout for `wl_frame_callback_`: first fires
+  // FrameCallbackTimeout() after 50 ms for tab-capture freeze detection, then
+  // re-arms for the remaining time to kFrameCallbackOcclusionTimeout when
+  // xdg_wm_base < v6.
   base::OneShotTimer frame_callback_timer_;
-  base::OneShotTimer frame_callback_occlusion_timer_;
   // True once the in-flight frame callback went unanswered for
   // kFrameCallbackOcclusionTimeout. Cleared with the callback.
   bool frame_callback_occluded_ = false;

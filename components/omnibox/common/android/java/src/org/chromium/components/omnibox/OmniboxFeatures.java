@@ -10,6 +10,7 @@ import android.os.Build;
 import androidx.annotation.ChecksSdkIntAtLeast;
 import androidx.annotation.IntDef;
 
+import org.chromium.base.MutableFlagWithSafeDefault;
 import org.chromium.base.ResettersForTesting;
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
@@ -186,21 +187,6 @@ public class OmniboxFeatures {
                     OmniboxFeatureList.OMNIBOX_FUSEBOX_USER_ED_MODEL_SUBTITLES,
                     FeatureState.DISABLED_IN_PROD);
 
-    public static final CachedFlag sFuseboxUserEdPlusButtonIph =
-            newFlag(
-                    OmniboxFeatureList.OMNIBOX_FUSEBOX_USER_ED_PLUS_BUTTON_IPH,
-                    FeatureState.DISABLED_IN_PROD);
-
-    public static final CachedFlag sFuseboxUserEdTabPickerIph =
-            newFlag(
-                    OmniboxFeatureList.OMNIBOX_FUSEBOX_USER_ED_TAB_PICKER_IPH,
-                    FeatureState.DISABLED_IN_PROD);
-
-    public static final CachedFlag sFuseboxUserEdFakeboxAnimation =
-            newFlag(
-                    OmniboxFeatureList.OMNIBOX_FUSEBOX_USER_ED_FAKEBOX_ANIMATION,
-                    FeatureState.DISABLED_IN_PROD);
-
     public static final CachedFlag sFuseboxUserEdGuidedTour =
             newFlag(
                     OmniboxFeatureList.OMNIBOX_FUSEBOX_USER_ED_GUIDED_TOUR,
@@ -282,11 +268,6 @@ public class OmniboxFeatures {
     public static final CachedFlag sAim3pEntrypoint =
             newFlag(OmniboxFeatureList.AIM3P_ENTRYPOINT, FeatureState.ENABLED_IN_PROD);
 
-    // Shows the preview match's favicon in the status view. Originally and incorrectly called exact
-    // match. The feature string remains exact, but java code should be updated to the right name.
-    public static final CachedFlag sPreviewMatchFavicons =
-            newFlag(OmniboxFeatureList.EXACT_MATCH_FAVICONS, FeatureState.ENABLED_IN_PROD);
-
     public static final CachedFlag sResetSuggestionsScroll =
             newFlag(OmniboxFeatureList.RESET_SUGGESTIONS_SCROLL, FeatureState.DISABLED_IN_PROD);
 
@@ -341,6 +322,17 @@ public class OmniboxFeatures {
             newFlag(
                     OmniboxFeatureList.OMNIBOX_STATEFUL_AI_MODE_BUTTON,
                     FeatureState.DISABLED_IN_PROD);
+
+    private static final MutableFlagWithSafeDefault sDynamicAimFulfillment =
+            OmniboxFeatureMap.getInstance()
+                    .mutableFlagWithSafeDefault(
+                            OmniboxFeatureList.DYNAMIC_AIM_FULFILLMENT, /* defaultValue= */ false);
+
+    private static final MutableFlagWithSafeDefault sDynamicAimFulfillmentAndroidOmnibox =
+            OmniboxFeatureMap.getInstance()
+                    .mutableFlagWithSafeDefault(
+                            OmniboxFeatureList.DYNAMIC_AIM_FULFILLMENT_ANDROID_OMNIBOX,
+                            /* defaultValue= */ false);
 
     public static final IntCachedFeatureParam sTouchDownTriggerMaxPrefetchesPerSession =
             newIntParam(
@@ -463,6 +455,12 @@ public class OmniboxFeatures {
     /** Returns whether the AI Mode button stays visible in AI Mode and doubles as send button. */
     public static boolean isStatefulAiModeButtonEnabled() {
         return OmniboxCapabilities.isDesktopPlatform() && sOmniboxStatefulAiModeButton.isEnabled();
+    }
+
+    /** Returns whether dynamic AI Mode fulfillment routing is enabled for the Android Omnibox. */
+    public static boolean isDynamicAimFulfillmentEnabled() {
+        return sDynamicAimFulfillment.isEnabled()
+                && sDynamicAimFulfillmentAndroidOmnibox.isEnabled();
     }
 
     private static @Nullable Boolean sDebounceKeyboardVisibilityForTesting;

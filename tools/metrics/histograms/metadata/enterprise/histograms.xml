@@ -91,6 +91,7 @@ chromium-metrics-reviews@google.com.
 
 <variants name="DeepScanAccessPoint">
   <variant name="Actor" summary="Initiated from an actor/agent action"/>
+  <variant name="Copy" summary="Initiated from copying text or an image"/>
   <variant name="Download" summary="Initiated from downloading 1+ file(s)"/>
   <variant name="DragAndDrop"
       summary="Initiated from drag-and-dropping text or 1+ file(s)"/>
@@ -401,6 +402,14 @@ chromium-metrics-reviews@google.com.
   <variant name="Routed"
       summary="that WebKit is estimated to load through a Secure Gateway
                proxy"/>
+</variants>
+
+<variants name="EnterpriseSecureGatewayRuleCacheState">
+  <variant name="CachedRules"
+      summary="all active Provisioning Domains had cached rules at startup"/>
+  <variant name="NoCachedRules"
+      summary="not all active Provisioning Domains had cached rules at
+               startup"/>
 </variants>
 
 <!-- LINT.IfChange(EnterpriseSignals) -->
@@ -1110,7 +1119,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.ClientCertificate.{Level}.IOS.ClientIdentityError"
-    enum="ClientIdentityIOSError" expires_after="2027-01-02">
+    enum="ClientIdentityIOSError" expires_after="2027-12-04">
   <owner>antoli@google.com</owner>
   <owner>cbe-device-trust-eng@google.com</owner>
   <summary>
@@ -1277,7 +1286,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.CloudPolicy.LocalCacheSize.{StoreType}" units="KB"
-    expires_after="2027-04-01">
+    expires_after="2027-06-06">
   <owner>ydago@chromium.org</owner>
   <owner>cbe-eng@google.com</owner>
   <summary>
@@ -1721,7 +1730,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.DeviceRemoteCommand.Crd.Result"
-    enum="EnterpriseCrdSessionResultCode" expires_after="2027-03-28">
+    enum="EnterpriseCrdSessionResultCode" expires_after="2027-06-06">
   <owner>macinashutosh@google.com</owner>
   <owner>chromeos-commercial-crd@google.com</owner>
   <summary>Reports success/failure when a session is attempted.</summary>
@@ -2993,7 +3002,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.Dlp.ScreenshotBlocked" enum="BooleanBlocked"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>poromov@chromium.org</owner>
   <owner>chromeos-dlp@google.com</owner>
   <summary>
@@ -3058,7 +3067,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Enterprise.DMServerCloudPolicyRequestStatus{EnterpriseDMServerCloudPolicyRequest}"
-    enum="EnterpriseDeviceManagementStatus" expires_after="2027-04-04">
+    enum="EnterpriseDeviceManagementStatus" expires_after="2027-06-06">
   <owner>vincb@google.com</owner>
   <owner>zmin@chromium.org</owner>
   <summary>
@@ -3157,7 +3166,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Enterprise.EncryptedCache.{DecryptionSource}.DecryptionFailureChunkIndex"
-    units="index" expires_after="2027-04-04">
+    units="index" expires_after="2027-06-06">
   <owner>haihan@google.com</owner>
   <owner>valadkevich@google.com</owner>
   <owner>cbe-cep-eng@google.com</owner>
@@ -3171,7 +3180,7 @@ chromium-metrics-reviews@google.com.
 <histogram
     name="Enterprise.EncryptedCache.{DecryptionSource}.DecryptionFailureReason"
     enum="EnterpriseDiskCacheDecryptionFailureReason"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>haihan@google.com</owner>
   <owner>valadkevich@google.com</owner>
   <owner>cbe-cep-eng@google.com</owner>
@@ -3183,7 +3192,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.EncryptedCache.{Operation}.Result"
-    enum="EnterpriseDiskCacheError" expires_after="2027-04-04">
+    enum="EnterpriseDiskCacheError" expires_after="2027-06-06">
   <owner>haihan@google.com</owner>
   <owner>valadkevich@google.com</owner>
   <owner>cbe-cep-eng@google.com</owner>
@@ -3501,7 +3510,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.ExtensibleEnterpriseSSO.Okta.Failure.Reason"
-    enum="OktaSSOFailureReason" expires_after="2026-12-01">
+    enum="OktaSSOFailureReason" expires_after="2027-06-01">
   <owner>ssolarewicz@chromium.org</owner>
   <owner>cec-growth@google.com</owner>
   <summary>
@@ -3512,7 +3521,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.ExtensibleEnterpriseSSO.Okta.Result"
-    enum="BooleanSuccess" expires_after="2027-05-09">
+    enum="BooleanSuccess" expires_after="2027-06-01">
   <owner>ssolarewicz@chromium.org</owner>
   <owner>cec-growth@google.com</owner>
   <summary>
@@ -3524,7 +3533,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.ExtensibleEnterpriseSSO.Okta.{Status}.Duration"
-    units="ms" expires_after="2027-05-09">
+    units="ms" expires_after="2027-06-01">
   <owner>ssolarewicz@chromium.org</owner>
   <owner>cec-growth@google.com</owner>
   <summary>
@@ -3540,7 +3549,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.ExtensibleEnterpriseSSO.Supported.Result"
-    enum="Boolean" expires_after="2027-05-02">
+    enum="Boolean" expires_after="2027-06-01">
   <owner>ydago@chromium.org</owner>
   <owner>cec-growth@google.com</owner>
   <summary>
@@ -3550,7 +3559,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.ExtensibleEnterpriseSSO.{Status}.Duration"
-    units="ms" expires_after="2027-04-11">
+    units="ms" expires_after="2027-06-01">
   <owner>ydago@chromium.org</owner>
   <owner>cec-growth@google.com</owner>
   <summary>
@@ -3623,7 +3632,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.FileAnalysisRequest.FileSize" units="KB"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>eliashomsi@google.com</owner>
   <owner>nancylanxiao@google.com</owner>
   <owner>cbe-cep-eng@google.com</owner>
@@ -3949,7 +3958,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.IOS.PasteProtection.ScanTriggered.EventResult"
-    enum="EnterprisePasteProtectionEventResult" expires_after="2027-04-04">
+    enum="EnterprisePasteProtectionEventResult" expires_after="2027-06-06">
   <owner>yixiwu@google.com</owner>
   <owner>bling-enterprise@google.com</owner>
   <summary>
@@ -3970,7 +3979,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.IOS.PasteProtection.ScanTriggered.ScanTime"
-    units="ms" expires_after="2027-04-04">
+    units="ms" expires_after="2027-06-06">
   <owner>yixiwu@google.com</owner>
   <owner>bling-enterprise@google.com</owner>
   <summary>
@@ -3980,7 +3989,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.IOS.PasteProtection.ScanTriggered.ScanType"
-    enum="EnterprisePasteProtectionScanType" expires_after="2027-04-04">
+    enum="EnterprisePasteProtectionScanType" expires_after="2027-06-06">
   <owner>yixiwu@google.com</owner>
   <owner>bling-enterprise@google.com</owner>
   <summary>
@@ -4015,7 +4024,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Enterprise.IOS.WebState.DataControls.Clipboard.{Action}.WarningBypassed"
-    enum="Boolean" expires_after="2026-12-29">
+    enum="Boolean" expires_after="2027-06-29">
   <owner>eic@google.com</owner>
   <owner>bling-enterprise@google.com</owner>
   <summary>
@@ -5325,6 +5334,56 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
+<histogram name="Enterprise.SecureGateway.StartupGate.OpenReason"
+    enum="EnterpriseSecureGatewayStartupGateOpenReason"
+    expires_after="2027-11-17">
+  <owner>eic@google.com</owner>
+  <owner>bling-enterprise@google.com</owner>
+  <owner>chrome-enterprise-networking-core@google.com</owner>
+  <summary>
+    Records why the iOS 18.1+ enterprise proxy startup gate opened: either a
+    complete rule set was applied to WebKit (including an empty rule set after a
+    permanent Provisioning Domain failure or policy removal), or the startup
+    deadline timer fired (fail open). Recorded once per profile startup gate
+    when it opens (only created for profiles with at least one valid
+    Provisioning Domain refreshing at startup).
+  </summary>
+</histogram>
+
+<histogram
+    name="Enterprise.SecureGateway.StartupGate.TimeToOpen.{RuleCacheState}"
+    units="ms" expires_after="2027-11-17">
+  <owner>eic@google.com</owner>
+  <owner>bling-enterprise@google.com</owner>
+  <owner>chrome-enterprise-networking-core@google.com</owner>
+  <summary>
+    Records how long the iOS 18.1+ enterprise proxy startup gate stayed closed
+    from creation until it opened (either when a complete rule set was applied
+    or when the startup deadline timer fired; samples may exceed the nominal
+    deadline if the UI thread or app was suspended), when {RuleCacheState}.
+    Recorded once per profile startup gate when it opens.
+  </summary>
+  <token key="RuleCacheState" variants="EnterpriseSecureGatewayRuleCacheState"/>
+</histogram>
+
+<histogram
+    name="Enterprise.SecureGateway.StartupGate.TimeToRulesApplied.{RuleCacheState}"
+    units="ms" expires_after="2027-11-17">
+  <owner>eic@google.com</owner>
+  <owner>bling-enterprise@google.com</owner>
+  <owner>chrome-enterprise-networking-core@google.com</owner>
+  <summary>
+    Records the elapsed time on iOS 18.1+ from startup gate creation until the
+    first complete enterprise proxy rule set (including an empty rule set after
+    a permanent Provisioning Domain failure or policy removal) was applied to
+    WebKit, when {RuleCacheState}. Recorded once per profile startup gate when
+    that rule set is applied, including after the gate has already failed open
+    at its deadline. Not recorded if no complete rule set is applied before
+    shutdown.
+  </summary>
+  <token key="RuleCacheState" variants="EnterpriseSecureGatewayRuleCacheState"/>
+</histogram>
+
 <histogram name="Enterprise.SecureGateway.StaticErrorPageRedirectOutcome"
     enum="EnterpriseSecureGatewayStaticErrorPageRedirectOutcome"
     expires_after="2027-11-01">
@@ -5372,7 +5431,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Enterprise.SignalsDisclaimer.ExistingProfiles.ImplicitDismissalsBeforeAcceptance"
-    units="dismissals" expires_after="2027-04-01">
+    units="dismissals" expires_after="2027-06-06">
   <owner>ssolarewicz@chromium.org</owner>
   <owner>cec-growth@google.com</owner>
   <summary>
@@ -5383,7 +5442,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.SignalsDisclaimer.ExistingProfiles.Result"
-    enum="EnterpriseSignalsDisclaimerDismissalCause" expires_after="2027-04-01">
+    enum="EnterpriseSignalsDisclaimerDismissalCause" expires_after="2027-06-06">
   <owner>ssolarewicz@chromium.org</owner>
   <owner>cec-growth@google.com</owner>
   <summary>
@@ -5394,7 +5453,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.SignalsDisclaimer.ExistingProfiles.Shown"
-    enum="EnterpriseSignalsDisclaimerShownOn" expires_after="2027-04-01">
+    enum="EnterpriseSignalsDisclaimerShownOn" expires_after="2027-06-06">
   <owner>ssolarewicz@chromium.org</owner>
   <owner>cec-growth@google.com</owner>
   <summary>
@@ -5404,7 +5463,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.SignalsDisclaimer.ExistingProfiles.ShowRequested"
-    enum="EnterpriseSignalsDisclaimerShownOn" expires_after="2027-04-01">
+    enum="EnterpriseSignalsDisclaimerShownOn" expires_after="2027-06-06">
   <owner>ssolarewicz@chromium.org</owner>
   <owner>cec-growth@google.com</owner>
   <summary>
@@ -5417,7 +5476,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Enterprise.SignalsDisclaimer.ExistingProfiles.TimeToUserAction"
-    units="ms" expires_after="2027-04-01">
+    units="ms" expires_after="2027-06-06">
   <owner>ssolarewicz@chromium.org</owner>
   <owner>cec-growth@google.com</owner>
   <summary>
@@ -5437,7 +5496,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.SignalsDisclaimer.Modal.Result"
-    enum="EnterpriseSignalsDisclaimerModalResult" expires_after="2027-04-01">
+    enum="EnterpriseSignalsDisclaimerModalResult" expires_after="2027-06-06">
   <owner>ssolarewicz@chromium.org</owner>
   <owner>cec-growth@google.com</owner>
   <summary>
@@ -5448,7 +5507,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.SignalsDisclaimer.Modal.Shown" enum="BooleanShown"
-    expires_after="2027-04-01">
+    expires_after="2027-06-06">
   <owner>ssolarewicz@chromium.org</owner>
   <owner>cec-growth@google.com</owner>
   <summary>
@@ -5480,7 +5539,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram name="Enterprise.SignalsDisclaimer.ProfilePicker.Result"
     enum="EnterpriseSignalsDisclaimerProfilePickerResult"
-    expires_after="2027-04-01">
+    expires_after="2027-06-06">
   <owner>ssolarewicz@chromium.org</owner>
   <owner>cec-growth@google.com</owner>
   <summary>
@@ -5491,7 +5550,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.SignalsDisclaimer.ProfilePicker.Shown"
-    enum="BooleanShown" expires_after="2027-04-01">
+    enum="BooleanShown" expires_after="2027-06-06">
   <owner>ssolarewicz@chromium.org</owner>
   <owner>cec-growth@google.com</owner>
   <summary>

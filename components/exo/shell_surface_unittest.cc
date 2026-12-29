@@ -33,6 +33,7 @@
 #include "base/test/mock_callback.h"
 #include "chromeos/ui/base/app_types.h"
 #include "chromeos/ui/base/window_properties.h"
+#include "chromeos/ui/wm/constants.h"
 #include "components/app_restore/window_properties.h"
 #include "components/exo/buffer.h"
 #include "components/exo/client_controlled_shell_surface.h"
@@ -106,6 +107,38 @@ const viz::SharedImageFormat kOpaqueFormat = viz::SinglePlaneFormat::kRGBX_8888;
 using ShellSurfaceTest = test::ExoTestBase;
 
 namespace {
+
+class DestructionVisibilityObserver : public aura::WindowObserver {
+ public:
+  explicit DestructionVisibilityObserver(aura::Window* window) {
+    observation_.Observe(window);
+  }
+
+  DestructionVisibilityObserver(const DestructionVisibilityObserver&) = delete;
+  DestructionVisibilityObserver& operator=(
+      const DestructionVisibilityObserver&) = delete;
+
+  ~DestructionVisibilityObserver() override = default;
+
+  void OnWindowVisibilityChanging(aura::Window* window, bool visible) override {
+    if (window->is_destroying()) {
+      visibility_changed_while_destroying_ = true;
+    }
+  }
+
+  void OnWindowDestroying(aura::Window* window) override {
+    observation_.Reset();
+  }
+
+  bool visibility_changed_while_destroying() const {
+    return visibility_changed_while_destroying_;
+  }
+
+ private:
+  base::ScopedObservation<aura::Window, aura::WindowObserver> observation_{
+      this};
+  bool visibility_changed_while_destroying_ = false;
+};
 
 bool HasBackdrop() {
   ash::WorkspaceController* wc = ash::ShellTestApi().workspace_controller();
@@ -1289,6 +1322,24 @@ TEST_F(ShellSurfaceTest, SetFullscreen) {
   EXPECT_FALSE(HasBackdrop());
   EXPECT_NE(GetContext()->bounds().ToString(),
             shell_surface->GetWidget()->GetWindowBoundsInScreen().ToString());
+}
+
+TEST_F(ShellSurfaceTest, NoFloatWhilePinned) {
+  auto shell_surface =
+      test::ShellSurfaceBuilder({256, 256}).BuildShellSurface();
+  aura::Window* window = shell_surface->GetWidget()->GetNativeWindow();
+  window->SetProperty(chromeos::kAppTypeKey, chromeos::AppType::CROSTINI_APP);
+
+  auto pinned_shell_surface =
+      test::ShellSurfaceBuilder({256, 256}).BuildShellSurface();
+  pinned_shell_surface->Pin(/*trusted=*/true);
+
+  shell_surface->SetFloatToLocation(chromeos::FloatStartLocation::kBottomRight);
+  EXPECT_FALSE(ash::WindowState::Get(window)->IsFloated());
+
+  pinned_shell_surface->Unpin();
+  shell_surface->SetFloatToLocation(chromeos::FloatStartLocation::kBottomRight);
+  EXPECT_TRUE(ash::WindowState::Get(window)->IsFloated());
 }
 
 TEST_F(ShellSurfaceTest, PreWidgetUnfullscreen) {
@@ -5917,6 +5968,24 @@ TEST_F(ShellSurfaceTest, PopupLostCaptureToSelfDestroyingSibling) {
 
   EXPECT_FALSE(tracker.Contains(B_window));
   EXPECT_FALSE(tracker.Contains(C_window));
+}
+
+// A shell surface whose widget is torn down externally, such as by deleting
+// its native window, must disconnect from its root surface without mutating
+// visibility on the destroying window.
+TEST_F(ShellSurfaceTest, WidgetTeardownDisconnectsRootSurface) {
+  std::unique_ptr<ShellSurface> shell_surface =
+      test::ShellSurfaceBuilder({256, 256}).BuildShellSurface();
+  ASSERT_TRUE(shell_surface->GetWidget());
+  EXPECT_TRUE(shell_surface->root_surface());
+
+  aura::Window* native_window = shell_surface->GetWidget()->GetNativeWindow();
+  DestructionVisibilityObserver visibility_observer(native_window);
+
+  delete native_window;
+  EXPECT_FALSE(shell_surface->GetWidget());
+  EXPECT_FALSE(shell_surface->root_surface());
+  EXPECT_FALSE(visibility_observer.visibility_changed_while_destroying());
 }
 
 }  // namespace exo

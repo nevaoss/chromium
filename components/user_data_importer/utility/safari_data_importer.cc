@@ -20,6 +20,8 @@
 #include "base/types/expected_macros.h"
 #include "components/autofill/core/browser/data_manager/payments/payments_data_manager.h"
 #include "components/autofill/core/browser/data_model/payments/credit_card.h"
+#include "components/autofill/core/browser/foundations/autofill_client.h"
+#include "components/autofill/core/browser/permissions/autofill_policy_service.h"
 #include "components/autofill/core/common/autofill_prefs.h"
 #include "components/bookmarks/browser/bookmark_model.h"
 #include "components/bookmarks/common/bookmark_pref_names.h"
@@ -36,6 +38,7 @@
 #include "components/user_data_importer/utility/importer_metrics_recorder.h"
 #include "components/user_data_importer/utility/parsing_ffi/lib.rs.h"
 #include "ui/base/l10n/l10n_util.h"
+#include "url/gurl.h"
 
 namespace {
 
@@ -231,6 +234,23 @@ bool IsImportBlockedByEnablingPolicy(const PrefService* pref_service,
   return pref_service->IsManagedPreference(pref_name) &&
          !pref_service->GetBoolean(pref_name);
 }
+
+// Returns true if importing payment cards is blocked by enterprise policy.
+bool IsPaymentCardImportBlockedByPolicy(const PrefService* pref_service) {
+  // The deprecated AutofillCreditCardEnabled policy.
+  if (IsImportBlockedByEnablingPolicy(
+          pref_service, autofill::prefs::kAutofillCreditCardEnabled)) {
+    return true;
+  }
+
+  // The AutofillSettings policy, which replaces it. Imported cards are not
+  // tied to a website, so only a rule which blocks payment methods on every
+  // website applies. The empty URL selects those rules.
+  return autofill::AutofillPolicyService::
+      IsAutofillTypeDisabledByEnterprisePolicy(
+          *pref_service, GURL(),
+          autofill::AutofillClient::AutofillPolicyDataCategory::kPayments);
+}
 }  // namespace
 
 namespace user_data_importer {
@@ -301,7 +321,8 @@ SafariDataImporter::SafariDataImporter(
 
 SafariDataImporter::~SafariDataImporter() = default;
 
-void SafariDataImporter::PrepareImport(const base::FilePath& path) {
+void SafariDataImporter::PrepareImport(const base::FilePath& path,
+                                       HistoryProfileScope history_scope) {
   metrics_recorder_.OnFlowStarted();
 
   std::string zip_filename = path.AsUTF8Unsafe();
@@ -316,7 +337,8 @@ void SafariDataImporter::PrepareImport(const base::FilePath& path) {
       .Then(base::BindOnce(&LogInputFileSize));
 
   blocking_worker_.AsyncCall(&BlockingWorker::CreateZipFileArchive)
-      .WithArgs(std::move(zip_filename))
+      .WithArgs(std::move(zip_filename),
+                history_scope == HistoryProfileScope::kDefaultProfileOnly)
       .Then(base::BindOnce(&SafariDataImporter::OnZipArchiveReady,
                            weak_factory_.GetWeakPtr()));
 }
@@ -412,7 +434,8 @@ SafariDataImporter::BlockingWorker::BlockingWorker(
 SafariDataImporter::BlockingWorker::~BlockingWorker() = default;
 
 bool SafariDataImporter::BlockingWorker::CreateZipFileArchive(
-    std::string zip_filename) {
+    std::string zip_filename,
+    bool default_history_profile_only) {
   const std::vector<uint8_t> zip_filename_span(zip_filename.begin(),
                                                zip_filename.end());
   rust::Slice<const uint8_t> rs_zip_filename =
@@ -425,6 +448,8 @@ bool SafariDataImporter::BlockingWorker::CreateZipFileArchive(
   }
 
   zip_file_archive_.emplace(result_of_zip_file_archive->unwrap());
+  (*zip_file_archive_)
+      ->set_default_history_profile_only(default_history_profile_only);
   return true;
 }
 
@@ -598,8 +623,7 @@ void SafariDataImporter::PreparePasswords(std::string csv_data) {
 
 void SafariDataImporter::PreparePaymentCards(
     SafariDataImporter::BlockingWorker::PaymentCardParseResult result) {
-  if (IsImportBlockedByEnablingPolicy(
-          pref_service_, autofill::prefs::kAutofillCreditCardEnabled)) {
+  if (IsPaymentCardImportBlockedByPolicy(pref_service_)) {
     // TODO(crbug.com/407587751): Signal to UI that payment cards import is
     // blocked by policy.
     client_->OnPaymentCardsReady(
@@ -787,8 +811,7 @@ void SafariDataImporter::OnPasswordImportCompleted(
 }
 
 void SafariDataImporter::ContinueImportPaymentCards() {
-  if (IsImportBlockedByEnablingPolicy(
-          pref_service_, autofill::prefs::kAutofillCreditCardEnabled) ||
+  if (IsPaymentCardImportBlockedByPolicy(pref_service_) ||
       cards_to_import_.empty()) {
     client_->OnPaymentCardsImported(/* count= */ 0);
     return;

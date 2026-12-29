@@ -1367,8 +1367,6 @@ const CGFloat kBackgroundImageAnimationDuration = 0.2;
     [_contentSuggestionsViewController setAIMTitle:_aimTitle
                                               icon:_aimIcon
                                 accessibilityLabel:_aimAccessibilityLabel];
-    _contentSuggestionsViewController.NTPShortcutsHandler =
-        self.NTPShortcutsHandler;
   }
 }
 
@@ -1376,10 +1374,6 @@ const CGFloat kBackgroundImageAnimationDuration = 0.2;
     (id<NewTabPageShortcutsHandler>)NTPShortcutsHandler {
   _NTPShortcutsHandler = NTPShortcutsHandler;
   _quickActionsViewController.NTPShortcutsHandler = NTPShortcutsHandler;
-  if (GetAimButtonRefactorArm() == AimButtonRefactorArm::kAimAsModule) {
-    self.contentSuggestionsViewController.NTPShortcutsHandler =
-        NTPShortcutsHandler;
-  }
 }
 
 - (void)setLayoutGuideCenter:(LayoutGuideCenter*)layoutGuideCenter {
@@ -2107,6 +2101,9 @@ const CGFloat kBackgroundImageAnimationDuration = 0.2;
     existingConstraintUpdated = YES;
   }
   if (width != oldWidth) {
+    if (existingConstraintUpdated) {
+      [self.magicStackCollectionView moduleWidthWillUpdate];
+    }
     [self.view layoutIfNeeded];
     if (existingConstraintUpdated) {
       [self.magicStackCollectionView moduleWidthDidUpdate];

@@ -12,6 +12,7 @@
 #include <optional>
 #include <set>
 #include <utility>
+#include <vector>
 
 #include "base/auto_reset.h"
 #include "base/check_op.h"
@@ -46,6 +47,7 @@
 #include "chrome/browser/extensions/extension_allowlist_factory.h"
 #include "chrome/browser/extensions/extension_disabled_ui.h"
 #include "chrome/browser/extensions/extension_error_controller.h"
+#include "chrome/browser/extensions/extension_management.h"
 #include "chrome/browser/extensions/extension_special_storage_policy.h"
 #include "chrome/browser/extensions/external_install_manager.h"
 #include "chrome/browser/extensions/external_provider_impl.h"
@@ -62,6 +64,7 @@
 #include "chrome/browser/policy/cloud/extension_install_policy_service_factory.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/profiles/profile_manager.h"
+#include "chrome/browser/ui/extensions/extension_settings_overridden_dialog.h"
 #include "chrome/browser/ui/webui/extensions/extension_icon_source.h"
 #include "chrome/common/buildflags.h"
 #include "chrome/common/chrome_switches.h"
@@ -304,6 +307,12 @@ ExtensionService::ExtensionService(
           &ExtensionService::
               OnIsolatedModeForceInstalledExtensionsSettingsChanged,
           base::Unretained(this)));
+  pref_change_registrar_.Add(
+      pref_names::kIsolatedModeUserInstalledExtensionsSettings,
+      base::BindRepeating(
+          &ExtensionService::
+              OnIsolatedModeUserInstalledExtensionsSettingsChanged,
+          base::Unretained(this)));
 }
 
 base::WeakPtr<ExtensionServiceInterface> ExtensionService::AsWeakPtr() {
@@ -353,6 +362,11 @@ void ExtensionService::Init() {
   CHECK(!system_->is_ready(), base::NotFatalUntil::M161);  // Can't redo init.
   CHECK_EQ(registry_->enabled_extensions().size(), 0u,
            base::NotFatalUntil::M161);
+
+  // Initialize or clear the confirmation enforcement timestamp before any
+  // startup extension installations run.
+  ExtensionSettingsOverriddenDialog::
+      InitializeSimpleOverrideConfirmationTimestamp(*profile_);
 
   component_loader_->LoadAll();
   bool load_saved_extensions = true;
@@ -1009,6 +1023,31 @@ void ExtensionService::
             ManagedInstallationMode::kForced &&
         util::CanBeIncognitoEnabled(extension.get()) &&
         extension_prefs_->GetIsolatedModeEnabledPref(extension->id()) ==
+            false) {
+      to_reload.push_back(extension->id());
+    }
+  }
+  for (const ExtensionId& extension_id : to_reload) {
+    extension_registrar_->ReloadExtension(extension_id);
+  }
+}
+
+void ExtensionService::OnIsolatedModeUserInstalledExtensionsSettingsChanged() {
+  if (!enterprise_isolated_mode::IsolatedModeReplacesIncognito(profile_)) {
+    return;
+  }
+  ExtensionManagement* management =
+      ExtensionManagementFactory::GetForBrowserContext(profile_);
+  // Skip extensions explicitly disabled by the user in Isolated Mode, which
+  // stay disabled under every policy value. Other affected extensions may be
+  // reloaded even if their effective state did not change.
+  std::vector<ExtensionId> to_reload;
+  for (const auto& extension : registry_->enabled_extensions()) {
+    if (management->GetInstallationMode(extension.get()) !=
+            ManagedInstallationMode::kForced &&
+        util::CanBeIncognitoEnabled(extension.get()) &&
+        !util::IsAlwaysIncognitoEnabled(extension.get()) &&
+        extension_prefs_->GetIsolatedModeEnabledPref(extension->id()) !=
             false) {
       to_reload.push_back(extension->id());
     }

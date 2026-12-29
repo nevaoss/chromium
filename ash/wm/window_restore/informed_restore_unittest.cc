@@ -7,6 +7,7 @@
 
 #include "ash/constants/ash_pref_names.h"
 #include "ash/display/screen_orientation_controller_test_api.h"
+#include "ash/display/window_tree_host_manager.h"
 #include "ash/public/cpp/overview_test_api.h"
 #include "ash/public/cpp/test/in_process_data_decoder.h"
 #include "ash/public/cpp/test/test_saved_desk_delegate.h"
@@ -52,6 +53,7 @@
 #include "components/services/app_service/public/cpp/app_registry_cache_wrapper.h"
 #include "ui/base/models/image_model.h"
 #include "ui/display/display_switches.h"
+#include "ui/display/manager/display_manager.h"
 #include "ui/display/test/display_manager_test_api.h"
 #include "ui/gfx/image/image.h"
 #include "ui/gfx/image/image_skia.h"
@@ -59,6 +61,7 @@
 #include "ui/views/controls/button/image_button.h"
 #include "ui/views/test/widget_test.h"
 #include "ui/views/view_utils.h"
+#include "ui/wm/core/decoration_controller.h"
 
 namespace ash {
 
@@ -971,6 +974,17 @@ TEST_F(InformedRestoreAppIconTest, UpdateAfterSessionStarted) {
                                         gfx::Image(test_icon),
                                         /*max_deviation=*/0));
   EXPECT_EQ(u"UPDATED_TITLE", item_view->title_label_view()->GetText());
+}
+
+TEST_F(InformedRestoreTest, HighlightBorderVisible) {
+  StartOverviewSession(MakeTestAppIds(1));
+  OverviewGrid* grid = GetOverviewGridForRoot(Shell::GetPrimaryRootWindow());
+  ASSERT_TRUE(grid);
+  views::Widget* widget = OverviewGridTestApi(grid).informed_restore_widget();
+  ASSERT_TRUE(widget);
+  EXPECT_TRUE(
+      Shell::Get()->decoration_controller()->IsHighlightBorderVisibleForWindow(
+          widget->GetNativeWindow()));
 }
 
 }  // namespace ash

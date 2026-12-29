@@ -137,6 +137,7 @@
 #include "content/browser/service_worker/service_worker_context_wrapper.h"
 #include "content/browser/site_info.h"
 #include "content/browser/site_instance_impl.h"
+#include "content/browser/site_shard.h"
 #include "content/browser/theme_helper.h"
 #include "content/browser/tracing/background_tracing_manager_impl.h"
 #include "content/browser/websockets/websocket_connector_impl.h"
@@ -476,10 +477,16 @@ class RenderProcessHostIsReadyObserver : public RenderProcessHostObserver {
 
   void CallTask() {
     CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M152);
-    if (render_process_host_->IsReady())
-      std::move(task_).Run();
-
+    // Destroy `this` before running `task_` so that if `task_` synchronously
+    // triggers `RenderProcessHostDestroyed()`, this observer is already
+    // unregistered and won't be deleted a second time.
+    const bool is_ready = render_process_host_->IsReady();
+    base::OnceClosure task = std::move(task_);
     delete this;
+
+    if (is_ready) {
+      std::move(task).Run();
+    }
   }
 
   raw_ptr<RenderProcessHost> render_process_host_;
@@ -799,33 +806,36 @@ class SiteProcessCountTracker : public base::SupportsUserData::Data,
     // is a map.
   }
 
-  // Checks if there is a reusable process for a certain site in the tracker.
-  // The returned process will be locked to site_info and suitable for the given
-  // isolation_context and process reuse policy.
-  bool ContainsSuitableWarmLockedProcess(
-      const IsolationContext& isolation_context,
-      const SiteInfo& site_info,
-      ProcessReusePolicy process_reuse_policy) {
+  // Returns true if this tracker maps `site_info` to at least one process
+  // locked to `site_info` and eligible for reuse.
+  bool HasReusableLockedProcess(const IsolationContext& isolation_context,
+                                const SiteInfo& site_info,
+                                ProcessReusePolicy process_reuse_policy) const {
     auto result = map_.find(site_info);
     if (result == map_.end()) {
       return false;
     }
 
-    for (auto iter : result->second) {
-      auto* host = RenderProcessHostImpl::FromID(iter.first);
-      if (!host) {
-        continue;
-      }
-
-      if (host->GetProcessLock().IsLockedToSite() &&
-          host->GetProcessLock() == ProcessLock::FromSiteInfo(site_info) &&
-          IsEligibleForProcessReuse(host, isolation_context, site_info,
-                                    process_reuse_policy,
-                                    ProcessReuseContext::kWarmProcessQuery)) {
+    for (const auto& [process_id, count] : result->second) {
+      RenderProcessHost* host = RenderProcessHost::FromID(process_id);
+      if (IsLockedProcessEligibleForReuse(host, isolation_context, site_info,
+                                          process_reuse_policy)) {
         return true;
       }
     }
     return false;
+  }
+
+  static bool IsLockedProcessEligibleForReuse(
+      RenderProcessHost* host,
+      const IsolationContext& isolation_context,
+      const SiteInfo& site_info,
+      ProcessReusePolicy process_reuse_policy) {
+    return host && host->GetProcessLock().IsLockedToSite() &&
+           host->GetProcessLock() == ProcessLock::FromSiteInfo(site_info) &&
+           IsEligibleForProcessReuse(host, isolation_context, site_info,
+                                     process_reuse_policy,
+                                     ProcessReuseContext::kWarmProcessQuery);
   }
 
   // Check whether |host| is associated with at least one URL for which
@@ -895,7 +905,7 @@ class SiteProcessCountTracker : public base::SupportsUserData::Data,
   // Returns true if |site_info| is present in |map_| and has
   // |render_process_host_id| in its map of processes that it is hosted by.
   bool Contains(const SiteInfo& site_info,
-                ChildProcessId render_process_host_id) {
+                ChildProcessId render_process_host_id) const {
     auto site_info_found = map_.find(site_info);
     if (site_info_found == map_.end())
       return false;
@@ -1019,6 +1029,45 @@ class SiteProcessCountTracker : public base::SupportsUserData::Data,
   using CountPerProcessPerSiteMap = std::map<SiteInfo, ChildProcessIdCountMap>;
   CountPerProcessPerSiteMap map_;
 };
+
+// `kPendingSiteProcessCountTrackerKey` tracks uncommitted `NavigationRequest`s
+// before `DidCommitNavigation` (cleared in `~NavigationRequest() ->
+// ResetExpectedProcess()`). When
+// `kPreferWarmRendererProcessAvoidPrewarmContention` is enabled for
+// `kReusePrerenderingProcessForMainFrame`, skip pending navigations because
+// they have not finished loading; `IsEligibleForProcessReuse()` additionally
+// checks `HasLoadingFrames()` for committed processes that have not yet reached
+// `DidStopLoading()`.
+bool ShouldIncludePendingProcessTracker(
+    ProcessReusePolicy process_reuse_policy) {
+  return process_reuse_policy !=
+             ProcessReusePolicy::kReusePrerenderingProcessForMainFrame ||
+         !base::FeatureList::IsEnabled(
+             features::kPreferWarmRendererProcessAvoidPrewarmContention);
+}
+
+// Returns the trackers holding existing ("warm") processes that can be queried
+// for site-based process reuse under `process_reuse_policy`.
+std::vector<SiteProcessCountTracker*> GetWarmProcessTrackers(
+    BrowserContext* browser_context,
+    ProcessReusePolicy process_reuse_policy) {
+  std::vector<SiteProcessCountTracker*> trackers;
+  trackers.reserve(3);
+  auto add_tracker = [&](const void* key) {
+    if (auto* tracker = static_cast<SiteProcessCountTracker*>(
+            browser_context->GetUserData(key))) {
+      trackers.push_back(tracker);
+    }
+  };
+  add_tracker(kCommittedSiteProcessCountTrackerKey);
+  if (ShouldIncludePendingProcessTracker(process_reuse_policy)) {
+    add_tracker(kPendingSiteProcessCountTrackerKey);
+  }
+  if (RenderProcessHostImpl::ShouldDelayProcessShutdown()) {
+    add_tracker(kDelayedShutdownSiteProcessCountTrackerKey);
+  }
+  return trackers;
+}
 
 bool ShouldTrackProcessForSite(const SiteInfo& site_info) {
   return !site_info.site_url().is_empty();
@@ -1614,6 +1663,19 @@ void RenderProcessHost::SetMaxRendererProcessCount(size_t count) {
     SpareRenderProcessHostManagerImpl::Get().CleanupSpares(
         SpareRendererDispatchResult::kDestroyedProcessLimit);
   }
+}
+
+// static
+size_t RenderProcessHostImpl::GetMaxRendererProcessCountPerShard(
+    BrowserContext* browser_context) {
+  if (g_max_renderer_count_override) {
+    // As in GetMaxRendererProcessCount(), an explicit override takes
+    // precedence over the embedder's limit.
+    return 0u;
+  }
+  return GetContentClient()
+      ->browser()
+      ->GetMaxRendererProcessCountPerShardOverride(browser_context);
 }
 
 // static
@@ -5241,36 +5303,10 @@ bool RenderProcessHostImpl::HasWarmLockedProcess(
     return false;
   }
 
-  // Identify all process trackers to query for a reusable locked process.
-  // Note: `kPendingSiteProcessCountTrackerKey` only tracks uncommitted
-  // `NavigationRequest`s before `DidCommitNavigation` (cleared in
-  // `~NavigationRequest() -> ResetExpectedProcess()`). When
-  // `kPreferWarmRendererProcessAvoidPrewarmContention` is enabled for
-  // `kReusePrerenderingProcessForMainFrame`, we skip
-  // `kPendingSiteProcessCountTrackerKey` because uncommitted navigations have
-  // not finished loading, and additionally check `HasLoadingFrames()` in
-  // `IsEligibleForProcessReuse()` for processes in
-  // `kCommittedSiteProcessCountTrackerKey` whose main frame has committed
-  // (`DidCommitNavigation`) but has not yet reached `DidStopLoading()`.
-  std::vector<const void*> tracker_keys = {
-      kCommittedSiteProcessCountTrackerKey,
-  };
-  if (process_reuse_policy !=
-          ProcessReusePolicy::kReusePrerenderingProcessForMainFrame ||
-      !base::FeatureList::IsEnabled(
-          features::kPreferWarmRendererProcessAvoidPrewarmContention)) {
-    tracker_keys.push_back(kPendingSiteProcessCountTrackerKey);
-  }
-
-  if (RenderProcessHostImpl::ShouldDelayProcessShutdown()) {
-    tracker_keys.push_back(kDelayedShutdownSiteProcessCountTrackerKey);
-  }
-
-  for (const void* key : tracker_keys) {
-    auto* tracker = static_cast<SiteProcessCountTracker*>(
-        browser_context->GetUserData(key));
-    if (tracker && tracker->ContainsSuitableWarmLockedProcess(
-                       isolation_context, site_info, process_reuse_policy)) {
+  for (SiteProcessCountTracker* tracker :
+       GetWarmProcessTrackers(browser_context, process_reuse_policy)) {
+    if (tracker->HasReusableLockedProcess(isolation_context, site_info,
+                                          process_reuse_policy)) {
       return true;
     }
   }
@@ -5405,6 +5441,52 @@ bool RenderProcessHost::IsProcessLimitReached() {
   }
 
   return false;
+}
+
+// static
+bool RenderProcessHostImpl::IsPerShardProcessLimitReached(
+    BrowserContext* browser_context,
+    SiteShard shard) {
+  const size_t limit = GetMaxRendererProcessCountPerShard(browser_context);
+  if (limit == 0) {
+    return false;
+  }
+
+  size_t count = 0;
+  for (iterator iter(AllHostsIterator()); !iter.IsAtEnd(); iter.Advance()) {
+    RenderProcessHost* host = iter.GetCurrentValue();
+    if (host->GetBrowserContext() != browser_context || host->IsSpare()) {
+      continue;
+    }
+    const ProcessLock process_lock = host->GetProcessLock();
+    if (!process_lock.IsLockedToSite() &&
+        (host->IsUnused() || process_lock.shard() == shard)) {
+      if (++count >= limit) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// static
+bool RenderProcessHostImpl::AreAllShardsAtProcessLimit(
+    BrowserContext* browser_context) {
+  // The shards of `browser_context` are the first GetShardCount() values of
+  // SiteShard. For a BrowserContext without an embedder shard, that has to be
+  // the default shard, which is why it must be the first value.
+  static_assert(static_cast<size_t>(SiteShard::kDefault) == 0u);
+  const size_t shard_count =
+      BrowserContextImpl::From(browser_context)->GetShardCount();
+  // TODO(crbug.com/590120856): Only check the shard that the spare is meant
+  // for once spares can be warmed up for a specific shard.
+  for (size_t i = 0; i < shard_count; ++i) {
+    if (!IsPerShardProcessLimitReached(browser_context,
+                                       static_cast<SiteShard>(i))) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // static
@@ -5560,6 +5642,20 @@ RenderProcessHost* RenderProcessHostImpl::GetProcessHostForSiteInstance(
     render_process_host = GetExistingProcessHost(site_instance);
   }
 
+  // If this SiteInstance's shard has reached its per-shard process limit,
+  // reuse a suitable existing process in that shard. This is done before
+  // considering the spare, since the spare isn't tied to a shard and may be
+  // meant for another shard.
+  // TODO(crbug.com/590120856): Merge this into the IsProcessLimitReached()
+  // check below once spares can be warmed up for a specific shard.
+  // TODO(crbug.com/589639909): A SiteInstance without a site counts as the
+  // default shard here, so the initial SiteInstance of a new WebContents can
+  // take the spare, or get a new process, and then be used for a shard that
+  // has already reached its limit. Fix this before WebView enables the limit.
+  if (!render_process_host &&
+      IsPerShardProcessLimitReached(browser_context, site_info.shard())) {
+    render_process_host = GetExistingProcessHost(site_instance);
+  }
   if (render_process_host) {
     site_instance->set_process_assignment(
         SiteInstanceProcessAssignment::REUSED_EXISTING_PROCESS);
@@ -5804,6 +5900,8 @@ void RenderProcessHostImpl::ProcessDied(
 
   child_process_launcher_.reset();
   renderer_process_security_state_.reset();
+  metrics_memory_region_.reset();
+  metrics_allocator_.reset();
   is_dead_ = true;
   // Make sure no IPCs or mojo calls from the old process get dispatched after
   // it has died.
@@ -6432,10 +6530,7 @@ RenderProcessHostImpl::FindReusableProcessHostForSiteInstance(
   // the list of eligible RenderProcessHosts. Skip pending (uncommitted)
   // navigations for `kReusePrerenderingProcessForMainFrame` when avoiding
   // prewarm contention, matching `HasWarmLockedProcess()`.
-  if (process_reuse_policy !=
-          ProcessReusePolicy::kReusePrerenderingProcessForMainFrame ||
-      !base::FeatureList::IsEnabled(
-          features::kPreferWarmRendererProcessAvoidPrewarmContention)) {
+  if (ShouldIncludePendingProcessTracker(process_reuse_policy)) {
     SiteProcessCountTracker* pending_tracker =
         static_cast<SiteProcessCountTracker*>(
             browser_context->GetUserData(kPendingSiteProcessCountTrackerKey));

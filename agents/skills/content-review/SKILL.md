@@ -64,6 +64,42 @@ When this skill is active:
        `Content{Browser,Renderer,Gpu,Utility}Client` when observer interfaces
        (`WebContentsObserver`, `RenderFrameObserver`) or `NavigationThrottle`
        cannot suffice.
+     - **`//content/public/` API Contracts:** For new or changed
+       `//content/public/` methods, `ContentBrowserClient` hooks, or observer
+       callbacks, check that the API comments spell out what embedders must
+       guarantee (consistent answers across calls, immutability, threading,
+       whether they may re-enter or delete objects) and what happens if they
+       don't: a `CHECK()` on an embedder's answer applies across all embedders
+       and crashes any embedder whose override (or the default implementation)
+       violates it. Check how hot the call path is (e.g., called on every
+       navigation or `SiteInfo` computation), and whether `//content/` could own
+       the decision instead (e.g., the embedder passes immutable configuration
+       once, such as a set of sites per `BrowserContext`, and `//content/`
+       applies it, rather than calling an embedder hook on every navigation or
+       `SiteInfo` computation). New ways to defer navigations on common paths (a
+       `NavigationThrottle` returning `DEFER`, a `CommitDeferringCondition`, a
+       `ProcessSelectionDeferringCondition`, or an embedder hook that makes the
+       navigation wait) slow down page loads, so they should be rare and
+       justified, e.g., by a security requirement. The comment on
+       `NavigationThrottle::ThrottleAction::DEFER` explains this, suggests
+       alternatives (sending data to the renderer asynchronously, showing an
+       interstitial later), and asks for histograms that measure the delay.
+     - **Embedder Concepts in `//content/`:** `//content/` implements the web
+       platform and the multi-process architecture; browser features and
+       products belong to embedders (e.g., extensions, the NTP and
+       `chrome-search`, actors and other agentic features, Safe Browsing, PDF
+       and MimeHandlerView, Cast, tabs, enterprise policy), and other embedders
+       may not have them at all. `DEPS` only catches includes, so also flag
+       these concepts in names of `//content/public/` APIs and internal methods,
+       fields, enums, and parameters; in scheme strings and URL constants; in
+       `base::Feature`s, switches, and histogram names declared in `//content/`;
+       in content tests that check embedder behavior; and in code that assumes
+       how an embedder feature behaves. Prefer naming the generic capability the
+       embedder needs (the product can appear as an example in a comment),
+       letting the embedder decide through an existing interface
+       (`ContentBrowserClient`, `WebContentsDelegate`) or register schemes
+       (`ContentClient::AddAdditionalSchemes()`), and keeping the feature's
+       flags, metrics, and tests in the embedder's layer.
    - **All Process Types & Threading**
      (`//content/public/common/process_type.h`): Identify which process(es) and
      threads execute the touched code:
@@ -71,11 +107,15 @@ When this skill is active:
        `BrowserThread::IO` affinity across async hops. Prefer `CHECK()` over
        `DCHECK()` for trusted browser-internal invariants
        (`//styleguide/c++/checks.md`), but **never** `CHECK()` on anything a
-       child process can trigger - whether untrusted IPC arguments or unexpected
-       browser-side state (e.g., an IPC arriving on a speculative or inactive
-       `RenderFrameHost`); validate and call `mojo::ReportBadMessage()` /
-       `bad_message::ReceivedBadMessage()` followed by `return` when an IPC
-       contract is violated.
+       child process can trigger before the browser has validated it - whether
+       untrusted IPC arguments or unexpected browser-side state (e.g., an IPC
+       arriving on a speculative or inactive `RenderFrameHost`); validate and
+       call `mojo::ReportBadMessage()` / `bad_message::ReceivedBadMessage()`
+       followed by `return` when an IPC contract is violated. Once the browser
+       has validated a value (and terminated the renderer on a mismatch), or
+       derived it from browser-authoritative state, later `CHECK()`s on it are
+       fine and often desirable; don't object to them just because the value
+       originally came from a renderer.
      - **Renderer (`//content/renderer/`):** Respect `DEPS` (public Blink APIs
        only, no `//content/browser/` or `//storage/browser/`). Per
        `//content/renderer/PRESUBMIT.py`, never use
@@ -115,6 +155,23 @@ When this skill is active:
        `--in-process-gpu`, or `InProcessUtilityThread`), where process-wide
        globals are shared with the browser - and `//content/common/` is linked
        into every process.
+   - **Rolling Out New `CHECK()`s:** A new `CHECK()` on a main navigation,
+     commit, or process-selection path crashes the browser for every user if the
+     invariant doesn't hold in some configuration (e.g., Android WebView or
+     other configurations without full Site Isolation, or embedder-provided
+     schemes). Before suggesting a non-fatal rollout
+     (`CHECK(..., base::NotFatalUntil::M<N>)` or `DUMP_WILL_BE_CHECK()`, with
+     crash keys that identify the failing case), check whether the code fails
+     closed or fails open when the condition is violated. If it still fails
+     closed without the `CHECK()` (e.g., a later check denies access, or the
+     operation is aborted safely), a non-fatal rollout is reasonable. If the
+     `CHECK()` is the only thing preventing a fail-open outcome (e.g., granting
+     access it shouldn't, or continuing after a use-after-free or re-entrant
+     deletion), it must stay fatal, or the CL needs to add a fail-closed
+     fallback (e.g., deny the request) before making it non-fatal. Memory-safety
+     guards are the common fail-open case; for those, the CL should also say how
+     to fix the underlying cause if the check fires (e.g., post the re-entrant
+     work to a task).
    - **Process Model & Site Isolation** (`//content/SECURITY.md`,
      `//docs/process_model_and_site_isolation.md`,
      `//docs/security/compromised-renderers.md`,
@@ -153,6 +210,77 @@ When this skill is active:
        WebUIs (`GetWebUI()`, `chrome://`, `chrome-untrusted://`), GuestViews
        (`GuestPageHolder`), and error pages (`IsErrorDocument()`,
        `IsErrorPage()`) from regular web pages.
+     - **Per-Document State:** Browser-side per-document state
+       (`DocumentUserData`, `DocumentService`, or labels about a document's
+       provenance or trust) doesn't always reset when Blink creates a new
+       `Document`. `javascript:` URL and XSLT document replacements create a new
+       Blink `Document` in the same `RenderFrameHost`, with the same
+       `DocumentToken` and no `DidCommitProvisionalLoad`. Blink reports these
+       replacements (and frame discards) with
+       `blink.mojom.LocalFrameHost::DidCommitDocumentReplacement()`, which calls
+       `RenderFrameHostImpl::ResetStateForReplacedRendererDocument()`;
+       browser-side state that's tied to the renderer's `Document` should be
+       reset there (today it only resets some state, see crbug.com/576419973).
+       The synchronous `about:blank` commit that replaces the initial empty
+       document also keeps the same `RenderFrameHost`, `DocumentToken`, and
+       `DocumentUserData`. `document.open()`/`write()`, DOM mutations, and
+       same-document navigations change a document in place, and BFCache
+       restores bring it back. For each of these paths, ask who can trigger it
+       and what they gain beyond what they could already do.
+     - **Rebinding Per-Document Interfaces:** When Blink creates a new
+       `Document` as described above, its per-document objects may request their
+       Mojo interfaces again from the same `RenderFrameHost`. A browser-side
+       binder that treats the second request as a bad message would then kill a
+       well-behaved renderer, so the binder should replace the old receiver
+       instead. Also, interfaces requested through `BrowserInterfaceBroker` use
+       their own message pipes, so their messages aren't ordered relative to
+       navigation messages such as `DidCommitProvisionalLoad` or
+       `DidCommitDocumentReplacement()`. A binder can't assume the browser has
+       already processed the commit or replacement of the document that sent the
+       request; if it needs that ordering, it should use a navigation-associated
+       interface (see `//docs/mojo_and_services.md`).
+     - **RenderDocument Exceptions:** With RenderDocument (enabled for all
+       frames by default, including Android WebView), cross-document navigations
+       normally commit in a new `RenderFrameHost`. The main exception is a
+       same-`SiteInstance` navigation away from a frame that hasn't committed a
+       navigation yet (its initial empty document): it still reuses the current
+       `RenderFrameHost`, even when it's cross-origin (e.g., a popup's initial
+       `about:blank` in its opener's `SiteInstance` navigating to another
+       subdomain). So `RenderFrameHost`-level state set while on the initial
+       empty document can carry into the first real document. See
+       `ShouldChangeRenderFrameHostOnSameSiteNavigation()`.
+   - **Safety Argument & Kill Switch:** For process-model, navigation, or
+     security changes, the CL description should say why the change can't weaken
+     Site Isolation or give a compromised renderer a new capability (e.g., "the
+     new decision only uses browser-side state, so a renderer can't influence
+     it", or "this only changes which process is picked for sites that don't
+     need a dedicated process, so processes locked to a site are unaffected").
+     Behavior changes, including bug fixes that change behavior on hot paths,
+     should be guarded by a `base::Feature` per
+     `//docs/flag_guarding_guidelines.md`, and the kill switch must be safe in
+     both positions: if disabling the feature grants access by default, it can't
+     be used as a kill switch. New tests should force the feature state they
+     rely on.
+   - **Lopsided, Partial & Unreachable Checks:** Ask "why check X here but not
+     Y?". When the CL adds a `CHECK()` or validation at one call site, look at
+     all the other sites that update the same state. For example, for
+     commit-time checks, look beyond the main
+     `RenderFrameHostImpl::CommitNavigation()` path at the other commit paths,
+     such as the synchronous `about:blank` commit and
+     `RenderFrameHostImpl::FailedNavigation()`. Similarly, checks made while
+     processing a response (e.g., in `NavigationRequest::OnResponseStarted()` or
+     a `NavigationThrottle`'s `WillProcessResponse()`) don't run for navigations
+     that don't need a URL loader (`!NeedsUrlLoader()`, e.g., `about:blank`,
+     `about:srcdoc`, and MHTML subframes), which go straight to commit and only
+     reach throttles through `WillCommitWithoutUrlLoader()`. A check in a
+     generic place that compares only part of the relevant state (e.g., one
+     field of a `SiteInfo` or `ProcessLock`) is suspect, and related checks
+     should stay symmetric (e.g., being able to commit a URL should imply being
+     able to request it). If the CL makes a branch unreachable (e.g., a
+     navigation-state check that can now only run after
+     `WillProcessResponse()`), the branch should become a `CHECK()` or be
+     deleted; also look for branches that became dead because a feature is being
+     removed (check `git log` for the guarding predicate).
    - **Web Worker Contexts** (`//content/browser/worker_host/`,
      `//content/browser/service_worker/`, `browser_interface_binders.h`):
      - For any web-exposed property or API implemented in `//content/`, verify
@@ -207,7 +335,10 @@ When this skill is active:
    - **Automated review harness:** When invoked by an automated review agent or
      orchestrator that defines its own reporting tool or output schema, report
      each finding using that harness's format, anchored to exact 1-based file
-     paths and line ranges.
+     paths and line ranges. Automated findings supplement `//content/` OWNER
+     review and don't replace it: don't emit approval-style verdicts (`LGTM`,
+     "the design is sufficient", "this change is harmless"); say "no issues
+     found" instead, and phrase design concerns you can't verify as questions.
    - **Standalone / interactive review:** Start directly with the CL title, ID,
      and patchset (or branch/commit summary for local diffs) and a brief
      conclusion (`LGTM` if clean), followed by a **Suggested Gerrit Comments**

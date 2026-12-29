@@ -45,9 +45,9 @@ constexpr char kDefaultFakeDmserverRealtimeReportingUrl[] =
     "http://127.0.0.1:6112/realtime_reporting";
 const char kDefaultFakeDmserverGcmMcsEndpointUrl[] = "http://127.0.0.1:6113";
 const char kDefaultFakeDmserverGcmCheckinUrl[] =
-    "http://127.0.0.1:6112/gcm_checkin";
+    "http://127.0.0.1:6112/gcm/checkin";
 const char kDefaultFakeDmserverGcmRegistrationUrl[] =
-    "http://127.0.0.1:6112/gcm_register";
+    "http://127.0.0.1:6112/gcm/register";
 
 // The URL for the device management server.
 const char kDefaultDeviceManagementServerUrl[] =
@@ -209,6 +209,14 @@ void BrowserPolicyConnector::RegisterPrefs(PrefRegistrySimple* registry) {
       CloudPolicyRefreshScheduler::kDefaultRefreshDelayMs);
   registry->RegisterBooleanPref(
       policy_prefs::kCloudManagementEnrollmentMandatory, false);
+}
+
+// static
+void BrowserPolicyConnector::RegisterProfilePrefs(
+    PrefRegistrySimple* registry) {
+  registry->RegisterIntegerPref(
+      policy_prefs::kUserPolicyRefreshRate,
+      CloudPolicyRefreshScheduler::kDefaultRefreshDelayMs);
 }
 
 }  // namespace policy

@@ -179,7 +179,8 @@ std::unique_ptr<net::test_server::HttpResponse> NotFoundResponse() {
   AppLaunchConfiguration config;
   config.features_disabled.push_back(web::features::kSmoothScrollingDefault);
   config.features_disabled.push_back(kFullscreenRefactoring);
-  // TODO(crbug.com/511992708): Fix these tests when Chrome Next is enabled.
+  // Legacy fullscreen tests must disable `kChromeNextIa` because it forces
+  // `IsFullscreenRefactoringEnabled()` to return true.
   config.features_disabled.push_back(kChromeNextIa);
   config.features_enabled.push_back(kHideToolbar);
   return config;
@@ -382,6 +383,12 @@ std::unique_ptr<net::test_server::HttpResponse> NotFoundResponse() {
 
 // Tests that fullscreen timing histograms are logged as expected.
 - (void)testFullscreenTimingHistograms {
+  if ([ChromeEarlGrey isDuoFoldedLayout] &&
+      ![FullscreenAppInterface isFullscreenRefactoringEnabled]) {
+    // TODO(crbug.com/585252907): Run in the iPhone Duo folded layout.
+    EARL_GREY_TEST_SKIPPED(@"Legacy fullscreen doesn't reach the bottom of "
+                           @"the page in the iPhone Duo folded layout.");
+  }
   GREYAssertNil([MetricsAppInterface setupHistogramTester],
                 @"Failed to set up histogram tester.");
 
@@ -528,6 +535,12 @@ std::unique_ptr<net::test_server::HttpResponse> NotFoundResponse() {
 
 // Tests that scrolling to the bottom of the page twice triggers kBottomReached.
 - (void)testExitFullscreenOnBottomReached {
+  if ([ChromeEarlGrey isDuoFoldedLayout] &&
+      ![FullscreenAppInterface isFullscreenRefactoringEnabled]) {
+    // TODO(crbug.com/585252907): Run in the iPhone Duo folded layout.
+    EARL_GREY_TEST_SKIPPED(@"Legacy fullscreen doesn't reach the bottom of "
+                           @"the page in the iPhone Duo folded layout.");
+  }
   _responses["/tallpage"] =
       base::StringPrintf("<p style='height:%dem'>a</p><p>b</p>", kPageHeightEM);
 
@@ -1449,7 +1462,8 @@ std::unique_ptr<net::test_server::HttpResponse> NotFoundResponse() {
   config.features_disabled.push_back(
       web::features::kSmoothScrollingUseDelegate);
   config.features_disabled.push_back(kFullscreenRefactoring);
-  // TODO(crbug.com/511992708): Fix these tests when Chrome Next is enabled.
+  // Legacy fullscreen tests must disable `kChromeNextIa` because it forces
+  // `IsFullscreenRefactoringEnabled()` to return true.
   config.features_disabled.push_back(kChromeNextIa);
   return config;
 }
@@ -1544,7 +1558,8 @@ std::unique_ptr<net::test_server::HttpResponse> NotFoundResponse() {
   config.features_enabled.push_back(web::features::kSmoothScrollingUseDelegate);
   config.features_enabled.push_back(kHideToolbar);
   config.features_disabled.push_back(kFullscreenRefactoring);
-  // TODO(crbug.com/511992708): Fix these tests when Chrome Next is enabled.
+  // Legacy fullscreen tests must disable `kChromeNextIa` because it forces
+  // `IsFullscreenRefactoringEnabled()` to return true.
   config.features_disabled.push_back(kChromeNextIa);
   return config;
 }
@@ -1610,6 +1625,14 @@ std::unique_ptr<net::test_server::HttpResponse> NotFoundResponse() {
 
 // This is currently needed to prevent this test case from being ignored.
 - (void)testEmpty {
+}
+
+// Tests that exiting fullscreen on bottom reached also keeps the page scrolled
+// to the bottom so the bottom of the page rests above the expanded App Bar.
+- (void)testExitFullscreenOnBottomReached {
+  [super testExitFullscreenOnBottomReached];
+  GREYAssertTrue([FullscreenAppInterface isScrolledToBottom],
+                 @"Bottom of page should remain above the expanded App Bar.");
 }
 
 // Tests that starting the app in landscape mode does not cause a crash.

@@ -22,12 +22,12 @@
 #include "base/notreached.h"
 #include "base/strings/stringprintf.h"
 #include "base/time/time.h"
-#include "chrome/browser/actor/actor_surface.h"
 #include "chrome/browser/actor/actor_task.h"
 #include "chrome/browser/actor/tool_result_data.h"
 #include "chrome/browser/actor/tools/one_time_token/actor_login_flow_verifier.h"
 #include "chrome/browser/actor/tools/one_time_token/attempt_otp_filling_metrics.h"
 #include "chrome/browser/actor/tools/page_target_util.h"
+#include "chrome/browser/actor/tools/sensitive_data_taint.h"
 #include "chrome/browser/actor/tools/tool_callbacks.h"
 #include "chrome/browser/actor/tools/tool_result.h"
 #include "chrome/browser/autofill/actor/one_time_tokens/actor_login_context.h"
@@ -37,6 +37,7 @@
 #include "chrome/common/actor/action_result.h"
 #include "chrome/common/actor_webui.mojom.h"
 #include "chrome/common/chrome_features.h"
+#include "components/actor/core/actor_surface.h"
 #include "components/actor/core/actor_switches.h"
 #include "components/actor/core/journal_details_builder.h"
 #include "components/actor/core/shared_types.h"
@@ -164,6 +165,16 @@ content::WebContents* GetWebContentsForOtpFilling(
     ActorSurfaceHandle actor_surface_handle) {
   ActorSurface* actor_surface = actor_surface_handle.Get();
   return actor_surface ? actor_surface->GetWebContents() : nullptr;
+}
+
+// Taints the page that an OTP is about to be filled into. The fill can reach
+// fields other than the trigger fields, possibly in other frames, so all
+// documents in the page are tainted.
+void TaintPageForOtpFilling(ActorSurfaceHandle actor_surface_handle) {
+  if (content::WebContents* web_contents =
+          GetWebContentsForOtpFilling(actor_surface_handle)) {
+    TaintAllDocumentsInPage(*web_contents->GetPrimaryMainFrame());
+  }
 }
 
 // Returns the `mojom::ActionResultPtr` for a given `FormFillingContextStatus`.
@@ -581,6 +592,7 @@ void AttemptOtpFillingTool::Invoke(ToolResultCallback callback) {
     // The mock path records ToolInvocation events like a real run.
     pending_cancellation_event_ =
         AttemptOtpFillingToolEvent::kCancelledDuringFillOtp;
+    TaintPageForOtpFilling(actor_surface_handle_);
     tool_delegate().GetActorOneTimeTokenFillingService().FillOtp(
         GetWebContentsForOtpFilling(actor_surface_handle_), trigger_field_ids_,
         std::move(mock_otp),
@@ -805,6 +817,7 @@ void AttemptOtpFillingTool::OnOtpRetrieved(
           .Build());
   pending_cancellation_event_ =
       AttemptOtpFillingToolEvent::kCancelledDuringFillOtp;
+  TaintPageForOtpFilling(actor_surface_handle_);
   tool_delegate().GetActorOneTimeTokenFillingService().FillOtp(
       GetWebContentsForOtpFilling(actor_surface_handle_), trigger_field_ids_,
       retrieved_otp.value,
@@ -970,6 +983,7 @@ void AttemptOtpFillingTool::OnGmailOtpConfirmationResponse(
                       .Build());
   pending_cancellation_event_ =
       AttemptOtpFillingToolEvent::kCancelledDuringFillOtp;
+  TaintPageForOtpFilling(actor_surface_handle_);
   tool_delegate().GetActorOneTimeTokenFillingService().FillOtp(
       GetWebContentsForOtpFilling(actor_surface_handle_), trigger_field_ids_,
       std::move(otp),

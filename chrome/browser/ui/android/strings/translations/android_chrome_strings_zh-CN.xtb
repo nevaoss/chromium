@@ -146,6 +146,7 @@
 <translation id="1515901671075971249">标签页导航快捷键</translation>
 <translation id="1516966594427080024">在无痕模式下打开新窗口</translation>
 <translation id="152204906462707884">快速删除浏览记录，更好地掌控自己的隐私</translation>
+<translation id="1531038290222364269">显示标签页</translation>
 <translation id="153446405401665083">有新版 Chrome 可用</translation>
 <translation id="1537160738459068682">打开开发者工具元素</translation>
 <translation id="1540012742443808215">地址栏目前位于顶部</translation>
@@ -168,6 +169,7 @@
 <translation id="1600756129506222718"><ph name="TAB_TITLE" />，正在共享内容的标签页</translation>
 <translation id="1601378265092360672">浏览数据包括您的浏览记录、Cookie 和其他网站数据、缓存的图片和文件，以及打开的标签页</translation>
 <translation id="160275202205869636">当此设置处于开启状态时，系统会将数据保存在您的 Google 账号中并使用这些数据。当此设置处于关闭状态时，数据只会保存在此设备上。</translation>
+<translation id="1620510694547887537">摄像头</translation>
 <translation id="1628019612362412531">{NUM_SELECTED,plural, =1{移除 1 个所选项}other{移除 # 个所选项}}</translation>
 <translation id="1639239467298939599">正在加载</translation>
 <translation id="1641113438599504367">安全浏览</translation>
@@ -496,6 +498,7 @@
 <translation id="2909615210195135082">Google 通知平台</translation>
 <translation id="2912247081180973411">关闭所有窗口</translation>
 <translation id="2912345083818861431">需要使用解锁凭证才能查看打开的无痕式标签页</translation>
+<translation id="2916900049900975670"><ph name="FIRST_PART" />，<ph name="SECOND_PART" /></translation>
 <translation id="2918484639460781603">前往“设置”</translation>
 <translation id="2920713489113095380"><ph name="TAB_TITLE" />，已设为静音的标签页</translation>
 <translation id="2923908459366352541">名称无效</translation>
@@ -579,6 +582,7 @@
 <translation id="3232754137068452469">网络应用</translation>
 <translation id="3236059992281584593">还剩 1 分钟</translation>
 <translation id="3237087289225714896">标准预加载：</translation>
+<translation id="3242123554343253302">添加 Chrome 个人资料</translation>
 <translation id="3243650379537999343">绘制</translation>
 <translation id="3244271242291266297">MM</translation>
 <translation id="3245429137663807393">如果您还共享了 Chrome 使用情况报告，这些报告会包含您访问过的网址</translation>
@@ -769,6 +773,7 @@
 <translation id="4024768890073681126">您的浏览器由您的家长管理</translation>
 <translation id="4027569221211770437">“<ph name="FOLDER_TITLE" />”文件夹</translation>
 <translation id="4034817413553209278">{HOURS,plural, =1{# 小时}other{# 小时}}</translation>
+<translation id="4035877632587724847">不允许</translation>
 <translation id="4042941173059740150">继续通过 <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" /> 使用 <ph name="SITE_ETLD_PLUS_ONE" /></translation>
 <translation id="4044708993631234325">底栏</translation>
 <translation id="4045441967987592849">重新打开</translation>
@@ -1404,6 +1409,7 @@
 <translation id="6411219469806822692">无法继续向上滚动屏幕了。请尝试从页面中更靠上的位置开始截屏。</translation>
 <translation id="6412215853589222273"><ph name="TAB_TITLE" />，已多选的标签页</translation>
 <translation id="641643625718530986">打印…</translation>
+<translation id="6421842534761702437">在此菜单的<ph name="EXTENSION_NAME" />下选择“仅在您点击时”，即可更改网站访问您数据的方式。</translation>
 <translation id="6433501201775827830">选择搜索引擎</translation>
 <translation id="6434309073475700221">舍弃</translation>
 <translation id="6435307030888827407">保持未登录状态</translation>
@@ -2132,6 +2138,7 @@
 <translation id="9027728231343310283">重新授权 <ph name="SITE" /></translation>
 <translation id="9035378196785279980">移至\u2026</translation>
 <translation id="9038316201889095704">存在未保存的更改时，无法使用“在当前页面中查找”。</translation>
+<translation id="9038940927403120310">进入或退出全屏模式</translation>
 <translation id="904146253922032365">轻触并按住即可垂直显示标签页</translation>
 <translation id="9042893549633094279">隐私与安全</translation>
 <translation id="9047347135558855162">在 Chrome 中快速发起搜索</translation>

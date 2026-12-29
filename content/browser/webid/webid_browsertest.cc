@@ -13,6 +13,7 @@
 #include "base/command_line.h"
 #include "base/feature_list.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback.h"
 #include "base/functional/callback_helpers.h"
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
@@ -166,6 +167,7 @@ class IdpTestServer {
              base::RepeatingCallback<std::unique_ptr<HttpResponse>(
                  const HttpRequest&)>>
         servlets;
+    std::string disconnect_endpoint_url;
   };
 
   IdpTestServer() = default;
@@ -191,21 +193,27 @@ class IdpTestServer {
 
     auto response = std::make_unique<BasicHttpResponse>();
     if (IsGetRequestWithPath(request, kExpectedConfigPath)) {
+      ++idp_request_count_;
       BuildConfigResponseFromDetails(*response.get(), config_details_);
       return response;
     }
 
     if (IsGetRequestWithPath(request, kExpectedWellKnownPath)) {
+      ++idp_request_count_;
       BuildWellKnownResponse(*response.get());
       return response;
     }
 
     if (config_details_.servlets[request.relative_url]) {
+      ++idp_request_count_;
       return config_details_.servlets[request.relative_url].Run(request);
     }
 
     return nullptr;
   }
+
+  int idp_request_count() const { return idp_request_count_.load(); }
+  void ResetIdpRequestCount() { idp_request_count_.store(0); }
 
   std::unique_ptr<HttpResponse> BuildIdpHeaderResponse(
       const HttpRequest& request) {
@@ -243,6 +251,10 @@ class IdpTestServer {
         {"metrics_endpoint", "\"" + details.metrics_endpoint_url + "\""},
         {"formats", "[\"vc+sd-jwt\"]"},
     };
+    if (!details.disconnect_endpoint_url.empty()) {
+      map["disconnect_endpoint"] =
+          "\"" + details.disconnect_endpoint_url + "\"";
+    }
     std::string content = ConvertToJsonDictionary(map, details.types);
     response.set_code(details.status_code);
     response.set_content(content);
@@ -278,6 +290,7 @@ class IdpTestServer {
   }
 
   ConfigDetails config_details_;
+  std::atomic<int> idp_request_count_{0};
 };
 
 class TestFederatedIdentityModalDialogViewDelegate
@@ -438,6 +451,23 @@ class WebIdBrowserTest : public ContentBrowserTest {
     test_browser_client_->SetIdentityRegistry(
         shell()->web_contents(), test_modal_dialog_view_delegate_->GetWeakPtr(),
         GURL(BaseIdpUrl()));
+  }
+
+  std::unique_ptr<WebContents> CreateNeverCompositedWebContents() {
+    WebContents::CreateParams create_params(
+        shell()->web_contents()->GetBrowserContext());
+    create_params.initially_hidden = true;
+    create_params.is_never_composited = true;
+    std::unique_ptr<WebContents> web_contents =
+        WebContents::Create(create_params);
+    EXPECT_TRUE(web_contents->IsNeverComposited());
+    return web_contents;
+  }
+
+  webid::InMemoryFederatedPermissionContext* permission_context() {
+    BrowserContext* context = shell()->web_contents()->GetBrowserContext();
+    return static_cast<webid::InMemoryFederatedPermissionContext*>(
+        context->GetFederatedIdentityPermissionContext());
   }
 
  protected:
@@ -2509,6 +2539,100 @@ class WebIdNavigationInterceptionTest : public WebIdBrowserTest {
     scoped_feature_list_.InitAndEnableFeature(
         features::kFedCmNavigationInterception);
   }
+
+ protected:
+  using Servlet = base::RepeatingCallback<std::unique_ptr<HttpResponse>(
+      const HttpRequest&)>;
+
+  // Returns a servlet whose response asks FedCM to intercept the navigation,
+  // with the test IdP's config.
+  Servlet InterceptNavigationServlet() {
+    return base::BindRepeating(
+        [](const GURL& config_url,
+           const HttpRequest& request) -> std::unique_ptr<HttpResponse> {
+          auto response = std::make_unique<BasicHttpResponse>();
+          response->set_code(net::HTTP_OK);
+          response->set_content_type("text/html");
+          response->AddCustomHeader(
+              "Federation-Initiate-Request",
+              base::StringPrintf(R"(config_url="%s", client_id="client_id_1")",
+                                 config_url.spec().c_str()));
+          return response;
+        },
+        GURL(BaseIdpUrl()));
+  }
+
+  // Returns a servlet for the id assertion endpoint whose response has
+  // `redirect_to`, a JSON value, as its `redirect_to` field.
+  Servlet RedirectToServlet(std::string redirect_to) {
+    return base::BindRepeating(
+        [](const std::string& redirect_to,
+           const HttpRequest& request) -> std::unique_ptr<HttpResponse> {
+          auto response = std::make_unique<BasicHttpResponse>();
+          response->set_code(net::HTTP_OK);
+          response->set_content_type("text/json");
+          response->set_content(
+              base::StrCat({R"({"redirect_to": )", redirect_to, "}"}));
+          response->AddCustomHeader(
+              network::cors::header_names::kAccessControlAllowOrigin,
+              request.headers.at("Origin"));
+          response->AddCustomHeader(
+              network::cors::header_names::kAccessControlAllowCredentials,
+              "true");
+          return response;
+        },
+        std::move(redirect_to));
+  }
+
+  // Sets the RP's SameSite=Strict, SameSite=Lax and SameSite=None cookies, then
+  // has the RP page navigate to the IdP, which intercepts the navigation and
+  // responds to the token request with a `redirect_to` to the RP that uses
+  // `method`. Returns the request that the RP receives.
+  HttpRequest SignInAndRedirectToRp(HttpMethod method) {
+    const GURL config_url(BaseIdpUrl());
+    const GURL target_url = https_server().GetURL(kRpHostName, "/rp_target");
+
+    BrowserContext* browser_context =
+        shell()->web_contents()->GetBrowserContext();
+    EXPECT_TRUE(SetCookie(browser_context, target_url,
+                          "strict=1; Secure; SameSite=Strict"));
+    EXPECT_TRUE(
+        SetCookie(browser_context, target_url, "lax=1; Secure; SameSite=Lax"));
+    EXPECT_TRUE(SetCookie(browser_context, target_url,
+                          "none=1; Secure; SameSite=None"));
+
+    IdpTestServer::ConfigDetails config_details = BuildValidConfigDetails();
+    config_details.servlets["/intercept"] = InterceptNavigationServlet();
+    config_details.id_assertion_endpoint_url =
+        "/authz/id_assertion_endpoint.php";
+    config_details.servlets["/authz/id_assertion_endpoint.php"] =
+        RedirectToServlet(
+            method == HttpMethod::METHOD_POST
+                ? base::StringPrintf(
+                      R"({"url": "%s", "method": "POST", "body": "body"})",
+                      target_url.spec().c_str())
+                : base::StringPrintf(R"("%s")", target_url.spec().c_str()));
+
+    // Add a servlet that records the request that the RP receives.
+    base::test::TestFuture<HttpRequest> rp_request_future;
+    config_details.servlets["/rp_target"] = base::BindRepeating(
+        [](base::RepeatingCallback<void(HttpRequest)> on_request,
+           const HttpRequest& request) -> std::unique_ptr<HttpResponse> {
+          on_request.Run(request);
+          auto response = std::make_unique<BasicHttpResponse>();
+          response->set_code(net::HTTP_OK);
+          response->set_content_type("text/html");
+          return response;
+        },
+        rp_request_future.GetSequenceBoundRepeatingCallback());
+
+    idp_server()->SetConfigResponseDetails(config_details);
+
+    // The fixture's dialog controller selects the account.
+    EXPECT_TRUE(BeginNavigateToURLFromRenderer(
+        shell(), config_url.Resolve("/intercept")));
+    return rp_request_future.Take();
+  }
 };
 
 // Verify that redirect in IdentityProvider.resolve works correctly.
@@ -2749,6 +2873,59 @@ IN_PROC_BROWSER_TEST_F(WebIdNavigationInterceptionTest, redirectPOST) {
                                         .GetLastCommittedEntry();
   ASSERT_TRUE(entry);
   EXPECT_TRUE(entry->GetHasPostData());
+}
+
+// Verify that the POST that `redirect_to` sends to the RP after an intercepted
+// navigation is a cross-site request from the IdP: its `Origin` header is the
+// IdP's origin, `Sec-Fetch-Site` is `cross-site`, and the RP's SameSite=Strict
+// and SameSite=Lax cookies are not sent. Regression test for
+// crbug.com/590984668.
+IN_PROC_BROWSER_TEST_F(WebIdNavigationInterceptionTest,
+                       RedirectToPostIsCrossSiteRequestFromIdp) {
+  HttpRequest rp_request = SignInAndRedirectToRp(HttpMethod::METHOD_POST);
+  EXPECT_EQ(rp_request.method, HttpMethod::METHOD_POST);
+  EXPECT_EQ(rp_request.headers["Origin"],
+            url::Origin::Create(GURL(BaseIdpUrl())).Serialize());
+  EXPECT_EQ(rp_request.headers["Sec-Fetch-Site"], "cross-site");
+  EXPECT_EQ(rp_request.headers["Cookie"], "none=1");
+}
+
+// Same as above, but for a GET: `Sec-Fetch-Site` is `cross-site`, and the RP's
+// SameSite=Lax cookies are sent but not its SameSite=Strict ones.
+IN_PROC_BROWSER_TEST_F(WebIdNavigationInterceptionTest,
+                       RedirectToGetIsCrossSiteRequestFromIdp) {
+  HttpRequest rp_request = SignInAndRedirectToRp(HttpMethod::METHOD_GET);
+  EXPECT_EQ(rp_request.method, HttpMethod::METHOD_GET);
+  EXPECT_EQ(rp_request.headers["Sec-Fetch-Site"], "cross-site");
+  EXPECT_EQ(rp_request.headers["Cookie"], "lax=1; none=1");
+}
+
+// Verify that `NavigationInterceptor` doesn't handle the navigation that
+// `redirect_to` starts, even if its response asks for interception: its
+// initiator origin isn't the RP's when the IdP is cross-origin with the RP, so
+// it can't start another FedCM request on the RP's behalf.
+IN_PROC_BROWSER_TEST_F(WebIdNavigationInterceptionTest,
+                       RedirectToNavigationIsNotIntercepted) {
+  const GURL config_url(BaseIdpUrl());
+  // An IdP page that asks for interception, like the one that started the
+  // sign-in.
+  const GURL target_url = config_url.Resolve("/intercept_again");
+
+  IdpTestServer::ConfigDetails config_details = BuildValidConfigDetails();
+  config_details.servlets["/intercept"] = InterceptNavigationServlet();
+  config_details.servlets["/intercept_again"] = InterceptNavigationServlet();
+  config_details.id_assertion_endpoint_url = "/authz/id_assertion_endpoint.php";
+  config_details.servlets["/authz/id_assertion_endpoint.php"] =
+      RedirectToServlet(
+          base::StringPrintf(R"("%s")", target_url.spec().c_str()));
+  idp_server()->SetConfigResponseDetails(config_details);
+
+  TestNavigationManager redirect_navigation(shell()->web_contents(),
+                                            target_url);
+  EXPECT_TRUE(BeginNavigateToURLFromRenderer(shell(),
+                                             config_url.Resolve("/intercept")));
+  ASSERT_TRUE(redirect_navigation.WaitForNavigationFinished());
+  EXPECT_TRUE(redirect_navigation.was_committed());
 }
 
 class WebIdEmbedderInitiatedLoginTest : public WebIdBrowserTest {
@@ -3266,6 +3443,198 @@ IN_PROC_BROWSER_TEST_F(WebIdEmailVerificationDevToolsBrowserTest,
   EXPECT_FALSE(HasExistingNotification(kRequestWillBeSentEvent));
   EXPECT_FALSE(HasExistingNotification(kResponseReceivedEvent));
   EXPECT_FALSE(HasExistingNotification(kLoadingFinishedEvent));
+}
+
+IN_PROC_BROWSER_TEST_F(WebIdBrowserTest, NeverCompositedInitiateTokenRequest) {
+  idp_server()->SetConfigResponseDetails(BuildValidConfigDetails());
+
+  std::unique_ptr<WebContents> web_contents =
+      CreateNeverCompositedWebContents();
+  ASSERT_TRUE(NavigateToURL(
+      web_contents.get(), https_server().GetURL(kRpHostName, "/title1.html")));
+  idp_server()->ResetIdpRequestCount();
+
+  EXPECT_EQ(
+      "NetworkError: Error retrieving a token.",
+      ExtractJsError(EvalJs(web_contents.get(), GetBasicRequestString())));
+  EXPECT_EQ(0, idp_server()->idp_request_count());
+}
+
+IN_PROC_BROWSER_TEST_F(WebIdIdPRegistryBrowserTest,
+                       NeverCompositedRegisterIdP) {
+  GURL config_url(BaseIdpUrl());
+  idp_server()->SetConfigResponseDetails(BuildValidConfigDetails());
+
+  std::unique_ptr<WebContents> web_contents =
+      CreateNeverCompositedWebContents();
+  ASSERT_TRUE(NavigateToURL(web_contents.get(), config_url));
+  idp_server()->ResetIdpRequestCount();
+
+  std::string script = R"(
+      (async () => {
+        await IdentityProvider.register(')" +
+                       config_url.spec() + R"(');
+        return true;
+      })()
+  )";
+
+  EXPECT_EQ(
+      "NotAllowedError: There is no transient user activation for identity "
+      "provider registration.",
+      ExtractJsError(
+          EvalJs(web_contents.get(), script, EXECUTE_SCRIPT_NO_USER_GESTURE)));
+  EXPECT_TRUE(sharing_context()->GetRegisteredIdPs().empty());
+  EXPECT_EQ(0, idp_server()->idp_request_count());
+}
+
+IN_PROC_BROWSER_TEST_F(WebIdIdPRegistryBrowserTest,
+                       NeverCompositedUnregisterIdP) {
+  GURL config_url(BaseIdpUrl());
+  idp_server()->SetConfigResponseDetails(BuildValidConfigDetails());
+  sharing_context()->RegisterIdP(config_url);
+  ASSERT_EQ(std::vector<GURL>{config_url},
+            sharing_context()->GetRegisteredIdPs());
+
+  std::unique_ptr<WebContents> web_contents =
+      CreateNeverCompositedWebContents();
+  ASSERT_TRUE(NavigateToURL(web_contents.get(), config_url));
+
+  std::string script = R"(
+      (async () => {
+        await IdentityProvider.unregister(')" +
+                       config_url.spec() + R"(');
+        return true;
+      })()
+  )";
+
+  EXPECT_EQ("NotAllowedError: Not allowed to unregister the Identity Provider.",
+            ExtractJsError(EvalJs(web_contents.get(), script)));
+  EXPECT_EQ(std::vector<GURL>{config_url},
+            sharing_context()->GetRegisteredIdPs());
+}
+
+IN_PROC_BROWSER_TEST_F(WebIdBrowserTest, NeverCompositedPreventSilentAccess) {
+  GURL rp_url = https_server().GetURL(kRpHostName, "/title1.html");
+  url::Origin rp_origin = url::Origin::Create(rp_url);
+
+  std::unique_ptr<WebContents> web_contents =
+      CreateNeverCompositedWebContents();
+  ASSERT_TRUE(NavigateToURL(web_contents.get(), rp_url));
+  ASSERT_FALSE(permission_context()->RequiresUserMediation(rp_origin));
+
+  EXPECT_EQ(true, EvalJs(web_contents.get(), R"(
+      (async () => {
+        // `content_shell` does not bind `blink.mojom.CredentialManager`, so
+        // `preventSilentAccess()` rejects on that pipe while still sending
+        // `FederatedRequestService::PreventSilentAccess()`. Round-trip on
+        // `FederatedRequestService` to ensure it is handled before checking.
+        await navigator.credentials.preventSilentAccess().catch(() => {});
+        await IdentityProvider.resolve('token').catch(() => {});
+        return true;
+      })()
+  )"));
+  EXPECT_FALSE(permission_context()->RequiresUserMediation(rp_origin));
+}
+
+IN_PROC_BROWSER_TEST_F(WebIdBrowserTest, NeverCompositedRequestUserInfo) {
+  idp_server()->SetConfigResponseDetails(BuildValidConfigDetails());
+  GURL rp_url = https_server().GetURL(kRpHostName, "/title1.html");
+  url::Origin rp_origin = url::Origin::Create(rp_url);
+  url::Origin idp_origin = url::Origin::Create(GURL(BaseIdpUrl()));
+
+  permission_context()->SetIdpSigninStatus(idp_origin, true, std::nullopt);
+  permission_context()->GrantSharingPermission(rp_origin, rp_origin, idp_origin,
+                                               "carl21334213");
+
+  std::unique_ptr<WebContents> web_contents =
+      CreateNeverCompositedWebContents();
+  ASSERT_TRUE(NavigateToURL(web_contents.get(), rp_url));
+
+  std::string add_iframe_script = R"(
+      new Promise((resolve, reject) => {
+        const iframe = document.createElement('iframe');
+        iframe.allow = 'identity-credentials-get';
+        iframe.src = ')" + IdpRootUrl() +
+                                  R"(/title1.html';
+        iframe.onload = () => resolve(true);
+        iframe.onerror = () => reject(new Error('iframe load failed'));
+        document.body.appendChild(iframe);
+      })
+  )";
+  ASSERT_EQ(true, EvalJs(web_contents.get(), add_iframe_script));
+
+  RenderFrameHost* iframe =
+      ChildFrameAt(web_contents->GetPrimaryMainFrame(), 0);
+  ASSERT_NE(nullptr, iframe);
+  idp_server()->ResetIdpRequestCount();
+
+  std::string user_info_script = R"(
+      (async () => {
+        return await IdentityProvider.getUserInfo({
+          configURL: ')" + BaseIdpUrl() +
+                                 R"(',
+          clientId: 'client_id_1',
+        });
+      })()
+  )";
+
+  EXPECT_EQ("NetworkError: Error retrieving user info.",
+            ExtractJsError(EvalJs(iframe, user_info_script)));
+  EXPECT_EQ(0, idp_server()->idp_request_count());
+}
+
+IN_PROC_BROWSER_TEST_F(WebIdBrowserTest, NeverCompositedDisconnect) {
+  IdpTestServer::ConfigDetails config_details = BuildValidConfigDetails();
+  config_details.disconnect_endpoint_url = "/fedcm/disconnect_endpoint.json";
+  config_details.servlets[config_details.disconnect_endpoint_url] =
+      base::BindRepeating(
+          [](const HttpRequest& request) -> std::unique_ptr<HttpResponse> {
+            auto response = std::make_unique<BasicHttpResponse>();
+            response->set_code(net::HTTP_OK);
+            response->set_content_type("application/json");
+            CHECK(request.headers.contains("Origin"));
+            response->AddCustomHeader(
+                network::cors::header_names::kAccessControlAllowOrigin,
+                request.headers.at("Origin"));
+            response->AddCustomHeader(
+                network::cors::header_names::kAccessControlAllowCredentials,
+                "true");
+            response->set_content(R"({"account_id": "not_real_account"})");
+            return response;
+          });
+  idp_server()->SetConfigResponseDetails(config_details);
+
+  GURL rp_url = https_server().GetURL(kRpHostName, "/title1.html");
+  url::Origin rp_origin = url::Origin::Create(rp_url);
+  url::Origin idp_origin = url::Origin::Create(GURL(BaseIdpUrl()));
+
+  permission_context()->GrantSharingPermission(rp_origin, rp_origin, idp_origin,
+                                               "not_real_account");
+  ASSERT_TRUE(permission_context()->HasSharingPermission(rp_origin, rp_origin,
+                                                         idp_origin));
+
+  std::unique_ptr<WebContents> web_contents =
+      CreateNeverCompositedWebContents();
+  ASSERT_TRUE(NavigateToURL(web_contents.get(), rp_url));
+  idp_server()->ResetIdpRequestCount();
+
+  std::string disconnect_script = R"(
+      (async () => {
+        await IdentityCredential.disconnect({
+          configURL: ')" + BaseIdpUrl() +
+                                  R"(',
+          clientId: 'client_id_1',
+          accountHint: 'not_real_account',
+        });
+        return true;
+      })()
+  )";
+
+  EXPECT_EQ("NetworkError: Error disconnecting account.",
+            ExtractJsError(EvalJs(web_contents.get(), disconnect_script)));
+  EXPECT_EQ(0, idp_server()->idp_request_count());
+  EXPECT_TRUE(permission_context()->HasSharingPermission(rp_origin, rp_origin,
+                                                         idp_origin));
 }
 
 }  // namespace content

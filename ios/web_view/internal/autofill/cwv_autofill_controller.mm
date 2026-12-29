@@ -322,6 +322,7 @@ struct FocusedFieldState {
 
 - (void)dealloc {
   if (_webState) {
+    [_passwordController disconnect];
     autofill::AutofillJavaScriptFeature::GetInstance()
         ->GetWebFramesManager(_webState)
         ->RemoveObserver(_webFramesManagerObserverBridge.get());
@@ -728,14 +729,14 @@ struct FocusedFieldState {
 }
 
 - (void)loadRiskData:(base::OnceCallback<void(const std::string&)>)callback {
-  if (_verifier) {
+  if (_verifier.needsRiskData) {
     [_verifier loadRiskData:std::move(callback)];
-  } else if (_saver) {
+  } else if (_saver.needsRiskData) {
     [_saver loadRiskData:std::move(callback)];
   } else {
-    // Request risk data from the delegate. This is needed early for VCN
-    // flows, before a credit card verifier or saver object is created.
-    // The delegate will call the handler block asynchronously with the data.
+    // Request risk data from the delegate when no verifier or saver needs it
+    // (e.g. early VCN flows, or after the verifier or saver's request). The
+    // delegate will call the handler block asynchronously with the data.
     if ([_delegate respondsToSelector:@selector
                    (autofillControllerLoadRiskData:riskDataHandler:)]) {
       auto wrappedRiskDataCallback =
@@ -1229,6 +1230,9 @@ struct FocusedFieldState {
   _autofillClient.reset();
   _webState->RemoveObserver(_webStateObserverBridge.get());
   _webStateObserverBridge.reset();
+  // Disconnect the password controller before resetting `_passwordManager` so
+  // neither it nor its helpers keep referencing the manager during teardown.
+  [_passwordController disconnect];
   _passwordManager.reset();
   _passwordManagerClient.reset();
   [self resetLastFormActivity];

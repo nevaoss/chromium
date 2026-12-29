@@ -2,6 +2,8 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
+#include <optional>
+
 #include "base/containers/flat_set.h"
 #include "base/functional/callback_helpers.h"
 #include "base/run_loop.h"
@@ -31,6 +33,7 @@
 #include "components/webapps/browser/installable/installable_logging.h"
 #include "components/webapps/browser/web_contents/web_app_url_loader.h"
 #include "components/webapps/common/web_app_id.h"
+#include "content/public/browser/page.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/test/browser_test.h"
 #include "google_apis/gaia/gaia_id.h"
@@ -333,8 +336,8 @@ IN_PROC_BROWSER_TEST_F(WebAppProfileDeletionTest_WebContentsGracefulShutdown,
   IconUrlSizeSet icon_urls;
   icon_urls.insert(IconUrlWithSize::CreateForUnspecifiedSize(
       GURL("https://www.example.com/favicon.ico")));
-  icon_downloader.Start(deleting_web_contents.get(), icon_urls,
-                        icon_download_future.GetCallback(),
+  icon_downloader.Start(deleting_web_contents->GetPrimaryPage().GetWeakPtr(),
+                        icon_urls, icon_download_future.GetCallback(),
                         IconDownloaderOptions());
   EXPECT_TRUE(icon_download_future.Wait());
 
@@ -368,7 +371,8 @@ IN_PROC_BROWSER_TEST_F(WebAppProfileDeletionTest_WebContentsGracefulShutdown,
       CreateWebContentsScheduledForDeletion();
 
   base::test::TestFuture<std::optional<blink::Manifest>, bool,
-                         webapps::InstallableStatusCode>
+                         webapps::InstallableStatusCode,
+                         std::optional<blink::mojom::ManifestRequestResult>>
       installability_future;
   data_retriever.CheckInstallabilityAndRetrieveManifest(
       deleting_web_contents.get(), installability_future.GetCallback());
@@ -376,6 +380,9 @@ IN_PROC_BROWSER_TEST_F(WebAppProfileDeletionTest_WebContentsGracefulShutdown,
 
   EXPECT_EQ(installability_future.Get<webapps::InstallableStatusCode>(),
             webapps::InstallableStatusCode::RENDERER_CANCELLED);
+  EXPECT_EQ(installability_future
+                .Get<std::optional<blink::mojom::ManifestRequestResult>>(),
+            std::nullopt);
 }
 
 IN_PROC_BROWSER_TEST_F(WebAppProfileDeletionTest_WebContentsGracefulShutdown,
@@ -387,7 +394,8 @@ IN_PROC_BROWSER_TEST_F(WebAppProfileDeletionTest_WebContentsGracefulShutdown,
       CreateWebContentsScheduledForDeletion();
 
   base::test::TestFuture<std::optional<blink::Manifest>, bool,
-                         webapps::InstallableStatusCode>
+                         webapps::InstallableStatusCode,
+                         std::optional<blink::mojom::ManifestRequestResult>>
       installability_future;
   data_retriever.CheckInstallabilityAndRetrieveManifest(
       deleting_web_contents.get(), installability_future.GetCallback());
@@ -399,9 +407,10 @@ IN_PROC_BROWSER_TEST_F(WebAppProfileDeletionTest_WebContentsGracefulShutdown,
   IconUrlSizeSet icon_urls;
   icon_urls.insert(IconUrlWithSize::CreateForUnspecifiedSize(
       GURL("https://www.example.com/favicon.ico")));
-  data_retriever.GetIcons(deleting_web_contents.get(), icon_urls,
-                          /*download_page_favicons=*/true,
-                          /*fail_all_if_any_fail=*/false,
+  data_retriever.GetIcons(deleting_web_contents->GetPrimaryPage().GetWeakPtr(),
+                          icon_urls,
+                          IconDownloaderOptions{.download_page_favicons = true,
+                                                .fail_all_if_any_fail = false},
                           icon_download_future.GetCallback());
   EXPECT_TRUE(icon_download_future.Wait());
 

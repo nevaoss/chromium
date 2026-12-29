@@ -66,11 +66,13 @@ import org.chromium.chrome.browser.settings.MainSettings;
 import org.chromium.chrome.browser.settings.SettingsActivity;
 import org.chromium.chrome.browser.settings.SettingsIntentUtil;
 import org.chromium.chrome.browser.settings.SettingsNavigationFactory;
+import org.chromium.chrome.browser.settings.search.SettingsIndexDataHolder;
 import org.chromium.components.autofill.AutofillProfile;
 import org.chromium.components.autofill.ScanCreditCardPromptEntryPoint;
 import org.chromium.components.autofill.VirtualCardEnrollmentState;
 import org.chromium.components.browser_ui.settings.SettingsNavigation;
-import org.chromium.components.browser_ui.settings.search.SettingsIndexData;
+import org.chromium.components.prefs.PrefService;
+import org.chromium.components.user_prefs.UserPrefs;
 import org.chromium.ui.modaldialog.ModalDialogManager;
 import org.chromium.ui.test.util.modaldialog.FakeModalDialogManager;
 
@@ -222,11 +224,13 @@ public class AutofillLocalCardEditorTest {
         ProfileManagerUtilsJni.setInstanceForTesting(mMockProfileManagerUtilsJni);
         ChromeBrowserInitializer.setForTesting(mMockInitializer);
         ProfileManager.setLastUsedProfileForTesting(mMockProfile);
+        UserPrefs.setPrefServiceForTesting(mMockProfile, PrefService.createForTesting());
+        when(mMockProfile.getOriginalProfile()).thenReturn(mMockProfile);
         ActorKeyedServiceFactory.setForTesting(mMockActorKeyedService);
         mActionTester = new UserActionTester();
 
         CreditCardScanner.setFactory(delegate -> mMockScanner);
-        SettingsIndexData.createInstance().resetNeedsIndexing();
+        SettingsIndexDataHolder.getForProfile(mMockProfile).resetNeedsIndexing();
         MainSettings.setSkipPreferencesForTesting(true);
     }
 
@@ -236,7 +240,7 @@ public class AutofillLocalCardEditorTest {
             mActivityScenario.close();
         }
         mActionTester.tearDown();
-        SettingsIndexData.reset();
+        SettingsIndexDataHolder.resetForTesting();
     }
 
     private void initFragment(CreditCard card) {

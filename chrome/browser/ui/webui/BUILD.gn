@@ -129,6 +129,7 @@ source_set("configs") {
       "//chrome/browser/glic/selection",
       "//chrome/browser/ui/lens",
       "//chrome/browser/ui/webui/access_code_cast",
+      "//chrome/browser/ui/webui/agents_flyout",
       "//chrome/browser/ui/webui/app_service_internals",
       "//chrome/browser/ui/webui/autofill_ml_internals",
       "//chrome/browser/ui/webui/color_pipeline_internals",
@@ -266,6 +267,7 @@ source_set("configs") {
 
   if (enable_extensions_core) {
     deps += [
+      "//chrome/browser/glic/tab_picker",
       "//chrome/browser/ui/webui/extensions",
       "//chrome/browser/ui/webui/page_not_available_for_guest",
     ]
@@ -289,7 +291,6 @@ source_set("configs") {
 
   if (!is_android) {
     deps += [
-      "//chrome/browser/ui/webui/bookmarks",
       "//chrome/browser/ui/webui/downloads",
       "//chrome/browser/ui/webui/support_tool",
       "//chrome/browser/ui/webui/system",
@@ -317,6 +318,10 @@ source_set("configs") {
       "//chrome/browser/ui/webui/ntp_microsoft_auth",
       "//chrome/browser/ui/webui/side_panel/customize_chrome:customize_chrome_ui",
     ]
+  }
+
+  if (enable_webui_bookmarks) {
+    deps += [ "//chrome/browser/ui/webui/bookmarks" ]
   }
 
   if (enable_webui_history) {
@@ -667,14 +672,10 @@ source_set("chrome_web_ui_controller_factory") {
   ]
 
   if (is_android) {
-    deps += [
-      "//chrome/browser/ui/webui/bookmarks:bookmarks_android",
-      "//chrome/browser/ui/webui/management",
-    ]
+    deps += [ "//chrome/browser/ui/webui/management" ]
   } else {
     deps += [
       "//chrome/browser/ui/webui/app_service_internals",
-      "//chrome/browser/ui/webui/bookmarks",
       "//chrome/browser/ui/webui/downloads",
       "//chrome/browser/ui/webui/iwa_dev",
       "//chrome/browser/ui/webui/password_manager:password_manager_ui",
@@ -1098,10 +1099,11 @@ if (!is_android) {
         "//components/search_engines",
         "//components/signin/public/base:signin_switches",
         "//components/variations",
+        "//extensions/common:extension_features",
       ]
 
       if (enable_bidi_mapper) {
-        deps += [ "//components/bidi_mapper/host:features" ]
+        deps += [ "//components/bidi_mapper:features" ]
       }
 
       if (enable_ttc_debug_tools) {

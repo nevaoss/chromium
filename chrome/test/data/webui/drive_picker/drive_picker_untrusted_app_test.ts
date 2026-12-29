@@ -211,7 +211,7 @@ suite('DrivePickerHostUntrustedAppTest', function() {
       sizeBytes: 42n,
       resourceKey: null,
       iconUrl: null,
-      thumbnailUrl: null,
+      videoDurationSec: null,
     };
     apiProxy.pickerResolver.resolve([sampleFile]);
     const selectedFiles = await glicResultHandler.whenCalled('onSelection');
@@ -378,6 +378,7 @@ suite('DrivePickerHostUntrustedAppTest', function() {
             NAME: 'name',
             TYPE: 'type',
             ICON_URL: 'iconUrl',
+            DURATION: 'duration',
           },
           Type: {
             DOCUMENT: 'document',
@@ -425,6 +426,7 @@ suite('DrivePickerHostUntrustedAppTest', function() {
               name: 'valid.pdf',
               type: 'document',
               sizeBytes: 100,
+              duration: 3660.5,
             },
             {
               id: 'invalid id with spaces',
@@ -439,6 +441,7 @@ suite('DrivePickerHostUntrustedAppTest', function() {
         assertTrue(Array.isArray(glicResult));
         assertEquals(1, glicResult.length);
         assertEquals('valid-file-1', glicResult[0]!.id);
+        assertEquals(3660.5, glicResult[0]!.videoDurationSec);
 
         // Late `LOADED` after settlement does not invoke `onLoaded` again.
         capturedCallback({action: 'loaded'});
@@ -517,5 +520,46 @@ suite('DrivePickerHostUntrustedAppTest', function() {
           allInvalidError = e;
         }
         assertEquals(DrivePickerError.kUnsupportedFileType, allInvalidError);
+
+        // 5. Photo and video selections preserve allowlisted `iconUrl` without
+        // synthesizing a thumbnail URL.
+        const photoIconUrl =
+            'https://drive-thirdparty.googleusercontent.com/16/type/image/jpeg';
+        const videoIconUrl =
+            'https://drive-thirdparty.googleusercontent.com/16/type/video/mp4';
+        const mediaPromise = realProxy.showPicker('tok', 'key', '12345', false);
+        await microtasksFinished();
+        capturedCallback({
+          action: 'picked',
+          docs: [
+            {
+              id: 'photo-id-1',
+              mimeType: 'image/jpeg',
+              name: 'photo.jpg',
+              type: 'photo',
+              sizeBytes: 123,
+              iconUrl: photoIconUrl,
+            },
+            {
+              id: 'video-id-1',
+              mimeType: 'video/mp4',
+              name: 'clip.mp4',
+              type: 'video',
+              sizeBytes: 456,
+              iconUrl: videoIconUrl,
+            },
+          ],
+        });
+        const mediaResult = await mediaPromise;
+        assertTrue(Array.isArray(mediaResult));
+        assertEquals(2, mediaResult.length);
+        assertEquals('photo', mediaResult[0]!.type);
+        assertEquals('image/jpeg', mediaResult[0]!.mimeType);
+        assertEquals(photoIconUrl, mediaResult[0]!.iconUrl);
+        assertFalse('thumbnailUrl' in mediaResult[0]!);
+        assertEquals('video', mediaResult[1]!.type);
+        assertEquals('video/mp4', mediaResult[1]!.mimeType);
+        assertEquals(videoIconUrl, mediaResult[1]!.iconUrl);
+        assertFalse('thumbnailUrl' in mediaResult[1]!);
       });
 });

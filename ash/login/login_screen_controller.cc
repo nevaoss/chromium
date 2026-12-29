@@ -73,7 +73,9 @@ void SetSystemTrayVisibility(SystemTrayVisibility visibility) {
 
 LoginScreenController::LoginScreenController(
     SystemTrayNotifier* system_tray_notifier)
-    : system_tray_notifier_(system_tray_notifier) {
+    : system_tray_notifier_(system_tray_notifier),
+      security_token_request_controller_(
+          std::make_unique<SecurityTokenRequestController>()) {
   system_tray_notifier_->AddSystemTrayObserver(this);
 }
 
@@ -189,7 +191,7 @@ ParentCodeValidationResult LoginScreenController::ValidateParentAccessCode(
 }
 
 bool LoginScreenController::GetSecurityTokenPinRequestCanceled() const {
-  return security_token_request_controller_.request_canceled();
+  return security_token_request_controller_->request_canceled();
 }
 
 void LoginScreenController::OnFocusPod(const AccountId& account_id) {
@@ -248,6 +250,13 @@ void LoginScreenController::ShowOsInstallScreen() {
     return;
   }
   client_->ShowOsInstallScreen();
+}
+
+void LoginScreenController::ShowOsMigrationScreen() {
+  if (!client_) {
+    return;
+  }
+  client_->ShowOsMigrationScreen();
 }
 
 void LoginScreenController::OnRemoveUserWarningShown() {
@@ -378,6 +387,13 @@ void LoginScreenController::ShowParentAccessButton(bool show) {
       ->ShowParentAccessButton(show);
 }
 
+void LoginScreenController::ShowOsMigrationButton(bool show) {
+  Shelf::ForWindow(Shell::Get()->GetPrimaryRootWindow())
+      ->shelf_widget()
+      ->GetLoginShelfView()
+      ->ShowOsMigrationButton(show);
+}
+
 void LoginScreenController::SetAllowLoginAsGuest(bool allow_guest) {
   Shelf::ForWindow(Shell::Get()->GetPrimaryRootWindow())
       ->shelf_widget()
@@ -395,11 +411,11 @@ LoginScreenController::GetScopedGuestButtonBlocker() {
 
 void LoginScreenController::RequestSecurityTokenPin(
     SecurityTokenPinRequest request) {
-  security_token_request_controller_.SetPinUiState(std::move(request));
+  security_token_request_controller_->SetPinUiState(std::move(request));
 }
 
 void LoginScreenController::ClearSecurityTokenPinRequest() {
-  security_token_request_controller_.ClosePinUi();
+  security_token_request_controller_->ClosePinUi();
 }
 
 views::Widget* LoginScreenController::GetLoginWindowWidget() {
@@ -490,7 +506,7 @@ void LoginScreenController::OnAuthenticateComplete(
   // If the user cancels one, all others should also be canceled.
   // At this point, the flow is ending and new security token requests are
   // displayed again.
-  security_token_request_controller_.ResetRequestCanceled();
+  security_token_request_controller_->ResetRequestCanceled();
 }
 
 void LoginScreenController::OnShow() {

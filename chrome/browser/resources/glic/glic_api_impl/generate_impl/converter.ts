@@ -41,13 +41,14 @@ export const TYPE_MAPPINGS: Record<string, string> = {
   'uint32': 'number',
   'uint64': 'number',
   'url.mojom.Url': 'string',
-  'url.mojom.Origin': 'string',
+  'url.mojom.Origin': 'SerializedOrigin',
   'mojo_base.mojom.UnguessableToken': 'string',
   'SafeBrowsingVerdictResult': 'SafeBrowsingVerdict',
   'mojo_base.mojom.ByteString': 'string',
   'gfx.mojom.Rect': 'Rect',
   'gfx.mojom.Point': 'Point',
   'mojo_base.mojom.Time': 'Date',
+  'mojo_base.mojom.Empty': '{}',
 };
 
 export const STRINGLIKE_ID_RE = /(tab|window)(_i|I)d$/;
@@ -270,6 +271,18 @@ export class MojomModel {
     });
   }
 
+  private maybeAddReferencedType(typeName: string): boolean {
+    // Check if it is alphanumeric (equivalent to isalnum in Python).
+    if (!/^[a-zA-Z0-9]+$/.test(typeName)) {
+      return false;
+    }
+    if (!['string', 'boolean', 'number', 'any', 'void', 'Date'].includes(
+            typeName)) {
+      this.referencedTypes.add(typeName);
+    }
+    return true;
+  }
+
   private mapMojomTypeToTs(
       mojomType: MojomType, typeMappings: Record<string, string>): string|null {
     if (mojomType.kind === 'array') {
@@ -294,20 +307,15 @@ export class MojomModel {
     let mappedType = typeStr;
     if (typeStr in typeMappings) {
       mappedType = typeMappings[typeStr]!;
+      if (mappedType === '{}') {
+        return mappedType;
+      }
     } else {
       const parts = typeStr.split('.');
       mappedType = parts[parts.length - 1]!;
     }
 
-    // Check if it is alphanumeric (equivalent to isalnum in Python)
-    if (/^[a-zA-Z0-9]+$/.test(mappedType)) {
-      if (!['string', 'boolean', 'number', 'any', 'void', 'Date'].includes(
-              mappedType)) {
-        this.referencedTypes.add(mappedType);
-      }
-      return mappedType;
-    }
-    return null;
+    return this.maybeAddReferencedType(mappedType) ? mappedType : null;
   }
 
   private mapMojomFieldTypeToTs(
@@ -333,6 +341,9 @@ export class MojomModel {
 
       if (parsed.typeOverride) {
         tsType = parsed.typeOverride;
+        if (!isIgnored) {
+          this.maybeAddReferencedType(tsType);
+        }
       }
 
       if (!tsType) {

@@ -92,21 +92,6 @@ class ReadAnythingAppController
   static const int kMaxWordsConsumed = 25000;
   static const int kWordsConsumedBuckets = 100;
 
-  struct LinkData {
-    LinkData();
-    ~LinkData();
-    LinkData(const LinkData& other);
-    LinkData& operator=(const LinkData& other);
-    std::string html_id;
-    std::string name;
-    std::string target;
-    std::string text;
-    std::string textAfter;
-    std::string textBefore;
-    std::string title;
-    ui::AXNodeID id;
-  };
-
   ReadAnythingAppController(const ReadAnythingAppController&) = delete;
   ReadAnythingAppController& operator=(const ReadAnythingAppController&) =
       delete;
@@ -172,17 +157,15 @@ class ReadAnythingAppController
   void ScreenAIServiceReady() override;
   void OnGetVoicePackInfo(
       read_anything::mojom::VoicePackInfoPtr voice_pack_info) override;
-  void OnReadingModeHidden(bool tab_active,
-                           read_anything::mojom::ReadAnythingPresentationState
-                               web_ui_owner) override;
+  void OnReadingModeHidden(
+      bool tab_active,
+      read_anything::mojom::ReadAnythingWebUiOwner web_ui_owner) override;
   void OnReadingModeShown(
       read_anything::mojom::ReadAnythingOpenTrigger open_trigger,
-      read_anything::mojom::ReadAnythingPresentationState web_ui_owner)
-      override;
+      read_anything::mojom::ReadAnythingWebUiOwner web_ui_owner) override;
   void OnPresentationTransitioned(
       read_anything::mojom::ReadAnythingOpenTrigger open_trigger,
-      read_anything::mojom::ReadAnythingPresentationState web_ui_owner)
-      override;
+      read_anything::mojom::ReadAnythingWebUiOwner web_ui_owner) override;
   void OnTabWillDetach() override;
   void OnTabMuteStateChange(bool muted) override;
   void UpdateContent(const std::string& title,
@@ -247,9 +230,6 @@ class ReadAnythingAppController
   int UnexpectedUpdateContentStopSource() const;
   int MaxLineWidth() const;
   int WebUiOwner() const;
-  int InHiddenPresentationState() const;
-  int InSidePanelPresentationState() const;
-  int InImmersiveOverlayPresentationState() const;
   int DistillationTypeScreen2x() const;
   int DistillationTypeReadability() const;
   bool IsInSelectionMode() const;
@@ -308,7 +288,6 @@ class ReadAnythingAppController
   bool IsTranslatePdfEnabled() const;
   bool IsReadAnythingReadAloudExperimentalPlaybackUiEnabled() const;
   bool IsReadabilityEnabled() const;
-  bool IsReadabilityWithLinksEnabled() const;
   bool IsPhraseHighlightingEnabled() const;
   void OnLetterSpacingChange(int value);
   void OnLineSpacingChange(int value);
@@ -352,7 +331,7 @@ class ReadAnythingAppController
   // supported for speech.
   const std::string& GetLanguageCodeForSpeech() const;
 
-  const std::string GetDisplayNameForLocale(
+  std::u16string GetDisplayNameForLocale(
       const std::string& locale,
       const std::string& display_locale) const;
 
@@ -491,7 +470,7 @@ class ReadAnythingAppController
 
   // Applies the WebUI owner that a lifecycle message carries.
   void ApplyWebUiOwner(
-      read_anything::mojom::ReadAnythingPresentationState web_ui_owner);
+      read_anything::mojom::ReadAnythingWebUiOwner web_ui_owner);
 
   // Applies what the entry point that opened Reading Mode asks for, both when
   // it's shown and when it moves to the other presentation.
@@ -557,13 +536,6 @@ class ReadAnythingAppController
   // tree ID changed.
   void MaybeLogAXTreeReady();
 
-  // Stores a screenshot of the page and triggers distillation to record protos.
-  // This function is not used in production and is behind the disabled
-  // `DataCollectionModeForScreen2x` flag.
-  // This function is expected to be called just once. There would be a mismatch
-  // between the training protos and the screenshot if it runs more than once.
-  void DistillAndScreenshot();
-
   // TODO(crbug.com/554114724): Remove `distiller_` once the
   // ReadAnythingDistiller refactoring is complete and enabled by default.
   std::unique_ptr<AXTreeDistiller> distiller_;
@@ -618,9 +590,6 @@ class ReadAnythingAppController
   // The time when the renderer constructor is first triggered.
   base::TimeTicks renderer_load_triggered_time_ms_;
 
-  // The time when the WebUI connects i.e. when onConnected is called.
-  base::TimeTicks web_ui_connected_time_ms_;
-
   // Whether the AXTree ready metric was recorded for the current active tree,
   // or won't be because the tree's readiness can't be timed (see
   // AccessibilityEventReceived() and OnActiveAXTreeIDChanged()). Initially
@@ -646,15 +615,11 @@ class ReadAnythingAppController
   // and failure occurs after kDistillationLoggingDelayMs.
   base::OneShotTimer distillation_status_logging_delay_timer_;
 
-  // The number of times distillation completes successfully after a page
-  // change. Used for logging.
-  int distillations_completed_;
-
   // The number of times distillation is attempted after a page
-  // change. distillation_attempts_ may be greater than
-  // distillations_completed_, especially on ad-heavy pages where distillation
-  // is re-triggered multiple times before completion. Used for logging.
-  int distillation_attempts_;
+  // change. distillation_attempts_ may be greater than the number of completed
+  // distillations, especially on ad-heavy pages where distillation is re-
+  // triggered multiple times before completion. Used for logging.
+  int distillation_attempts_ = 0;
 
   // Tracks whether the distillation status for the current active tree
   // navigation has already been recorded.

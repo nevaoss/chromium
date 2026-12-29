@@ -45,8 +45,8 @@
 #import "ios/chrome/browser/location_bar/badge/model/location_bar_badge_configuration.h"
 #import "ios/chrome/browser/location_bar/badge/ui/location_bar_badge_consumer.h"
 #import "ios/chrome/browser/optimization_guide/model/optimization_guide_service_factory.h"
+#import "ios/chrome/browser/shared/model/application_context/application_context.h"
 #import "ios/chrome/browser/shared/model/browser/test/test_browser.h"
-#import "ios/chrome/browser/shared/model/prefs/browser_prefs.h"
 #import "ios/chrome/browser/shared/model/prefs/pref_names.h"
 #import "ios/chrome/browser/shared/model/profile/profile_ios.h"
 #import "ios/chrome/browser/shared/model/profile/test/test_profile_ios.h"
@@ -67,11 +67,11 @@
 #import "ios/chrome/browser/sync/model/sync_service_factory.h"
 #import "ios/chrome/grit/ios_strings.h"
 #import "ios/chrome/test/ios_chrome_scoped_testing_local_state.h"
-#import "ios/chrome/test/testing_application_context.h"
 #import "ios/web/public/test/fakes/fake_browser_state.h"
 #import "ios/web/public/test/fakes/fake_navigation_context.h"
 #import "ios/web/public/test/fakes/fake_web_state.h"
 #import "ios/web/public/test/web_task_environment.h"
+#import "ios/web/public/web_state_observer_bridge.h"
 #import "testing/gtest_mac.h"
 #import "testing/platform_test.h"
 #import "third_party/ocmock/OCMock/OCMock.h"
@@ -139,9 +139,8 @@ class FakeContextualPanelTabHelper : public ContextualPanelTabHelper {
   std::vector<std::unique_ptr<ContextualPanelItemConfiguration>> configs_;
 };
 
-@interface LocationBarBadgeMediator (Testing)
-- (void)webState:(web::WebState*)webState
-    didStartNavigation:(web::NavigationContext*)navigationContext;
+// Exposes `CRWWebStateObserver` conformance on `LocationBarBadgeMediator`.
+@interface LocationBarBadgeMediator (Testing) <CRWWebStateObserver>
 @end
 
 // Test fixture for LocationBarBadgeMediator.
@@ -315,6 +314,15 @@ class LocationBarBadgeMediatorTest : public PlatformTest {
         .WillRepeatedly(testing::Return(true));
   }
 
+  // Creates a badge configuration for `badge_type` and passes it to
+  // `updateBadgeConfig:`.
+  LocationBarBadgeConfiguration* ShowBadge(LocationBarBadgeType badge_type) {
+    LocationBarBadgeConfiguration* config =
+        CreateBadgeConfiguration(badge_type);
+    [mediator_ updateBadgeConfig:config];
+    return config;
+  }
+
   web::WebTaskEnvironment task_environment_{
       base::test::TaskEnvironment::TimeSource::MOCK_TIME};
   IOSChromeScopedTestingLocalState scoped_testing_local_state_;
@@ -407,6 +415,15 @@ TEST_F(LocationBarBadgeMediatorTest, TestGeminiChipTapped) {
   cue.mutable_gemini_in_chrome_surface()->set_prompt("Summarize this page");
   tab_helper->SetContextualCueForTesting(std::move(cue));
 
+  EXPECT_CALL(*tracker_,
+              ShouldTriggerHelpUI(testing::Ref(
+                  feature_engagement::kIPHiOSGeminiContextualCueChip)))
+      .WillOnce(testing::Return(true));
+  LocationBarBadgeConfiguration* config =
+      CreateBadgeConfiguration(LocationBarBadgeType::kGeminiContextualCueChip);
+  config.badgeText = kTestAccessibilityLabel;
+  [mediator_ updateBadgeConfig:config];
+
   OCMExpect([mock_delegate_
                   locationBarBadgeMediator:mediator_
       startGeminiEntryFlowWithStartupState:[OCMArg checkWithBlock:^BOOL(
@@ -421,9 +438,6 @@ TEST_F(LocationBarBadgeMediatorTest, TestGeminiChipTapped) {
   EXPECT_CALL(
       *tracker_,
       NotifyEvent(feature_engagement::events::kIOSGeminiContextualCueChipUsed));
-  LocationBarBadgeConfiguration* config =
-      CreateBadgeConfiguration(LocationBarBadgeType::kGeminiContextualCueChip);
-  config.badgeText = kTestAccessibilityLabel;
   [mediator_ badgeTapped:config];
   EXPECT_OCMOCK_VERIFY(mock_delegate_);
 }
@@ -514,7 +528,7 @@ TEST_F(LocationBarBadgeMediatorTest,
               ShouldTriggerHelpUI(testing::Ref(
                   feature_engagement::kIPHiOSGeminiContextualCueChip)))
       .WillOnce(testing::Return(true));
-  ASSERT_TRUE(tab_helper->RecordCueShown());
+  ASSERT_TRUE(tab_helper->BeginCuePresentation());
 
   EXPECT_CALL(*tracker_,
               Dismissed(testing::Ref(
@@ -531,7 +545,6 @@ TEST_F(LocationBarBadgeMediatorTest,
 // Tests that tapping the entrypoint opens the panel if it's closed and vice
 // versa.
 TEST_F(LocationBarBadgeMediatorTest, TestContextualPanelEntrypointTapped) {
-  const base::HistogramTester histogram_tester;
   ContextualPanelTabHelper* tab_helper = ContextualPanelTabHelper::FromWebState(
       web_state_list_->GetActiveWebState());
 
@@ -541,11 +554,13 @@ TEST_F(LocationBarBadgeMediatorTest, TestContextualPanelEntrypointTapped) {
   metrics_data.appearance_time = base::Time::Now() - base::Seconds(10);
   tab_helper->SetMetricsData(metrics_data);
 
+  LocationBarBadgeConfiguration* config =
+      ShowBadge(LocationBarBadgeType::kContextualPanelEntryPointSample);
+
+  const base::HistogramTester histogram_tester;
   OCMExpect([mock_contextual_sheet_handler_ openContextualSheet]);
   OCMExpect(
       [mock_entrypoint_iph_handler_ dismissContextualPanelEntrypointIPH:YES]);
-  LocationBarBadgeConfiguration* config = CreateBadgeConfiguration(
-      LocationBarBadgeType::kContextualPanelEntryPointSample);
   [mediator_ badgeTapped:config];
   tab_helper->OpenContextualPanel();
 
@@ -929,4 +944,165 @@ TEST_F(LocationBarBadgeMediatorTest,
       {reader_mode_config.weak_ptr_factory.GetWeakPtr()});
 
   EXPECT_OCMOCK_VERIFY(mock_consumer_);
+}
+
+// Tests that destroying `GeminiBrowserAgent` before `-disconnect` leaves the
+// mediator able to process badge updates and disconnect safely.
+TEST_F(LocationBarBadgeMediatorTest,
+       HandlesGeminiBrowserAgentDestroyedBeforeDisconnect) {
+  browser_->RemoveUserData(GeminiBrowserAgent::UserDataKey());
+
+  EXPECT_CALL(*tracker_,
+              ShouldTriggerHelpUI(testing::Ref(
+                  feature_engagement::kIPHiOSGeminiContextualCueChip)))
+      .WillOnce(testing::Return(true));
+  OCMExpect([mock_consumer_ isBadgeVisible]).andReturn(NO);
+  OCMExpect([mock_consumer_ showBadge]);
+
+  [mediator_
+      updateBadgeConfig:CreateBadgeConfiguration(
+                            LocationBarBadgeType::kGeminiContextualCueChip)];
+  EXPECT_OCMOCK_VERIFY(mock_consumer_);
+
+  [mediator_ disconnect];
+}
+
+// Tests that calling `-disconnect` more than once is safe.
+TEST_F(LocationBarBadgeMediatorTest, DisconnectsSafelyWhenCalledTwice) {
+  [mediator_ disconnect];
+  [mediator_ disconnect];
+}
+
+// Tests that an active `WebState` without `InfobarBadgeTabHelper`,
+// `ContextualPanelTabHelper`, or `ContextualCueingTabHelper` is handled safely.
+TEST_F(LocationBarBadgeMediatorTest,
+       IgnoresActionsWhenActiveWebStateMissingTabHelpers) {
+  std::unique_ptr<web::FakeWebState> web_state =
+      std::make_unique<web::FakeWebState>();
+  web_state->SetBrowserState(profile_.get());
+  web_state_list_->InsertWebState(
+      std::move(web_state),
+      WebStateList::InsertionParams::Automatic().Activate());
+
+  OCMReject([mock_contextual_sheet_handler_ openContextualSheet]);
+  [mediator_ cancelContextualPanelEntrypointLoudMoment];
+  [mediator_ handleBadgeContainerCollapse:LocationBarBadgeType::
+                                              kGeminiContextualCueChip];
+  [mediator_
+      badgeTapped:CreateBadgeConfiguration(LocationBarBadgeType::kReaderMode)];
+  EXPECT_OCMOCK_VERIFY(mock_contextual_sheet_handler_);
+}
+
+// Tests that closing the last tab hides any visible badge.
+TEST_F(LocationBarBadgeMediatorTest, HidesBadgeWhenLastTabCloses) {
+  ShowBadge(LocationBarBadgeType::kReaderMode);
+
+  OCMExpect([mock_consumer_ hideBadge]);
+  web_state_list_->CloseWebStateAt(0, WebStateList::ClosingReason::kUserAction);
+
+  EXPECT_OCMOCK_VERIFY(mock_consumer_);
+}
+
+// Tests that `nil`/mismatched taps are ignored, and that badge taps, updates,
+// and loud-moment cancellations are ignored when no `WebState` is active.
+TEST_F(LocationBarBadgeMediatorTest,
+       IgnoresInvalidTapsAndCallsWhenNoWebStateIsActive) {
+  LocationBarBadgeConfiguration* config =
+      ShowBadge(LocationBarBadgeType::kReaderMode);
+
+  OCMReject([mock_contextual_sheet_handler_ openContextualSheet]);
+  OCMReject([mock_delegate_ locationBarBadgeMediator:mediator_
+                startGeminiEntryFlowWithStartupState:[OCMArg any]]);
+  OCMReject([mock_consumer_ hideBadge]);
+  [mediator_ badgeTapped:nil];
+  [mediator_ badgeTapped:CreateBadgeConfiguration(
+                             LocationBarBadgeType::kGeminiContextualCueChip)];
+  EXPECT_OCMOCK_VERIFY(mock_consumer_);
+  EXPECT_OCMOCK_VERIFY(mock_delegate_);
+
+  mock_consumer_ = OCMProtocolMock(@protocol(LocationBarBadgeConsumer));
+  mediator_.consumer = mock_consumer_;
+  web_state_list_->CloseWebStateAt(0, WebStateList::ClosingReason::kUserAction);
+  ASSERT_EQ(nullptr, web_state_list_->GetActiveWebState());
+
+  OCMReject([mock_consumer_ showBadge]);
+  OCMReject([mock_consumer_ hideBadge]);
+  [mediator_ badgeTapped:config];
+  [mediator_ updateBadgeConfig:config];
+  [mediator_ cancelContextualPanelEntrypointLoudMoment];
+
+  EXPECT_OCMOCK_VERIFY(mock_consumer_);
+  EXPECT_OCMOCK_VERIFY(mock_contextual_sheet_handler_);
+}
+
+// Tests that switching to or closing a `WebState` without
+// `ContextualPanelTabHelper` hides active badges without crashing, tapping
+// hides the badge without opening the sheet, and
+// `-cancelContextualPanelEntrypointLoudMoment` is safely ignored without
+// crashing.
+TEST_F(LocationBarBadgeMediatorTest,
+       HidesBadgeOnTapWhenActiveWebStateLacksContextualPanelTabHelper) {
+  ShowBadge(LocationBarBadgeType::kReaderMode);
+
+  OCMExpect([mock_consumer_ hideBadge]);
+  std::unique_ptr<web::FakeWebState> web_state =
+      std::make_unique<web::FakeWebState>();
+  web_state->SetBrowserState(profile_.get());
+  web_state_list_->InsertWebState(
+      std::move(web_state),
+      WebStateList::InsertionParams::Automatic().Activate());
+  EXPECT_OCMOCK_VERIFY(mock_consumer_);
+
+  mock_consumer_ = OCMProtocolMock(@protocol(LocationBarBadgeConsumer));
+  mediator_.consumer = mock_consumer_;
+  LocationBarBadgeConfiguration* config =
+      ShowBadge(LocationBarBadgeType::kReaderMode);
+
+  OCMExpect([mock_consumer_ hideBadge]);
+  OCMReject([mock_contextual_sheet_handler_ openContextualSheet]);
+  [mediator_ badgeTapped:config];
+  [mediator_ cancelContextualPanelEntrypointLoudMoment];
+
+  EXPECT_OCMOCK_VERIFY(mock_consumer_);
+  EXPECT_OCMOCK_VERIFY(mock_contextual_sheet_handler_);
+
+  web_state_list_->CloseWebStateAt(1, WebStateList::ClosingReason::kUserAction);
+  EXPECT_EQ(web_state_list_->GetWebStateAt(0),
+            web_state_list_->GetActiveWebState());
+}
+
+// Tests that destroying the `WebStateList` disconnects the mediator and
+// dismisses any active Feature Engagement Tracker promo before clearing the
+// tracker pointer.
+TEST_F(LocationBarBadgeMediatorTest, DisconnectsWhenWebStateListDestroyed) {
+  EXPECT_CALL(*tracker_,
+              ShouldTriggerHelpUI(testing::Ref(
+                  feature_engagement::kIPHiOSGeminiContextualCueChip)))
+      .WillOnce(testing::Return(true));
+  ShowBadge(LocationBarBadgeType::kGeminiContextualCueChip);
+
+  EXPECT_CALL(*tracker_,
+              Dismissed(testing::Ref(
+                  feature_engagement::kIPHiOSGeminiContextualCueChip)));
+  web_state_list_ = nullptr;
+  browser_.reset();
+  testing::Mock::VerifyAndClearExpectations(tracker_);
+}
+
+// Tests that destroying the active `WebState` hides any visible badge and
+// resets `InfobarBadgeTabHelper` observation.
+TEST_F(LocationBarBadgeMediatorTest,
+       HidesBadgeAndResetsObservationWhenActiveWebStateDestroyed) {
+  web::WebState* active_web_state = web_state_list_->GetActiveWebState();
+  ASSERT_TRUE(active_web_state);
+  ShowBadge(LocationBarBadgeType::kReaderMode);
+
+  OCMExpect([mock_consumer_ hideBadge]);
+  web::WebStateObserverBridge bridge(mediator_);
+  bridge.WebStateDestroyed(active_web_state);
+  EXPECT_OCMOCK_VERIFY(mock_consumer_);
+
+  // Removing `InfobarBadgeTabHelper` triggers its `ObserverList` emptiness
+  // check, confirming `webStateDestroyed:` reset the observation.
+  active_web_state->RemoveUserData(InfobarBadgeTabHelper::UserDataKey());
 }

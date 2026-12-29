@@ -16,6 +16,7 @@
 #include "base/feature_list.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
+#include "base/memory/ptr_util.h"
 #include "base/memory/weak_ptr.h"
 #include "base/metrics/field_trial_params.h"
 #include "base/metrics/histogram_functions.h"
@@ -37,7 +38,6 @@
 #include "chrome/browser/ai/ai_semantic_embedder_service_launcher.h"
 #include "chrome/browser/ai/ai_summarizer.h"
 #include "chrome/browser/ai/ai_writer.h"
-#include "chrome/browser/ai/features.h"
 #include "chrome/browser/ai/semantic_embedder_spaces.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/optimization_guide/model_execution/optimization_guide_global_state.h"
@@ -380,9 +380,10 @@ void Insert(LanguageSet& set, const std::vector<AILanguageCodePtr>& languages) {
 template <typename FeatureConfigProto>
 std::optional<std::string> GetExperimentalUseCaseByModelVersion(
     const FeatureConfigProto& feature_config) {
-  if (base::FeatureList::IsEnabled(kAIApiFoundationalModel)) {
+  if (base::FeatureList::IsEnabled(
+          on_device_model::features::kAIApiFoundationalModel)) {
     std::string model_version = base::GetFieldTrialParamValueByFeature(
-        kAIApiFoundationalModel, kModelVersionParam);
+        on_device_model::features::kAIApiFoundationalModel, kModelVersionParam);
     auto it = feature_config.experimental_use_cases().find(model_version);
     if (it != feature_config.experimental_use_cases().end()) {
       return it->second;
@@ -932,8 +933,10 @@ void AIManager::CanCreateLanguageModel(
     }
     // Tool use capability is signaled by the presence of tool declarations.
     if (options->tools.has_value() && !options->tools->empty()) {
-      // Check if tool declarations are used without the feature flag.
-      if (!base::FeatureList::IsEnabled(blink::features::kAIPromptAPIToolUse)) {
+      // Check if tool declarations are used without the feature flag or fail
+      // validation.
+      if (!base::FeatureList::IsEnabled(blink::features::kAIPromptAPIToolUse) ||
+          AILanguageModel::GetInvalidToolsError(*options->tools).has_value()) {
         std::move(callback).Run(blink::mojom::ModelAvailabilityCheckResult::
                                     kUnavailableModelAdaptationNotAvailable);
         return;
@@ -1005,6 +1008,12 @@ void AIManager::CreateLanguageModel(
           AILanguageModel::GetInvalidToolRoleError(options->initial_prompts)) {
     receivers_.ReportBadMessage(*error);
     return;
+  }
+  if (options->tools.has_value()) {
+    if (auto error = AILanguageModel::GetInvalidToolsError(*options->tools)) {
+      receivers_.ReportBadMessage(*error);
+      return;
+    }
   }
 
   CheckAndLogEligibility(
@@ -1816,6 +1825,57 @@ void AIManager::FinishCanCreateSession(
           reason, detailed_reason));
 }
 
+// Owns an `OnDeviceSession` in `AIContextBoundObjectSet` during initial token
+// counting and `SetInput()` prefill so document teardown, priority updates,
+// and client disconnects apply before the final `AIContextBoundObject` exists.
+class AIManager::PrefillingSession : public AIContextBoundObject {
+ public:
+  // Adds a `PrefillingSession` owning `session` to `context_bound_object_set`.
+  static base::WeakPtr<PrefillingSession> Create(
+      AIContextBoundObjectSet& context_bound_object_set,
+      std::unique_ptr<optimization_guide::OnDeviceSession> session) {
+    auto prefilling = base::WrapUnique(
+        new PrefillingSession(context_bound_object_set, std::move(session)));
+    base::WeakPtr<PrefillingSession> weak_prefilling =
+        prefilling->weak_ptr_factory_.GetWeakPtr();
+    context_bound_object_set.AddContextBoundObject(std::move(prefilling));
+    return weak_prefilling;
+  }
+
+  // Removes `prefilling` from its set, destroying it, and returns its session.
+  static std::unique_ptr<optimization_guide::OnDeviceSession> Take(
+      PrefillingSession& prefilling) {
+    std::unique_ptr<optimization_guide::OnDeviceSession> session =
+        std::move(prefilling.session_);
+    prefilling.RemoveFromSet();
+    return session;
+  }
+
+  ~PrefillingSession() override = default;
+
+  PrefillingSession(const PrefillingSession&) = delete;
+  PrefillingSession& operator=(const PrefillingSession&) = delete;
+
+  // AIContextBoundObject:
+  void SetPriority(on_device_model::mojom::Priority priority) override {
+    if (session_) {
+      session_->SetPriority(priority);
+    }
+  }
+
+  optimization_guide::OnDeviceSession* session() { return session_.get(); }
+
+ private:
+  PrefillingSession(
+      AIContextBoundObjectSet& context_bound_object_set,
+      std::unique_ptr<optimization_guide::OnDeviceSession> session)
+      : AIContextBoundObject(context_bound_object_set),
+        session_(std::move(session)) {}
+
+  std::unique_ptr<optimization_guide::OnDeviceSession> session_;
+  base::WeakPtrFactory<PrefillingSession> weak_ptr_factory_{this};
+};
+
 template <typename ContextBoundObjectType,
           typename ContextBoundObjectReceiverInterface,
           typename ClientRemoteInterface,
@@ -1837,8 +1897,14 @@ void AIManager::OnSessionCreated(
   OnModelSessionCreated(session->GetBaseModel());
 
   if (initial_request.has_value()) {
+    base::WeakPtr<PrefillingSession> prefilling_session =
+        PrefillingSession::Create(context_bound_object_set_,
+                                  std::move(session));
+    client_remote.set_disconnect_handler(base::BindOnce(
+        &AIContextBoundObject::RemoveFromSet, prefilling_session));
+
     auto initial_request_copy = initial_request.value().Clone();
-    session->GetInputSizeInTokens(
+    prefilling_session->session()->GetInputSizeInTokens(
         initial_request.value().read(),
         base::BindOnce(
             &AIManager::OnGotInitialInputSizeInTokens<
@@ -1846,7 +1912,7 @@ void AIManager::OnSessionCreated(
                 ClientRemoteInterface, CreateOptionsPtrType>,
             weak_factory_.GetWeakPtr(), std::move(options),
             std::move(initial_request_copy), std::move(client_remote),
-            std::move(session)));
+            prefilling_session));
     return;
   }
 
@@ -1867,9 +1933,13 @@ void AIManager::OnGotInitialInputSizeInTokens(
     CreateOptionsPtrType options,
     optimization_guide::MultimodalMessage initial_request,
     mojo::Remote<ClientRemoteInterface> client_remote,
-    std::unique_ptr<optimization_guide::OnDeviceSession> session,
+    base::WeakPtr<PrefillingSession> prefilling_session,
     std::optional<optimization_guide::InputSizeInTokens> initial_input_size) {
+  if (!prefilling_session) {
+    return;
+  }
   if (!initial_input_size.has_value()) {
+    prefilling_session->RemoveFromSet();
     on_device_ai::SendClientRemoteError(
         client_remote,
         blink::mojom::AIManagerCreateClientError::kUnableToCalculateTokenSize);
@@ -1879,8 +1949,10 @@ void AIManager::OnGotInitialInputSizeInTokens(
   // input known now (but sent with each execution later) count toward the
   // context window.
   const uint32_t initial_input_tokens = initial_input_size->total();
-  const uint32_t context_window = GetInputContextLimit(options, session.get());
+  const uint32_t context_window =
+      GetInputContextLimit(options, prefilling_session->session());
   if (initial_input_tokens > context_window) {
+    prefilling_session->RemoveFromSet();
     on_device_ai::SendClientRemoteError(
         client_remote,
         blink::mojom::AIManagerCreateClientError::kInitialInputTooLarge,
@@ -1891,15 +1963,14 @@ void AIManager::OnGotInitialInputSizeInTokens(
 
   // Pre-append the prompt template / shared context to initialize the backend
   // session and cache the static prefix in the KV cache.
-  auto* raw_session = session.get();
-  raw_session->SetInput(
+  prefilling_session->session()->SetInput(
       std::move(initial_request),
       base::BindOnce(
           &AIManager::OnInitialInputSet<
               ContextBoundObjectType, ContextBoundObjectReceiverInterface,
               ClientRemoteInterface, CreateOptionsPtrType>,
           weak_factory_.GetWeakPtr(), std::move(options),
-          std::move(client_remote), std::move(session)));
+          std::move(client_remote), prefilling_session));
 }
 
 template <typename ContextBoundObjectType,
@@ -1909,15 +1980,21 @@ template <typename ContextBoundObjectType,
 void AIManager::OnInitialInputSet(
     CreateOptionsPtrType options,
     mojo::Remote<ClientRemoteInterface> client_remote,
-    std::unique_ptr<optimization_guide::OnDeviceSession> session,
+    base::WeakPtr<PrefillingSession> prefilling_session,
     base::expected<size_t, optimization_guide::OnDeviceError> result) {
+  if (!prefilling_session) {
+    return;
+  }
   if (!result.has_value()) {
+    prefilling_session->RemoveFromSet();
     on_device_ai::SendClientRemoteError(
         client_remote,
         blink::mojom::AIManagerCreateClientError::kUnableToCreateSession);
     return;
   }
 
+  std::unique_ptr<optimization_guide::OnDeviceSession> session =
+      PrefillingSession::Take(*prefilling_session);
   mojo::PendingRemote<ContextBoundObjectReceiverInterface> pending_remote;
   const uint32_t context_window = GetInputContextLimit(options, session.get());
   context_bound_object_set_.AddContextBoundObject(

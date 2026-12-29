@@ -7,6 +7,25 @@ source_set("task_id") {
   deps = [ "//base" ]
 }
 
+# TODO(b/591997219): Make :journal and the iOS actor code depend on this
+# target.
+source_set("actor_surface") {
+  sources = [
+    "actor_surface.h",
+    "actor_surface_handle.cc",
+    "actor_surface_handle.h",
+  ]
+  deps = [
+    ":features",
+    "//base",
+  ]
+
+  # The tab APIs are compiled out on iOS, which doesn't use TabInterface.
+  if (!is_ios) {
+    public_deps = [ "//components/tabs:public" ]
+  }
+}
+
 source_set("logging") {
   sources = [ "actor_logging.h" ]
   deps = [ "//base" ]

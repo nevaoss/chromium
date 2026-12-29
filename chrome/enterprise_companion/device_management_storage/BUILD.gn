@@ -25,6 +25,7 @@ static_library("device_management_storage") {
 
   if (is_linux) {
     sources += [ "dm_storage_linux.cc" ]
+    deps += [ "//crypto" ]
   } else if (is_mac) {
     sources += [ "dm_storage_mac.mm" ]
   } else if (is_win) {
@@ -48,4 +49,8 @@ source_set("unit_tests") {
     "//testing/gmock",
     "//testing/gtest",
   ]
+
+  if (is_linux) {
+    deps += [ "//crypto" ]
+  }
 }

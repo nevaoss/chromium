@@ -534,6 +534,11 @@ void BrowserContextImpl::SetSitesForEmbedderShard(
     CHECK(!site.opaque()) << "Opaque sites can't be put in a shard.";
     CHECK(site.GetURL().SchemeIsHTTPOrHTTPS())
         << "Only HTTP(S) sites can be put in a shard: " << site;
+    // SiteInfo::GetShardForUrlInfo() strips trailing dots before looking up
+    // the shard, so that https://foo.com. is in the same shard as
+    // https://foo.com. A site with a trailing dot would never match.
+    CHECK(!site.GetURL().host().ends_with('.'))
+        << "Sites with a trailing dot can't be put in a shard: " << site;
   }
   embedder_shard_sites_ = sites;
 }
@@ -582,8 +587,12 @@ SiteShard BrowserContextImpl::GetShardForSite(
                                               : SiteShard::kDefault;
 }
 
+size_t BrowserContextImpl::GetShardCount() const {
+  return embedder_shard_sites_.empty() ? 1u : kSiteShardCount;
+}
+
 bool BrowserContextImpl::HasShards() const {
-  return !embedder_shard_sites_.empty();
+  return GetShardCount() > 1u;
 }
 
 }  // namespace content

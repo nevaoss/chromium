@@ -45,11 +45,13 @@
 #include "chrome/browser/glic/public/features.h"
 #include "chrome/browser/glic/public/glic_api_metrics.h"
 #include "chrome/browser/glic/public/glic_enabling.h"
+#include "chrome/browser/glic/public/glic_feature.h"
 #include "chrome/browser/glic/public/glic_invoke_options.h"
 #include "chrome/browser/glic/public/glic_keyed_service.h"
 #include "chrome/browser/glic/public/glic_keyed_service_factory.h"
 #include "chrome/browser/glic/public/glic_passkeys.h"
 #include "chrome/browser/glic/public/glic_provider_metrics.h"
+#include "chrome/browser/glic/public/glic_provider_spec.h"
 #include "chrome/browser/glic/public/service/glic_instance_coordinator.h"
 #include "chrome/browser/glic/service/glic_instance_impl.h"
 #include "chrome/browser/profiles/profile.h"
@@ -1827,8 +1829,8 @@ class ExperimentalTriggeringUpdatesHandler
           "User is not opted in to experimental triggering.");
     }
 
-    if (!base::FeatureList::IsEnabled(
-            features::kGlicExperimentalTriggeringScreenshot)) {
+    if (!glic_service->provider_spec().SupportsFeature(
+            GlicFeature::kExperimentalTriggeringScreenshot)) {
       result_logger.set_result(GlicExperimentalTriggeringIncomingMessageResult::
                                    kUnexpectedRequestPayload);
       return create_error_response(ScreenshotResult::Status::kErrorDisabled,
@@ -2206,6 +2208,16 @@ class ExperimentalTriggeringUpdatesHandler
                                        task_metadata,
                                        sequence_generator_.GetNext());
     }
+    if (glic_service->enabling().GetExperimentalTriggeringState() ==
+        syncer::DeviceInfo::GlicExperimentalTriggeringState::kUnavailable) {
+      awaiting_opt_in_ = false;
+      StopWaitingForBackgroundOptIn();
+      result_logger.set_result(GlicExperimentalTriggeringIncomingMessageResult::
+                                   kVersionMismatchOrUnavailable);
+      return CreateDeviceOptInResponse(context_id_, DeviceOptInResult::kFailed,
+                                       task_metadata,
+                                       sequence_generator_.GetNext());
+    }
 
 #if BUILDFLAG(IS_ANDROID)
     if (!CanShowDeviceOptInUi()) {
@@ -2360,7 +2372,9 @@ class ExperimentalTriggeringUpdatesHandler
     GlicKeyedService* glic_service =
         GlicKeyedServiceFactory::GetGlicKeyedService(coordinator_->profile_,
                                                      /*create=*/false);
-    if (!glic_service) {
+    if (!glic_service ||
+        glic_service->enabling().GetExperimentalTriggeringState() ==
+            syncer::DeviceInfo::GlicExperimentalTriggeringState::kUnavailable) {
       FailBackgroundOptIn();
       return;
     }
@@ -2427,6 +2441,19 @@ class ExperimentalTriggeringUpdatesHandler
       return;
     }
     awaiting_opt_in_ = false;
+    if (accepted) {
+      GlicKeyedService* glic_service =
+          coordinator_ ? GlicKeyedServiceFactory::GetGlicKeyedService(
+                             coordinator_->profile_, /*create=*/false)
+                       : nullptr;
+      if (!glic_service ||
+          glic_service->enabling().GetExperimentalTriggeringState() ==
+              syncer::DeviceInfo::GlicExperimentalTriggeringState::
+                  kUnavailable) {
+        SendDeviceOptInResponse(DeviceOptInResult::kFailed);
+        return;
+      }
+    }
     SendDeviceOptInResponse(accepted ? DeviceOptInResult::kAccepted
                                      : DeviceOptInResult::kDeclined);
   }
@@ -2746,13 +2773,14 @@ void GlicExperimentalTriggeringCoordinator::OnProtoMessage(
   std::optional<int> local_version =
       glic_service ? glic_service->enabling().GetExperimentalTriggeringVersion()
                    : std::nullopt;
-  if (proto.has_glic_experimental_triggering_version() &&
-      (!local_version.has_value() ||
-       proto.glic_experimental_triggering_version() > *local_version)) {
+  const bool version_too_new =
+      proto.has_glic_experimental_triggering_version() &&
+      proto.glic_experimental_triggering_version() >
+          local_version.value_or(
+              GlicEnabling::kExperimentalTriggeringProtocolVersion);
+  if (!local_version.has_value() || version_too_new) {
     std::map<std::string, std::string> metadata;
-    if (!local_version.has_value() && glic_service &&
-        proto.glic_experimental_triggering_version() <=
-            GlicEnabling::kExperimentalTriggeringProtocolVersion) {
+    if (!local_version.has_value() && glic_service && !version_too_new) {
       metadata = BuildUnavailableTriggeringMetadata(glic_service->enabling());
     }
     RejectBeforeHandler(context_id, proto, result_logger,

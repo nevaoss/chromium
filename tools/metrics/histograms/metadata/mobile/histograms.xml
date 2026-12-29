@@ -792,7 +792,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Mobile.SystemNotification.Lifecycle.{NotificationType}"
-    enum="SystemNotificationLifecycleEvent" expires_after="2027-04-01">
+    enum="SystemNotificationLifecycleEvent" expires_after="2027-06-06">
   <owner>bjfong@google.com</owner>
   <owner>wylieb@google.com</owner>
   <summary>
@@ -998,7 +998,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Mobile.SystemNotification.Startup.ChannelStatus.{NotificationChannelId}"
-    enum="SystemNotificationChannelStatus" expires_after="2027-04-01">
+    enum="SystemNotificationChannelStatus" expires_after="2027-06-06">
   <owner>bjfong@google.com</owner>
   <owner>wylieb@google.com</owner>
   <summary>
@@ -1015,17 +1015,6 @@ chromium-metrics-reviews@google.com.
   <summary>
     Records whether the user accepted or dismissed the dialog to select a
     download location.
-  </summary>
-</histogram>
-
-<histogram name="MobileDownload.Location.DirectoryType"
-    enum="DownloadLocationDirectoryType" expires_after="2023-02-16">
-  <owner>dtrainor@chromium.org</owner>
-  <owner>qinmin@chromium.org</owner>
-  <summary>
-    Records the directory type shown when a user opens download location dialog
-    or download location setting. This is recorded when the directory provider
-    generates a list of available directories.
   </summary>
 </histogram>
 
@@ -1051,7 +1040,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="MobileFre.FromLaunch.{Target}" units="ms"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>skym@chromium.org</owner>
   <owner>wenyufu@chromium.org</owner>
   <summary>
@@ -1092,7 +1081,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="MobileFre.Progress.{MobileFreEntryType}"
-    enum="MobileFreProgress" expires_after="2027-04-04">
+    enum="MobileFreProgress" expires_after="2027-06-06">
   <owner>bsazonov@chromium.org</owner>
   <owner>samarchehade@google.com</owner>
   <owner>chrome-signin-team@google.com</owner>

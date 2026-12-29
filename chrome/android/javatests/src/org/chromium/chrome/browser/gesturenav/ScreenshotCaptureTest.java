@@ -60,7 +60,6 @@ import org.chromium.net.test.EmbeddedTestServer;
 import org.chromium.ui.test.util.NightModeTestUtils;
 import org.chromium.ui.test.util.RenderTestRule;
 
-import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -148,10 +147,9 @@ public class ScreenshotCaptureTest {
     @Feature({"RenderTest"})
     @ParameterAnnotations.UseMethodParameter(NightModeTestUtils.NightModeParams.class)
     public void testNavigatingAwayFromNtpToNormalPage(boolean nightModeEnabled)
-            throws IOException, TimeoutException, InterruptedException {
+            throws TimeoutException, InterruptedException {
         mActivityTestRule.startOnNtp();
         UiUtils.settleDownUI(InstrumentationRegistry.getInstrumentation());
-        NewTabPageTestUtils.waitForNtpLoaded(mActivityTestRule.getActivityTab());
 
         CallbackHelper callbackHelper = new CallbackHelper();
         int currentNavIndex =
@@ -187,7 +185,7 @@ public class ScreenshotCaptureTest {
     @Feature({"RenderTest"})
     @ParameterAnnotations.UseMethodParameter(NightModeTestUtils.NightModeParams.class)
     public void testNavigatingAwayFromNativeBookmarkToNormalPage(boolean nightModeEnabled)
-            throws IOException, TimeoutException, InterruptedException {
+            throws TimeoutException, InterruptedException {
         mActivityTestRule
                 .startOnUrlTo(getOriginalNativeBookmarksUrl())
                 .executeTriggerWithoutTransition();
@@ -228,10 +226,9 @@ public class ScreenshotCaptureTest {
     @Feature({"RenderTest"})
     @ParameterAnnotations.UseMethodParameter(NightModeTestUtils.NightModeParams.class)
     public void testNavigatingAwayFromNtpToWebUiPage(boolean nightModeEnabled)
-            throws IOException, TimeoutException, InterruptedException {
+            throws TimeoutException, InterruptedException {
         mActivityTestRule.startOnNtp();
         UiUtils.settleDownUI(InstrumentationRegistry.getInstrumentation());
-        NewTabPageTestUtils.waitForNtpLoaded(mActivityTestRule.getActivityTab());
 
         CallbackHelper callbackHelper = new CallbackHelper();
         int currentNavIndex =
@@ -273,10 +270,9 @@ public class ScreenshotCaptureTest {
     @DisabledTest(message = "https://crbug.com/357833738")
     @ParameterAnnotations.UseMethodParameter(NightModeTestUtils.NightModeParams.class)
     public void testNavigatingBackToNtpFromNormalPage(boolean nightModeEnabled)
-            throws IOException, TimeoutException, InterruptedException {
+            throws TimeoutException, InterruptedException {
         mActivityTestRule.startOnNtp();
         UiUtils.settleDownUI(InstrumentationRegistry.getInstrumentation());
-        NewTabPageTestUtils.waitForNtpLoaded(mActivityTestRule.getActivityTab());
 
         mActivityTestRule.loadUrl(mTestServer.getURL(TEST_PAGE));
 
@@ -289,12 +285,8 @@ public class ScreenshotCaptureTest {
                 .getWebContents()
                 .captureContentAsBitmapForTesting(
                         bitmap -> {
-                            try {
-                                mRenderTestRule.compareForResult(
-                                        bitmap, "navigate_back_to_ntp_from_normal_page");
-                            } catch (IOException e) {
-                                throw new RuntimeException(e);
-                            }
+                            mRenderTestRule.compareForResult(
+                                    bitmap, "navigate_back_to_ntp_from_normal_page");
                             callbackHelper.notifyCalled();
                         });
         callbackHelper.waitForOnly();
@@ -318,7 +310,6 @@ public class ScreenshotCaptureTest {
         mActivityTestRule.startOnNtp();
         ChromeTabbedActivity activity = mActivityTestRule.getActivity();
         UiUtils.settleDownUI(InstrumentationRegistry.getInstrumentation());
-        NewTabPageTestUtils.waitForNtpLoaded(activity.getActivityTab());
         FullscreenManagerTestUtils.disableBrowserOverrides();
         mActivityTestRule.loadUrl(LONG_HTML_TEST_PAGE);
         BrowserControlsManager browserControlManager = activity.getBrowserControlsManager();
@@ -336,14 +327,10 @@ public class ScreenshotCaptureTest {
                 .getWebContents()
                 .captureContentAsBitmapForTesting(
                         bitmap -> {
-                            try {
-                                mRenderTestRule.compareForResult(
-                                        bitmap,
-                                        "navigate_back_to_ntp_from_normal_page"
-                                                + "_without_top_controls");
-                            } catch (IOException e) {
-                                throw new RuntimeException(e);
-                            }
+                            mRenderTestRule.compareForResult(
+                                    bitmap,
+                                    "navigate_back_to_ntp_from_normal_page"
+                                            + "_without_top_controls");
                             callbackHelper.notifyCalled();
                         });
         callbackHelper.waitForOnly();
@@ -393,8 +380,7 @@ public class ScreenshotCaptureTest {
     @MediumTest
     @Feature({"RenderTest"})
     @DisabledTest(message = "https://crbug.com/357833738")
-    public void testNavigateToNTPByHomeButton()
-            throws InterruptedException, IOException, TimeoutException {
+    public void testNavigateToNTPByHomeButton() throws InterruptedException, TimeoutException {
         mActivityTestRule.startOnUrl(mTestServer.getURL(TEST_PAGE));
 
         UiUtils.settleDownUI(InstrumentationRegistry.getInstrumentation());

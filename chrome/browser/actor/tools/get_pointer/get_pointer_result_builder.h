@@ -5,8 +5,12 @@
 #ifndef CHROME_BROWSER_ACTOR_TOOLS_GET_POINTER_GET_POINTER_RESULT_BUILDER_H_
 #define CHROME_BROWSER_ACTOR_TOOLS_GET_POINTER_GET_POINTER_RESULT_BUILDER_H_
 
+#include <optional>
+#include <vector>
+
 #include "base/containers/span.h"
 #include "chrome/browser/actor/tools/get_pointer/get_pointer_tool_request.h"
+#include "chrome/browser/actor/tools/get_pointer/pointer_snapshot.h"
 #include "chrome/browser/actor/tools/tool_result.h"
 
 namespace actor {
@@ -46,9 +50,9 @@ struct PointerContext;
 // in the image, whichever of the two it shows; see
 // PaintOverCrossOriginFrames().
 //
-// If no location is in the viewport and `options.use_selection` is set, the
-// user's selection in the page's main document is used instead. The image
-// then has no crosshair, and "points" is replaced by one of:
+// If no location is in the viewport, the user's selection in the page's main
+// document is used instead. The image then has no crosshair, and "points" is
+// replaced by one of:
 //
 //   // The start of the selected text.
 //   "selection": {"text": "...", "bounds": {...}}
@@ -59,15 +63,34 @@ struct PointerContext;
 // A selection outside the viewport, inside a text field, or with neither text
 // nor media is ignored.
 //
-// Otherwise, if no location is in the viewport, the dict is
-// {"status": "no_active_pointer"}, without an image. If the screenshot in
+// If no location is in the viewport and there is no such selection, the dict
+// is {"status": "no_active_pointer"}, without an image. If the screenshot in
 // `context` cannot be made into the image, the result is an error.
 //
 // Decoding, drawing and encoding are CPU-bound; this uses nothing bound to a
 // thread, so the caller can run it on a worker thread.
 ToolResult BuildGetPointerResult(const PointerContext& context,
-                                 base::span<const PointerLocation> locations,
-                                 const GetPointerResultOptions& options);
+                                 base::span<const PointerLocation> locations);
+
+// Builds one `PointerSnapshot` per target in `targets` from `context`, decoding
+// and redacting cross-origin frames once for the whole batch. The targets are
+// separate requests that share one capture, so each gets its own result, at
+// its index in the returned vector. A target outside the viewport gets
+// nullopt, which does not fail the others. If the screenshot is unreadable,
+// all get nullopt. Safe to run on a worker thread.
+std::vector<std::optional<PointerSnapshot>> BuildPointerSnapshots(
+    const PointerContext& context,
+    std::vector<PointerSnapshotTarget> targets);
+
+// Builds a `GetPointerToolResult` from pre-captured word `snapshots`, in spoken
+// order. There must be at least one. Each point has "index", "word", "x", "y",
+// "kind": "word", and optional "node", as in BuildGetPointerResult(). With a
+// single snapshot, its crop JPEG and "crop_region" are returned directly. With
+// multiple snapshots, they are stacked vertically into one JPEG with numbered
+// word headers ("1. this", "2. that") and "crop_region" is omitted. Safe to
+// run on a worker thread.
+ToolResult BuildGetPointerResultFromSnapshots(
+    base::span<const PointerSnapshot> snapshots);
 
 }  // namespace actor
 

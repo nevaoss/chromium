@@ -131,6 +131,13 @@ class ViewTransitionTest : public testing::Test,
         ->LayerTreeHostForTesting();
   }
 
+  // Simulates the main frame widget's compositor snapshotting a commit.
+  void WillSnapshotCommitState() {
+    WidgetBaseClient* widget =
+        web_view_helper_->LocalMainFrame()->FrameWidgetImpl();
+    widget->WillSnapshotCommitState();
+  }
+
   const cc::Layer* RootCcLayer() {
     return paint_artifact_compositor()->RootLayer();
   }
@@ -701,7 +708,7 @@ TEST_P(ViewTransitionTest, RenderingPausedTest) {
   EXPECT_EQ(GetState(transition), State::kCaptureTagDiscovery);
 
   UpdateAllLifecyclePhasesForTest();
-  GetDocument().GetPage()->GetChromeClient().WillSnapshotCommitState();
+  WillSnapshotCommitState();
 
   // Visual updates paused during capture phase.
   EXPECT_TRUE(LayerTreeHost()->IsRenderingPaused());
@@ -1999,10 +2006,62 @@ TEST_P(ViewTransitionTest, SubframeSnapshotLayer) {
   ASSERT_TRUE(layer);
   EXPECT_TRUE(layer->is_live_content_layer());
 
-  child_document.GetPage()->GetChromeClient().WillSnapshotCommitState();
+  WillSnapshotCommitState();
   auto new_layer = transition->GetScopeSnapshotLayer();
   ASSERT_TRUE(new_layer);
   EXPECT_NE(layer, new_layer);
+  EXPECT_FALSE(new_layer->is_live_content_layer());
+}
+
+// A transition must only react to commits of the widget that renders it, not
+// to commits of other widgets (local roots) in the same page.
+TEST_P(ViewTransitionTest, SubframeIgnoresCommitOfOtherWidget) {
+  SetHtmlInnerHTML(R"HTML(
+    <iframe id=local srcdoc="<html></html>"></iframe>
+    <iframe id=remote srcdoc="<html></html>"></iframe>
+  )HTML");
+  test::RunPendingTasks();
+  UpdateAllLifecyclePhasesForTest();
+
+  // Give the page a second local root, with its own widget, below a remote
+  // frame.
+  WebLocalFrameImpl* main_frame = web_view_helper_->LocalMainFrame();
+  WebRemoteFrameImpl* remote_frame = frame_test_helpers::CreateRemote();
+  frame_test_helpers::SwapRemoteFrame(main_frame->FirstChild()->NextSibling(),
+                                      remote_frame);
+  WebLocalFrameImpl* other_local_root =
+      web_view_helper_->CreateLocalChild(*remote_frame);
+  ASSERT_NE(other_local_root->FrameWidgetImpl(), main_frame->FrameWidgetImpl());
+
+  ScriptState* script_state = GetScriptState();
+  ScriptState::Scope scope(script_state);
+  auto& child_document =
+      *To<LocalFrame>(GetDocument().GetFrame()->Tree().FirstChild())
+           ->GetDocument();
+  auto* dom_transition = ViewTransitionSupplement::startViewTransition(
+      script_state, child_document, ASSERT_NO_EXCEPTION);
+  auto* transition = ViewTransitionUtils::GetTransition(child_document);
+  ASSERT_TRUE(transition);
+
+  UpdateAllLifecyclePhasesForTest();
+  ASSERT_EQ(GetState(dom_transition), State::kCapturing);
+  auto layer = transition->GetScopeSnapshotLayer();
+  ASSERT_TRUE(layer);
+  EXPECT_TRUE(layer->is_live_content_layer());
+
+  // The other widget's commit doesn't carry the capture request, so the
+  // transition keeps waiting and rendering isn't paused.
+  WidgetBaseClient* other_widget = other_local_root->FrameWidgetImpl();
+  other_widget->WillSnapshotCommitState();
+  test::RunPendingTasks();
+  EXPECT_EQ(GetState(dom_transition), State::kCapturing);
+  EXPECT_EQ(transition->GetScopeSnapshotLayer(), layer);
+  EXPECT_TRUE(layer->is_live_content_layer());
+
+  // The commit of the widget that renders the transition pauses rendering.
+  WillSnapshotCommitState();
+  auto new_layer = transition->GetScopeSnapshotLayer();
+  ASSERT_TRUE(new_layer);
   EXPECT_FALSE(new_layer->is_live_content_layer());
 }
 
@@ -2217,6 +2276,79 @@ TEST_P(ViewTransitionTest, NavigationCaptureClipsLargeParticipant) {
                                                     LayerTreeHost());
   ASSERT_TRUE(navigation_snapshot_state_.has_value());
   EXPECT_TRUE(navigation_snapshot_state_->IsValid());
+}
+
+TEST_P(ViewTransitionTest,
+       ViewTransitionEndPiercesIsolationWhenPropertiesCleared) {
+  SetHtmlInnerHTML(R"HTML(
+    <style>
+      #vt { width: 100px; height: 100px; view-transition-name: vt; }
+      #iso { contain: paint; width: 100px; height: 100px; }
+      #child { opacity: 0.5; width: 50px; height: 50px; }
+    </style>
+    <div id="vt"><div id="iso"><div id="child"></div></div></div>
+  )HTML");
+
+  const auto* child_effect = GetDocument()
+                                 .getElementById(AtomicString("child"))
+                                 ->GetLayoutObject()
+                                 ->FirstFragment()
+                                 .PaintProperties()
+                                 ->Effect();
+  ScriptState* script_state = GetScriptState();
+  ScriptState::Scope scope(script_state);
+  auto* transition = ViewTransitionSupplement::startViewTransition(
+      script_state, GetDocument(), ASSERT_NO_EXCEPTION);
+  UpdateAllLifecyclePhasesAndFinishDirectives();
+  test::RunPendingTasks();
+  UpdateAllLifecyclePhasesForTest();
+  ASSERT_TRUE(child_effect->SelfOrAncestorParticipatesInViewTransition());
+
+  GetDocument()
+      .getElementById(AtomicString("vt"))
+      ->setAttribute(html_names::kStyleAttr,
+                     AtomicString("view-transition-name: none"));
+  transition->skipTransition();
+  test::RunPendingTasks();
+  UpdateAllLifecyclePhasesForTest();
+  EXPECT_FALSE(child_effect->SelfOrAncestorParticipatesInViewTransition());
+}
+
+TEST_P(ViewTransitionTest, ViewTransitionCaptureClipPreservedOnChildUpdate) {
+  SetHtmlInnerHTML(R"HTML(
+    <style>
+      #large { width: 100px; height: 1000px; view-transition-name: large; }
+      #child { width: 50px; height: 50px; overflow: clip; border-radius: 5px; }
+    </style>
+    <div id="large"><div id="child"></div></div>
+  )HTML");
+
+  ScriptState* script_state = GetScriptState();
+  ScriptState::Scope scope(script_state);
+  ViewTransitionSupplement::startViewTransition(script_state, GetDocument(),
+                                                ASSERT_NO_EXCEPTION);
+  UpdateAllLifecyclePhasesAndFinishDirectives();
+  test::RunPendingTasks();
+  UpdateAllLifecyclePhasesForTest();
+  UpdateAllLifecyclePhasesForTest();
+
+  const LayoutObject& large =
+      *GetDocument().getElementById(AtomicString("large"))->GetLayoutObject();
+  auto* child = GetDocument().getElementById(AtomicString("child"));
+  const auto* capture_clip =
+      ViewTransitionUtils::GetTransition(GetDocument())->GetCaptureClip(large);
+  ASSERT_TRUE(capture_clip);
+
+  // Dirty only #child's paint properties while #large stays clean.
+  child->setAttribute(html_names::kStyleAttr,
+                      AtomicString("border-radius: 10px"));
+  UpdateAllLifecyclePhasesForTest();
+  EXPECT_EQ(child->GetLayoutObject()
+                ->FirstFragment()
+                .PaintProperties()
+                ->InnerBorderRadiusClip()
+                ->Parent(),
+            capture_clip);
 }
 
 // The root's snapshot ID is only known after the participants are discovered,
@@ -3141,7 +3273,7 @@ TEST_P(ViewTransitionTest,
     auto remove_host_lambda =
         [](const v8::FunctionCallbackInfo<v8::Value>& info) {
           auto* doc =
-              static_cast<Document*>(info.DataV2().As<v8::External>()->Value(
+              static_cast<Document*>(info.Data().As<v8::External>()->Value(
                   gin::kViewTransitionTestDocumentTag));
           if (Element* h = doc->getElementById(AtomicString("host"))) {
             h->remove();
@@ -3560,6 +3692,49 @@ TEST_P(ViewTransitionTest, SubframeAndMainFrameTransitionWithScrollbar) {
   main_transition->skipTransition();
   test::RunPendingTasks();
   UpdateAllLifecyclePhasesForTest();
+}
+
+TEST_P(ViewTransitionTest, ReplaceDocumentElementAndSkipClearsPseudo) {
+  ScriptState* script_state = GetScriptState();
+  ScriptState::Scope scope(script_state);
+  auto* transition = ViewTransitionSupplement::startViewTransition(
+      script_state, GetDocument(), ASSERT_NO_EXCEPTION);
+  UpdateAllLifecyclePhasesAndFinishDirectives();
+  test::RunPendingTasks();
+  ASSERT_EQ(GetState(transition), State::kAnimating);
+
+  // Removing old <html> destroys its ::view-transition; style recalc creates a
+  // new one on the replacement <html> while the transition is still active.
+  Element* old_root = GetDocument().documentElement();
+  Element* new_root = GetDocument().CreateRawElement(html_names::kHTMLTag);
+  GetDocument().replaceChild(new_root, old_root, ASSERT_NO_EXCEPTION);
+  GetDocument().UpdateStyleAndLayoutTree();
+  EXPECT_FALSE(old_root->GetPseudoElement(kPseudoIdViewTransition));
+  ASSERT_TRUE(new_root->GetPseudoElement(kPseudoIdViewTransition));
+
+  // Skipping must invalidate the live <html>, not the detached original one.
+  transition->skipTransition();
+  GetDocument().UpdateStyleAndLayoutTree();
+  EXPECT_FALSE(new_root->GetPseudoElement(kPseudoIdViewTransition));
+}
+
+TEST_P(ViewTransitionTest, ReplaceDocumentElementAbortsAndClearsPseudo) {
+  ScriptState* script_state = GetScriptState();
+  ScriptState::Scope scope(script_state);
+  auto* transition = ViewTransitionSupplement::startViewTransition(
+      script_state, GetDocument(), ASSERT_NO_EXCEPTION);
+  UpdateAllLifecyclePhasesAndFinishDirectives();
+  test::RunPendingTasks();
+  ASSERT_EQ(GetState(transition), State::kAnimating);
+
+  // By default :root participates, so replacing <html> detaches it. The next
+  // full frame auto-aborts and clears ::view-transition from the new <html>.
+  Element* new_root = GetDocument().CreateRawElement(html_names::kHTMLTag);
+  GetDocument().replaceChild(new_root, GetDocument().documentElement(),
+                             ASSERT_NO_EXCEPTION);
+  UpdateAllLifecyclePhasesForTest();
+  EXPECT_EQ(GetState(transition), State::kAborted);
+  EXPECT_FALSE(new_root->GetPseudoElement(kPseudoIdViewTransition));
 }
 
 }  // namespace blink

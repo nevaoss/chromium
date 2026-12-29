@@ -17,10 +17,19 @@
 #include "components/send_tab_to_self/proto/send_tab_to_self.pb.h"
 #include "components/send_tab_to_self/proto_conversions.h"
 #include "components/sessions/core/session_constants.h"
+#include "components/sync/base/features.h"
 #include "components/sync/protocol/send_tab_to_self_specifics.pb.h"
 #include "components/sync_sessions/synced_session.h"
 
 namespace send_tab_to_self {
+
+// LINT.IfChange(SendTabToSelfExpiry)
+base::TimeDelta GetExpiryTime() {
+  return base::FeatureList::IsEnabled(syncer::kSyncCrossDevice14DayExpiry)
+             ? base::Days(14)
+             : base::Days(10);
+}
+// LINT.ThenChange(//chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/state/SendTabToSelfTabCardLabelData.java:SendTabToSelfExpiry)
 
 NavigationHistory::NavigationHistory() = default;
 
@@ -314,7 +323,7 @@ std::unique_ptr<SendTabToSelfEntry> SendTabToSelfEntry::FromLocalProto(
 bool SendTabToSelfEntry::IsExpired(base::Time current_time) const {
   return (current_time.ToDeltaSinceWindowsEpoch() -
               GetSharedTime().ToDeltaSinceWindowsEpoch() >=
-          kExpiryTime);
+          GetExpiryTime());
 }
 
 }  // namespace send_tab_to_self

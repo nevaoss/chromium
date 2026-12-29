@@ -19,12 +19,14 @@
 #include "chrome/common/chrome_features.h"
 #include "chrome/test/base/chrome_render_view_host_test_harness.h"
 #include "components/page_load_metrics/browser/observers/page_load_metrics_observer_tester.h"
+#include "components/page_load_metrics/browser/page_load_metrics_observer.h"
 #include "components/page_load_metrics/browser/page_load_tracker.h"
 #include "components/page_load_metrics/common/page_load_metrics.mojom.h"
 #include "components/page_load_metrics/common/test/page_load_metrics_test_util.h"
 #include "components/ukm/content/source_url_recorder.h"
 #include "components/ukm/gmock_matchers.h"
 #include "components/variations/scoped_variations_ids_provider.h"
+#include "content/public/browser/site_instance.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/common/content_features.h"
 #include "content/public/test/mock_navigation_handle.h"
@@ -37,6 +39,7 @@
 #include "testing/gmock/include/gmock/gmock.h"
 #include "ui/base/unowned_user_data/unowned_user_data_host.h"
 #include "ui/views/test/test_layout_provider.h"
+#include "url/gurl.h"
 
 using content::NavigationSimulator;
 using page_load_metrics::PageLoadMetricsObserverTester;
@@ -83,7 +86,9 @@ class InitialWebUIPageLoadMetricsObserverTest
   void SetUp() override {
     InitialWebUIWindowMetricsManager::ResetForTesting();
     ChromeRenderViewHostTestHarness::SetUp();
-    content::WebContents::CreateParams params(profile());
+    content::WebContents::CreateParams params(
+        profile(),
+        content::SiteInstance::CreateForURL(profile(), GURL(kTestWebUIUrl)));
     params.is_for_initial_webui = true;
     SetContents(base::WrapUnique(
         content::WebContentsTester::CreateTestWebContents(params)));
@@ -456,6 +461,19 @@ TEST_F(InitialWebUIPageLoadMetricsObserverTest,
       "InitialWebUI.NewWindow.AllSources.WithoutExistingWindow."
       "ReloadButton.FirstContentfulPaint.FromConstructor3",
       1);
+}
+
+TEST(InitialWebUIPageLoadMetricsObserverShouldObserveSchemeTest,
+     ObservesOnlyChromeUIScheme) {
+  InitialWebUIPageLoadMetricsObserver observer;
+  EXPECT_EQ(observer.ShouldObserveScheme(GURL(kTestWebUIUrl)),
+            page_load_metrics::PageLoadMetricsObserver::CONTINUE_OBSERVING);
+  EXPECT_EQ(observer.ShouldObserveScheme(GURL("chrome://other/")),
+            page_load_metrics::PageLoadMetricsObserver::CONTINUE_OBSERVING);
+  EXPECT_EQ(observer.ShouldObserveScheme(GURL("chrome-untrusted://other/")),
+            page_load_metrics::PageLoadMetricsObserver::STOP_OBSERVING);
+  EXPECT_EQ(observer.ShouldObserveScheme(GURL("https://example.com/")),
+            page_load_metrics::PageLoadMetricsObserver::STOP_OBSERVING);
 }
 
 }  // namespace

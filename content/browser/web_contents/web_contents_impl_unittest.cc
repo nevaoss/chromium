@@ -4,6 +4,7 @@
 
 #include <stdint.h>
 
+#include <memory>
 #include <tuple>
 #include <utility>
 
@@ -4906,6 +4907,52 @@ TEST_F(WebContentsImplTest, ConstrainPopupBounds) {
             above_line_of_death);
 }
 
+TEST_F(WebContentsImplTest, ConstrainPopupBoundsWithAnchor) {
+  TestRenderWidgetHostView* view = static_cast<TestRenderWidgetHostView*>(
+      contents()->GetRenderWidgetHostView());
+  const int kLineOfDeath = 150;
+  view->SetBounds(gfx::Rect(50, kLineOfDeath, 800, 600));
+
+  const gfx::Rect work_area =
+      display::Screen::Get()->GetPrimaryDisplay().work_area();
+  ASSERT_GT(work_area.bottom(), kLineOfDeath + 200);
+
+  // A popup placed above an anchor near the bottom of the work area has its
+  // top clipped to the line of death while keeping its bottom at the anchor.
+  const gfx::Rect bottom_anchor(100, work_area.bottom() - 40, 200, 20);
+  const gfx::Rect above_bottom_anchor(100, 50, 200, bottom_anchor.y() - 50);
+  EXPECT_EQ(
+      contents()->ConstrainPopupBoundsInternal(above_bottom_anchor,
+                                               bottom_anchor),
+      gfx::Rect(100, kLineOfDeath, 200, bottom_anchor.y() - kLineOfDeath));
+
+  // A popup that extends past its anchor (e.g. placed beside the anchor when
+  // space is tight) is not clipped to the gap between the line of death and
+  // the anchor.
+  const gfx::Rect top_anchor(15, kLineOfDeath + 8, 50, 27);
+  const gfx::Rect beside_anchor(65, kLineOfDeath, 234, 252);
+  EXPECT_EQ(contents()->ConstrainPopupBoundsInternal(beside_anchor, top_anchor),
+            beside_anchor);
+  const gfx::Rect beside_anchor_above_lod(65, kLineOfDeath - 20, 234, 252);
+  EXPECT_EQ(contents()->ConstrainPopupBoundsInternal(beside_anchor_above_lod,
+                                                     top_anchor),
+            gfx::Rect(65, kLineOfDeath, 234, 252));
+
+  // When more space is available below the anchor than above it, an
+  // above-anchor popup is shifted down rather than clipped to the small gap.
+  const gfx::Rect above_top_anchor(100, 50, 200, top_anchor.y() - 50);
+  EXPECT_EQ(
+      contents()->ConstrainPopupBoundsInternal(above_top_anchor, top_anchor),
+      gfx::Rect(100, kLineOfDeath, 200, top_anchor.y() - 50));
+
+  // A popup whose bottom is at or above the line of death is shifted down
+  // instead of being clipped to empty.
+  const gfx::Rect completely_above(100, 20, 200, 50);
+  EXPECT_EQ(
+      contents()->ConstrainPopupBoundsInternal(completely_above, bottom_anchor),
+      gfx::Rect(100, kLineOfDeath, 200, 50));
+}
+
 TEST_F(WebContentsImplTest, DestroyWebContentsWithFrameSinkIdOwnerView) {
   std::unique_ptr<WebContents> web_contents = CreateTestWebContents();
   auto* web_contents_impl = static_cast<WebContentsImpl*>(web_contents.get());
@@ -5088,6 +5135,62 @@ TEST_F(WebContentsImplMockTimeTest,
   task_environment()->FastForwardBy(base::Seconds(1));
 
   EXPECT_DOUBLE_EQ(1.0, observer.progress_updates().back());
+}
+
+using WebContentsImplDeathTest = WebContentsImplTest;
+
+// Tests that `WebContentsImpl::Init()` enforces the `SiteInstance`,
+// `IsInitialWebUI()`, and V2 preconditions when `is_for_initial_webui` is true.
+TEST_F(WebContentsImplDeathTest, CreateForInitialWebUIPreconditions) {
+  base::test::ScopedFeatureList feature_list(features::kInitialWebUI);
+
+  class NonV2InitialWebUIConfig : public DefaultWebUIConfig<WebUIController> {
+   public:
+    NonV2InitialWebUIConfig()
+        : DefaultWebUIConfig(kChromeUIScheme, "non-v2-initial") {}
+    bool IsInitialWebUI() const override { return true; }
+  };
+
+  ScopedWebUIConfigRegistration non_initial_registration(
+      std::make_unique<DefaultWebUIConfig<WebUIController>>(kChromeUIScheme,
+                                                            "non-initial"));
+  ScopedWebUIConfigRegistration non_v2_initial_registration(
+      std::make_unique<NonV2InitialWebUIConfig>());
+
+  // Missing `site_instance`.
+  {
+    WebContents::CreateParams params(browser_context());
+    params.is_for_initial_webui = true;
+    EXPECT_CHECK_DEATH(WebContents::Create(params));
+  }
+
+  // Unassigned `site_instance` (`HasSite()` is false).
+  {
+    WebContents::CreateParams params(browser_context(),
+                                     SiteInstance::Create(browser_context()));
+    params.is_for_initial_webui = true;
+    EXPECT_CHECK_DEATH(WebContents::Create(params));
+  }
+
+  // `site_instance` for a WebUI whose `IsInitialWebUI()` is false.
+  {
+    WebContents::CreateParams params(
+        browser_context(),
+        SiteInstance::CreateForURL(browser_context(),
+                                   GURL("chrome://non-initial/")));
+    params.is_for_initial_webui = true;
+    EXPECT_CHECK_DEATH(WebContents::Create(params));
+  }
+
+  // `site_instance` for an initial WebUI that does not support V2.
+  {
+    WebContents::CreateParams params(
+        browser_context(),
+        SiteInstance::CreateForURL(browser_context(),
+                                   GURL("chrome://non-v2-initial/")));
+    params.is_for_initial_webui = true;
+    EXPECT_CHECK_DEATH(WebContents::Create(params));
+  }
 }
 
 }  // namespace content

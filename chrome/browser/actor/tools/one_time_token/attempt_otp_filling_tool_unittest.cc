@@ -25,12 +25,12 @@
 #include "base/test/test_future.h"
 #include "base/time/time.h"
 #include "base/types/expected.h"
-#include "chrome/browser/actor/actor_surface_handle.h"
 #include "chrome/browser/actor/actor_surface_impl.h"
 #include "chrome/browser/actor/actor_test_util.h"
 #include "chrome/browser/actor/tool_result_data.h"
 #include "chrome/browser/actor/tools/one_time_token/actor_login_flow_verifier.h"
 #include "chrome/browser/actor/tools/one_time_token/attempt_otp_filling_metrics.h"
+#include "chrome/browser/actor/tools/sensitive_data_taint.h"
 #include "chrome/browser/actor/tools/tool_delegate.h"
 #include "chrome/browser/actor/tools/tool_request.h"
 #include "chrome/browser/actor/tools/tool_result.h"
@@ -40,6 +40,7 @@
 #include "chrome/common/actor_webui.mojom.h"
 #include "chrome/common/chrome_features.h"
 #include "chrome/test/base/testing_profile.h"
+#include "components/actor/core/actor_surface_handle.h"
 #include "components/actor/core/actor_switches.h"
 #include "components/actor/core/aggregated_journal.h"
 #include "components/actor/core/shared_types.h"
@@ -210,6 +211,7 @@ class FakeToolDelegate : public ToolDelegate {
       std::vector<autofill::ActorFormFillingRequest> requests,
       base::WeakPtr<AutofillSelectionDialogEventHandler> event_handler,
       AutofillSuggestionSelectedCallback callback) override {}
+  bool CanInterruptForFocus() const override { return true; }
   void InterruptFromTool() override {}
   void InterruptFromTool(bool retain_user_control) override {}
   void UninterruptFromTool() override {}
@@ -229,6 +231,7 @@ class FakeToolDelegate : public ToolDelegate {
   }
   void OnActionTargetFrameResolved(
       content::RenderFrameHost& target_frame) override {}
+  bool SupportsOffscreenTabCreation() const override { return false; }
 
  private:
   raw_ptr<Profile> profile_;
@@ -1073,6 +1076,53 @@ TEST_F(AttemptOtpFillingToolTest, Invoke_ErrorFilling) {
   histogram_tester_.ExpectBucketCount(
       kAttemptOtpFillingToolHistogram,
       AttemptOtpFillingToolEvent::kFillingOtpError, 1);
+}
+
+// `Invoke()` taints the page before filling the OTP into it.
+TEST_F(AttemptOtpFillingToolTest, Invoke_TaintsPageBeforeFilling) {
+  EXPECT_CALL(delegate().mock_otp_service(), ConsumeLoginContext())
+      .WillOnce(Return(CreateValidLoginContext()));
+  EXPECT_CALL(delegate().mock_otp_service(), RetrieveOtp)
+      .WillOnce(RunOnceCallback<5>(RetrievedOtp{.value = "123456"}));
+  EXPECT_CALL(delegate().mock_otp_service(), FillOtp(_, _, "123456", _))
+      .WillOnce([this](content::WebContents*,
+                       const std::vector<autofill::FieldGlobalId>&,
+                       const std::string&,
+                       base::OnceCallback<void(bool)> callback) {
+        EXPECT_TRUE(IsDocumentTainted(*web_contents_->GetPrimaryMainFrame()));
+        std::move(callback).Run(true);
+      });
+  PageTarget target(gfx::Point(10, 10));
+  AttemptOtpFillingTool tool = CreateTool({target});
+  SetAutofillGmailOtpFillingEnabled(prefs(), true);
+  SetupSuccessfulTimeOfUseValidation(tool, target);
+  EXPECT_FALSE(IsDocumentTainted(*web_contents_->GetPrimaryMainFrame()));
+
+  TestFuture<ToolResult> future;
+  tool.Invoke(future.GetCallback());
+
+  ExpectOkResult(future.Take());
+  EXPECT_TRUE(IsDocumentTainted(*web_contents_->GetPrimaryMainFrame()));
+}
+
+// `Invoke()` doesn't taint the page if it fails before filling.
+TEST_F(AttemptOtpFillingToolTest, Invoke_NoTaintIfNotFilled) {
+  EXPECT_CALL(delegate().mock_otp_service(), ConsumeLoginContext())
+      .WillOnce(Return(CreateValidLoginContext()));
+  EXPECT_CALL(delegate().mock_otp_service(), RetrieveOtp)
+      .WillOnce(RunOnceCallback<5>(base::unexpected(
+          one_time_tokens::OneTimeTokenRetrievalError::kSubscriptionExpired)));
+  EXPECT_CALL(delegate().mock_otp_service(), FillOtp).Times(0);
+  PageTarget target(gfx::Point(10, 10));
+  AttemptOtpFillingTool tool = CreateTool({target});
+  SetAutofillGmailOtpFillingEnabled(prefs(), true);
+  SetupSuccessfulTimeOfUseValidation(tool, target);
+
+  TestFuture<ToolResult> future;
+  tool.Invoke(future.GetCallback());
+
+  EXPECT_FALSE(future.Take().Ok());
+  EXPECT_FALSE(IsDocumentTainted(*web_contents_->GetPrimaryMainFrame()));
 }
 
 // Shared by the `Invoke_*_AllowPslMatching*` tests below. Invokes the tool and

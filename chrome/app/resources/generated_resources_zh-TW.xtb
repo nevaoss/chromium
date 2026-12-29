@@ -376,7 +376,6 @@
 <translation id="1407970155431887387">點選即可開啟「<ph name="SEARCH_ENGINE_NAME" />」的編輯對話方塊</translation>
 <translation id="1410197035576869800">應用程式圖示</translation>
 <translation id="1410616244180625362">繼續允許 <ph name="HOST" /> 存取你的攝影機</translation>
-<translation id="1410797069449661718">捲動至第一個分頁</translation>
 <translation id="1411400282355634827">要重設所有藍牙裝置權限嗎？</translation>
 <translation id="1414315029670184034">禁止網站使用攝影機</translation>
 <translation id="1415708812149920388">已禁止讀取剪貼簿</translation>
@@ -663,7 +662,6 @@
 <translation id="1722460139690167654">你的 <ph name="BEGIN_LINK" /><ph name="DEVICE_TYPE" /> 是由 <ph name="ENROLLMENT_DOMAIN" /> 管理<ph name="END_LINK" /></translation>
 <translation id="1723824996674794290">新增視窗(&amp;N)</translation>
 <translation id="1729533290416704613">這個擴充功能也會控管你使用網址列搜尋時所顯示的網頁。</translation>
-<translation id="1730989807608739928">捲動至最後一個分頁</translation>
 <translation id="1731520826054843792">Microsoft 憑證範本</translation>
 <translation id="1731911755844941020">正在傳送要求...</translation>
 <translation id="1732380773380808394">登入之後，你也可以使用 Google 帳戶中的密碼和其他資料。</translation>
@@ -725,6 +723,7 @@
 <translation id="1798726622311813209">信用卡和簽帳金融卡</translation>
 <translation id="1802687198411089702">網頁無回應。你可以等待網頁回應，也可以離開網頁。</translation>
 <translation id="1803287124763873748">要在手機上登入嗎？</translation>
+<translation id="1803357771926359311">對話記錄或設定可能會受到影響。</translation>
 <translation id="1803531841600994172">譯文語言</translation>
 <translation id="1803703903842028149">信用卡、簽帳金融卡和 IBAN</translation>
 <translation id="180441032496361123">按一下即可啟動「<ph name="SEARCH_ENGINE_NAME" />」</translation>
@@ -783,7 +782,9 @@
 <translation id="1850508293116537636">順時針旋轉(&amp;C)</translation>
 <translation id="1851551847729706116">正在與這個分頁共用「<ph name="TAB_NAME" />」</translation>
 <translation id="1854180393107901205">停止投放</translation>
+<translation id="1854463785401910334">在開啟的分頁中搜尋</translation>
 <translation id="1857044401921988155">點選「儲存」後，這個分頁群組會變成書籤資料夾，並從所有裝置的群組中移除</translation>
+<translation id="1858652634014471688">目前，這項擴充功能只有在你點選其圖示時，才能存取你在這個網站上的資料</translation>
 <translation id="1859294693760125695">已不感興趣</translation>
 <translation id="1859339856433307593">這個帳戶的密碼已儲存到「<ph name="BRAND" />」(<ph name="USER_EMAIL" />)</translation>
 <translation id="1861262398884155592">這個資料夾是空的</translation>
@@ -1007,6 +1008,7 @@
 <translation id="2114326799768592691">重新載入頁框(&amp;F)</translation>
 <translation id="2115808389282428160">不允許網站存取這部裝置上的其他應用程式和服務</translation>
 <translation id="2116619964159595185">網站通常會連線至藍牙裝置，是因為要提供以下功能：設定或同步處理低功耗信標、健康與健身狀況追蹤器或智慧燈泡</translation>
+<translation id="2117418736479959999">點選「擴充功能」圖示即可管理擴充功能</translation>
 <translation id="2118594521750010466">立即修正</translation>
 <translation id="2119602978828978573">支援的即時字幕語言</translation>
 <translation id="2120639962942052471">已封鎖<ph name="PERMISSION" /></translation>
@@ -1392,7 +1394,6 @@
 <translation id="2523184218357549926">將你造訪的網頁網址傳送給 Google</translation>
 <translation id="252513908494776481">詢問這個分頁的內容</translation>
 <translation id="2525746158911982776">因系統儲存空間不足無法更新。</translation>
-<translation id="2525842906387880861">這個頁面不會再顯示建議</translation>
 <translation id="2526346836766369775">新增隔離分頁(&amp;T)</translation>
 <translation id="2526590354069164005">桌面</translation>
 <translation id="2526619973349913024">檢查更新</translation>
@@ -1701,6 +1702,7 @@
 <translation id="2871029453856004998">這個應用程式可能不安全，因此 Google 已封鎖</translation>
 <translation id="2871733351037274014">預先載入網頁</translation>
 <translation id="2871813825302180988">已有人在這個裝置上使用這個帳戶。</translation>
+<translation id="2872736500963950098">貴機構已更新 Chrome 內建 Gemini Enterprise 的政策</translation>
 <translation id="2874939134665556319">上一首曲目</translation>
 <translation id="2875698561019555027">(Chrome 錯誤頁面)</translation>
 <translation id="2876369937070532032">當網站具有安全性風險時，Chrome 會將你造訪的部分網頁網址傳送給 Google</translation>
@@ -2012,7 +2014,6 @@
 <translation id="3195773549050092642">Gemini 將停止處理工作</translation>
 <translation id="3199637719075529971">這個分頁已連線至序列埠</translation>
 <translation id="3201237270673604992">Z 到 A</translation>
-<translation id="3201749168732432347">優惠和會員卡</translation>
 <translation id="3202499879214571401">暫停將畫面投放到「<ph name="DEVICE_NAME" />」</translation>
 <translation id="3202578601642193415">最新</translation>
 <translation id="3207344462385471911">系統會根據你的最近活動，顯示你可能感興趣的建議搜尋與購物折扣。
@@ -3318,6 +3319,7 @@
 <translation id="4593021220803146968">前往 <ph name="URL" />(&amp;G)</translation>
 <translation id="4593962599442730215">變更偏好設定</translation>
 <translation id="4595560905247879544">只有管理員 (<ph name="CUSTODIAN_NAME" />) 可以修改應用程式和擴充功能。</translation>
+<translation id="4595827772758283031">對話記錄或設定可能會受到影響</translation>
 <translation id="4598345735110653698">管理密碼金鑰</translation>
 <translation id="4600978165652322776">網路發生錯誤，請檢查網際網路連線和網路設定。</translation>
 <translation id="4601095002996233687">提供深入掃描功能，檢查是否有可疑的下載內容。</translation>
@@ -3436,6 +3438,7 @@
 <translation id="4715631922189108923">編輯使用者名稱</translation>
 <translation id="47158868804223727">按一下以展開或收合群組名稱</translation>
 <translation id="471759229191973607">變更主題</translation>
+<translation id="4721436080211542611">貴機構已更新 Chrome 內建 Gemini Enterprise 的政策，你必須重新啟動瀏覽器才能繼續使用。</translation>
 <translation id="4722332387043141878">網站通常會使用裝置的動作和光源感應器，以提供虛擬實境或健身追蹤等功能</translation>
 <translation id="4722676601353983425">{GROUP_COUNT,plural, =1{刪除群組}other{刪除群組}}</translation>
 <translation id="4722735765955348426"><ph name="USERNAME" />的密碼</translation>
@@ -3625,6 +3628,7 @@
 <translation id="490375751687810070">縱向</translation>
 <translation id="4906679076183257864">重設為預設值</translation>
 <translation id="4907129260985716018">選擇這項擴充功能何時可讀取及變更你的網站資料</translation>
+<translation id="4908893273698037926">點按「僅在你點選擴充功能時執行」，即可查看所有權限選項</translation>
 <translation id="4912643508233590958">閒置喚醒</translation>
 <translation id="4913209098186576320">這個檔案可能含有危險內容<ph name="LINE_BREAK" />這項檢查超出正常所需時間...</translation>
 <translation id="4915961947098019832">可以顯示圖片</translation>
@@ -4098,7 +4102,6 @@
 <translation id="5459864179070366255">繼續安裝</translation>
 <translation id="5460861858595506978">靈感</translation>
 <translation id="5463275305984126951"><ph name="LOCATION" /> 的索引</translation>
-<translation id="5463348003600590648">停用建議功能</translation>
 <translation id="5463625433003343978">正在尋找裝置…</translation>
 <translation id="5463856536939868464">選單包含隱藏的書籤</translation>
 <translation id="5465214111614807935">新增隔離視窗(&amp;I)</translation>
@@ -4237,6 +4240,7 @@
 <translation id="5616571005307953937">最舊</translation>
 <translation id="561698261642843490">關閉 Firefox</translation>
 <translation id="5616991717083739666">將群組固定在書籤列上</translation>
+<translation id="5617102698820048861">有些擴充功能可能需要永久存取權，才能正常運作。你隨時可以變更這項設定。</translation>
 <translation id="561748693926762192">同步處理分頁群組</translation>
 <translation id="5620163320393916465">未儲存任何密碼</translation>
 <translation id="5620540760831960151">這份清單會受到 <ph name="BEGIN_LINK1" />{BrowserSwitcherUrlList}<ph name="END_LINK1" />、<ph name="BEGIN_LINK2" />{BrowserSwitcherExternalSitelistUrl}<ph name="END_LINK2" /> 和 <ph name="BEGIN_LINK3" />{BrowserSwitcherUseIeSitelist}<ph name="END_LINK3" /> 政策影響</translation>
@@ -4550,6 +4554,7 @@
 <translation id="5990386583461751448">已翻譯</translation>
 <translation id="5991039386730545918">系統高對比模式開啟時，才會使用所選網頁色彩主題</translation>
 <translation id="5992652489368666106">無框線</translation>
+<translation id="599463189994396731">你開啟或他人與你共用的檔案都會顯示在這裡</translation>
 <translation id="5996490984199062729">你的設定檔尚未完成設定</translation>
 <translation id="5997337190805127100">進一步瞭解網站存取權</translation>
 <translation id="5997562608469198702">顯示「<ph name="MODEL_CATEGORY" />」的詳細資料</translation>
@@ -4890,6 +4895,7 @@
 <translation id="6379228010899751161">請驗證身分，確保你隨時可以使用帳戶 (<ph name="ACCOUNT_EMAIL" />) 中的密碼</translation>
 <translation id="6379827283296619736">否，繼續在工作時使用這個設定檔</translation>
 <translation id="6380618366311601172">Gemini 將無法完成需要登入「<ph name="DOMAIN" />」的工作。</translation>
+<translation id="6382325494528333354">管理這項擴充功能的資料存取權</translation>
 <translation id="6383382161803538830">這個頁面上無法使用閱讀模式</translation>
 <translation id="638418309848716977">支援的連結</translation>
 <translation id="6384275966486438344">將你的搜尋設定變更為：<ph name="SEARCH_HOST" /></translation>
@@ -5257,6 +5263,7 @@
 <translation id="6774766462964447244">系統可能會在雲端私人空間處理你造訪的網頁內容和網址，以便及時提供密碼變更建議。<ph name="LINK" /></translation>
 <translation id="6776589734354015877">享有更多實用功能</translation>
 <translation id="6777817260680419853">已禁止重新導向</translation>
+<translation id="677790449852070664">謝謝！你的寶貴意見有助我們改進！</translation>
 <translation id="6779092717724412415">如要建立其他醒目標示內容，請選取所需文字後按一下滑鼠右鍵。</translation>
 <translation id="6779348349813025131">Google 密碼管理工具需要 macOS 鑰匙圈存取權</translation>
 <translation id="677965093459947883">非常小</translation>
@@ -6244,6 +6251,7 @@
 <translation id="7843778027750163580">搜尋, 尋找, 頁面, 文字, 字串, 取代, 編輯器, 找出</translation>
 <translation id="7846161022626028328">發生錯誤，請再試一次。</translation>
 <translation id="7846296061357476882">Google 服務</translation>
+<translation id="784652447248278262">目前的視窗</translation>
 <translation id="7848244988854036372">在新分頁群組中開啟所有書籤 (<ph name="URL_COUNT" /> 個)</translation>
 <translation id="7848892492535275379"><ph name="USER_EMAIL" /> 的<ph name="CREDENTIAL_TYPE" /></translation>
 <translation id="7849264908733290972">在新分頁中開啟圖片(&amp;I)</translation>
@@ -6383,6 +6391,8 @@
 <translation id="8000020256436988724">工具列</translation>
 <translation id="800117767980299235">醒目顯示朗讀進度</translation>
 <translation id="8001561107130904792">網頁內容分享</translation>
+<translation id="8001891211663742263">開啟擴充功能選單</translation>
+<translation id="8001985815636144092">選擇資料存取方式</translation>
 <translation id="8002597610026749658">Chrome 可產生以下語言的字幕</translation>
 <translation id="8004092996156083991">如果密碼外洩，我們會通知你。</translation>
 <translation id="8004582292198964060">瀏覽器</translation>
@@ -6448,6 +6458,7 @@
 <translation id="8053390638574070785">重新載入此網頁</translation>
 <translation id="8054517699425078995">這種類型的檔案可能會損害你的裝置，你要保留 <ph name="FILE_NAME" /> 嗎？</translation>
 <translation id="8054883179223321715">適用於特定影片網站</translation>
+<translation id="8056380829138945153">顯示 Google 智慧鏡頭和 AI 模式</translation>
 <translation id="8058655154417507695">到期年份</translation>
 <translation id="8058859727260002063">已變更為 <ph name="USER_EMAIL" /></translation>
 <translation id="8058986560951482265">畫面不穩定</translation>
@@ -7175,6 +7186,7 @@
 <translation id="8845001906332463065">尋求協助</translation>
 <translation id="8846132060409673887">閱讀這部電腦的製造商和型號資訊</translation>
 <translation id="8847988622838149491">USB</translation>
+<translation id="8848795681217461838">控管「<ph name="EXTENSION_NAME" />」何時能存取你的資料</translation>
 <translation id="8849262417389398097">第 <ph name="CHECKED" /> 個，共 <ph name="CHECKING" /> 個</translation>
 <translation id="885246833287407341">API 函式引數</translation>
 <translation id="8853586775156634952">這張卡片只會儲存在這部裝置上</translation>
@@ -7389,6 +7401,7 @@
 <translation id="9084064520949870008">以視窗開啟</translation>
 <translation id="9084383457260170045">隔離網頁應用程式可要求控制智慧卡讀卡機</translation>
 <translation id="9085256200913095638">複製所選分頁</translation>
+<translation id="9087278630667466898">目前尚無檔案</translation>
 <translation id="9088234649737575428">「<ph name="PLUGIN_NAME" />」遭到企業政策封鎖</translation>
 <translation id="90885733430013283">Wi-Fi SSID</translation>
 <translation id="9088578317174654338">Gemini 底部功能表已關閉。</translation>

@@ -320,11 +320,15 @@ void AwFieldTrials::RegisterFeatureOverrides(base::FeatureList* feature_list) {
   aw_feature_overrides.DisableFeature(
       blink::features::kNavigationPredictorNewViewportFeatures);
 
-  // DISABLED_INCOMPATIBLE: This feature is global for the process and thus
-  // should not be enabled by WebView because this will interfere with the host
-  // app.
-  aw_feature_overrides.DisableFeature(
-      base::features::kPartitionAllocMemoryTagging);
+  // PartitionAlloc's MTE setup runs process-wide and would interfere with the
+  // host app. Disabling kPartitionAllocMemoryTagging alone does not skip MTE
+  // initialization, because PartitionAllocSupport still queries prctl(),
+  // enables PA tagging if the host app started in SYNC mode, or calls mallopt()
+  // to disable MTE process-wide for the host app. Enable
+  // kKillPartitionAllocMemoryTagging so WebView skips all PartitionAlloc MTE
+  // code completely.
+  aw_feature_overrides.EnableFeature(
+      base::features::kKillPartitionAllocMemoryTagging);
 
   // Disable Topics on WebView.
   aw_feature_overrides.DisableFeature(network::features::kBrowsingTopics);
@@ -436,4 +440,10 @@ void AwFieldTrials::RegisterFeatureOverrides(base::FeatureList* feature_list) {
   // DISABLED_TEMPORARY: AndroidAdaptiveAffinityMode was only evaluated on
   // Android and Android Desktop, not Android WebView.
   aw_feature_overrides.DisableFeature(blink::features::kUsePerformanceHelper);
+
+  // DISABLED_INCOMPATIBLE: Global Privacy Control is backed by Chrome's
+  // Universal Opt-Out settings, which are not available in WebView. Do not
+  // expose navigator.globalPrivacyControl in WebView.
+  aw_feature_overrides.DisableFeature(
+      blink::features::kGlobalPrivacyControlApi);
 }

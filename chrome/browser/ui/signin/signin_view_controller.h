@@ -35,6 +35,7 @@
 #if BUILDFLAG(ENABLE_DICE_SUPPORT)
 #include "chrome/browser/signin/cross_device_signin_promo_manager.h"
 #include "chrome/browser/signin/web_signin_interceptor.h"
+#include "chrome/browser/ui/profiles/signin_intercept_first_run_experience_options.h"
 #include "chrome/browser/ui/webui/signin/signin_email_confirmation_dialog.h"
 #endif
 
@@ -150,10 +151,14 @@ class SigninViewController {
 
   // Shows the modal signin intercept first run experience dialog as a
   // browser-modal dialog on top of the `browser_`'s window. `account_id`
-  // corresponds to the intercepted account.
+  // corresponds to the intercepted or newly signed-in account. If non-null,
+  // `on_close_callback` is posted asynchronously to the current task runner
+  // once the dialog closes (including on abort, replacement, or teardown).
   void ShowModalInterceptFirstRunExperienceDialog(
       const CoreAccountId& account_id,
-      bool is_forced_intercept);
+      signin_metrics::AccessPoint access_point,
+      const SigninInterceptFirstRunExperienceOptions& options = {},
+      base::OnceClosure on_close_callback = base::OnceClosure());
 
   // Possibly show a confirmation prompt and then sign the user out, open a
   // reauth tab, or do nothing depending on the user choice.
@@ -314,8 +319,11 @@ class SigninViewController {
   friend class ChromeSignoutConfirmationPromptPixelTest;
 
 #if BUILDFLAG(ENABLE_DICE_SUPPORT)
-  // Shows the DICE-specific sign-in flow: opens a Gaia sign-in webpage in a new
-  // tab attached to |browser_|. |email_hint| may be empty.
+  // Shows the DICE-specific sign-in flow: reuses an existing matching sign-in
+  // tab or NTP in `browser_`, or opens a new tab (which `Navigate()` may
+  // redirect to another tabbed browser if `browser_` cannot host tabs). Does
+  // not attach sign-in tracking or record metrics if the navigation does not
+  // start or is cancelled synchronously. `email_hint` may be empty.
   // If `redirect_url` is empty, the Google search URL is used as continue_url.
   // Internal URLs such as the NTP are only supported when `signin_reason` is
   // `signin_metrics::Reason::kSigninPrimaryAccount`.

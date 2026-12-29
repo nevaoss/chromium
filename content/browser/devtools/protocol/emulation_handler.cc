@@ -4,6 +4,7 @@
 
 #include "content/browser/devtools/protocol/emulation_handler.h"
 
+#include <cmath>
 #include <utility>
 
 #include "base/check_deref.h"
@@ -22,6 +23,7 @@
 #include "content/browser/device_posture/device_posture_provider_impl.h"
 #include "content/browser/devtools/devtools_agent_host_impl.h"
 #include "content/browser/devtools/protocol/emulation.h"
+#include "content/browser/devtools/protocol/handler_helpers.h"
 #include "content/browser/generic_sensor/web_contents_sensor_provider_proxy.h"
 #include "content/browser/idle/idle_manager_impl.h"
 #include "content/browser/renderer_host/input/touch_emulator_impl.h"
@@ -220,13 +222,14 @@ void EmulationHandler::ResetWebContentsEmulation() {
   if (geolocation_overridden_) {
     ClearGeolocationOverride();
   }
+  if (focus_emulation_enabled_) {
+    SetFocusEmulationEnabled(false);
+  }
 }
 
 Response EmulationHandler::Disable() {
   ResetWebContentsEmulation();
   user_agent_ = std::string();
-  if (focus_emulation_enabled_)
-    SetFocusEmulationEnabled(false);
   prefers_color_scheme_ = "";
   prefers_reduced_motion_ = "";
   prefers_reduced_transparency_ = "";
@@ -698,7 +701,7 @@ Response EmulationHandler::SetDeviceMetricsOverride(
     std::optional<bool> screen_orientation_lock_emulation,
     std::optional<std::string> viewport_meta,
     std::optional<std::string> text_layout_mode) {
-  const static int max_size = 10000000;
+  const static int max_size = kMaxViewportDimension;
   const static double max_scale = 10;
   const static int max_orientation_angle = 360;
 
@@ -729,12 +732,48 @@ Response EmulationHandler::SetDeviceMetricsOverride(
         base::NumberToString(max_size));
   }
 
-  if (device_scale_factor < 0)
-    return Response::InvalidParams("deviceScaleFactor must be non-negative");
+  if (!std::isfinite(static_cast<float>(device_scale_factor)) ||
+      device_scale_factor < 0) {
+    return Response::InvalidParams(
+        "deviceScaleFactor must be finite and non-negative");
+  }
 
-  if (scale.value_or(1) <= 0 || scale.value_or(1) > max_scale) {
+  if (!std::isfinite(scale.value_or(1)) || scale.value_or(1) <= 0 ||
+      scale.value_or(1) > max_scale) {
     return Response::InvalidParams("scale must be positive, not greater than " +
                                    base::NumberToString(max_scale));
+  }
+
+  std::optional<double> validated_viewport_scale;
+  if (viewport) {
+    if (!std::isfinite(static_cast<float>(viewport->GetX())) ||
+        !std::isfinite(static_cast<float>(viewport->GetY())) ||
+        !std::isfinite(viewport->GetWidth()) ||
+        !std::isfinite(viewport->GetHeight()) ||
+        !std::isfinite(static_cast<float>(viewport->GetScale()))) {
+      return Response::InvalidParams("Viewport parameters must be finite");
+    }
+    if (viewport->GetWidth() < 0 || viewport->GetHeight() < 0 ||
+        viewport->GetScale() < 0) {
+      return Response::InvalidParams(
+          "Viewport width, height, and scale must be non-negative");
+    }
+    double dpfactor =
+        device_scale_factor
+            ? device_scale_factor /
+                  host_->GetRenderWidgetHost()->GetDeviceScaleFactor()
+            : 1;
+    double viewport_scale = viewport->GetScale() * dpfactor;
+    double scaled_width = viewport->GetWidth() * viewport_scale;
+    double scaled_height = viewport->GetHeight() * viewport_scale;
+    if (!std::isfinite(static_cast<float>(viewport_scale)) ||
+        !std::isfinite(scaled_width) || !std::isfinite(scaled_height) ||
+        scaled_width > max_size || scaled_height > max_size) {
+      return Response::InvalidParams(
+          "Viewport width and height values must not be greater than " +
+          base::NumberToString(max_size));
+    }
+    validated_viewport_scale = viewport_scale;
   }
 
   display::mojom::ScreenOrientation orientationType =
@@ -853,13 +892,7 @@ Response EmulationHandler::SetDeviceMetricsOverride(
 
   if (viewport) {
     params.viewport_offset.SetPoint(viewport->GetX(), viewport->GetY());
-
-    double dpfactor =
-        device_scale_factor
-            ? device_scale_factor /
-                  host_->GetRenderWidgetHost()->GetDeviceScaleFactor()
-            : 1;
-    params.viewport_scale = viewport->GetScale() * dpfactor;
+    params.viewport_scale = *validated_viewport_scale;
 
     // Resize the RenderWidgetHostView to the size of the overridden viewport.
     width = base::ClampRound(viewport->GetWidth() * params.viewport_scale);
@@ -929,8 +962,12 @@ Response EmulationHandler::ClearDeviceMetricsOverride() {
 }
 
 Response EmulationHandler::SetVisibleSize(int width, int height) {
-  if (width < 0 || height < 0)
-    return Response::InvalidParams("Width and height must be non-negative");
+  if (width < 0 || height < 0 || width > kMaxViewportDimension ||
+      height > kMaxViewportDimension) {
+    return Response::InvalidParams(
+        "Width and height values must be non-negative, not greater than " +
+        base::NumberToString(kMaxViewportDimension));
+  }
 
   if (!host_)
     return Response::ServerError("Can't find the associated web contents");
@@ -1064,9 +1101,10 @@ Response EmulationHandler::SetUserAgentOverride(
 }
 
 Response EmulationHandler::SetFocusEmulationEnabled(bool enabled) {
-  if (host_) {
-    host_->render_view_host()->GetWidget()->SetFocusEmulationEnabled(enabled);
+  if (!host_) {
+    return Response::InternalError();
   }
+  host_->render_view_host()->GetWidget()->SetFocusEmulationEnabled(enabled);
   if (enabled == focus_emulation_enabled_)
     return Response::FallThrough();
   focus_emulation_enabled_ = enabled;
@@ -1209,6 +1247,9 @@ Response EmulationHandler::SetDevicePostureOverride(
     std::unique_ptr<protocol::Emulation::DevicePosture> posture) {
   ASSIGN_OR_RETURN(blink::mojom::DevicePostureType posture_type,
                    DevicePostureTypeFromString(posture->GetType()));
+  if (!host_) {
+    return Response::InternalError();
+  }
   device_posture_emulation_enabled_ = true;
   GetWebContents()
       ->GetDevicePostureProvider()
@@ -1233,7 +1274,7 @@ Response EmulationHandler::ClearDevicePostureOverride() {
 Response EmulationHandler::SetDisplayFeaturesOverride(
     std::unique_ptr<protocol::Array<protocol::Emulation::DisplayFeature>>
         features) {
-  if (!host_->GetView()) {
+  if (!host_ || !host_->GetView()) {
     return Response::InternalError();
   }
 
@@ -1282,7 +1323,7 @@ Response EmulationHandler::SetDisplayFeaturesOverride(
 }
 
 Response EmulationHandler::ClearDisplayFeaturesOverride() {
-  if (!host_->GetView()) {
+  if (!host_ || !host_->GetView()) {
     return Response::InternalError();
   }
   host_->GetView()->DisableDisplayFeatureOverrideForEmulation();

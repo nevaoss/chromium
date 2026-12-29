@@ -61,6 +61,13 @@ void RegisterProtocolHandlersWithOSInBackground(
     return;
   }
 
+  // Do not create a launcher or write `prog_id` if another app or profile owns
+  // `prog_id`.
+  const std::wstring prog_id = GetProgIdForApp(profile_path, app_id);
+  if (!CanRegisterProgIdForApp(prog_id, profile_path, app_id)) {
+    return;
+  }
+
   base::FilePath web_app_path =
       GetOsIntegrationResourcesDirectoryForApp(profile_path, app_id, GURL());
 
@@ -79,7 +86,6 @@ void RegisterProtocolHandlersWithOSInBackground(
   base::FilePath icon_path =
       internals::GetIconFilePath(web_app_path, base::AsString16(app_name));
 
-  std::wstring prog_id = GetProgIdForApp(profile_path, app_id);
   ShellUtil::AddApplicationClass(prog_id, app_specific_launcher_command,
                                  user_visible_app_name, user_visible_app_name,
                                  icon_path);
@@ -109,11 +115,23 @@ void UnregisterProtocolHandlersWithOsInBackground(
     return;
   }
 
+  const std::wstring prog_id = GetProgIdForApp(profile_path, app_id);
+  switch (GetProgIdOwnership(prog_id, profile_path, app_id)) {
+    case ProgIdOwnershipState::kOwnedByOther:
+      // Another app or profile owns `prog_id` and its protocol associations.
+      return;
+    case ProgIdOwnershipState::kUnregistered:
+      // The class key is gone. Only remove the protocol associations.
+      ShellUtil::RemoveAppProtocolAssociations(prog_id);
+      return;
+    case ProgIdOwnershipState::kOwnedByApp:
+      break;
+  }
+
   // Need to delete the app-specific-launcher file, since uninstall may not
   // remove the web application directory. This must be done before cleaning up
   // the registry, since the app-specific-launcher path is retrieved from the
   // registry.
-  std::wstring prog_id = GetProgIdForApp(profile_path, app_id);
   base::FilePath app_specific_launcher_path =
       ShellUtil::GetApplicationPathForProgId(prog_id);
 
@@ -125,8 +143,7 @@ void UnregisterProtocolHandlersWithOsInBackground(
   ShellUtil::DeleteApplicationClass(prog_id);
 
   // Remove protocol associations from the Windows registry.
-  ShellUtil::RemoveAppProtocolAssociations(
-      GetProgIdForApp(profile_path, app_id));
+  ShellUtil::RemoveAppProtocolAssociations(prog_id);
 }
 
 }  // namespace

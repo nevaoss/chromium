@@ -24,7 +24,6 @@ import org.chromium.base.supplier.ObservableSuppliers;
 import org.chromium.base.supplier.SettableNullableObservableSupplier;
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
-import org.chromium.chrome.browser.app.tabmodel.ArchivedTabModelOrchestrator;
 import org.chromium.chrome.browser.back_press.BackPressManager;
 import org.chromium.chrome.browser.browser_controls.BrowserControlsStateProvider;
 import org.chromium.chrome.browser.feature_engagement.TrackerFactory;
@@ -34,7 +33,6 @@ import org.chromium.chrome.browser.incognito.reauth.IncognitoReauthManager;
 import org.chromium.chrome.browser.layouts.LayoutStateProvider;
 import org.chromium.chrome.browser.lifecycle.ActivityLifecycleDispatcher;
 import org.chromium.chrome.browser.multiwindow.MultiWindowModeStateDispatcher;
-import org.chromium.chrome.browser.preferences.ChromeSharedPreferences;
 import org.chromium.chrome.browser.profiles.Profile;
 import org.chromium.chrome.browser.tab.Tab;
 import org.chromium.chrome.browser.tab.TabCreationState;
@@ -328,7 +326,7 @@ public class TabSwitcherMessageManager {
         mArchivedTabsMessageService =
                 new ArchivedTabsMessageService(
                         mActivity,
-                        ArchivedTabModelOrchestrator.getForProfile(mProfile),
+                        mProfile,
                         mBrowserControlsStateProvider,
                         mTabContentManager,
                         mRootView,
@@ -362,7 +360,6 @@ public class TabSwitcherMessageManager {
                     new IncognitoReauthPromoMessageService(
                             profile,
                             mActivity,
-                            ChromeSharedPreferences.getInstance(),
                             incognitoReauthManager,
                             mSnackbarManager,
                             mLifecycleDispatcher);

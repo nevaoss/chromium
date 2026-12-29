@@ -37,6 +37,7 @@
 #import "ios/chrome/browser/collaboration/model/collaboration_service_factory.h"
 #import "ios/chrome/browser/collaboration/model/ios_collaboration_controller_delegate.h"
 #import "ios/chrome/browser/commerce/ui_bundled/price_card/price_card_mediator.h"
+#import "ios/chrome/browser/default_browser/promo/non_modal/model/non_modal_default_browser_promo_scheduler_scene_agent.h"
 #import "ios/chrome/browser/favicon/model/ios_chrome_favicon_loader_factory.h"
 #import "ios/chrome/browser/feature_engagement/model/tracker_factory.h"
 #import "ios/chrome/browser/find_in_page/model/find_tab_helper.h"
@@ -64,7 +65,6 @@
 #import "ios/chrome/browser/share_kit/model/share_kit_service_factory.h"
 #import "ios/chrome/browser/share_kit/model/share_kit_share_group_configuration.h"
 #import "ios/chrome/browser/shared/coordinator/alert/action_sheet_coordinator.h"
-#import "ios/chrome/browser/shared/coordinator/default_browser_promo/non_modal_default_browser_promo_scheduler_scene_agent.h"
 #import "ios/chrome/browser/shared/coordinator/layout_guide/layout_guide_util.h"
 #import "ios/chrome/browser/shared/coordinator/scene/scene_state.h"
 #import "ios/chrome/browser/shared/coordinator/scene/state/browser_layout_state.h"
@@ -1670,21 +1670,6 @@ bool FindNavigatorShouldBePresentedInBrowser(Browser* browser) {
   [self.regularTabsMediator closeTabsExceptID:identifier];
 }
 
-- (void)deleteTabGroup:(base::WeakPtr<const TabGroup>)group
-            sourceView:(UIView*)sourceView {
-  [self.regularTabsMediator deleteTabGroup:group sourceView:sourceView];
-}
-
-- (void)leaveSharedTabGroup:(base::WeakPtr<const TabGroup>)group
-                 sourceView:(UIView*)sourceView {
-  [self.regularTabsMediator leaveSharedTabGroup:group sourceView:sourceView];
-}
-
-- (void)deleteSharedTabGroup:(base::WeakPtr<const TabGroup>)group
-                  sourceView:(UIView*)sourceView {
-  [self.regularTabsMediator deleteSharedTabGroup:group sourceView:sourceView];
-}
-
 - (void)closeTabGroup:(base::WeakPtr<const TabGroup>)group
             incognito:(BOOL)incognito {
   if (incognito) {
@@ -1693,17 +1678,6 @@ bool FindNavigatorShouldBePresentedInBrowser(Browser* browser) {
   }
 
   [self.regularTabsMediator closeTabGroup:group];
-}
-
-- (void)ungroupTabGroup:(base::WeakPtr<const TabGroup>)group
-              incognito:(BOOL)incognito
-             sourceView:(UIView*)sourceView {
-  if (incognito) {
-    [self.incognitoTabsMediator ungroupTabGroup:group sourceView:sourceView];
-    return;
-  }
-
-  [self.regularTabsMediator ungroupTabGroup:group sourceView:sourceView];
 }
 
 - (void)manageTabGroup:(base::WeakPtr<const TabGroup>)group {

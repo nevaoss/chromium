@@ -50,7 +50,6 @@ GraphCreatedCallback* GetAdditionalGraphCreatedCallback() {
   return additional_graph_created_callback.get();
 }
 
-#if !BUILDFLAG(IS_ANDROID)
 // Adds the ForceForegroundVoter to the graph if the corresponding feature or
 // policy is enabled.
 void AddForceForegroundVoter(
@@ -65,7 +64,6 @@ void AddForceForegroundVoter(
         ->AddPriorityVoter<priority::ForceForegroundVoterForUrls>();
   }
 }
-#endif  // BUILDFLAG(IS_ANDROID)
 
 // Adds the default set of execution context voters.
 void AddVoters(GraphImpl* graph, PrefService* pref_service) {
@@ -91,8 +89,9 @@ void AddVoters(GraphImpl* graph, PrefService* pref_service) {
           policy_settings.ignore_main_frame_visibility);
     }
 
-    // Casts a USER_BLOCKING vote (USER_VISIBLE if
-    // features::kAudibleFrameUserVisiblePriority) when a frame is audible.
+    // Casts a USER_BLOCKING vote (USER_VISIBLE when
+    // features::kAudibleFrameUserVisiblePriority is enabled) when a frame is
+    // audible.
     priority_voting_system->AddPriorityVoter<priority::FrameAudibleVoter>();
 
     // Casts a USER_BLOCKING vote when a frame is capturing a media stream.
@@ -113,9 +112,9 @@ void AddVoters(GraphImpl* graph, PrefService* pref_service) {
     if (base::FeatureList::IsEnabled(features::kBoostClosingTabs)) {
       priority_voting_system->AddPriorityVoter<priority::ClosingPageVoter>();
     }
+#endif  // !BUILDFLAG(IS_ANDROID)
 
     AddForceForegroundVoter(priority_voting_system, pref_service);
-#endif  // !BUILDFLAG(IS_ANDROID)
 
     // Casts a USER_BLOCKING vote for all frames in an active loading page,
     // or USER_VISIBLE for background loading pages (only user- or

@@ -120,9 +120,39 @@ chromium-metrics-reviews@google.com.
   <int value="3" label="ForcedByUser"/>
   <int value="4" label="BottomReached"/>
   <int value="5" label="NoChange"/>
+  <int value="6" label="Unknown"/>
+  <int value="7" label="ForcedByHideToolbars"/>
+  <int value="8" label="UserTappedCollapsedToolbar"/>
+  <int value="9" label="UserTappedStatusBar"/>
+  <int value="10" label="Navigation"/>
+  <int value="11" label="PageReload"/>
+  <int value="12" label="TabSwitch"/>
+  <int value="13" label="AppBackgrounded"/>
+  <int value="14" label="AppForegrounded"/>
+  <int value="15" label="ForcedByFindInPage"/>
+  <int value="16" label="ForcedByLensOverlay"/>
+  <int value="17" label="ForcedByAssistant"/>
+  <int value="18" label="ForcedByKeyboard"/>
+  <int value="19" label="LensOverlay"/>
+  <int value="20" label="Gemini"/>
+  <int value="21" label="TabGrid"/>
+  <int value="22" label="Composebox"/>
+  <int value="23" label="ShareSheet"/>
+  <int value="24" label="NewTabAnimation"/>
+  <int value="25" label="DisabledByShortContent"/>
+  <int value="26" label="DisabledByVoiceOver"/>
+  <int value="27" label="DisabledByBubble"/>
+  <int value="28" label="DisabledByContextualPanel"/>
+  <int value="29" label="DisabledByInfobar"/>
+  <int value="30" label="DisabledByGemini"/>
+  <int value="31" label="DisabledByLocationBarBadge"/>
+  <int value="32" label="DisabledByOverlay"/>
+  <int value="33" label="DisabledByOverscrollActions"/>
+  <int value="34" label="DisabledBySadTab"/>
+  <int value="35" label="DisabledBySideSwipe"/>
 </enum>
 
-<!-- LINT.ThenChange(//ios/chrome/browser/fullscreen/ui_bundled/fullscreen_metrics.h:FullscreenModeTransitionTrigger) -->
+<!-- LINT.ThenChange(//ios/chrome/browser/fullscreen/public/fullscreen_metrics.h:FullscreenModeTransitionTrigger) -->
 
 <!-- LINT.IfChange(GeminiAppSwitcherAccountStatus) -->
 
@@ -389,7 +419,7 @@ chromium-metrics-reviews@google.com.
   <int value="2" label="Enhanced Safe Browsing Item Tapped"/>
   <int value="3" label="Locked Incognito Tabs Item Tapped"/>
   <int value="4" label="Save Autofill Passwords Item Tapped"/>
-  <int value="5" label="Tab Groups Tapped"/>
+  <int value="5" label="(Obsolete) Tab Groups Tapped"/>
   <int value="6" label="(Obsolete) Price Tracking Tapped"/>
   <int value="7" label="Passwords In Other Apps Item Tapped"/>
   <int value="8" label="Share Passwords Item Tapped"/>
@@ -671,6 +701,20 @@ chromium-metrics-reviews@google.com.
 
 <!-- LINT.ThenChange(/ios/chrome/browser/default_browser/default_status/model/default_status_types.h:DefaultStatusRetention) -->
 
+<!-- LINT.IfChange(IOSDeferredFirstRunScreenRemovedReason) -->
+
+<enum name="IOSDeferredFirstRunScreenRemovedReason">
+  <int value="0" label="History Sync: Not signed in"/>
+  <int value="1" label="History Sync: Already opted in"/>
+  <int value="2" label="History Sync: Forbidden by policies"/>
+  <int value="3" label="History Sync: Declined too often"/>
+  <int value="4" label="Default Browser: Already default browser"/>
+  <int value="5" label="Lens Promo: Feature disabled"/>
+  <int value="6" label="Lens Promo: Lens already opened"/>
+</enum>
+
+<!-- LINT.ThenChange(//ios/chrome/browser/first_run/model/first_run_metrics.h:IOSDeferredFirstRunScreenRemovedReason) -->
+
 <enum name="IOSDeleteAllSavedCredentialsActions">
   <int value="0" label="User confirmed delete all saved credentials"/>
   <int value="1" label="User cancelled delete all saved credentials"/>
@@ -827,6 +871,7 @@ chromium-metrics-reviews@google.com.
   <int value="4" label="The user was not signed in"/>
   <int value="5" label="The feature was disabled by an enterprise policy"/>
   <int value="6" label="The Drive service is not supported"/>
+  <int value="7" label="Sign-in is disabled"/>
 </enum>
 
 <!-- LINT.ThenChange(//ios/chrome/browser/drive/model/drive_availability.mm:FilePickerDriveDisplayed) -->
@@ -1044,6 +1089,7 @@ chromium-metrics-reviews@google.com.
   <int value="15" label="Contextual Cue Chip"/>
   <int value="16" label="Contextual Cue Infobar"/>
   <int value="17" label="Contextual Cue Edit Prompt"/>
+  <int value="18" label="Magic Stack Tip"/>
   <int value="100" label="Unknown"/>
 </enum>
 
@@ -1940,6 +1986,7 @@ chromium-metrics-reviews@google.com.
   <int value="23" label="LevelUp"/>
   <int value="24" label="Ephemeral theme promo"/>
   <int value="25" label="Smart account switching fullscreen promo"/>
+  <int value="26" label="Deferred first run"/>
 </enum>
 
 <!-- LINT.ThenChange(/ios/chrome/browser/promos_manager/model/constants.h:Promo) -->

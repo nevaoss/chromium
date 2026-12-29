@@ -12,6 +12,8 @@ import android.app.ActivityManager;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.graphics.drawable.Drawable;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.text.TextUtils;
 import android.view.ContextThemeWrapper;
@@ -45,6 +47,10 @@ import org.chromium.chrome.browser.signin.services.SigninManager.SignInStateObse
 import org.chromium.chrome.browser.tab.Tab;
 import org.chromium.chrome.browser.tab.TabLaunchType;
 import org.chromium.chrome.browser.tabmodel.AsyncTabLauncher;
+import org.chromium.chrome.browser.tabmodel.TabModelSelector;
+import org.chromium.chrome.browser.tabmodel.TabModelSelectorSupplier;
+import org.chromium.chrome.browser.tabmodel.TabModelUtils;
+import org.chromium.chrome.browser.ui.messages.snackbar.Snackbar;
 import org.chromium.chrome.browser.ui.messages.snackbar.SnackbarManager;
 import org.chromium.chrome.browser.ui.signin.SigninAndHistorySyncActivityLauncher;
 import org.chromium.chrome.browser.ui.signin.signin_promo.HistoryPageSigninPromoDelegate;
@@ -55,6 +61,7 @@ import org.chromium.components.browser_ui.device_lock.DeviceLockActivityLauncher
 import org.chromium.components.browser_ui.util.ConversionUtils;
 import org.chromium.components.browser_ui.widget.selectable_list.SelectableItemViewHolder;
 import org.chromium.components.browser_ui.widget.selectable_list.SelectionDelegate;
+import org.chromium.components.critical_actions.OpenConversationResult;
 import org.chromium.components.embedder_support.util.UrlConstants;
 import org.chromium.components.favicon.LargeIconBridge;
 import org.chromium.components.prefs.PrefChangeRegistrar;
@@ -168,9 +175,15 @@ public class HistoryContentManager implements SignInStateObserver, PrefObserver 
     private final List<HistoryFilterChip<?>> mFilterChips;
     private @Nullable View mResetFiltersButton;
     private boolean mHostInfoListInitialized;
+    private boolean mIsDestroyed;
+    // Whether a critical action's Gemini conversation is being looked up.
+    private boolean mIsOpeningCriticalActionConversation;
 
     private final @Nullable Supplier<BottomSheetController> mBottomSheetControllerSupplier;
+    private final @Nullable SnackbarManager mSnackbarManager;
+    private final @Nullable WindowAndroid mWindowAndroid;
     private final @Nullable Supplier<@Nullable Tab> mTabSupplier;
+    private final HistoryProvider mHistoryProvider;
     private final CriticalActionLinkoutLauncher mCriticalActionLinkoutLauncher;
     private final AppInfoCache mAppInfoCache;
     private final @Nullable Runnable mOpenHistoryItemCallback;
@@ -178,6 +191,8 @@ public class HistoryContentManager implements SignInStateObserver, PrefObserver 
     private final @Nullable SigninPromoCoordinator mHistorySyncPromoCoordinator;
     private final HistoryAdapter mHistoryAdapter;
     private final RecyclerView mRecyclerView;
+    private final Handler mHandler = new Handler(Looper.getMainLooper());
+    private final Runnable mMaybeLoadMoreItemsRunnable = this::maybeLoadMoreItems;
     private LargeIconBridge mLargeIconBridge;
     private final SelectionDelegate<HistoryItem> mSelectionDelegate;
     private boolean mShouldShowPrivacyDisclaimers;
@@ -411,6 +426,8 @@ public class HistoryContentManager implements SignInStateObserver, PrefObserver 
         mIsSeparateActivity = isSeparateActivity;
         mProfile = profile;
         mBottomSheetControllerSupplier = bottomSheetControllerSupplier;
+        mSnackbarManager = snackbarManager;
+        mWindowAndroid = windowAndroid;
         mHideSoftKeyboard = hideSoftKeyboard;
         mShowAppFilter = showAppFilter;
         mShowHostFilter = showHostFilter;
@@ -481,10 +498,11 @@ public class HistoryContentManager implements SignInStateObserver, PrefObserver 
         if (sProviderForTests != null && historyProvider != sProviderForTests) {
             historyProvider.destroy();
         }
+        mHistoryProvider = sProviderForTests != null ? sProviderForTests : historyProvider;
         mHistoryAdapter =
                 new HistoryAdapter(
                         this,
-                        sProviderForTests != null ? sProviderForTests : historyProvider,
+                        mHistoryProvider,
                         mHistorySyncPromoCoordinator,
                         shouldClusterByDomain);
 
@@ -546,7 +564,28 @@ public class HistoryContentManager implements SignInStateObserver, PrefObserver 
         mRecyclerView =
                 new RecyclerView(new ContextThemeWrapper(mActivity, R.style.VerticalRecyclerView));
         mRecyclerView.setId(R.id.history_page_recycler_view);
-        mRecyclerView.setLayoutManager(new LinearLayoutManager(mActivity));
+        mRecyclerView.setLayoutManager(
+                new LinearLayoutManager(mActivity) {
+                    @Override
+                    public void onLayoutCompleted(RecyclerView.State state) {
+                        super.onLayoutCompleted(state);
+                        // Skip when no more items can load now: after teardown, while a page is
+                        // loading, at the end of history, or with scroll to load disabled.
+                        // onQueryHistoryComplete() lays the list out again once more can load.
+                        if (mIsDestroyed
+                                || isScrollToLoadDisabled()
+                                || !mHistoryAdapter.canLoadMoreItems()) {
+                            return;
+                        }
+                        // A page holds a fixed number of visits, which can merge into only a
+                        // few entries. RecyclerView only calls onScrolled() after a layout if
+                        // the visible range changed, so also check after every layout whether
+                        // the list is shown near its end and more items should load. Post the
+                        // check, because the adapter can't change during a layout.
+                        mHandler.removeCallbacks(mMaybeLoadMoreItemsRunnable);
+                        mHandler.post(mMaybeLoadMoreItemsRunnable);
+                    }
+                });
         mRecyclerView.setAdapter(mHistoryAdapter);
         mRecyclerView.setHasFixedSize(true);
 
@@ -754,6 +793,8 @@ public class HistoryContentManager implements SignInStateObserver, PrefObserver 
     /** Called when the activity/native page is destroyed. */
     @SuppressWarnings("NullAway")
     public void onDestroyed() {
+        mIsDestroyed = true;
+        mHandler.removeCallbacks(mMaybeLoadMoreItemsRunnable);
         mHistoryAdapter.onDestroyed();
         mLargeIconBridge.destroy();
         mLargeIconBridge = null;
@@ -1126,6 +1167,91 @@ public class HistoryContentManager implements SignInStateObserver, PrefObserver 
         openUrl(item.getUrl(), null, false, true);
     }
 
+    /**
+     * Returns whether the header of the critical actions of history items opens their Gemini
+     * conversation in this history UI. It doesn't in Page Info, which can't get out of the way of
+     * Gemini or show errors. (Incognito history UIs show a placeholder instead of the list.)
+     */
+    boolean canOpenCriticalActionsChat() {
+        return mHostName == null;
+    }
+
+    /**
+     * Called when the user clicks the header of {@code item}'s critical actions. Opens the Gemini
+     * conversation of the actions, or Gemini Apps Activity if chat linkouts are disabled. Must only
+     * be called if {@link #canOpenCriticalActionsChat()}.
+     */
+    void onCriticalActionsChatClicked(HistoryItem item) {
+        assert canOpenCriticalActionsChat();
+        List<CriticalAction> actions = item.getCriticalActions();
+        if (actions.isEmpty()) return;
+
+        if (!HistoryFeatures.isCriticalActionChatLinkoutsEnabled()) {
+            mUmaRecorder.recordCriticalActionsReviewGeminiActivity();
+            openUrl(
+                    new GURL(UrlConstants.MY_ACTIVITY_GEMINI_APPS_URL),
+                    /* isIncognito= */ null,
+                    /* createNewTab= */ true,
+                    /* runCallback= */ true);
+            return;
+        }
+
+        // Ignore taps while a conversation is being looked up, e.g. double taps.
+        if (mIsOpeningCriticalActionConversation) return;
+
+        mUmaRecorder.recordCriticalActionsGoToGeminiChat();
+        mIsOpeningCriticalActionConversation = true;
+        // Like on Desktop, all the actions of a visit share its conversation, so the first one
+        // identifies it.
+        mHistoryProvider.openCriticalActionConversation(
+                actions.get(0).getId(),
+                getTabForCriticalActionConversation(),
+                this::onCriticalActionConversationOpened);
+    }
+
+    /**
+     * Returns the tab to open a critical action's Gemini conversation on: the current tab of the
+     * window's regular tab model. The conversation belongs to the original profile, like the
+     * history, and Gemini can't be shown over Incognito tabs. Unlike the tab supplier, which the
+     * Hub binds to the tab model selected when it first shows the History pane, this is never
+     * stale, and never an Incognito tab. While the Hub shows the History pane, the regular tab
+     * model is selected, so this is also the tab the Hub shows once hidden. Returns null if there's
+     * no tab model, e.g. in {@link HistoryActivity}, in which case the conversation is opened in
+     * the most recently active window.
+     */
+    private @Nullable Tab getTabForCriticalActionConversation() {
+        TabModelSelector selector = TabModelSelectorSupplier.getValueOrNullFrom(mWindowAndroid);
+        return selector != null
+                ? TabModelUtils.getCurrentTab(selector.getModel(/* incognito= */ false))
+                : null;
+    }
+
+    private void onCriticalActionConversationOpened(@OpenConversationResult int result) {
+        mIsOpeningCriticalActionConversation = false;
+        // The conversation is looked up asynchronously, so the history UI may be gone by now.
+        if (mIsDestroyed || mActivity.isFinishing() || mActivity.isDestroyed()) return;
+
+        if (result == OpenConversationResult.SUCCESS) {
+            // Glic opens in the browser window, so get the history UI out of the way.
+            if (mIsSeparateActivity) {
+                mActivity.finish();
+            } else if (mOpenHistoryItemCallback != null) {
+                // E.g. hides the Hub, if the History pane is still shown.
+                // TODO(crbug.com/579834304): Gemini is requested expanded while the Hub suppresses
+                // tab bottom sheets, so it's shown collapsed once the Hub is hidden. Make
+                // TabBottomSheetManagerImpl keep the requested expansion across suppression.
+                mOpenHistoryItemCallback.run();
+            }
+        } else if (mSnackbarManager != null) {
+            mSnackbarManager.showSnackbar(
+                    Snackbar.make(
+                            mActivity.getString(R.string.history_go_to_gemini_chat_error),
+                            /* controller= */ null,
+                            Snackbar.TYPE_NOTIFICATION,
+                            Snackbar.UMA_HISTORY_GEMINI_CHAT_ERROR));
+        }
+    }
+
     /** Returns the launcher that opens the review surfaces of critical actions. */
     CriticalActionLinkoutLauncher getCriticalActionLinkoutLauncher() {
         return mCriticalActionLinkoutLauncher;
@@ -1234,17 +1360,11 @@ public class HistoryContentManager implements SignInStateObserver, PrefObserver 
             return;
         }
 
-        LinearLayoutManager layoutManager = (LinearLayoutManager) mRecyclerView.getLayoutManager();
-        // Load more items if the scroll position is close to the bottom of the list.
-        boolean nearBottom =
-                assumeNonNull(layoutManager).findLastVisibleItemPosition()
-                        > (mHistoryAdapter.getItemCount() - 25);
-
         if (!mHistoryAdapter.canLoadMoreItems()) {
             // A continuation may be pending. Only a real downward user scroll (dy > 0, not the
             // onScrolled(0, 0) sent after layout) may skip the backoff delay, throttled so one
             // fling cannot fire multiple retries on fast failures.
-            if (nearBottom && dy > 0) {
+            if (dy > 0 && isNearEndOfList()) {
                 long nowMs = TimeUtils.elapsedRealtimeMillis();
                 if (nowMs - mLastWebHistoryRetryMs >= RETRY_PENDING_WEB_HISTORY_COOLDOWN_MS) {
                     if (mHistoryAdapter.onUserScrolledWhileLoading()) {
@@ -1255,11 +1375,31 @@ public class HistoryContentManager implements SignInStateObserver, PrefObserver 
             return;
         }
 
-        boolean loadedMore = false;
-        if (nearBottom) {
-            mHistoryAdapter.loadMoreItems();
-            loadedMore = true;
+        mObserver.onScrolledCallback(maybeLoadMoreItems());
+    }
+
+    /**
+     * Loads more items if scroll to load is enabled, more items can be loaded, and the last visible
+     * item is close to the end of the list. Never retries a pending Web History request.
+     *
+     * @return Whether more items were requested.
+     */
+    private boolean maybeLoadMoreItems() {
+        // The adapter drops its HistoryProvider in onDestroyed(), so loading more would crash.
+        if (mIsDestroyed) {
+            return false;
         }
-        mObserver.onScrolledCallback(loadedMore);
+        if (isScrollToLoadDisabled() || !mHistoryAdapter.canLoadMoreItems() || !isNearEndOfList()) {
+            return false;
+        }
+        mHistoryAdapter.loadMoreItems();
+        return true;
+    }
+
+    /** Returns whether the last visible item is close to the end of the list. */
+    private boolean isNearEndOfList() {
+        LinearLayoutManager layoutManager = (LinearLayoutManager) mRecyclerView.getLayoutManager();
+        return assumeNonNull(layoutManager).findLastVisibleItemPosition()
+                > (mHistoryAdapter.getItemCount() - 25);
     }
 }

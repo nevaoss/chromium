@@ -13,7 +13,7 @@
 #include "base/observer_list_types.h"
 #include "base/time/time.h"
 #include "base/types/id_type.h"
-#include "chrome/browser/actor/actor_surface_handle.h"
+#include "components/actor/core/actor_surface_handle.h"
 #include "components/actor/core/task_id.h"
 
 namespace actor {
@@ -156,7 +156,8 @@ class ActorTaskUiModel {
     base::Time start_time;
 
     // Which controls the task allows right now, given its lifecycle and its
-    // caller. Surfaces offer only these. Empty when none apply.
+    // state, such as whether its page is in a tab. Surfaces offer only these.
+    // Empty when none apply.
     Controls allowed_controls;
 
     friend bool operator==(const TaskView&, const TaskView&) = default;
@@ -189,9 +190,10 @@ class ActorTaskUiModel {
   // Pauses the task without giving the user its page. The task waits until
   // `Resume()`.
   virtual void Pause(TaskUiId id) = 0;
-  // Gives the user control of the task's tab and brings it to the front. For a
-  // headless task, only a surface the actor layer owns can be moved into a
-  // tab; otherwise the caller decides how to show the page.
+  // Gives the user control of the task's page, selects its tab, and brings its
+  // window to the front. For a headless task, only a surface the actor layer
+  // owns can be moved into a tab; otherwise the caller decides how to show the
+  // page.
   virtual void TakeOver(TaskUiId id) = 0;
   // Hands control back to the task after `kPaused`, `kNeedsUser`, or
   // `kUserInControl`.

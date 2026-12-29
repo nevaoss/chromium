@@ -116,17 +116,20 @@ web::WebState* GetFirstLiveControlledWebState(const ActorTask& task) {
 }  // namespace
 
 template <typename Method, typename... Args>
-void ActorService::EnqueueCommand(Method method, Args&&... args) {
+void ActorService::EnqueueCommand(const base::Location& location,
+                                  Method method,
+                                  Args&&... args) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
-      FROM_HERE,
+      location,
       base::BindOnce(method, weak_this_, std::forward<Args>(args)...));
 }
 
-void ActorService::PostReply(base::OnceClosure reply) {
+void ActorService::PostReply(base::OnceClosure reply,
+                             const base::Location& location) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
-      FROM_HERE,
+      location,
       base::BindOnce(&ActorService::RunReply, weak_this_, std::move(reply)));
 }
 
@@ -141,7 +144,9 @@ ActorService::ActorService(ProfileIOS* profile)
           std::make_unique<ProfileContextResolver>(profile)),
       journal_(std::make_unique<AggregatedJournal>()),
       policy_checker_(std::make_unique<ActorEnterprisePolicyCheckerIOS>(
-          profile ? profile->GetPrefs() : nullptr)),
+          profile ? profile->GetPrefs() : nullptr,
+          profile_context_resolver_->GetManagementService(),
+          profile_context_resolver_->GetIdentityManager())),
       lifecycle_observers_([[PostedObserverList alloc]
           initWithProtocol:@protocol(ActorTaskLifecycleObserver)]) {
   CHECK(tool_factory_);
@@ -184,7 +189,7 @@ ActorTaskId ActorService::CreateTask(const std::string& title,
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   CHECK(IsActorEnabled());
   CHECK(!IsShutDown());
-  if (policy_checker_ && !policy_checker_->CanActOnWeb()) {
+  if (!CanActOnWeb()) {
     journal_->Log(GURL(), ActorTaskId(), "ActorService::CreateTask",
                   JournalDetailsBuilder()
                       .AddError("Blocked by enterprise policy")
@@ -222,20 +227,20 @@ void ActorService::PerformActions(
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   CHECK(IsActorEnabled());
 
-  EnqueueCommand(&ActorService::DoPerformActions, task_id, std::move(actions),
-                 std::move(task_update),
+  EnqueueCommand(FROM_HERE, &ActorService::DoPerformActions, task_id,
+                 std::move(actions), std::move(task_update),
                  std::move(added_writable_mainframe_origins),
                  std::move(callback));
 }
 
 void ActorService::PauseTask(ActorTaskId task_id) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  EnqueueCommand(&ActorService::DoPauseTask, task_id);
+  EnqueueCommand(FROM_HERE, &ActorService::DoPauseTask, task_id);
 }
 
 void ActorService::ResumeTask(ActorTaskId task_id) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  EnqueueCommand(&ActorService::DoResumeTask, task_id);
+  EnqueueCommand(FROM_HERE, &ActorService::DoResumeTask, task_id);
 }
 
 void ActorService::SetTaskInterventionDelegate(
@@ -261,16 +266,33 @@ void ActorService::InterruptTask(
     InterruptRequest request,
     InterventionResultCallback<InterruptTaskResult> callback) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  EnqueueCommand(&ActorService::DoInterruptTask, task_id, std::move(request),
-                 std::move(callback));
+  EnqueueCommand(FROM_HERE, &ActorService::DoInterruptTask, task_id,
+                 std::move(request), std::move(callback));
 }
 
 void ActorService::StopTask(ActorTaskId task_id,
                             ActorTaskStoppedReason reason,
                             base::OnceClosure callback) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  EnqueueCommand(&ActorService::DoStopTask, task_id, reason,
+  EnqueueCommand(FROM_HERE, &ActorService::DoStopTask, task_id, reason,
                  std::move(callback));
+}
+
+void ActorService::StopTaskControllingWebState(web::WebState* web_state,
+                                               ActorTaskStoppedReason reason) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!web_state) {
+    return;
+  }
+  // A WebState is meant to be controlled by a single task, but this is not
+  // enforced yet: until then, every task controlling it is stopped.
+  // TODO(crbug.com/592706874): Stop at the first task once it is enforced.
+  // The task is only looked up here: `StopTask()` enqueues the command.
+  for (const auto& [task_id, task] : active_tasks_) {
+    if (task->IsControllingWebState(web_state)) {
+      StopTask(task_id, reason);
+    }
+  }
 }
 
 bool ActorService::AddTaskUpdatesObserver(
@@ -356,6 +378,11 @@ ActorService::GetWeakTaskBackgroundWorkers() {
   return workers;
 }
 
+bool ActorService::CanActOnWeb() const {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  return policy_checker_ && policy_checker_->CanActOnWeb();
+}
+
 #pragma mark - Private
 
 ActorTask* ActorService::FindActiveTask(ActorTaskId task_id) {
@@ -382,7 +409,7 @@ void ActorService::DoPerformActions(
     return;
   }
 
-  if (policy_checker_ && !policy_checker_->CanActOnWeb()) {
+  if (!CanActOnWeb()) {
     constexpr mojom::ActionResultCode kRejectionCode =
         mojom::ActionResultCode::kActionsBlockedByEnterprisePolicy;
     LogActRejection(*journal_, task_id, "ActorService::PerformActions",
@@ -625,7 +652,7 @@ void ActorService::OnTaskStopped(ActorTaskId task_id) {
   NotifyTaskStopped(task);
   pending_delete_tasks_.insert(std::move(node));
   // Destruction is enqueued since the task is still on the call stack.
-  EnqueueCommand(&ActorService::FinishStoppedTask, task_id);
+  EnqueueCommand(FROM_HERE, &ActorService::FinishStoppedTask, task_id);
 }
 
 void ActorService::FinishStoppedTask(ActorTaskId task_id) {

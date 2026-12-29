@@ -11,11 +11,9 @@ import {loadTimeData} from '//resources/js/load_time_data.js';
 import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
 import type {PropertyValues} from '//resources/lit/v3_0/lit.rollup.js';
 
-import type {VisualBrowserProxy} from '../app/visual_browser_proxy.js';
-import {VisualBrowserProxyImpl} from '../app/visual_browser_proxy.js';
 import {ToolbarEvent} from '../content/read_anything_types.js';
 import type {ShowAtConfigPrefs} from '../content/read_anything_types.js';
-import {Colors} from '../read_anything_webui_enums.mojom-webui.js';
+import {Colors, ReadAnythingWebUiOwner} from '../read_anything_webui_enums.mojom-webui.js';
 
 import {getHtml} from './appearance_menu.html.js';
 import type {GroupedActionMenuElement} from './grouped_action_menu.js';
@@ -49,14 +47,11 @@ export class AppearanceMenuElement extends AppearanceMenuElementBase implements
     };
   }
 
-  accessor theme: number = 0;
+  accessor theme: Colors = Colors.kDefault;
   accessor nonModal: boolean = false;
-  accessor presentationState: number = 0;
+  accessor presentationState: ReadAnythingWebUiOwner|null = null;
 
-  private visualBrowserProxy_: VisualBrowserProxy =
-      VisualBrowserProxyImpl.getInstance();
-
-  private colorOptions_: Array<MenuStateItem<number>> = [
+  private colorOptions_: Array<MenuStateItem<Colors>> = [
     {
       title: loadTimeData.getString('defaultColorTitle'),
       icon: 'read-anything-20:default-theme-custom',
@@ -99,18 +94,19 @@ export class AppearanceMenuElement extends AppearanceMenuElementBase implements
     },
   ];
 
-  private viewOptions_: Array<MenuStateItem<number>> = [
+  private viewOptions_: Array<MenuStateItem<ReadAnythingWebUiOwner>> = [
     {
       title: loadTimeData.getString('sidePanelLabel'),
-      data: this.visualBrowserProxy_.getInSidePanelPresentationState(),
+      data: ReadAnythingWebUiOwner.kSidePanel,
     },
     {
       title: loadTimeData.getString('fullPageLabel'),
-      data: this.visualBrowserProxy_.getInImmersiveOverlayPresentationState(),
+      data: ReadAnythingWebUiOwner.kImmersiveOverlay,
     },
   ];
 
-  protected accessor groups_: Array<MenuGroup<number>> = this.computeGroups_();
+  protected accessor groups_: Array<MenuGroup<Colors|ReadAnythingWebUiOwner>> =
+      this.computeGroups_();
 
   override willUpdate(changedProperties: PropertyValues<this>) {
     super.willUpdate(changedProperties);
@@ -123,17 +119,17 @@ export class AppearanceMenuElement extends AppearanceMenuElementBase implements
 
   // The theme options are not shown in high contrast mode because reading mode
   // doesn't override system forced colors.
-  private computeGroups_(): Array<MenuGroup<number>> {
-    const viewGroup: MenuGroup<number> = {
+  private computeGroups_(): Array<MenuGroup<Colors|ReadAnythingWebUiOwner>> {
+    const viewGroup: MenuGroup<ReadAnythingWebUiOwner> = {
       header: {
         title: loadTimeData.getString('viewLabel'),
         separator: false,
       },
       items: this.viewOptions_,
       eventName: ToolbarEvent.PRESENTATION_CHANGE,
-      selectedValue: this.presentationState,
+      selectedValue: this.presentationState ?? undefined,
     };
-    const themeGroup: MenuGroup<number> = {
+    const themeGroup: MenuGroup<Colors> = {
       header: {
         title: loadTimeData.getString('themeTitle'),
         separator: true,

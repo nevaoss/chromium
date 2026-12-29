@@ -146,6 +146,9 @@ inline constexpr char kGlicPinnedToTabstrip[] = "glic.pinned_to_tabstrip";
 inline constexpr char kGlicGeolocationEnabled[] = "glic.geolocation_enabled";
 // Boolean pref that enables or disables microphone access for Glic.
 inline constexpr char kGlicMicrophoneEnabled[] = "glic.microphone_enabled";
+// Boolean pref that enables or disables camera capture (e.g. the camera option
+// in the "+" menu) for Glic. Currently only enforced on Android.
+inline constexpr char kGlicCameraEnabled[] = "glic.camera_enabled";
 // Boolean pref that enables or disables tab context for Glic.
 inline constexpr char kGlicTabContextEnabled[] = "glic.tab_context_enabled";
 // Boolean pref that enables or disables tab context for Glic by default when a
@@ -173,6 +176,11 @@ inline constexpr char kGlicZoomLevel[] = "glic.zoom_level";
 // Time pref that records the last time a user dismissed the Glic window.
 inline constexpr char kGlicWindowLastDismissedTime[] =
     "glic.window.last_dimissed_time";
+
+// Time pref that records the last time GlicNetworkWarmer successfully warmed
+// the HTTP cache for this profile.
+inline constexpr char kGlicLastNetworkWarmupTime[] =
+    "glic.last_network_warmup_time";
 
 // Integer prefs for the top right corner of the previous window position.
 inline constexpr char kGlicPreviousPositionX[] = "glic.previous_bounds.x";
@@ -283,6 +291,20 @@ inline constexpr char kGlicWayfindingUsedSelfStartedOpen[] =
 inline constexpr char kGlicWayfindingCueCount[] = "glic.wayfinding.cue_count";
 inline constexpr char kGlicWayfindingLastCueTime[] =
     "glic.wayfinding.last_cue_time";
+
+#if BUILDFLAG(IS_ANDROID)
+// Boolean that records the outcome of the Glic toolbar button promo: false once
+// the promo has been shown, true once it was accepted (or the Glic toolbar
+// button was auto-pinned). Unset if the promo has not been evaluated yet.
+// Migrated from the Android SharedPreferences key "Chrome.Glic.PromoAccepted".
+inline constexpr char kGlicPromoAccepted[] = "glic.promo_accepted";
+
+// Boolean that is true if the user has enabled the Glic button in the bottom
+// bar. Migrated from the Android SharedPreferences key
+// "Chrome.BottomBar.GlicButtonEnabled".
+inline constexpr char kBottomBarGlicButtonEnabled[] =
+    "bottom_bar.glic_button_enabled";
+#endif  // BUILDFLAG(IS_ANDROID)
 
 #if BUILDFLAG(IS_MAC)
 inline constexpr char kGlicUseAltOSIcon[] = "glic.use_alt_os_icon";

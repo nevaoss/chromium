@@ -49,6 +49,7 @@ import org.robolectric.Shadows;
 import org.chromium.base.TriState;
 import org.chromium.base.UserDataHost;
 import org.chromium.base.supplier.ObservableSuppliers;
+import org.chromium.base.task.AsyncTask;
 import org.chromium.base.task.BackgroundOnlyAsyncTask;
 import org.chromium.base.task.SequencedTaskRunner;
 import org.chromium.base.task.TaskRunner;
@@ -2442,6 +2443,191 @@ public class TabPersistentStoreUnitTest {
         verify(mNormalTabCreator)
                 .createFrozenTab(
                         eq(prefetchedTabState), eq(42), eq(0), eq(TabLaunchType.FROM_RESTORE));
+        assertNull(mPersistentStore.getPrefetchTabStateActiveTabTaskForTesting());
+    }
+
+    @Test
+    @Feature("TabPersistentStore")
+    @EnableFeatures(ChromeFeatureList.ANDROID_TAB_PERSISTENT_STORE_ACTIVE_TAB_PREFS)
+    public void testRestoreTabs_unfinishedPrefetchTask_fallsBackToDirectRestoreAndCancels() {
+        AsyncTask<@Nullable TabState> prefetchTask =
+                setupActiveTabRestoreWithPrefetch(/* prefetchedTabId= */ 42);
+        assertEquals(AsyncTask.Status.RUNNING, prefetchTask.getStatus());
+
+        mPersistentStore.restoreTabs(/* setActiveTab= */ true);
+
+        verify(mNormalTabCreator)
+                .createFrozenTab(
+                        argThat(state -> REGULAR_TAB_STRING_1.equals(state.url.getSpec())),
+                        eq(42),
+                        eq(0),
+                        eq(TabLaunchType.FROM_RESTORE));
+        assertTrue(prefetchTask.isCancelled());
+        assertNull(mPersistentStore.getPrefetchTabStateActiveTabTaskForTesting());
+
+        RobolectricUtil.runAllBackgroundAndUi();
+    }
+
+    @Test
+    @Feature("TabPersistentStore")
+    @EnableFeatures(ChromeFeatureList.ANDROID_TAB_PERSISTENT_STORE_ACTIVE_TAB_PREFS)
+    public void testRestoreTabs_cancelledPrefetchTask_fallsBackWithoutException() {
+        AsyncTask<@Nullable TabState> prefetchTask =
+                setupActiveTabRestoreWithPrefetch(/* prefetchedTabId= */ 42);
+        prefetchTask.cancel(/* mayInterruptIfRunning= */ false);
+        RobolectricUtil.runAllBackgroundAndUi();
+        assertEquals(AsyncTask.Status.FINISHED, prefetchTask.getStatus());
+        assertTrue(prefetchTask.isCancelled());
+
+        mPersistentStore.restoreTabs(/* setActiveTab= */ true);
+
+        verify(mNormalTabCreator)
+                .createFrozenTab(
+                        argThat(state -> REGULAR_TAB_STRING_1.equals(state.url.getSpec())),
+                        eq(42),
+                        eq(0),
+                        eq(TabLaunchType.FROM_RESTORE));
+        assertNull(mPersistentStore.getPrefetchTabStateActiveTabTaskForTesting());
+    }
+
+    @Test
+    @Feature("TabPersistentStore")
+    @EnableFeatures(ChromeFeatureList.ANDROID_TAB_PERSISTENT_STORE_ACTIVE_TAB_PREFS)
+    public void testDestroy_cancelsAndClearsPrefetchActiveTabTask() {
+        ChromeSharedPreferences.getInstance()
+                .writeInt(ChromePreferenceKeys.TABMODEL_ACTIVE_TAB_ID, 42);
+        mPersistentStore = createAuthoritativeTabbedStore();
+
+        AsyncTask<@Nullable TabState> prefetchTask =
+                mPersistentStore.getPrefetchTabStateActiveTabTaskForTesting();
+        assertNotNull(prefetchTask);
+
+        mPersistentStore.destroy();
+
+        assertTrue(prefetchTask.isCancelled());
+        assertNull(mPersistentStore.getPrefetchTabStateActiveTabTaskForTesting());
+    }
+
+    @Test
+    @Feature("TabPersistentStore")
+    @EnableFeatures(ChromeFeatureList.ANDROID_TAB_PERSISTENT_STORE_ACTIVE_TAB_PREFS)
+    public void testLoadNextTabs_unconsumedPrefetchTask_cancelledAndClearedOnCompletion() {
+        AsyncTask<@Nullable TabState> prefetchTask =
+                setupActiveTabRestoreWithPrefetch(/* prefetchedTabId= */ 999);
+
+        mPersistentStore.restoreTabs(/* setActiveTab= */ true);
+
+        assertTrue(prefetchTask.isCancelled());
+        assertNull(mPersistentStore.getPrefetchTabStateActiveTabTaskForTesting());
+    }
+
+    @Test
+    @Feature("TabPersistentStore")
+    @EnableFeatures(ChromeFeatureList.ANDROID_TAB_PERSISTENT_STORE_ACTIVE_TAB_PREFS)
+    public void testLoadState_cancelsPrefetchTaskOnlyWhenActiveTabMissingFromMetadata()
+            throws Exception {
+        TabModelSelectorMetadata metadata =
+                new TabModelSelectorMetadata(
+                        new TabMetadataFileManager.TabModelMetadata(0),
+                        new TabMetadataFileManager.TabModelMetadata(TabModel.INVALID_TAB_INDEX));
+        metadata.normalModelMetadata.ids.add(42);
+        metadata.normalModelMetadata.urls.add(REGULAR_TAB_STRING_1);
+
+        File stateFile =
+                new File(
+                        mTemporaryFolder.getRoot(),
+                        TabMetadataFileManager.SAVED_METADATA_FILE_PREFIX + "state_files_yay");
+        TabMetadataFileManager.saveListToFile(stateFile, metadata);
+
+        // When the prefetched active tab ID is present in metadata, loadState() retains the task.
+        ChromeSharedPreferences.getInstance()
+                .writeInt(ChromePreferenceKeys.TABMODEL_ACTIVE_TAB_ID, 42);
+        mPersistentStore = createAuthoritativeTabbedStore();
+        AsyncTask<@Nullable TabState> retainedTask =
+                mPersistentStore.getPrefetchTabStateActiveTabTaskForTesting();
+        assertNotNull(retainedTask);
+        RobolectricUtil.runAllBackgroundAndUi();
+
+        mPersistentStore.loadState(
+                /* ignoreIncognitoFiles= */ false, /* ignoreRegularFiles= */ false);
+
+        assertFalse(retainedTask.isCancelled());
+        assertEquals(retainedTask, mPersistentStore.getPrefetchTabStateActiveTabTaskForTesting());
+        mPersistentStore.destroy();
+
+        // When the prefetched active tab ID is missing from metadata, loadState() cancels and
+        // clears the task immediately without waiting for restoreTabs().
+        ChromeSharedPreferences.getInstance()
+                .writeInt(ChromePreferenceKeys.TABMODEL_ACTIVE_TAB_ID, 999);
+        mPersistentStore = createAuthoritativeTabbedStore();
+        AsyncTask<@Nullable TabState> staleTask =
+                mPersistentStore.getPrefetchTabStateActiveTabTaskForTesting();
+        assertNotNull(staleTask);
+        RobolectricUtil.runAllBackgroundAndUi();
+
+        mPersistentStore.loadState(
+                /* ignoreIncognitoFiles= */ false, /* ignoreRegularFiles= */ false);
+
+        assertTrue(staleTask.isCancelled());
+        assertNull(mPersistentStore.getPrefetchTabStateActiveTabTaskForTesting());
+    }
+
+    private TabPersistentStoreImpl createAuthoritativeTabbedStore() {
+        return new TabPersistentStoreImpl(
+                TabOrchestratorType.TABBED,
+                mPersistencePolicy,
+                mTabModelSelector,
+                mTabCreatorManager,
+                mTabWindowManager,
+                mCipherFactory,
+                /* isAuthoritative= */ true,
+                /* recordLegacyTabCountMetrics= */ true);
+    }
+
+    private AsyncTask<@Nullable TabState> setupActiveTabRestoreWithPrefetch(
+            @TabId int prefetchedTabId) {
+        setupTabStateForActiveTabRestore(/* tabId= */ 42, REGULAR_TAB_STRING_1);
+        ChromeSharedPreferences.getInstance()
+                .writeInt(ChromePreferenceKeys.TABMODEL_ACTIVE_TAB_ID, prefetchedTabId);
+
+        mPersistentStore = createAuthoritativeTabbedStore();
+        mPersistentStore.initializeRestoreVars(
+                /* ignoreIncognitoFiles= */ false, /* ignoreRegularFiles= */ false);
+        mPersistentStore.addTabToRestoreForTesting(
+                new TabRestoreDetails(42, 0, TriState.FALSE, REGULAR_TAB_STRING_1, false));
+
+        AsyncTask<@Nullable TabState> prefetchTask =
+                mPersistentStore.getPrefetchTabStateActiveTabTaskForTesting();
+        assertNotNull(prefetchTask);
+        return prefetchTask;
+    }
+
+    private void setupTabStateForActiveTabRestore(@TabId int tabId, String url) {
+        TabState state = new TabState();
+        state.contentsState =
+                new WebContentsState(
+                        ByteBuffer.allocateDirect(4),
+                        WebContentsState.CONTENTS_STATE_CURRENT_VERSION);
+        state.url = new GURL(url);
+        TabStateFileManager.saveStateInternal(
+                TabStateFileManager.getTabStateFile(
+                        mTemporaryFolder.getRoot(),
+                        tabId,
+                        /* encrypted= */ false,
+                        /* isFlatbuffer= */ true),
+                state,
+                /* encrypted= */ false,
+                mCipherFactory);
+
+        Tab restoredTab = mock(Tab.class);
+        when(restoredTab.getId()).thenReturn(tabId);
+        when(restoredTab.getUrl()).thenReturn(new GURL(url));
+        when(mNormalTabCreator.createFrozenTab(
+                        any(TabState.class), eq(tabId), eq(0), eq(TabLaunchType.FROM_RESTORE)))
+                .thenReturn(restoredTab);
+        when(mTabModelSelector.getCurrentModel()).thenReturn(mNormalTabModel);
+        when(mNormalTabModel.getTabById(tabId)).thenReturn(restoredTab);
+        when(mNormalTabModel.indexOf(restoredTab)).thenReturn(0);
     }
 
     @Test
@@ -2728,32 +2914,91 @@ public class TabPersistentStoreUnitTest {
         setupFrozenDirtyTab(mTab, 11);
         setupFrozenDirtyTab(tab2, 12);
 
-        File stateDir = mTemporaryFolder.getRoot();
         File tab1File = mPersistentStore.getTabStateFileForTesting(11, /* encrypted= */ false);
-        CountDownLatch enteredSave = new CountDownLatch(1);
-        CountDownLatch allowSaveFinish = new CountDownLatch(1);
+        runActionWhileBackgroundTaskBlockedInStateDir(
+                tab1File,
+                () -> mPersistentStore.addTabToSaveQueue(mTab),
+                () -> mPersistentStore.saveState());
+        assertFalse(mPersistentStore.isTabPendingSave(mTab));
+
+        // Queue tab2 so mSaveTabTask becomes task2, then idle only the UI looper so task1's
+        // cancelled completion callback runs before task2's background work executes.
+        mPersistentStore.addTabToSaveQueue(tab2);
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertTrue(mPersistentStore.isTabPendingSave(tab2));
+
+        RobolectricUtil.runAllBackgroundAndUi();
+        File tab2File = mPersistentStore.getTabStateFileForTesting(12, /* encrypted= */ false);
+        assertTrue(tab2File.exists());
+        assertFalse(mPersistentStore.isTabPendingSave(tab2));
+    }
+
+    @Test
+    @Feature("TabPersistentStore")
+    public void testDestroy_awaitsRunningSaveTabTask() throws Exception {
+        mPersistentStore = createArchivedPersistentStore();
+        RobolectricUtil.runAllBackgroundAndUi();
+
+        setupFrozenDirtyTab(mTab, 11);
+
+        File tab1File = mPersistentStore.getTabStateFileForTesting(11, /* encrypted= */ false);
+        runActionWhileBackgroundTaskBlockedInStateDir(
+                tab1File,
+                () -> mPersistentStore.addTabToSaveQueue(mTab),
+                () -> mPersistentStore.destroy());
+    }
+
+    @Test
+    @Feature("TabPersistentStore")
+    public void testDestroy_awaitsRunningMigrateTabTask() throws Exception {
+        mPersistentStore = createArchivedPersistentStore();
+        RobolectricUtil.runAllBackgroundAndUi();
+
+        setupFrozenDirtyTab(mTab, 11);
+
+        File migratedFile =
+                TabStateFileManager.getTabStateFile(
+                        mTemporaryFolder.getRoot(),
+                        11,
+                        /* encrypted= */ false,
+                        /* isFlatbuffer= */ true);
+        runActionWhileBackgroundTaskBlockedInStateDir(
+                migratedFile,
+                () -> {
+                    TabPersistentStoreImpl.MigrateTabTask task =
+                            mPersistentStore.new MigrateTabTask(mTab, /* numMigration= */ 1);
+                    mPersistentStore.setMigrateTabTaskForTesting(task);
+                    task.executeOnTaskRunner(mPersistentStore.getTaskRunnerForTesting());
+                },
+                () -> mPersistentStore.destroy());
+    }
+
+    private void runActionWhileBackgroundTaskBlockedInStateDir(
+            File expectedOutputFile, Runnable startTask, Runnable mainThreadAction)
+            throws Exception {
+        File stateDir = mTemporaryFolder.getRoot();
+        CountDownLatch enteredTask = new CountDownLatch(1);
+        CountDownLatch allowTaskFinish = new CountDownLatch(1);
         AtomicBoolean pausedOnce = new AtomicBoolean();
         when(mPersistencePolicy.getOrCreateStateDirectory())
                 .thenAnswer(
                         _ -> {
                             if (pausedOnce.compareAndSet(false, true)) {
-                                enteredSave.countDown();
-                                assertTrue(allowSaveFinish.await(5, TimeUnit.SECONDS));
+                                enteredTask.countDown();
+                                assertTrue(allowTaskFinish.await(5, TimeUnit.SECONDS));
                             }
                             return stateDir;
                         });
 
-        // Start task1.doInBackground() on a background thread and pause it mid-flight inside
-        // saveTabState().
-        mPersistentStore.addTabToSaveQueue(mTab);
+        startTask.run();
         Thread bgThread = new Thread(RobolectricUtil::runOneBackgroundTask);
         bgThread.start();
         AtomicBoolean sawMainBlockedBeforeWrite = new AtomicBoolean();
         try {
-            assertTrue(enteredSave.await(5, TimeUnit.SECONDS));
-            assertFalse(tab1File.exists());
+            assertTrue(enteredTask.await(5, TimeUnit.SECONDS));
+            assertFalse(expectedOutputFile.exists());
 
-            // Release task1 once the main thread blocks inside saveState() -> cancelOrWait().
+            // Release the background task once the main thread blocks inside cancelOrWait().
             Thread mainThread = Thread.currentThread();
             Thread releaser =
                     new Thread(
@@ -2768,7 +3013,7 @@ public class TabPersistentStoreUnitTest {
                                                                             .equals(
                                                                                     e
                                                                                             .getMethodName()))) {
-                                        sawMainBlockedBeforeWrite.set(!tab1File.exists());
+                                        sawMainBlockedBeforeWrite.set(!expectedOutputFile.exists());
                                         break;
                                     }
                                     try {
@@ -2778,32 +3023,20 @@ public class TabPersistentStoreUnitTest {
                                         break;
                                     }
                                 }
-                                allowSaveFinish.countDown();
+                                allowTaskFinish.countDown();
                             });
             releaser.start();
 
-            mPersistentStore.saveState();
+            mainThreadAction.run();
             releaser.join(5000);
             assertFalse(releaser.isAlive());
         } finally {
-            allowSaveFinish.countDown();
+            allowTaskFinish.countDown();
             bgThread.join(5000);
             assertFalse(bgThread.isAlive());
         }
         assertTrue(sawMainBlockedBeforeWrite.get());
-        assertTrue(tab1File.exists());
-        assertFalse(mPersistentStore.isTabPendingSave(mTab));
-
-        // Queue tab2 so mSaveTabTask becomes task2, then idle only the UI looper so task1's
-        // cancelled completion callback runs before task2's background work executes.
-        mPersistentStore.addTabToSaveQueue(tab2);
-        Shadows.shadowOf(Looper.getMainLooper()).idle();
-        assertTrue(mPersistentStore.isTabPendingSave(tab2));
-
-        RobolectricUtil.runAllBackgroundAndUi();
-        File tab2File = mPersistentStore.getTabStateFileForTesting(12, /* encrypted= */ false);
-        assertTrue(tab2File.exists());
-        assertFalse(mPersistentStore.isTabPendingSave(tab2));
+        assertTrue(expectedOutputFile.exists());
     }
 
     private TabPersistentStoreImpl createArchivedPersistentStore() {

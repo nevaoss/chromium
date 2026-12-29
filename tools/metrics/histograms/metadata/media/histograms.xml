@@ -491,6 +491,33 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
+<histogram name="Cast.Receiver.BindingsConnectDelay" units="ms"
+    expires_after="2027-06-01">
+  <owner>sandv@google.com</owner>
+  <owner>openscreen-eng@google.com</owner>
+  <summary>
+    Records the elapsed time between primary main-frame navigation commit and
+    posting the bindings control MessagePort in BindingsMessagePortConnector.
+    Recorded once per connected document when the control port is posted,
+    including (~0ms) when ConnectBindingsAfterDocumentLoad is disabled.
+  </summary>
+</histogram>
+
+<histogram name="Cast.Receiver.BindingsConnectTrigger"
+    enum="CastReceiverBindingsConnectTrigger" expires_after="2027-06-01">
+  <owner>sandv@google.com</owner>
+  <owner>openscreen-eng@google.com</owner>
+  <summary>
+    Records which lifecycle event triggered posting the bindings control
+    MessagePort in BindingsMessagePortConnector (feature disabled, already
+    loaded, document onload completed, DidFinishLoad, aborted load, failed load,
+    or safety timeout). Recorded once per connected document when the control
+    port is posted; if multiple terminal load signals arrive while a newer
+    primary main-frame navigation is in flight, only the first signal is latched
+    and recorded.
+  </summary>
+</histogram>
+
 <histogram name="Cast.Sender.RemotePlayback.InitiationLocation"
     enum="RemotePlaybackInitiationLocation" expires_after="2027-08-01">
   <owner>jophba@chromium.org</owner>
@@ -1151,7 +1178,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Media.Audio.Android.AAudioFramesPerBurstChanged.{Direction}{AudioLatencyTag}"
-    enum="Boolean" expires_after="2027-04-04">
+    enum="Boolean" expires_after="2027-06-06">
   <owner>tguilbert@chromium.org</owner>
   <owner>media-dev-uma@chromium.org</owner>
   <summary>
@@ -1363,7 +1390,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.Audio.Autoplay" enum="AutoplaySource"
-    expires_after="2027-04-07">
+    expires_after="2027-06-06">
   <owner>evliu@google.com</owner>
   <owner>dalecurtis@chromium.org</owner>
   <owner>media-dev-uma@chromium.org</owner>
@@ -2070,7 +2097,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.Audio.InputStartupSuccessMac{MacAudioInputVariants}"
-    enum="BooleanSuccess" expires_after="2027-04-04">
+    enum="BooleanSuccess" expires_after="2027-06-06">
   <owner>henrika@chromium.org</owner>
   <owner>webrtc-audio-uma@google.com</owner>
   <summary>
@@ -2295,7 +2322,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.Audio.MakeAudioOutputStreamStatus"
-    enum="MakeAudioStreamStatus" expires_after="2027-03-07">
+    enum="MakeAudioStreamStatus" expires_after="2027-06-06">
   <owner>yuhsuan@chromium.org</owner>
   <owner>media-dev-uma@chromium.org</owner>
   <owner>webrtc-audio-uma@google.com</owner>
@@ -2649,7 +2676,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.Audio.Render.OutputDeviceAuthorizationTimedOut"
-    enum="BooleanTimedOut" expires_after="2027-04-04">
+    enum="BooleanTimedOut" expires_after="2027-06-06">
   <owner>guidou@chromium.org</owner>
   <owner>olka@chromium.org</owner>
   <owner>webrtc-audio-uma@google.com</owner>
@@ -3009,7 +3036,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.AudioCapturerAudioGlitches" enum="AudioGlitchResult"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>olka@chromium.org</owner>
   <owner>gustaf@chromium.org</owner>
   <owner>webrtc-audio-uma@google.com</owner>
@@ -3133,7 +3160,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.AudioInputController{MediaAudioInputControllerTime}"
-    units="ms" expires_after="2027-04-01">
+    units="ms" expires_after="2027-06-06">
   <owner>dalecurtis@chromium.org</owner>
   <owner>olka@chromium.org</owner>
   <owner>henrika@chromium.org</owner>
@@ -3152,7 +3179,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.AudioInputDevice.AudioServiceDelay" units="ms"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>fhernqvist@google.com</owner>
   <owner>olka@chromium.org</owner>
   <owner>webrtc-audio-uma@google.com</owner>
@@ -3177,7 +3204,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.AudioInputDevice.AudioServiceGlitchDuration{Duration}"
-    units="permille" expires_after="2027-04-04">
+    units="permille" expires_after="2027-06-06">
   <owner>fhernqvist@google.com</owner>
   <owner>olka@chromium.org</owner>
   <owner>webrtc-audio-uma@google.com</owner>
@@ -3191,7 +3218,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.AudioOutputController.CallbackError" enum="BooleanError"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>olka@chromium.org</owner>
   <owner>guidou@chromium.org</owner>
   <owner>webrtc-audio-uma@google.com</owner>
@@ -3299,7 +3326,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.AudioOutputDevice.AudioServiceDelay{LatencyTag}"
-    units="ms" expires_after="2027-04-04">
+    units="ms" expires_after="2027-06-06">
   <owner>fhernqvist@google.com</owner>
   <owner>olka@chromium.org</owner>
   <owner>dalecurtis@chromium.org</owner>
@@ -3332,7 +3359,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Media.AudioOutputDevice.AudioServiceGlitchDuration{Duration}{LatencyTag}"
-    units="permille" expires_after="2027-04-04">
+    units="permille" expires_after="2027-06-06">
   <owner>fhernqvist@google.com</owner>
   <owner>olka@chromium.org</owner>
   <owner>dalecurtis@chromium.org</owner>
@@ -3350,7 +3377,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram name="Media.AudioOutputResampler.OpenLowLatencyStream2"
     enum="AudioOutputResamplerLowLatencyOpenStreamResult"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>olka@chromium.org</owner>
   <owner>armax@chromium.org</owner>
   <owner>guidou@chromium.org</owner>
@@ -3378,7 +3405,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.AudioRendererAudioGlitches2{LatencyTag}"
-    enum="AudioGlitchResult" expires_after="2027-04-04">
+    enum="AudioGlitchResult" expires_after="2027-06-06">
   <owner>dalecurtis@chromium.org</owner>
   <owner>olka@chromium.org</owner>
   <owner>tguilbert@chromium.org</owner>
@@ -5982,7 +6009,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.MeanTimeBetweenRebuffers{MediaRebufferingCategories}"
-    units="ms" expires_after="2027-04-04">
+    units="ms" expires_after="2027-06-06">
   <owner>dalecurtis@chromium.org</owner>
   <summary>
     The total watch time (see Media.WatchTime) of a given playback divided by
@@ -6657,7 +6684,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.MediaPlaybackWhileNotVisible.InterruptionType"
-    enum="MediaPlaybackInterruptionType" expires_after="2027-04-07">
+    enum="MediaPlaybackInterruptionType" expires_after="2027-06-06">
   <owner>dalecurtis@chromium.org</owner>
   <owner>gabrielbrito@microsoft.com</owner>
   <owner>media-dev-uma@chromium.org</owner>
@@ -8036,6 +8063,23 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
+<histogram
+    name="Media.ScreenCaptureKit.SCContentSharingPicker.StartCaptureResult"
+    enum="ScreenCaptureKitStartCaptureResult" expires_after="2027-12-01">
+  <owner>tovep@chromium.org</owner>
+  <owner>kron@chromium.org</owner>
+  <owner>webrtc-video@google.com</owner>
+  <summary>
+    Records the completion result of SCStream startCaptureWithCompletionHandler:
+    in ScreenCaptureKitDeviceMac for macOS native picker
+    (SCContentSharingPicker) sessions. Emitted once per
+    startCaptureWithCompletionHandler: callback with 0 on success, the
+    SCStreamErrorCode (e.g., -3803 for SCStreamErrorMissingEntitlements) when
+    the error is in SCStreamErrorDomain, or 1 when an error from another domain
+    is returned.
+  </summary>
+</histogram>
+
 <histogram name="Media.ScreenCaptureKit.SCContentSharingPicker.StopAudioEvent"
     enum="SCContentSharingPickerStopAudioEvent" expires_after="2027-01-04">
   <owner>tovep@chromium.org</owner>
@@ -8101,7 +8145,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.Session.EnterPictureInPictureV2"
-    enum="MediaSessionEnterPictureInPictureType" expires_after="2027-04-04">
+    enum="MediaSessionEnterPictureInPictureType" expires_after="2027-06-06">
   <owner>steimel@chromium.org</owner>
   <owner>media-dev-uma@chromium.org</owner>
   <summary>
@@ -9516,7 +9560,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.WatchTime.AudioVideo.Muted.{Category}" units="ms"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>dalecurtis@chromium.org</owner>
   <owner>media-dev-uma@chromium.org</owner>
   <summary>
@@ -9560,7 +9604,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.WatchTime.{TrackType}.Background.{Category}" units="ms"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>dalecurtis@chromium.org</owner>
   <owner>media-dev-uma@chromium.org</owner>
   <summary>
@@ -9601,7 +9645,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.WatchTime.{TrackType}.Discarded.{Category}" units="ms"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>dalecurtis@chromium.org</owner>
   <owner>media-dev-uma@chromium.org</owner>
   <summary>
@@ -9630,7 +9674,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.WatchTime{MediaWatchTimeCategories}" units="ms"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>dalecurtis@chromium.org</owner>
   <owner>media-dev-uma@chromium.org</owner>
   <summary>

@@ -44,7 +44,7 @@ const base::FeatureParam<base::TimeDelta> kTranslationAPIServiceIdleTimeout{
     // model load, which is most of the time of `create()` on Android.
     base::Seconds(20)
 #else
-    base::TimeDelta()
+    base::Minutes(1)
 #endif  // BUILDFLAG(IS_ANDROID)
 };
 
@@ -109,16 +109,9 @@ const base::FeatureParam<size_t> kTranslationAPIMinPhysicalMemoryMB{
 };
 
 int GetTranslationAPIMaxInstalledLanguagePacks() {
-  int default_value = 0;
-#if BUILDFLAG(IS_ANDROID)
-  if (!base::android::device_info::is_desktop()) {
-    // Each unpacked language pack uses about 80 MiB on disk.
-    default_value = 3;
-  }
-#endif  // BUILDFLAG(IS_ANDROID)
   return base::GetFieldTrialParamByFeatureAsInt(
       blink::features::kTranslationAPI,
-      "TranslationAPIMaxInstalledLanguagePacks", default_value);
+      "TranslationAPIMaxInstalledLanguagePacks", 0);
 }
 
 BASE_FEATURE(kTranslationAPIBlockDownloadsOnMeteredNetwork,

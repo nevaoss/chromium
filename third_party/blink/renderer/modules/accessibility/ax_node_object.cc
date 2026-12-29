@@ -744,8 +744,30 @@ void AXNodeObject::AlterSliderOrSpinButtonValue(bool increase) {
     return;
 
   float value;
-  if (!ValueForRange(&value))
+  if (!ValueForRange(&value)) {
+    // An empty <input type=number> has no value to step from. Step from 0, as
+    // its arrow keys do, using the input's own step, step base, min and max.
+    if (!IsNativeSpinButton()) {
+      return;
+    }
+    auto& input = To<HTMLInputElement>(*GetNode());
+    if (input.IsDisabledOrReadOnly()) {
+      return;
+    }
+    const StepRange step_range = input.CreateStepRange(kAnyIsDefaultStep);
+    const Decimal start = Decimal(0);
+    const Decimal step = increase ? step_range.Step() : -step_range.Step();
+    const Decimal new_value = step_range.ClampValue(
+        step_range.AlignValueForStep(start, start + step));
+    OnNativeSetValueAction(new_value.ToString());
+    // Dispatching an event could result in changes to the document, like
+    // this AXObject becoming detached.
+    if (IsDetached()) {
+      return;
+    }
+    AXObjectCache().HandleValueChanged(GetNode());
     return;
+  }
 
   if (!RuntimeEnabledFeatures::
           SynthesizedKeyboardEventsForAccessibilityActionsEnabled()) {
@@ -3581,10 +3603,26 @@ AccessibilityExpanded AXNodeObject::IsExpanded() const {
   }
 
   // An author-provided aria-expanded value takes precedence over the implicit
-  // expanded state of popover, command, submenu, and interest invokers below.
+  // expanded state of interest, command, popover, and submenu invokers below.
   bool expanded = false;
   if (AriaBooleanAttribute(html_names::kAriaExpandedAttr, &expanded)) {
     return expanded ? kExpandedExpanded : kExpandedCollapsed;
+  }
+
+  // An interest invoker is expanded while its rich hint is open. This takes
+  // precedence over commandfor and popovertarget (combining them is an
+  // authoring error). As with popovertarget, this is not exposed when the
+  // invoker is inside the popover, nor on links, whose activation navigates
+  // rather than expanding anything. See
+  // https://open-ui.org/components/interest-invokers.explainer/#rich-hints-aka-hovercards-or-other
+  if (AXObject* rich_hint = GetRichHintTargetPopover()) {
+    if (!element->IsLink() && !IsLink()) {
+      auto* popover = To<HTMLElement>(rich_hint->GetElement());
+      if (!element->IsDescendantOrShadowDescendantOf(popover)) {
+        return popover->popoverOpen() ? kExpandedExpanded : kExpandedCollapsed;
+      }
+    }
+    return kExpandedUndefined;
   }
 
   // For commandFor triggers, aria-expanded may be set depending on the command
@@ -3619,22 +3657,6 @@ AccessibilityExpanded AXNodeObject::IsExpanded() const {
   if (auto* menuitem = DynamicTo<HTMLMenuItemElement>(element)) {
     if (HTMLMenuListElement* submenu = menuitem->GetInvokedSubmenu()) {
       return submenu->popoverOpen() ? kExpandedExpanded : kExpandedCollapsed;
-    }
-  }
-
-  // An interest invoker is expanded while its rich hint is open. As with
-  // popovertarget, this is not exposed when the invoker is inside the popover.
-  // It is also not exposed on popover invokers, even when inside their popover,
-  // since they only expose the state of the popover they invoke. Nor is it
-  // exposed on links, whose activation navigates rather than expanding
-  // anything. See
-  // https://open-ui.org/components/interest-invokers.explainer/#rich-hints-aka-hovercards-or-other
-  if (!IsPopoverInvoker() && !element->IsLink() && !IsLink()) {
-    if (AXObject* rich_hint = GetRichHintTargetPopover()) {
-      auto* popover = To<HTMLElement>(rich_hint->GetElement());
-      if (!element->IsDescendantOrShadowDescendantOf(popover)) {
-        return popover->popoverOpen() ? kExpandedExpanded : kExpandedCollapsed;
-      }
     }
   }
 
@@ -5105,7 +5127,9 @@ String AXNodeObject::GetValueForControl(AXObjectSet& visited) const {
     if (select_element->IsAppearanceBase()) {
       if (auto* button = select_element->SlottedButton()) {
         if (AXObject* button_object = AXObjectCache().Get(button)) {
-          return button_object->TextFromDescendants(visited, nullptr, false);
+          return button_object->TextFromDescendants(
+              visited, /*aria_label_or_description_root=*/nullptr,
+              /*recursive=*/false, /*name_root=*/nullptr);
         }
       }
     }
@@ -5183,7 +5207,9 @@ String AXNodeObject::GetValueForControl(AXObjectSet& visited) const {
 
   if (RoleValue() == ax::mojom::blink::Role::kComboBoxMenuButton) {
     // An ARIA combobox can get value from inner contents.
-    return TextFromDescendants(visited, nullptr, false);
+    return TextFromDescendants(visited,
+                               /*aria_label_or_description_root=*/nullptr,
+                               /*recursive=*/false, /*name_root=*/nullptr);
   }
 
   return String();
@@ -5536,7 +5562,8 @@ String AXNodeObject::TextAlternative(
     AXObjectSet& visited,
     ax::mojom::blink::NameFrom& name_from,
     AXRelatedObjectVector* related_objects,
-    NameSources* name_sources) const {
+    NameSources* name_sources,
+    const AXObject* name_root) const {
   // If nameSources is non-null, relatedObjects is used in filling it in, so it
   // must be non-null as well.
   DCHECK(!name_sources || related_objects);
@@ -5640,14 +5667,14 @@ String AXNodeObject::TextAlternative(
   // Step 2C from: http://www.w3.org/TR/accname-aam-1.1 -- aria-label.
   String text_alternative = AriaTextAlternative(
       recursive, aria_label_or_description_root, visited, name_from,
-      related_objects, name_sources, &found_text_alternative);
+      related_objects, name_sources, &found_text_alternative, name_root);
   if (found_text_alternative && !name_sources)
     return MaybeAppendFileDescriptionToName(text_alternative);
 
   // Step 2D from: http://www.w3.org/TR/accname-aam-1.1  -- native markup.
   text_alternative =
       NativeTextAlternative(visited, name_from, related_objects, name_sources,
-                            &found_text_alternative);
+                            &found_text_alternative, name_root);
   // An explicitly empty native text alternative can still be overridden if a
   // viable text alternative is found later in the search, so remember that it
   // was explicitly empty here but don't terminate the search yet unless we
@@ -5674,7 +5701,8 @@ String AXNodeObject::TextAlternative(
       text_alternative = String("\n");
     } else {
       text_alternative =
-          TextFromDescendants(visited, aria_label_or_description_root, false);
+          TextFromDescendants(visited, aria_label_or_description_root,
+                              /*recursive=*/false, name_root);
     }
 
     if (!text_alternative.empty()) {
@@ -5706,7 +5734,7 @@ String AXNodeObject::TextAlternative(
         (IsA<HTMLImageElement>(node) || IsA<HTMLAreaElement>(node)))) {
     String resulting_text = TextAlternativeFromTooltip(
         name_from, name_sources, &found_text_alternative, &text_alternative,
-        related_objects);
+        related_objects, name_root);
     if (!resulting_text.empty()) {
       if (name_sources) {
         text_alternative = resulting_text;
@@ -5849,7 +5877,8 @@ static bool ShouldInsertSpaceBetweenObjectsIfNeeded(
 String AXNodeObject::TextFromDescendants(
     AXObjectSet& visited,
     const AXObject* aria_label_or_description_root,
-    bool recursive) const {
+    bool recursive,
+    const AXObject* name_root) const {
   if (!CanHaveChildren()) {
     return recursive || !GetElement()
                ? String()
@@ -5860,8 +5889,12 @@ String AXNodeObject::TextFromDescendants(
   AXObject* previous = nullptr;
   ax::mojom::blink::NameFrom last_used_name_from =
       ax::mojom::blink::NameFrom::kNone;
-  AXObjectVector action_objects =
-      RelationVectorFromAria(html_names::kAriaActionsAttr);
+  AXObjectVector action_objects;
+  if (RuntimeEnabledFeatures::AriaActionsEnabled()) {
+    const AXObject* actions_root = name_root ? name_root : this;
+    action_objects =
+        actions_root->RelationVectorFromAria(html_names::kAriaActionsAttr);
+  }
 
   CHECK(!NeedsToUpdateCachedValues());
 
@@ -5898,11 +5931,12 @@ String AXNodeObject::TextFromDescendants(
         ax::mojom::blink::NameFrom::kNone;
     String result;
     if (child->IsPresentational()) {
-      result = child->TextFromDescendants(visited,
-                                          aria_label_or_description_root, true);
+      result =
+          child->TextFromDescendants(visited, aria_label_or_description_root,
+                                     /*recursive=*/true, name_root);
     } else {
       result = RecursiveTextAlternative(*child, aria_label_or_description_root,
-                                        visited, child_name_from);
+                                        visited, child_name_from, name_root);
     }
 
     if (!result.empty() && previous && accumulated_text.length() &&
@@ -7292,7 +7326,8 @@ String AXNodeObject::TextAlternativeFromTooltip(
     NameSources* name_sources,
     bool* found_text_alternative,
     String* text_alternative,
-    AXRelatedObjectVector* related_objects) const {
+    AXRelatedObjectVector* related_objects,
+    const AXObject* name_root) const {
   Element* element = GetElement();
   if (!element) {
     return String();
@@ -7352,8 +7387,8 @@ String AXNodeObject::TextAlternativeFromTooltip(
     return String();
   }
   AXObjectSet visited;
-  String popover_text =
-      RecursiveTextAlternative(*popover_ax_object, popover_ax_object, visited);
+  String popover_text = RecursiveTextAlternative(
+      *popover_ax_object, popover_ax_object, visited, name_root);
   // Do not use if redundant with inner text.
   if (popover_text.StripWhiteSpace() ==
       element->GetInnerTextWithoutUpdate().StripWhiteSpace()) {
@@ -7409,7 +7444,8 @@ String AXNodeObject::NativeTextAlternative(
     ax::mojom::blink::NameFrom& name_from,
     AXRelatedObjectVector* related_objects,
     NameSources* name_sources,
-    bool* found_text_alternative) const {
+    bool* found_text_alternative,
+    const AXObject* name_root) const {
   Node* node = GetNode();
   if (!node) {
     return String();
@@ -7438,7 +7474,8 @@ String AXNodeObject::NativeTextAlternative(
       if (AXObject* ax_invoker = AXObjectCache().Get(invoker)) {
         name_from = ax::mojom::blink::NameFrom::kRelatedElement;
         text_alternative = RecursiveTextAlternative(
-            *ax_invoker, /*aria_label_or_description_root=*/nullptr, visited);
+            *ax_invoker, /*aria_label_or_description_root=*/nullptr, visited,
+            name_root);
         if (!text_alternative.empty()) {
           if (related_objects) {
             local_related_objects.push_back(
@@ -7540,8 +7577,8 @@ String AXNodeObject::NativeTextAlternative(
         label_elements.push_back(label);
       }
 
-      text_alternative =
-          TextFromElements(false, visited, label_elements, related_objects);
+      text_alternative = TextFromElements(false, visited, label_elements,
+                                          related_objects, name_root);
       if (!text_alternative.IsNull()) {
         text_alternative = text_alternative.StripWhiteSpace(IsHTMLSpace<UChar>);
         *found_text_alternative = true;
@@ -7648,7 +7685,7 @@ String AXNodeObject::NativeTextAlternative(
     // title attr or popover
     String resulting_text = TextAlternativeFromTooltip(
         name_from, name_sources, found_text_alternative, &text_alternative,
-        related_objects);
+        related_objects, name_root);
     if (!resulting_text.empty()) {
       if (name_sources) {
         text_alternative = resulting_text;
@@ -7701,7 +7738,7 @@ String AXNodeObject::NativeTextAlternative(
     // title attr
     String resulting_text = TextAlternativeFromTooltip(
         name_from, name_sources, found_text_alternative, &text_alternative,
-        related_objects);
+        related_objects, name_root);
     if (!resulting_text.empty()) {
       if (name_sources) {
         text_alternative = resulting_text;
@@ -7795,8 +7832,8 @@ String AXNodeObject::NativeTextAlternative(
     AXObject* caption_ax_object =
         FirstUnhiddenTableCaption(*table_element, AXObjectCache());
     if (caption_ax_object) {
-      text_alternative =
-          RecursiveTextAlternative(*caption_ax_object, nullptr, visited);
+      text_alternative = RecursiveTextAlternative(*caption_ax_object, nullptr,
+                                                  visited, name_root);
       if (related_objects) {
         local_related_objects.push_back(
             MakeGarbageCollected<NameSourceRelatedObject>(caption_ax_object,
@@ -7913,8 +7950,8 @@ String AXNodeObject::NativeTextAlternative(
       AXObject* legend_ax_object = AXObjectCache().Get(legend);
       // Avoid an infinite loop
       if (legend_ax_object && !visited.Contains(legend_ax_object)) {
-        text_alternative =
-            RecursiveTextAlternative(*legend_ax_object, nullptr, visited);
+        text_alternative = RecursiveTextAlternative(*legend_ax_object, nullptr,
+                                                    visited, name_root);
 
         if (related_objects) {
           local_related_objects.push_back(
@@ -8164,7 +8201,7 @@ String AXNodeObject::Description(
     }
     AXObjectSet visited;
     description = TextFromElements(true, visited, *elements_from_attribute,
-                                   related_objects);
+                                   related_objects, /*name_root=*/nullptr);
 
     if (!description.IsNull()) {
       if (description_sources) {
@@ -8249,8 +8286,8 @@ String AXNodeObject::Description(
     }
     if (ruby_annotation_ax_object) {
       AXObjectSet visited;
-      description =
-          RecursiveTextAlternative(*ruby_annotation_ax_object, this, visited);
+      description = RecursiveTextAlternative(*ruby_annotation_ax_object, this,
+                                             visited, /*name_root=*/nullptr);
       if (related_objects) {
         related_objects->push_back(
             MakeGarbageCollected<NameSourceRelatedObject>(
@@ -8281,8 +8318,9 @@ String AXNodeObject::Description(
         FirstUnhiddenTableCaption(*table_element, AXObjectCache());
     if (caption_ax_object) {
       AXObjectSet visited;
-      description =
-          RecursiveTextAlternative(*caption_ax_object, nullptr, visited);
+      description = RecursiveTextAlternative(
+          *caption_ax_object, /*aria_label_or_description_root=*/nullptr,
+          visited, /*name_root=*/nullptr);
       if (related_objects) {
         related_objects->push_back(
             MakeGarbageCollected<NameSourceRelatedObject>(caption_ax_object,
@@ -8310,7 +8348,9 @@ String AXNodeObject::Description(
     }
 
     AXObjectSet visited;
-    description = TextFromDescendants(visited, nullptr, false);
+    description =
+        TextFromDescendants(visited, /*aria_label_or_description_root=*/nullptr,
+                            /*recursive=*/false, /*name_root=*/nullptr);
 
     if (!description.empty()) {
       if (description_sources) {
@@ -8359,8 +8399,9 @@ String AXNodeObject::Description(
       AXObject* interest_ax_object = AXObjectCache().Get(target);
       if (interest_ax_object && interest_ax_object->IsPlainContent()) {
         AXObjectSet visited;
-        String candidate = RecursiveTextAlternative(
-            *interest_ax_object, interest_ax_object, visited);
+        String candidate = RecursiveTextAlternative(*interest_ax_object,
+                                                    interest_ax_object, visited,
+                                                    /*name_root=*/nullptr);
         String simplified_candidate =
             candidate.SimplifyWhiteSpace(IsHTMLSpace<UChar>);
         if (!simplified_candidate.empty()) {
@@ -8409,7 +8450,8 @@ String AXNodeObject::Description(
         if (popover_ax_object && popover_ax_object->IsPlainContent()) {
           AXObjectSet visited;
           description = RecursiveTextAlternative(*popover_ax_object,
-                                                 popover_ax_object, visited);
+                                                 popover_ax_object, visited,
+                                                 /*name_root=*/nullptr);
           if (related_objects) {
             related_objects->push_back(
                 MakeGarbageCollected<NameSourceRelatedObject>(popover_ax_object,
@@ -8433,9 +8475,11 @@ String AXNodeObject::Description(
     description_from = ax::mojom::blink::DescriptionFrom::kProhibitedNameRepair;
     ax::mojom::blink::NameFrom orig_name_from_without_prohibited;
     HeapHashSet<Member<const AXObject>> visited;
+    // Recompute the name with the same root used by GetName().
     description = TextAlternative(false, nullptr, visited,
                                   orig_name_from_without_prohibited,
-                                  related_objects, nullptr);
+                                  related_objects, nullptr,
+                                  /*name_root=*/this);
     DCHECK(!description.empty());
     if (description_sources) {
       description_sources->push_back(DescriptionSource(found_description));

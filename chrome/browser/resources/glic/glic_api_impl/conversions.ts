@@ -29,6 +29,7 @@ import type {                                                      //
              AnnotatedPageData as AnnotatedPageDataMojo,           //
              CaptureRegionResult as CaptureRegionResultMojo,       //
              ConversationInfo as ConversationInfoMojo,             //
+             ConversationStatus as ConversationStatusMojo,         //
              CounterAbuseVerdict as CounterAbuseVerdictMojo,       //
              CreateTabOptions as CreateTabOptionsMojo,             //
              DataTransferActionsBlockedNotice as DataTransferActionsBlockedNoticeMojo, //
@@ -51,6 +52,8 @@ import type {                                                      //
              PinTabsOptions as PinTabsOptionsMojo,                           //
              Screenshot as ScreenshotMojo,                                   //
              ScreenshotCollectionOptions as ScreenshotCollectionOptionsMojo, //
+             ScriptToolRejection as ScriptToolRejectionMojo,                 //
+             ScriptToolRejectionDocument as ScriptToolRejectionDocumentMojo, //
              SendTabToSelfDevice as SendTabToSelfDeviceMojo,                 //
              SendTabToSelfRequest as SendTabToSelfRequestMojo,               //
              SkillsPayload as SkillsPayloadMojo,                             //
@@ -78,6 +81,7 @@ import type {                                                   //
              AnnotatedPageData,                                 //
              CaptureRegionResult,                               //
              ConversationInfo,                                  //
+             ConversationStatus,                                //
              CounterAbuseVerdict,                               //
              CreateTabOptions,                                  //
              DataTransferActionsBlockedNotice,                  //
@@ -102,6 +106,7 @@ import type {                                                   //
              PinTrigger,                                        //
              Screenshot,                                        //
              ScreenshotCollectionOptions,                       //
+             ScriptToolRejection,                               //
              SendTabToSelfDevice,                               //
              SendTabToSelfRequest,                              //
              SkillsPayload,                                     //
@@ -116,6 +121,7 @@ import type {                                                   //
 } from '../glic_api/glic_api.js';
 import {                           //
   ActuationLocality,               //
+  ConversationAttentionReason,     //
   DEFAULT_INNER_TEXT_BYTES_LIMIT,  //
   DEFAULT_PDF_SIZE_LIMIT,          //
   MicrophoneStatus,                //
@@ -899,6 +905,7 @@ export function driveFileSelectionToClient(selection: DriveFileSelectionMojo):
     mimeType: selection.mimeType,
     sizeBytes: numberToClient(selection.sizeBytes),
     resourceKey: optionalToClient(selection.resourceKey),
+    videoDurationSec: optionalToClient(selection.videoDurationSec),
   };
 }
 
@@ -942,4 +949,91 @@ export function actuationLocalityStateToClient(
     console.error('Invalid ActuationLocalityStateMojo');
   }
   return {locality: ActuationLocality.NOT_LOCAL};
+}
+
+const UNGUESSABLE_TOKEN_REGEX = /^[0-9A-F]{32}$/;
+const ZERO_UNGUESSABLE_TOKEN = '0'.repeat(32);
+const MAX_INT32 = 0x7fffffff;
+
+// Validates and normalizes an UnguessableToken hex string before Mojo
+// serialization. `UnguessableTokenConverter` throws on non-uppercase / invalid
+// tokens, and an all-zero token fails C++ StructTraits::Read and disconnects
+// the Mojo pipe.
+function normalizeUnguessableToken(token: unknown): string|null {
+  if (typeof token !== 'string' || token.length !== 32) {
+    return null;
+  }
+  const normalized = token.toUpperCase();
+  if (!UNGUESSABLE_TOKEN_REGEX.test(normalized) ||
+      normalized === ZERO_UNGUESSABLE_TOKEN) {
+    return null;
+  }
+  return normalized;
+}
+
+export function scriptToolRejectionsFromClient(
+    rejections: ScriptToolRejection[]): ScriptToolRejectionMojo[] {
+  const result: ScriptToolRejectionMojo[] = [];
+  for (const rejection of rejections) {
+    if (!rejection || typeof rejection !== 'object' ||
+        typeof rejection.reason !== 'number' ||
+        !Number.isInteger(rejection.reason) || rejection.reason < 0 ||
+        rejection.reason > MAX_INT32 || !Array.isArray(rejection.documents)) {
+      continue;
+    }
+    const documents: ScriptToolRejectionDocumentMojo[] = [];
+    for (const doc of rejection.documents) {
+      if (!doc || typeof doc !== 'object' || !Array.isArray(doc.toolNames)) {
+        continue;
+      }
+      const documentId = normalizeUnguessableToken(doc.documentId);
+      if (documentId === null) {
+        continue;
+      }
+      const toolNames = doc.toolNames.filter(
+          (name): name is string => typeof name === 'string');
+      if (toolNames.length === 0) {
+        continue;
+      }
+      documents.push({
+        tabId: typeof doc.tabId === 'string' ? idFromClient(doc.tabId) : null,
+        documentId,
+        toolNames,
+      });
+    }
+    if (documents.length === 0) {
+      continue;
+    }
+    result.push({
+      reason: enumFromClient(rejection.reason),
+      documents,
+    });
+  }
+  return result;
+}
+
+export function conversationStatusToMojo(status: ConversationStatus):
+    ConversationStatusMojo {
+  if (status.responding !== undefined) {
+    return {responding: {}};
+  }
+  if (status.needsAttention !== undefined) {
+    return {
+      needsAttention: {
+        reason: enumFromClient(
+            status.needsAttention.reason ??
+            ConversationAttentionReason.UNKNOWN),
+      },
+    };
+  }
+  if (status.responseReady !== undefined) {
+    return {responseReady: {}};
+  }
+  if (status.error !== undefined) {
+    return {error: {}};
+  }
+  if (status.idle === undefined) {
+    console.error('Invalid ConversationStatus', status);
+  }
+  return {idle: {}};
 }

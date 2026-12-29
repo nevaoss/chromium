@@ -9,8 +9,8 @@ import android.content.ComponentName;
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
 import org.chromium.chrome.browser.tab.Tab;
+import org.chromium.chrome.browser.tab.TabDestroyStatus;
 import org.chromium.content_public.browser.LoadUrlParams;
-import org.chromium.content_public.browser.WebContents;
 
 /** Interface for handling tab related async operations over multiple activities. */
 @NullMarked
@@ -23,9 +23,6 @@ public interface AsyncTabParams {
 
     /** Returns the request ID (tab ID) for this {@link AsyncTabParams}. */
     @Nullable Integer getRequestId();
-
-    /** Returns the {@link WebContents} associated with this {@link AsyncTabParams}. */
-    @Nullable WebContents getWebContents();
 
     /** Returns the {@link ComponentName} that should handle this Intent. */
     @Nullable ComponentName getComponentName();
@@ -54,15 +51,12 @@ public interface AsyncTabParams {
     /** Detaches the tab to reparent from its source {@link TabModelSelector}, if still pending. */
     void detachFromOriginalModel();
 
-    /** Destroy any internal fields if it is necessary. */
-    void destroy();
-
     /**
-     * Destroy any internal fields other than {@link #getLoadUrlParams()}, for callers that transfer
-     * ownership of {@link #getLoadUrlParams()} onward.
+     * Destroy any internal fields if it is necessary.
+     *
+     * @return How the tab to reparent, if any, was shut down. {@link TabDestroyStatus#NO_SHUTDOWN}
+     *     if there is no tab to reparent.
      */
-    default void destroyPreservingLoadUrlParams() {
-        assert getLoadUrlParams() == null;
-        destroy();
-    }
+    @TabDestroyStatus
+    int destroy();
 }

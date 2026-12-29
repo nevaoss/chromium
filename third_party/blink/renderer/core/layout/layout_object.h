@@ -495,6 +495,19 @@ class CORE_EXPORT LayoutObject : public GarbageCollected<LayoutObject>,
   // Return the nearest fragmentation context root, if any.
   LayoutBox* ContainingFragmentationContextRoot() const;
 
+  class InLayoutScope {
+    STACK_ALLOCATED();
+
+   public:
+    explicit InLayoutScope(LayoutObject* obj) : object_(obj) {
+      object_->SetBeingLaidOut(true);
+    }
+    ~InLayoutScope() { object_->SetBeingLaidOut(false); }
+
+   private:
+    LayoutObject* object_;
+  };
+
 #if DCHECK_IS_ON()
   void SetHasAXObject(bool flag) {
     NOT_DESTROYED();
@@ -3194,9 +3207,15 @@ class CORE_EXPORT LayoutObject : public GarbageCollected<LayoutObject>,
       layout_object_.needs_paint_property_update_ = true;
     }
 
+    // Same as LayoutObject::AddSubtreePaintPropertyUpdateReason(), but does not
+    // mark self or ancestors as needing a paint property update.
     void AddSubtreePaintPropertyUpdateReason(
         SubtreePaintPropertyUpdateReason reason) {
-      layout_object_.AddSubtreePaintPropertyUpdateReason(reason);
+      DCHECK(!layout_object_.GetDocument().InvalidationDisallowed());
+      DCHECK_LE(static_cast<unsigned>(reason),
+                1u << (kSubtreePaintPropertyUpdateReasonsBitfieldWidth - 1));
+      layout_object_.subtree_paint_property_update_reasons_ |=
+          static_cast<unsigned>(reason);
     }
 
     void UpdateInsideBlockingTouchEventHandler(bool inside) {
@@ -3365,6 +3384,19 @@ class CORE_EXPORT LayoutObject : public GarbageCollected<LayoutObject>,
     NOT_DESTROYED();
     auto* context = GetDisplayLockContext();
     return context && !context->ShouldPaintChildren();
+  }
+
+  void SetBeingLaidOut(bool b) {
+    NOT_DESTROYED();
+    if (RuntimeEnabledFeatures::ReentrantLayoutCheckEnabled()) {
+      CHECK_NE(being_laid_out_, b);
+    }
+    being_laid_out_ = b;
+  }
+
+  bool BeingLaidOut() const {
+    NOT_DESTROYED();
+    return being_laid_out_;
   }
 
   bool BeingDestroyed() const {
@@ -4014,6 +4046,9 @@ class CORE_EXPORT LayoutObject : public GarbageCollected<LayoutObject>,
   // Indicates whether this object has been added as a first line image
   // observer.
   unsigned registered_as_first_line_image_observer_ : 1 = false;
+
+  // True if currently inside BlockNode::Layout().
+  unsigned being_laid_out_ : 1 = false;
 
   // True before calling `WillBeDestroyed()`.
   unsigned being_destroyed_ : 1 = false;

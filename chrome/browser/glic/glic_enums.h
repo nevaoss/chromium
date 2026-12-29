@@ -49,6 +49,17 @@ enum class GlicHotkeyScopeChange {
 };
 // LINT.ThenChange(//tools/metrics/histograms/metadata/glic/enums.xml:GlicHotkeyScopeChange)
 
+// Records whether the user pressed the default or a custom hotkey.
+// These values are persisted to logs. Entries should not be renumbered and
+// numeric values should never be reused.
+// LINT.IfChange(HotkeyUsage)
+enum class HotkeyUsage {
+  kDefault = 0,
+  kCustom = 1,
+  kMaxValue = kCustom,
+};
+// LINT.ThenChange(//tools/metrics/histograms/metadata/glic/enums.xml:GlicHotkeyUsage)
+
 // Error types for when attempting to extract context from a tab.
 // LINT.IfChange(GlicGetContextFromTabError)
 enum class GlicGetContextFromTabError {
@@ -78,19 +89,6 @@ enum class GlicFilteringResult {
   kMaxValue = kBlockedNotInInclusionList,
 };
 // LINT.ThenChange(//tools/metrics/histograms/metadata/glic/enums.xml:GlicFilteringResult)
-
-// LINT.IfChange(GeminiNavigationCaptureResult)
-enum class GeminiNavigationCaptureResult {
-  kSuccess = 0,
-  kInvalidUrl = 1,
-  kNonHttpsScheme = 2,
-  kCIDTooLong = 3,
-  kTargetUrlTooLong = 4,
-  kNoTargetUrl = 5,
-  kTurnIdTooLong = 6,
-  kMaxValue = kTurnIdTooLong,
-};
-// LINT.ThenChange(//tools/metrics/histograms/metadata/glic/enums.xml:GeminiNavigationCaptureResult)
 
 // LINT.IfChange(CannotActReason)
 enum class CannotActReason {
@@ -277,7 +275,8 @@ enum class ClientLoadErrorReason {
   // kGuestLoadFailed before M158.
 
   // The guest navigation was cancelled because its origin is not an allowed
-  // guest origin, e.g. a redirect to a host that is not on the list.
+  // guest origin, e.g. a redirect to a host that is not on the list. Before
+  // M160, also covered the kGuestOriginBlocked* values below.
   kGuestOriginBlocked = 13,
 
   // The guest navigation committed a regular page, but on an origin that is
@@ -340,9 +339,28 @@ enum class ClientLoadErrorReason {
   // notice telling them about it is shown instead of the client.
   kProviderSwitchNotice = 27,
 
-  kMaxValue = kProviderSwitchNotice,
+  // More specific blocked guest navigation targets in NoWebview mode (see
+  // kGuestOriginBlocked), reported as kGuestOriginBlocked before M160 (and in
+  // legacy webview mode). kGuestOriginBlocked itself now only covers blocked
+  // HTTP(S) navigations to third-party origins.
+
+  // The blocked navigation targeted the configured guest origin itself, which
+  // the PrivilegedWebContents policy rejected (for example a non-HTTPS guest
+  // URL without --glic-dev), so the client can never load.
+  kGuestOriginBlockedGuestOrigin = 28,
+
+  // The blocked navigation targeted a non-HTTP(S) URL such as about:blank or a
+  // chrome:// page (for example "Go back" from a security interstitial).
+  kGuestOriginBlockedNonHttp = 29,
+
+  // The blocked navigation targeted a Google-associated domain that is not an
+  // allowed guest origin (for example a sign-in redirect hop or a help link
+  // followed from an inline login page).
+  kGuestOriginBlockedGoogleDomain = 30,
+
+  kMaxValue = kGuestOriginBlockedGoogleDomain,
 };
-// LINT.ThenChange(//tools/metrics/structured/sync/structured.xml,//chrome/browser/glic/host/glic_page_handler.cc:ToClientLoadErrorReason,//chrome/browser/glic/service/metrics/glic_structured_metrics_conversions.cc:ToStructuredClientLoadErrorReason,//chrome/browser/glic/service/glic_invoke_handler.cc:ClientLoadErrorReasonToDiagnosticString)
+// LINT.ThenChange(//tools/metrics/structured/sync/structured.xml,//chrome/browser/glic/service/metrics/glic_structured_metrics_conversions.cc:ToStructuredClientLoadErrorReason,//chrome/browser/glic/service/glic_invoke_handler.cc:ClientLoadErrorReasonToDiagnosticString)
 
 // Why a Glic instance was removed. Invocations still running on the instance
 // fail with the matching GlicInvokeError::kInstanceDestroyed* value.

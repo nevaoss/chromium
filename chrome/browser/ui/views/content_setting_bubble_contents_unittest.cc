@@ -4,6 +4,9 @@
 
 #include "chrome/browser/ui/views/content_setting_bubble_contents.h"
 
+#include <algorithm>
+#include <string_view>
+
 #include "base/strings/utf_string_conversions.h"
 #include "chrome/browser/ui/content_settings/content_setting_bubble_model.h"
 #include "chrome/test/base/testing_profile.h"
@@ -12,9 +15,16 @@
 #include "content/public/test/web_contents_tester.h"
 #include "ui/base/metadata/metadata_header_macros.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
+#include "ui/gfx/range/range.h"
 #include "ui/gfx/text_utils.h"
 #include "ui/views/bubble/bubble_dialog_delegate_view.h"
+#include "ui/views/bubble/bubble_frame_view.h"
+#include "ui/views/controls/button/checkbox.h"
+#include "ui/views/controls/button/md_text_button.h"
+#include "ui/views/controls/button/radio_button.h"
+#include "ui/views/controls/label.h"
 #include "ui/views/controls/link.h"
+#include "ui/views/test/button_test_api.h"
 #include "ui/views/view_utils.h"
 
 class ContentSettingBubbleContentsTest : public ChromeViewsTestBase {
@@ -94,14 +104,44 @@ class TestContentSettingUrlBubbleModel : public ContentSettingBubbleModel {
 };
 
 namespace {
-void FindLinks(views::View* view, std::vector<views::Link*>* links) {
-  if (views::IsViewClass<views::Link>(view)) {
-    links->push_back(static_cast<views::Link*>(view));
+
+template <typename T>
+void FindViewsOfType(views::View* view, std::vector<T*>* result) {
+  if (views::IsViewClass<T>(view)) {
+    result->push_back(static_cast<T*>(view));
   }
   for (views::View* child : view->children()) {
-    FindLinks(child, links);
+    FindViewsOfType(child, result);
   }
 }
+
+template <typename T>
+T* FindViewWithText(views::View* root, std::u16string_view text) {
+  std::vector<T*> views;
+  FindViewsOfType(root, &views);
+  auto it = std::ranges::find_if(
+      views, [text](T* view) { return view->GetText() == text; });
+  return it != views.end() ? *it : nullptr;
+}
+
+void ExpectSuffixWrappedAndRendered(views::Label* label,
+                                    std::u16string_view suffix) {
+  ASSERT_NE(nullptr, label);
+  SCOPED_TRACE(base::UTF16ToUTF8(label->GetText()));
+  EXPECT_TRUE(label->GetMultiLine());
+  EXPECT_TRUE(label->GetAllowCharacterBreak());
+  EXPECT_GT(label->width(), 0);
+  EXPECT_GE(label->height(), label->GetHeightForWidth(label->width()));
+  EXPECT_GT(label->GetRequiredLines(), 1u);
+
+  const size_t suffix_pos = label->GetText().find(suffix);
+  ASSERT_NE(std::u16string_view::npos, suffix_pos);
+  EXPECT_FALSE(label
+                   ->GetSubstringBounds(
+                       gfx::Range(suffix_pos, suffix_pos + suffix.size()))
+                   .empty());
+}
+
 }  // namespace
 
 TEST_F(ContentSettingBubbleContentsTest, BulletUrlLinkElision) {
@@ -127,7 +167,7 @@ TEST_F(ContentSettingBubbleContentsTest, BulletUrlLinkElision) {
   widget->Show();
 
   std::vector<views::Link*> links;
-  FindLinks(widget->GetContentsView(), &links);
+  FindViewsOfType(widget->GetContentsView(), &links);
   ASSERT_EQ(1u, links.size());
   views::Link* link = links[0];
 
@@ -250,4 +290,142 @@ TEST_F(ContentSettingBubbleContentsTest, WebContentsDestroyed) {
 
   // The widget should be closed.
   EXPECT_TRUE(widget->IsClosed());
+}
+
+namespace {
+
+class TestContentSettingManageCheckboxBubbleModel
+    : public ContentSettingBubbleModel {
+ public:
+  explicit TestContentSettingManageCheckboxBubbleModel(content::Page& page)
+      : ContentSettingBubbleModel(nullptr, page) {
+    set_manage_text(u"Always allow");
+    set_manage_text_style(ManageTextStyle::kCheckbox);
+    set_done_button_text(u"OK");
+  }
+
+  void OnManageCheckboxChecked(bool is_checked) override {
+    set_done_button_text(is_checked ? u"Reload" : u"OK");
+  }
+};
+
+}  // namespace
+
+TEST_F(ContentSettingBubbleContentsTest, ManageCheckboxUpdatesOkButtonLabel) {
+  content::RenderViewHostTestEnabler test_render_host_factories;
+
+  std::unique_ptr<views::Widget> parent_widget =
+      CreateTestWidget(views::Widget::InitParams::CLIENT_OWNS_WIDGET);
+  parent_widget->Show();
+
+  std::unique_ptr<content::WebContents> web_contents =
+      content::WebContentsTester::CreateTestWebContents(profile(), nullptr);
+
+  auto bubble_contents = std::make_unique<TestContentSettingBubbleContents>(
+      std::make_unique<TestContentSettingManageCheckboxBubbleModel>(
+          web_contents->GetPrimaryPage()),
+      web_contents.get(), parent_widget->GetNativeView());
+  TestContentSettingBubbleContents* bubble_contents_ptr = bubble_contents.get();
+
+  std::unique_ptr<views::Widget> widget(
+      views::BubbleDialogDelegateView::CreateBubble(
+          std::move(bubble_contents)));
+  widget->Show();
+
+  ASSERT_NE(nullptr, bubble_contents_ptr->GetOkButton());
+  EXPECT_EQ(u"OK", bubble_contents_ptr->GetOkButton()->GetText());
+
+  std::vector<views::Checkbox*> checkboxes;
+  FindViewsOfType(bubble_contents_ptr, &checkboxes);
+  ASSERT_EQ(1u, checkboxes.size());
+  EXPECT_FALSE(checkboxes[0]->GetChecked());
+
+  views::test::ButtonTestApi(checkboxes[0]).NotifyDefaultMouseClick();
+  EXPECT_TRUE(checkboxes[0]->GetChecked());
+  EXPECT_EQ(u"Reload", bubble_contents_ptr->GetOkButton()->GetText());
+
+  views::test::ButtonTestApi(checkboxes[0]).NotifyDefaultMouseClick();
+  EXPECT_FALSE(checkboxes[0]->GetChecked());
+  EXPECT_EQ(u"OK", bubble_contents_ptr->GetOkButton()->GetText());
+
+  widget->CloseNow();
+}
+
+class TestLongOriginBubbleModel : public ContentSettingBubbleModel {
+ public:
+  TestLongOriginBubbleModel(content::Page& page,
+                            const std::u16string& title,
+                            const std::u16string& subtitle,
+                            const std::u16string& message,
+                            const std::u16string& radio_label)
+      : ContentSettingBubbleModel(nullptr, page) {
+    set_title(title);
+    set_subtitle(subtitle);
+    set_message(message);
+    RadioGroup radio_group;
+    radio_group.radio_items = {radio_label, u"Continue blocking"};
+    radio_group.default_item = 1;
+    set_radio_group(radio_group);
+  }
+};
+
+TEST_F(ContentSettingBubbleContentsTest,
+       LongOriginWrapsWithoutSilentTruncation) {
+  content::RenderViewHostTestEnabler test_render_host_factories;
+
+  std::unique_ptr<views::Widget> parent_widget =
+      CreateTestWidget(views::Widget::InitParams::CLIENT_OWNS_WIDGET);
+  parent_widget->Show();
+
+  std::unique_ptr<content::WebContents> web_contents =
+      content::WebContentsTester::CreateTestWebContents(profile(), nullptr);
+
+  constexpr char16_t kHost[] =
+      u"accounts.google.com.signin.session.verification.critical.alert."
+      u"evil.example";
+  constexpr char16_t kSuffix[] = u"evil.example";
+  const std::u16string title =
+      std::u16string(u"Allow ") + kHost + u" to open all links?";
+  const std::u16string subtitle = std::u16string(u"https://") + kHost;
+  const std::u16string message =
+      std::u16string(u"Embedded content on https://") + kHost +
+      u" wants to access cookies.";
+  const std::u16string radio_label =
+      std::u16string(u"Always allow pop-ups and redirects from https://") +
+      kHost;
+
+  auto bubble_contents = std::make_unique<TestContentSettingBubbleContents>(
+      std::make_unique<TestLongOriginBubbleModel>(
+          web_contents->GetPrimaryPage(), title, subtitle, message,
+          radio_label),
+      web_contents.get(), parent_widget->GetNativeView());
+  TestContentSettingBubbleContents* bubble_contents_ptr = bubble_contents.get();
+
+  std::unique_ptr<views::Widget> widget(
+      views::BubbleDialogDelegateView::CreateBubble(
+          std::move(bubble_contents)));
+  widget->Show();
+
+  views::RadioButton* radio = FindViewWithText<views::RadioButton>(
+      widget->GetContentsView(), radio_label);
+  ASSERT_NE(nullptr, radio);
+  EXPECT_TRUE(radio->GetMultiLine());
+  EXPECT_TRUE(radio->GetAllowCharacterBreak());
+  ExpectSuffixWrappedAndRendered(
+      FindViewWithText<views::Label>(radio, radio_label), kSuffix);
+
+  views::BubbleFrameView* frame_view =
+      bubble_contents_ptr->GetBubbleFrameView();
+  ASSERT_NE(nullptr, frame_view);
+  EXPECT_TRUE(bubble_contents_ptr->GetSubtitleAllowCharacterBreak());
+  ExpectSuffixWrappedAndRendered(
+      FindViewWithText<views::Label>(frame_view, subtitle), kSuffix);
+
+  ExpectSuffixWrappedAndRendered(
+      FindViewWithText<views::Label>(widget->GetContentsView(), message),
+      kSuffix);
+
+  ExpectSuffixWrappedAndRendered(frame_view->default_title(), kSuffix);
+
+  widget->CloseNow();
 }

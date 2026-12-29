@@ -253,6 +253,15 @@ extern const char kActorToolsDisableInputDuringActuationParam[];
 // and tablet shortcut bar) should be suppressed during Actor actuation.
 bool ActorDisablesInputDuringActuation();
 
+// Feature parameter for `kActorTools` controlling whether enterprise users can
+// act on the web when the `GeminiActOnWebSettings` policy is unset.
+extern const char kActorToolsEnabledByDefaultForEnterpriseParam[];
+
+// Returns whether enterprise users can act on the web when the
+// `GeminiActOnWebSettings` policy is unset. Does not affect non-enterprise
+// users.
+bool IsActorEnabledByDefaultForEnterprise();
+
 // Feature flag controlling Actor origin gating.
 BASE_DECLARE_FEATURE(kActorOriginGating);
 
@@ -296,13 +305,13 @@ bool IsActorSuppressDialogsEnabled();
 inline constexpr char kActorSuppressDialogsPermissionsParam[] = "permissions";
 BASE_DECLARE_FEATURE_PARAM(bool, kActorSuppressDialogsPermissionsFeatureParam);
 
-// Feature flag for the backgrounded scene rendering mode of tabs controlled by
+// Feature flag for the sustained page mode of tabs controlled by
 // the actor.
-BASE_DECLARE_FEATURE(kActorBackgroundedSceneRenderingMode);
+BASE_DECLARE_FEATURE(kActorSustainedPageMode);
 
-// Returns whether the backgrounded scene rendering mode is enabled for the
+// Returns whether the sustained page mode is enabled for the
 // actor.
-bool IsActorBackgroundedSceneRenderingModeEnabled();
+bool IsActorSustainedPageModeEnabled();
 
 // Feature flag for Model based page classification experiment.
 BASE_DECLARE_FEATURE(kModelBasedPageClassification);
@@ -346,6 +355,10 @@ bool IsGeminiAureusForegroundQuotaRefreshEnabled();
 
 // Feature flag for enabling Gemini actor.
 BASE_DECLARE_FEATURE(kGeminiActor);
+
+// Returns true if the device's form factor supports Gemini actor (non-Duo
+// iPhone only).
+bool IsGeminiActorFormFactorSupported();
 
 // Returns true if Gemini actor is enabled (non-Duo iPhone only).
 bool IsGeminiActorEnabled();
@@ -498,23 +511,6 @@ BASE_DECLARE_FEATURE(kGeminiCoordinatorTeardownFix);
 
 // Returns true if the Gemini coordinator teardown crash fix is enabled.
 bool IsGeminiCoordinatorTeardownFixEnabled();
-
-// Feature flag to enable the Gemini FRE experiment.
-BASE_DECLARE_FEATURE(kGeminiFREExperiment);
-
-// Feature parameter for Gemini FRE experiment variations.
-extern const char kGeminiFREExperimentParam[];
-extern const char kGeminiFREExperimentParamVisualRich[];
-extern const char kGeminiFREExperimentParamLightweightConvenience[];
-
-// Returns true if the Gemini FRE experiment is enabled (any variation).
-bool IsGeminiFREExperimentEnabled();
-
-// Returns true if the Visual Rich variant is enabled.
-bool IsGeminiVisualRichFREEnabled();
-
-// Returns true if the Lightweight variant is enabled.
-bool IsGeminiLightweightFREEnabled();
 
 // Feature flag for Gemini Experimental Guided Onboarding.
 // Meant for experiments only.

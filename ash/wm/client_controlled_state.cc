@@ -268,6 +268,12 @@ void ClientControlledState::HandleBoundsEvents(WindowState* window_state,
 }
 
 void ClientControlledState::OnWindowDestroying(WindowState* window_state) {
+  if (state_type_ == WindowStateType::kTrustedPinned) {
+    state_type_ = WindowStateType::kNormal;
+    if (window_state->delegate()) {
+      window_state->delegate()->ToggleTrustedPinned(window_state);
+    }
+  }
   ResetDelegate();
 }
 
@@ -277,6 +283,12 @@ bool ClientControlledState::EnterNextState(WindowState* window_state,
   // been deleted.
   if (state_type_ == next_state_type || !delegate_)
     return false;
+  // Floating is disallowed while screen pinning is active, because
+  // `kShellWindowId_FloatContainer` stacks above the pinned window's container.
+  if (next_state_type == WindowStateType::kFloated &&
+      Shell::Get()->screen_pinning_controller()->IsPinned()) {
+    return false;
+  }
   WindowStateType previous_state_type = state_type_;
   state_type_ = next_state_type;
 
@@ -315,6 +327,12 @@ bool ClientControlledState::EnterNextState(WindowState* window_state,
     set_next_bounds_change_animation_type(
         WindowState::BoundsChangeAnimationType::kCrossFade);
     Shell::Get()->screen_pinning_controller()->SetPinnedWindow(window);
+  }
+  if (next_state_type == WindowStateType::kTrustedPinned ||
+      previous_state_type == WindowStateType::kTrustedPinned) {
+    if (window_state->delegate()) {
+      window_state->delegate()->ToggleTrustedPinned(window_state);
+    }
   }
   return true;
 }

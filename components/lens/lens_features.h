@@ -209,9 +209,9 @@ BASE_DECLARE_FEATURE(
 
 // Enables temporarily marking a hidden tab as visible to its renderer while
 // extracting its annotated page content. Hidden pages may be frozen by the
-// renderer scheduler (e.g. after being backgrounded for a while on Android), in
+// renderer scheduler (e.g. after being backgrounded on Android or Desktop), in
 // which case extraction would otherwise stall until it times out. Enabled by
-// default only on Android, where background page freezing is on by default.
+// default on all platforms.
 COMPONENT_EXPORT(LENS_FEATURES)
 BASE_DECLARE_FEATURE(kLensWakeHiddenTabForPageContentExtraction);
 
@@ -316,6 +316,25 @@ extern int GetLensDesktopImageUploadJpegQuality();
 // Lens upload dialog when `kLensDesktopImageUploadParams` is enabled.
 COMPONENT_EXPORT(LENS_FEATURES)
 extern int GetLensDesktopNtpImageUploadMaxArea();
+
+// Returns the finch configured max image area, in pixels, to use for Desktop
+// image uploads outside of the NTP Lens upload dialog when
+// `kLensDesktopImageUploadParams` is enabled. Images are only downscaled if
+// they exceed this area and one of the max width or max height.
+COMPONENT_EXPORT(LENS_FEATURES)
+extern int GetLensDesktopImageUploadMaxArea();
+
+// Returns the finch configured max image height, in pixels, to use for Desktop
+// image uploads outside of the NTP Lens upload dialog when
+// `kLensDesktopImageUploadParams` is enabled.
+COMPONENT_EXPORT(LENS_FEATURES)
+extern int GetLensDesktopImageUploadMaxHeight();
+
+// Returns the finch configured max image width, in pixels, to use for Desktop
+// image uploads outside of the NTP Lens upload dialog when
+// `kLensDesktopImageUploadParams` is enabled.
+COMPONENT_EXPORT(LENS_FEATURES)
+extern int GetLensDesktopImageUploadMaxWidth();
 
 // Returns the finch configured image compression quality for the full
 // screenshot being used for the lens overlay feature. This is different than

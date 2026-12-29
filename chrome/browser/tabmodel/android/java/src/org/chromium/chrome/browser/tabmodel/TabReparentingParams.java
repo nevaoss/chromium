@@ -9,8 +9,8 @@ import android.content.ComponentName;
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
 import org.chromium.chrome.browser.tab.Tab;
+import org.chromium.chrome.browser.tab.TabDestroyStatus;
 import org.chromium.content_public.browser.LoadUrlParams;
-import org.chromium.content_public.browser.WebContents;
 
 import java.lang.ref.WeakReference;
 
@@ -35,7 +35,7 @@ public class TabReparentingParams implements AsyncTabParams {
      * @param shouldReload Whether the tab should be reloaded once attached during activity
      *     recreation in {@code ChromeTabCreator#createFrozenTab()}. Typically {@code false} except
      *     when an in-progress load was interrupted for activity recreation: cross-activity
-     *     reparenting keeps existing {@link WebContents} state, unloaded/discarded background tabs
+     *     reparenting keeps existing {@code WebContents} state, unloaded/discarded background tabs
      *     stay deferred, and any active/foreground tab needing a reload restores naturally via
      *     {@code Tab#show} when selected.
      * @param finalizeCallback Run once reparenting has finished. Null if there is nothing to do.
@@ -69,11 +69,6 @@ public class TabReparentingParams implements AsyncTabParams {
 
     @Override
     public @Nullable Integer getRequestId() {
-        return null;
-    }
-
-    @Override
-    public @Nullable WebContents getWebContents() {
         return null;
     }
 
@@ -113,8 +108,8 @@ public class TabReparentingParams implements AsyncTabParams {
     }
 
     @Override
-    public void destroy() {
+    public @TabDestroyStatus int destroy() {
         detachFromOriginalModel();
-        if (mTabToReparent != null) mTabToReparent.destroy();
+        return mTabToReparent.destroy();
     }
 }

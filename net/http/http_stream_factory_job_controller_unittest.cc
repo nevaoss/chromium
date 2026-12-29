@@ -35,6 +35,7 @@
 #include "net/base/features.h"
 #include "net/base/host_port_pair.h"
 #include "net/base/net_errors.h"
+#include "net/base/port_util.h"
 #include "net/base/proxy_chain.h"
 #include "net/base/proxy_server.h"
 #include "net/base/proxy_string_util.h"
@@ -103,6 +104,7 @@
 #include "testing/gtest/include/gtest/gtest.h"
 #include "url/gurl.h"
 #include "url/scheme_host_port.h"
+#include "url/url_constants.h"
 
 #if BUILDFLAG(ENABLE_WEBSOCKETS)
 #include "net/websockets/websocket_handshake_stream_base.h"
@@ -127,11 +129,11 @@ const std::string_view kHttpTestUrls[] = {"http://www.example.com",
 
 // The default delay for main job defined in QuicSessionPool::
 // GetTimeDelayForWaitingJob().
-#if BUILDFLAG(IS_ANDROID)
-const int kDefaultDelayMilliSecsForWaitingJob = 400;
+#if !BUILDFLAG(IS_IOS)
+const int kDefaultDelayMilliSecsForWaitingJob = 350;
 #else
 const int kDefaultDelayMilliSecsForWaitingJob = 300;
-#endif  // BUILDFLAG(IS_ANDROID)
+#endif  // !BUILDFLAG(IS_IOS)
 
 // Phases in which errors will happen for HTTP, HTTPS and SOCKS5 tests.
 enum class TcpErrorPhase {
@@ -3429,7 +3431,13 @@ TEST_F(HttpStreamFactoryJobControllerTest,
   const char origin_host[] = "www.example.org";
   const uint16_t origin_port = 443;
   const char alternative_host[] = "mail.example.org";
-  const uint16_t alternative_port = 123;
+  const uint16_t alternative_port = 124;
+
+  // The alternative and main jobs' connection attempts both hang.
+  tcp_data_ = std::make_unique<SequencedSocketData>();
+  tcp_data_->set_connect_data(MockConnect(SYNCHRONOUS, ERR_IO_PENDING));
+  tcp_data2_ = std::make_unique<SequencedSocketData>();
+  tcp_data2_->set_connect_data(MockConnect(SYNCHRONOUS, ERR_IO_PENDING));
 
   HttpRequestInfo request_info;
   request_info.method = "GET";
@@ -4397,10 +4405,19 @@ TEST_F(HttpStreamFactoryJobControllerTest, InvalidPortForQuic) {
   // should post OnStreamFailedCall on the controller to resume the main job.
   Initialize(request_info);
 
+  // HttpServerProperties won't store alternative services with restricted
+  // ports, so store it while the port is explicitly allowed. The port may then
+  // become restricted again (e.g., via SetExplicitlyAllowedPorts()), without
+  // the stored alternative service being removed, so the Job must still reject
+  // it.
   url::SchemeHostPort server(request_info.url);
   AlternativeService alternative_service(NextProto::kProtoQUIC, server.host(),
                                          101);
-  SetAlternativeService(request_info, alternative_service);
+  {
+    ScopedPortException port_exception(101);
+    SetAlternativeService(request_info, alternative_service);
+  }
+  ASSERT_FALSE(IsPortAllowedForScheme(101, url::kHttpsScheme));
 
   request_ = job_controller_->Start(
       request_delegate_.get(), nullptr, net_log_with_source_,
@@ -4411,6 +4428,33 @@ TEST_F(HttpStreamFactoryJobControllerTest, InvalidPortForQuic) {
   // Wait until OnStreamFailedCallback is executed on the alternative job.
   EXPECT_CALL(*job_factory_.main_job(), Resume()).Times(1);
   base::RunLoop().RunUntilIdle();
+}
+
+// HttpServerProperties should not store an alternative service with a
+// restricted port, so no alternative job should be created, and the main job
+// should not wait.
+TEST_F(HttpStreamFactoryJobControllerTest, InvalidPortForQuicNotStored) {
+  tcp_data_ = std::make_unique<SequencedSocketData>();
+  tcp_data_->set_connect_data(MockConnect(SYNCHRONOUS, ERR_IO_PENDING));
+
+  HttpRequestInfo request_info;
+  request_info.method = "GET";
+  request_info.url = GURL("https://www.google.com");
+
+  Initialize(request_info);
+
+  url::SchemeHostPort server(request_info.url);
+  AlternativeService alternative_service(NextProto::kProtoQUIC, server.host(),
+                                         101);
+  SetAlternativeService(request_info, alternative_service);
+
+  request_ = job_controller_->Start(
+      request_delegate_.get(), nullptr, net_log_with_source_,
+      HttpStreamRequest::HTTP_STREAM, DEFAULT_PRIORITY);
+
+  EXPECT_FALSE(job_controller_->alternative_job());
+  ASSERT_TRUE(job_controller_->main_job());
+  EXPECT_FALSE(job_controller_->main_job()->is_waiting());
 }
 
 // Verifies that the main job is not resumed until after the alt job completes
@@ -8799,8 +8843,6 @@ TEST_F(HttpStreamFactoryJobControllerDnsHttpsAlpnTest,
   request_.reset();
   EXPECT_TRUE(IsAlternativeServiceBroken(request_info.url));
   EXPECT_TRUE(HttpStreamFactoryPeer::IsJobControllerDeleted(factory_));
-  histogram_tester.ExpectUniqueSample("Net.AlternateServiceForDnsAlpnH3Failed",
-                                      -ERR_QUIC_PROTOCOL_ERROR, 1);
 
   // Verify the brokenness is not cleared when the default network changes.
   session_->http_server_properties()->OnDefaultNetworkChanged();
@@ -8841,8 +8883,6 @@ TEST_F(HttpStreamFactoryJobControllerDnsHttpsAlpnTest,
   MakeQuicJobSucceed(0, /*expect_stream_ready=*/false);
 
   request_.reset();
-  histogram_tester.ExpectTotalCount("Net.AlternateServiceForDnsAlpnH3Failed",
-                                    0);
   EXPECT_TRUE(HttpStreamFactoryPeer::IsJobControllerDeleted(factory_));
   EXPECT_TRUE(IsAlternativeServiceBroken(request_info.url));
 

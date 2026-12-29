@@ -32,7 +32,6 @@ import org.mockito.junit.MockitoJUnit;
 import org.mockito.junit.MockitoRule;
 import org.robolectric.shadows.ShadowLooper;
 
-import org.chromium.base.Token;
 import org.chromium.base.supplier.ObservableSuppliers;
 import org.chromium.base.supplier.SettableNullableObservableSupplier;
 import org.chromium.base.test.BaseRobolectricTestRunner;
@@ -594,7 +593,7 @@ public class ModelTrackingOrchestratorUnitTest {
         verify(mRegularTabModel).addTabGroupObserver(mTabGroupObserverCaptor.capture());
         TabGroupObserver observer = mTabGroupObserverCaptor.getValue();
 
-        Token groupId = Token.createRandom();
+        TabGroupId groupId = TabGroupId.generateNew();
         observer.didChangeTabGroupColor(groupId, 0);
 
         verify(mRegularSynchronizer).saveStructureSnapshot(eq(false), any());
@@ -611,7 +610,7 @@ public class ModelTrackingOrchestratorUnitTest {
         TabGroupObserver observer = mTabGroupObserverCaptor.getValue();
 
         TabGroupId groupId = TabGroupId.generateNew();
-        observer.didChangeTabGroupCollapsed(groupId.getToken(), true, false);
+        observer.didChangeTabGroupCollapsed(groupId, true, false);
         observer.didChangeTabGroupTitle(groupId, "New Title");
 
         // Verifies saveStructureSnapshot is called for collapsing and title changes.

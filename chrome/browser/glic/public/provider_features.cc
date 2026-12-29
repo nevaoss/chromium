@@ -29,6 +29,11 @@ PopulateExperimentalTriggeringFeatureParams(const base::Feature& feature) {
   return params;
 }
 
+// Default-enabled platforms: all (killswitch; gated by
+// kGlicExperimentalTriggering).
+BASE_FEATURE(kGlicExperimentalTriggeringScreenshot,
+             base::FEATURE_ENABLED_BY_DEFAULT);
+
 BASE_FEATURE(kAutoOpenGlicForPdf, base::FEATURE_DISABLED_BY_DEFAULT);
 glic::GlicPdfAutoOpenFeatureParams PopulatePdfAutoOpenFeatureParams(
     const base::Feature& feature) {
@@ -170,4 +175,24 @@ BASE_FEATURE(kGlicLiveMode,
              base::FEATURE_ENABLED_BY_DEFAULT
 #endif
 );
+
+BASE_FEATURE(kGlicNetworkWarmup, base::FEATURE_DISABLED_BY_DEFAULT);
+glic::GlicNetworkWarmupFeatureParams PopulateNetworkWarmupFeatureParams(
+    const base::Feature& feature) {
+  if (!base::FeatureList::IsEnabled(feature)) {
+    return {};
+  }
+  glic::GlicNetworkWarmupFeatureParams params;
+  params.enabled = true;
+  params.interval = base::GetFieldTrialParamByFeatureAsTimeDelta(
+      feature, kGlicNetworkWarmupIntervalParam, params.interval);
+  params.startup_delay = base::GetFieldTrialParamByFeatureAsTimeDelta(
+      feature, kGlicNetworkWarmupStartupDelayParam, params.startup_delay);
+  params.allow_cellular = base::GetFieldTrialParamByFeatureAsBool(
+      feature, kGlicNetworkWarmupAllowCellularParam, params.allow_cellular);
+  params.use_performance_manager = base::GetFieldTrialParamByFeatureAsBool(
+      feature, kGlicNetworkWarmupUsePerformanceManagerParam,
+      params.use_performance_manager);
+  return params;
+}
 }  // namespace features

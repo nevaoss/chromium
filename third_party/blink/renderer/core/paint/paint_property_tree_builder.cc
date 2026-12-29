@@ -1811,8 +1811,11 @@ void FragmentPaintPropertyTreeBuilder::UpdateTransform() {
       &ObjectPaintProperties::ClearTransform);
 
   // Since we're doing a full update, clear list of objects waiting for a
-  // deferred update
-  object_.GetFrameView()->RemovePendingTransformUpdate(object_);
+  // deferred update.
+  if (NeedsPaintPropertyUpdate() &&
+      !PrePaintDisableSideEffectsScope::IsDisabled()) {
+    object_.GetFrameView()->RemovePendingTransformUpdate(object_);
+  }
 
   // properties_->Transform() is present if a CSS transform is present,
   // and is also present if transform-style: preserve-3d is set.
@@ -1961,8 +1964,9 @@ static bool NeedsEffectIgnoringClipPathAnd2DScale(
   if (!is_css_isolated_group && !object.IsSVG())
     return false;
 
-  if (object.IsSVG() && SVGLayoutSupport::IsIsolationRequired(&object))
+  if (object.IsSVG() && svg_layout_support::IsIsolationRequired(object)) {
     return true;
+  }
 
   if (is_css_isolated_group) {
     const auto* layer = To<LayoutBoxModelObject>(object).Layer();
@@ -2263,14 +2267,16 @@ void FragmentPaintPropertyTreeBuilder::UpdateUnboundedWrapperNodes(
 
 void FragmentPaintPropertyTreeBuilder::UpdateEffect() {
   DCHECK(properties_);
-  // Since we're doing a full update, clear list of objects waiting for a
-  // deferred update
-  object_.GetFrameView()->RemovePendingOpacityUpdate(object_);
   const ComputedStyle& style = object_.Style();
   const bool was_canvas_drawable =
       properties_->Effect() && properties_->Effect()->HasCanvasDrawableState();
 
   if (NeedsPaintPropertyUpdate()) {
+    // Since we're doing a full update, clear list of objects waiting for a
+    // deferred update.
+    if (!PrePaintDisableSideEffectsScope::IsDisabled()) {
+      object_.GetFrameView()->RemovePendingOpacityUpdate(object_);
+    }
     if (NeedsEffect()) {
       std::optional<gfx::RectF> mask_clip = CSSMaskPainter::MaskBoundingBox(
           object_, context_.current.paint_offset);
@@ -2654,22 +2660,21 @@ void FragmentPaintPropertyTreeBuilder::UpdateViewTransitionEffect() {
 }
 
 void FragmentPaintPropertyTreeBuilder::UpdateViewTransitionClip() {
-  if (NeedsPaintPropertyUpdate()) {
-    if (full_context_.direct_compositing_reasons.Has(
-            CompositingReason::kViewTransitionElement)) {
-      auto* transition =
-          ViewTransitionUtils::TransitionForParticipantOrScope(object_);
-      DCHECK(transition);
-
-      if (!transition->NeedsViewTransitionClipNode(object_)) {
-        return;
-      }
-
-      OnUpdateClip(transition->UpdateCaptureClip(object_, context_.current.clip,
-                                                 context_.current.transform));
-      context_.current.clip = transition->GetCaptureClip(object_);
-    }
+  if (!full_context_.direct_compositing_reasons.Has(
+          CompositingReason::kViewTransitionElement)) {
+    return;
   }
+  auto* transition =
+      ViewTransitionUtils::TransitionForParticipantOrScope(object_);
+  CHECK(transition);
+  if (!transition->NeedsViewTransitionClipNode(object_)) {
+    return;
+  }
+  if (NeedsPaintPropertyUpdate()) {
+    OnUpdateClip(transition->UpdateCaptureClip(object_, context_.current.clip,
+                                               context_.current.transform));
+  }
+  context_.current.clip = transition->GetCaptureClip(object_);
 }
 
 static bool IsLinkHighlighted(const LayoutObject& object) {
@@ -3043,8 +3048,9 @@ static bool NeedsOverflowClip(const LayoutObject& object) {
   }
 
   if (object.IsSVGViewportContainer() &&
-      SVGLayoutSupport::IsOverflowHidden(object))
+      svg_layout_support::IsOverflowHidden(object)) {
     return true;
+  }
 
   if (!object.IsBox())
     return false;
@@ -4778,6 +4784,10 @@ void PaintPropertyTreeBuilder::InitPaintProperties() {
            properties->Effect()->HasCanvasDrawableState()) ||
           (properties->Filter() && properties->Filter()->Filter() &&
            properties->Filter()->Filter()->OriginTainted()) ||
+          (properties->ViewTransitionEffect() &&
+           properties->ViewTransitionEffect()
+               ->SelfOrAncestorParticipatesInViewTransition()) ||
+          properties->ViewTransitionScopeRootEffect() ||
           reference_filter_nodes != kReferenceFilterNone) {
         context_.force_subtree_update_reasons |=
             PaintPropertyTreeBuilderContext::kSubtreeUpdateIsolationPiercing;

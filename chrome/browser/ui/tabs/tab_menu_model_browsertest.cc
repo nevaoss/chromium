@@ -57,7 +57,6 @@
 #include "components/optimization_guide/core/optimization_guide_features.h"
 #include "components/prefs/testing_pref_service.h"
 #include "components/send_tab_to_self/fake_send_tab_to_self_model.h"
-#include "components/send_tab_to_self/features.h"
 #include "components/send_tab_to_self/send_tab_to_self_model.h"
 #include "components/send_tab_to_self/stub_send_tab_to_self_sync_service.h"
 #include "components/signin/public/base/signin_buildflags.h"
@@ -238,6 +237,102 @@ IN_PROC_BROWSER_TEST_F(TabMenuModelBrowserTest,
 
   EXPECT_FALSE(tab_strip_model->GetTabGroupForTab(0).has_value());
   EXPECT_FALSE(tab_strip_model->GetTabGroupForTab(1).has_value());
+}
+
+// Moving a multi-tab selection whose TabHandle order differs from its tabstrip
+// order into another window's group should preserve tabstrip order without
+// hitting the sorted-index CHECK in GetTabsAtIndices().
+IN_PROC_BROWSER_TEST_F(TabMenuModelBrowserTest,
+                       AddReorderedSelectionToExistingGroupInOtherWindow) {
+  chrome::NewTab(browser(), NewTabTypes::kNoUserAction);
+  TabStripModel* const target_model = browser()->GetTabStripModel();
+  const tab_groups::TabGroupId target_group = target_model->AddToNewGroup({0});
+
+  BrowserWindowInterface* const source_browser = CreateBrowser(profile());
+  chrome::NewTab(source_browser, NewTabTypes::kNoUserAction);
+  chrome::NewTab(source_browser, NewTabTypes::kNoUserAction);
+  TabStripModel* const source_model = source_browser->GetTabStripModel();
+  ASSERT_EQ(source_model->count(), 3);
+
+  tabs::TabInterface* const tab_a = source_model->GetTabAtIndex(0);
+  tabs::TabInterface* const tab_b = source_model->GetTabAtIndex(1);
+  tabs::TabInterface* const tab_c = source_model->GetTabAtIndex(2);
+  ASSERT_LT(tab_a->GetHandle().raw_value(), tab_b->GetHandle().raw_value());
+
+  // Move `tab_a` to the end so tabstrip order is [B, C, A], while handle order
+  // remains A before B.
+  source_model->MoveWebContentsAt(0, 2, /*select_after_move=*/false);
+  source_model->ActivateTabAt(2);
+  source_model->SelectTabAt(0);
+  ASSERT_TRUE(source_model->IsTabSelected(0));
+  ASSERT_FALSE(source_model->IsTabSelected(1));
+  ASSERT_TRUE(source_model->IsTabSelected(2));
+
+  TabMenuModel menu(&delegate_, TabMenuModelDelegate::From(source_browser),
+                    source_model, 2);
+  const size_t submenu_index =
+      menu.GetIndexOfCommandId(TabStripModel::CommandAddToExistingGroup)
+          .value();
+  ui::MenuModel* const submenu = menu.GetSubmenuModelAt(submenu_index);
+  // "New group", a separator, then `target_group`.
+  ASSERT_EQ(submenu->GetItemCount(), 3u);
+  submenu->ActivatedAt(2);
+
+  EXPECT_EQ(source_model->count(), 1);
+  EXPECT_EQ(source_model->GetTabAtIndex(0), tab_c);
+  ASSERT_EQ(target_model->count(), 4);
+  EXPECT_EQ(target_model->GetIndexOfTab(tab_b), 1);
+  EXPECT_EQ(target_model->GetIndexOfTab(tab_a), 2);
+  EXPECT_EQ(tab_b->GetGroup(), std::make_optional(target_group));
+  EXPECT_EQ(tab_a->GetGroup(), std::make_optional(target_group));
+}
+
+// Adding an unselected tab that belongs to a split into another window's group
+// should move both tabs of the split into that group.
+IN_PROC_BROWSER_TEST_F(TabMenuModelBrowserTest,
+                       AddUnselectedSplitTabToExistingGroupInOtherWindow) {
+  chrome::NewTab(browser(), NewTabTypes::kNoUserAction);
+  TabStripModel* const target_model = browser()->GetTabStripModel();
+  const tab_groups::TabGroupId target_group = target_model->AddToNewGroup({0});
+
+  BrowserWindowInterface* const source_browser = CreateBrowser(profile());
+  chrome::NewTab(source_browser, NewTabTypes::kNoUserAction);
+  chrome::NewTab(source_browser, NewTabTypes::kNoUserAction);
+  TabStripModel* const source_model = source_browser->GetTabStripModel();
+  ASSERT_EQ(source_model->count(), 3);
+
+  source_model->ActivateTabAt(0);
+  const split_tabs::SplitTabId split_id = source_model->AddToNewSplit(
+      {1},
+      split_tabs::SplitTabVisualData(split_tabs::SplitTabLayout::kSideBySide),
+      split_tabs::SplitTabCreatedSource::kToolbarButton);
+  tabs::TabInterface* const split_tab_0 = source_model->GetTabAtIndex(0);
+  tabs::TabInterface* const split_tab_1 = source_model->GetTabAtIndex(1);
+  tabs::TabInterface* const remaining_tab = source_model->GetTabAtIndex(2);
+  ASSERT_EQ(split_tab_0->GetSplit(), std::make_optional(split_id));
+  ASSERT_EQ(split_tab_1->GetSplit(), std::make_optional(split_id));
+
+  // Activate the unsplit tab so neither split tab is selected.
+  source_model->ActivateTabAt(2);
+  ASSERT_FALSE(source_model->IsTabSelected(0));
+  ASSERT_FALSE(source_model->IsTabSelected(1));
+
+  TabMenuModel menu(&delegate_, TabMenuModelDelegate::From(source_browser),
+                    source_model, 0);
+  const size_t submenu_index =
+      menu.GetIndexOfCommandId(TabStripModel::CommandAddToExistingGroup)
+          .value();
+  ui::MenuModel* const submenu = menu.GetSubmenuModelAt(submenu_index);
+  ASSERT_EQ(submenu->GetItemCount(), 3u);
+  submenu->ActivatedAt(2);
+
+  EXPECT_EQ(source_model->count(), 1);
+  EXPECT_EQ(source_model->GetTabAtIndex(0), remaining_tab);
+  ASSERT_EQ(target_model->count(), 4);
+  EXPECT_EQ(split_tab_0->GetGroup(), std::make_optional(target_group));
+  EXPECT_EQ(split_tab_1->GetGroup(), std::make_optional(target_group));
+  EXPECT_EQ(split_tab_0->GetSplit(), std::make_optional(split_id));
+  EXPECT_EQ(split_tab_1->GetSplit(), std::make_optional(split_id));
 }
 
 class TabMenuModelFocusModeBrowserTest : public TabMenuModelBrowserTest {
@@ -1109,17 +1204,13 @@ IN_PROC_BROWSER_TEST_F(TabMenuModelSendTabToSelfBrowserTest,
   EXPECT_THAT(sent_urls, testing::UnorderedElementsAre(url2, url3));
 }
 
+#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 class TabMenuModelSendTabToSelfSigninPromosBrowserTest
     : public TabMenuModelSendTabToSelfBrowserTest {
  public:
   TabMenuModelSendTabToSelfSigninPromosBrowserTest() {
-    signin_promos_feature_list_.InitWithFeatures(
-        {send_tab_to_self::kSendTabToSelfSubmenuSigninPromos,
-#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
-         switches::kCrossDeviceSigninFromDesktopFollowup
-#endif
-        },
-        {});
+    signin_promos_feature_list_.InitAndEnableFeature(
+        switches::kCrossDeviceSigninFromDesktopFollowup);
   }
 
  private:
@@ -1181,7 +1272,6 @@ IN_PROC_BROWSER_TEST_F(TabMenuModelSendTabToSelfSigninPromosBrowserTest,
   EXPECT_EQ(menu.GetTypeAt(*index), ui::MenuModel::TYPE_SUBMENU);
 }
 
-#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 // Tests that for `kInformNoTargetDevice`, the tab context menu renders Send Tab
 // to Self as a submenu when `switches::kCrossDeviceSigninFromDesktopFollowup`
 // is enabled.
@@ -1200,4 +1290,4 @@ IN_PROC_BROWSER_TEST_F(TabMenuModelSendTabToSelfSigninPromosBrowserTest,
   ASSERT_TRUE(index.has_value());
   EXPECT_EQ(menu.GetTypeAt(*index), ui::MenuModel::TYPE_SUBMENU);
 }
-#endif
+#endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)

@@ -1001,13 +1001,13 @@ bool IsAssistantAimMinimizedStateEnabled() {
 }
 
 BASE_FEATURE(kIOSBackendPromoServiceIntegration,
-             base::FEATURE_DISABLED_BY_DEFAULT);
+             base::FEATURE_ENABLED_BY_DEFAULT);
 
 bool IsIOSBackendPromoServiceIntegrationEnabled() {
   return base::FeatureList::IsEnabled(kIOSBackendPromoServiceIntegration);
 }
 
-BASE_FEATURE(kIOSBackendPromoCustomUI, base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kIOSBackendPromoCustomUI, base::FEATURE_ENABLED_BY_DEFAULT);
 
 bool IsIOSBackendPromoCustomUIEnabled() {
   return base::FeatureList::IsEnabled(kIOSBackendPromoCustomUI);
@@ -1047,12 +1047,6 @@ BASE_FEATURE(kIOSPhishGuardPasteShortcutDetection,
 
 bool IsIOSPhishGuardPasteShortcutDetectionEnabled() {
   return base::FeatureList::IsEnabled(kIOSPhishGuardPasteShortcutDetection);
-}
-
-BASE_FEATURE(kSupportGoogleOneDeepLink, base::FEATURE_ENABLED_BY_DEFAULT);
-
-bool IsGoogleOneDeepLinkEnabled() {
-  return base::FeatureList::IsEnabled(kSupportGoogleOneDeepLink);
 }
 
 BASE_FEATURE(kEnableDiscoverBackgroundRefresh,
@@ -1160,6 +1154,12 @@ bool IsVoiceSearchEvolutionPhase1Enabled() {
   return base::FeatureList::IsEnabled(kVoiceSearchEvolutionPhase1);
 }
 
+BASE_FEATURE(kVoiceSearchRemoveTextToSpeech, base::FEATURE_ENABLED_BY_DEFAULT);
+
+bool IsVoiceSearchTextToSpeechRemoved() {
+  return base::FeatureList::IsEnabled(kVoiceSearchRemoveTextToSpeech);
+}
+
 BASE_FEATURE(kFiveButtonAppBarLayout, base::FEATURE_ENABLED_BY_DEFAULT);
 
 bool IsFiveButtonAppBarLayoutEnabled() {
@@ -1255,4 +1255,10 @@ BASE_FEATURE_PARAM(double,
 
 bool IsMagicStackSurfaceAwareRankingEnabled() {
   return base::FeatureList::IsEnabled(kMagicStackSurfaceAwareRanking);
+}
+
+BASE_FEATURE(kBackToOpener, base::FEATURE_DISABLED_BY_DEFAULT);
+
+bool IsBackToOpenerEnabled() {
+  return base::FeatureList::IsEnabled(kBackToOpener);
 }

@@ -21,6 +21,7 @@
 <translation id="1015318665228971643">Upravit název složky</translation>
 <translation id="1016566241875885511">Další informace (volitelné)</translation>
 <translation id="1016876401615857435">Pokud na tomto zařízení chcete používat své přístupové klíče, ověřte, že jste to vy</translation>
+<translation id="1017274157068243337">Pokud chcete dál používat aktuální Gemini, restartujte prohlížeč</translation>
 <translation id="1017280919048282932">&amp;Přidat do slovníku</translation>
 <translation id="1018656279737460067">Zrušeno</translation>
 <translation id="1020008977311763380">Nominální úroveň výkonu je: <ph name="CPU_TIER" /></translation>
@@ -212,6 +213,7 @@ Hesla můžete kdykoli zobrazit v nástroji <ph name="GOOGLE_PASSWORD_MANAGER" 
 <translation id="1203247227716551969">Ověřte svůj účet</translation>
 <translation id="1203942045716040624">Spolupracovník: <ph name="SCRIPT_URL" /></translation>
 <translation id="1206832039833782423">Váš bezpečnostní kód je na zadní straně karty</translation>
+<translation id="1207569719181453240">Použít doporučený</translation>
 <translation id="1208339823324516598">{GROUP_COUNT,plural, =1{Smazat skupinu}few{Smazat skupiny}many{Smazat skupiny}other{Smazat skupiny}}</translation>
 <translation id="1210376751550516429">Vyberte zařízení pro zvukový výstup</translation>
 <translation id="1211769675100312947">Zkratky vybíráte vy sami</translation>
@@ -374,7 +376,6 @@ Hesla můžete kdykoli zobrazit v nástroji <ph name="GOOGLE_PASSWORD_MANAGER" 
 <translation id="1407970155431887387">Kliknutím otevřete dialogové okno Upravit pro <ph name="SEARCH_ENGINE_NAME" /></translation>
 <translation id="1410197035576869800">Ikona aplikace</translation>
 <translation id="1410616244180625362">Povolit webu <ph name="HOST" /> přístup ke kameře i nadále</translation>
-<translation id="1410797069449661718">Přejít na první kartu</translation>
 <translation id="1411400282355634827">Resetovat všechna oprávnění zařízení Bluetooth?</translation>
 <translation id="1414315029670184034">Nepovolovat webům používat kameru</translation>
 <translation id="1415708812149920388">Byl odmítnut přístup ke čtení obsahu schránky</translation>
@@ -661,7 +662,6 @@ Hesla můžete kdykoli zobrazit v nástroji <ph name="GOOGLE_PASSWORD_MANAGER" 
 <translation id="1722460139690167654">Vaše <ph name="BEGIN_LINK" />zařízení <ph name="DEVICE_TYPE" /> je spravováno<ph name="END_LINK" /> doménou <ph name="ENROLLMENT_DOMAIN" /></translation>
 <translation id="1723824996674794290">Nové okno</translation>
 <translation id="1729533290416704613">Také řídí, která stránka se zobrazí, když budete vyhledávat v omniboxu.</translation>
-<translation id="1730989807608739928">Přejít na poslední kartu</translation>
 <translation id="1731520826054843792">Šablona certifikátu Microsoft</translation>
 <translation id="1731911755844941020">Zasílání požadavku</translation>
 <translation id="1732380773380808394">Získáte také hesla a další informace ze svého účtu Google.</translation>
@@ -723,6 +723,7 @@ Hesla můžete kdykoli zobrazit v nástroji <ph name="GOOGLE_PASSWORD_MANAGER" 
 <translation id="1798726622311813209">Kreditní a debetní karty</translation>
 <translation id="1802687198411089702">Stránka nereaguje. Můžete počkat nebo ji zavřít.</translation>
 <translation id="1803287124763873748">Přihlásit se na telefonu?</translation>
+<translation id="1803357771926359311">Může to mít vliv na vaši historii chatu nebo nastavení.</translation>
 <translation id="1803531841600994172">Cílový jazyk překladu</translation>
 <translation id="1803703903842028149">Kreditní a debetní karty a kódy IBAN</translation>
 <translation id="180441032496361123">Kliknutím aktivujete vyhledávač <ph name="SEARCH_ENGINE_NAME" /></translation>
@@ -781,7 +782,9 @@ Hesla můžete kdykoli zobrazit v nástroji <ph name="GOOGLE_PASSWORD_MANAGER" 
 <translation id="1850508293116537636">Otočit &amp;ve směru hodinových ručiček</translation>
 <translation id="1851551847729706116">Sdílení webu <ph name="TAB_NAME" /> s touto kartou</translation>
 <translation id="1854180393107901205">Zastavit odesílání</translation>
+<translation id="1854463785401910334">Vyhledat v otevřených kartách</translation>
 <translation id="1857044401921988155">Když kliknete na Uložit, tato skupina karet se stane složkou záložek a bude odstraněna z vašich skupin na všech zařízeních</translation>
+<translation id="1858652634014471688">Toto rozšíření má momentálně přístup k vašim datům na tomto webu, jen když kliknete na jeho ikonu</translation>
 <translation id="1859294693760125695">Už nemám zájem</translation>
 <translation id="1859339856433307593">Heslo pro tento účet už je do <ph name="BRAND" /> pro účet <ph name="USER_EMAIL" /> uloženo</translation>
 <translation id="1861262398884155592">Tato složka je prázdná</translation>
@@ -1005,6 +1008,7 @@ Hesla můžete kdykoli zobrazit v nástroji <ph name="GOOGLE_PASSWORD_MANAGER" 
 <translation id="2114326799768592691">Znovu načíst &amp;rámec</translation>
 <translation id="2115808389282428160">Nepovolovat webům přístup k dalším aplikacím a službám na tomto zařízení</translation>
 <translation id="2116619964159595185">Weby se k zařízením Bluetooth obvykle připojují kvůli funkcím, jako je nastavení nebo synchronizace nízkoenergetických lokátorů, zařízení ke sledování kondice a zdraví nebo chytrých žárovek</translation>
+<translation id="2117418736479959999">Kliknutím na ikonu rozšíření můžete spravovat svá rozšíření</translation>
 <translation id="2118594521750010466">Vyřešit</translation>
 <translation id="2119602978828978573">Podporované jazyky okamžitých titulků</translation>
 <translation id="2120639962942052471">Zablokované oprávnění: <ph name="PERMISSION" /></translation>
@@ -1024,6 +1028,7 @@ Hesla můžete kdykoli zobrazit v nástroji <ph name="GOOGLE_PASSWORD_MANAGER" 
 <translation id="2135420518376202233">Názvy zařízení Bluetooth</translation>
 <translation id="21354425047973905">Skrýt kódy PIN</translation>
 <translation id="2135787500304447609">&amp;Obnovit</translation>
+<translation id="2135817401849813046">Vytvořit profil?</translation>
 <translation id="2136476978468204130">Zadaná heslová fráze není správná</translation>
 <translation id="2137871148058020508">Nápověda ve službě: Překlady souborů PDF se zobrazují na bočním panelu režimu čtení</translation>
 <translation id="2142328300403846845">Otevřít odkaz jako:</translation>
@@ -1158,6 +1163,7 @@ Hesla můžete kdykoli zobrazit v nástroji <ph name="GOOGLE_PASSWORD_MANAGER" 
 <translation id="2271452184061378400">Tady jsou uloženy vaše skupiny karet</translation>
 <translation id="2271986192355138465">Přečtěte si, jak nainstalovat webové aplikace</translation>
 <translation id="2275352532065325930">Pozice Vyhledávání v kartách</translation>
+<translation id="2276192166848926921">Změnit účet?</translation>
 <translation id="227763434929139750">Nepovolovat webům používat senzory pohybu nebo světla</translation>
 <translation id="2278193750452754829">Rozšíření jsou na tomto webu povolena. Výběrem otevřete nabídku</translation>
 <translation id="2278562042389100163">Otevřít okno prohlížeče</translation>
@@ -1219,6 +1225,7 @@ Hesla můžete kdykoli zobrazit v nástroji <ph name="GOOGLE_PASSWORD_MANAGER" 
 <translation id="2343160676229467122">Rozšíření nejsou na webu <ph name="SITE_NAME" /> povolena</translation>
 <translation id="2343390523044483367">Národní park Rocky Mountains</translation>
 <translation id="234559068082989648">Staré verze aplikací pro Chrome se po prosinci 2022 neotevřou. Požádejte administrátora o aktualizaci na novou verzi, nebo tuto aplikaci odstraňte.</translation>
+<translation id="2346930159146218161">Na tomto počítači</translation>
 <translation id="2348729153658512593"><ph name="WINDOW_TITLE" /> – Odpovězte na žádost o oprávnění stisknutím kláves Ctrl + Vpřed</translation>
 <translation id="2349610121459545414">Tomuto webu přístup k poloze nadále povolit</translation>
 <translation id="2350133097354918058">Znovu načteno</translation>
@@ -1353,6 +1360,7 @@ Hesla můžete kdykoli zobrazit v nástroji <ph name="GOOGLE_PASSWORD_MANAGER" 
 <translation id="2491587035099903063">ukázka hlasu pro jazyk <ph name="LANGUAGE" /></translation>
 <translation id="2492461744635776704">Probíhá příprava žádosti o podepsání certifikátu</translation>
 <translation id="2496180316473517155">Historie procházení</translation>
+<translation id="2496341582341465204">Můžete pokračovat v procházení a práci s asistentem Gemini, ale nebude připojený ke zdrojům vaší organizace. Odpovědi nebudou ukotvené v souborech a službách vaší organizace a historie chatů se nepřenese.</translation>
 <translation id="2496616243169085015">Fotografie</translation>
 <translation id="24977856422126200"><ph name="WINDOW_TITLE" /> – Po dobu trvání této konverzace sdílíte tuto kartu s Gemini.</translation>
 <translation id="2498539833203011245">Minimalizovat</translation>
@@ -1386,7 +1394,6 @@ Hesla můžete kdykoli zobrazit v nástroji <ph name="GOOGLE_PASSWORD_MANAGER" 
 <translation id="2523184218357549926">Odesílá do Googlu adresy URL stránek, které navštěvujete</translation>
 <translation id="252513908494776481">Zeptejte se na tuhle kartu</translation>
 <translation id="2525746158911982776">Aktualizace se nezdařila, protože v systému není dost úložného prostoru.</translation>
-<translation id="2525842906387880861">Na této stránce se vám už nebudou zobrazovat návrhy</translation>
 <translation id="2526346836766369775">Nová izolovaná &amp;karta</translation>
 <translation id="2526590354069164005">Plocha</translation>
 <translation id="2526619973349913024">Zkontrolovat aktualizace</translation>
@@ -1695,6 +1702,7 @@ Hesla můžete kdykoli zobrazit v nástroji <ph name="GOOGLE_PASSWORD_MANAGER" 
 <translation id="2871029453856004998">Tato aplikace může být potenciálně nebezpečná a Google ji zablokoval</translation>
 <translation id="2871733351037274014">Předběžně načítat stránky</translation>
 <translation id="2871813825302180988">Tento účet je v tomto zařízení již používán.</translation>
+<translation id="2872736500963950098">Vaše organizace aktualizovala zásady pro Gemini Enterprise v Chromu</translation>
 <translation id="2874939134665556319">Předchozí skladba</translation>
 <translation id="2875698561019555027">(Chybové stránky Chromu)</translation>
 <translation id="2876369937070532032">Když je ohrožena vaše bezpečnost, odesílá adresy URL některých navštívených stránek do Googlu</translation>
@@ -1743,6 +1751,7 @@ Hesla můžete kdykoli zobrazit v nástroji <ph name="GOOGLE_PASSWORD_MANAGER" 
 <translation id="2920346489891435227">Otevřít odkaz v pravém zobrazení</translation>
 <translation id="2920852127376356161">Zákaz zpracovávat protokoly</translation>
 <translation id="292371311537977079">Nastavení Chromu</translation>
+<translation id="2924766244879918241">Profil byl vytvořen</translation>
 <translation id="2926085873880284723">Obnovit výchozí zkratky</translation>
 <translation id="2926708162326352948">Motiv byl aktualizován na nahraný obrázek</translation>
 <translation id="2928030851119977280">Volba se uložila a při přihlášení do jiných služeb Google se použije.</translation>
@@ -1873,6 +1882,7 @@ Hesla můžete kdykoli zobrazit v nástroji <ph name="GOOGLE_PASSWORD_MANAGER" 
 <translation id="3048742847101793553">Vaše organizace tento soubor zablokovala, protože se ho nepodařilo zkontrolovat.</translation>
 <translation id="3048917188684939573">Protokoly aplikace a zařízení pro streamování obsahu</translation>
 <translation id="3049356453907822148">Přidat novou dovednost</translation>
+<translation id="3049518648433463756">Existující</translation>
 <translation id="3053273573829329829">Zapnout uživatelský PIN</translation>
 <translation id="3057938290530993634">Weby, které nejčastěji navštěvujete, si můžete klepnutím a podržením připnout, aby příště byly snadno k dispozici</translation>
 <translation id="3058498974290601450">Synchronizaci můžete kdykoliv zapnout v nastavení</translation>
@@ -1967,6 +1977,7 @@ Hesla můžete kdykoli zobrazit v nástroji <ph name="GOOGLE_PASSWORD_MANAGER" 
 <translation id="3159335509547415276">Další informace o blokovaných účtech</translation>
 <translation id="3159493096109238499">Bledě béžová</translation>
 <translation id="3163085718713826852">Zadejte heslo certifikátu</translation>
+<translation id="3163123168164085995">Je k dispozici Gemini Enterprise v Chromu</translation>
 <translation id="3163201441334626963">Neznámý produkt <ph name="PRODUCT_ID" /> od dodavatele <ph name="VENDOR_ID" /></translation>
 <translation id="3164329792803560526">Tato karta je sdílena s aplikací <ph name="APP_NAME" /></translation>
 <translation id="3164924738522238507">Domů, do práce a další</translation>
@@ -2003,7 +2014,6 @@ Hesla můžete kdykoli zobrazit v nástroji <ph name="GOOGLE_PASSWORD_MANAGER" 
 <translation id="3195773549050092642">Gemini na úkolu přestane pracovat</translation>
 <translation id="3199637719075529971">Tato karta je připojená k sériovému portu</translation>
 <translation id="3201237270673604992">Z až A</translation>
-<translation id="3201749168732432347">Nabídky a věrnostní karty</translation>
 <translation id="3202499879214571401">Pozastavit odesílání obrazovky do zařízení <ph name="DEVICE_NAME" /></translation>
 <translation id="3202578601642193415">Nejnovější</translation>
 <translation id="3207344462385471911">Zobrazují se vám navrhovaná vyhledávání a nákupní slevy, které by vás na základě vaší nedávné aktivity mohly zajímat.
@@ -2517,6 +2527,7 @@ Hesla můžete kdykoli zobrazit v nástroji <ph name="GOOGLE_PASSWORD_MANAGER" 
 <translation id="3721119614952978349">Vy a Google</translation>
 <translation id="3721178866505920080">Další informace o zapnutí rozšířeného předběžného načítání</translation>
 <translation id="3722624153992426516">Byl přijat pokyn <ph name="IMPORT_CERTIFICATE__INSTRUCTION_NAME" /></translation>
+<translation id="3722965255780629153">Účet byl změněn</translation>
 <translation id="3726334084188857295"><ph name="SITE_ETLD_PLUS_ONE" /> • <ph name="LAST_USED" /></translation>
 <translation id="3726965532284929944">QT</translation>
 <translation id="3727187387656390258">Prozkoumat vyskakovací kontextovou nabídku</translation>
@@ -2761,6 +2772,7 @@ Hesla můžete kdykoli zobrazit v nástroji <ph name="GOOGLE_PASSWORD_MANAGER" 
 <translation id="3950479158728806902">Automaticky vytvořit přístupový klíč pro rychlejší přihlášení</translation>
 <translation id="3950755269510650933">Spravujte informace, které může Gemini používat k personalizaci vašeho prostředí</translation>
 <translation id="3950820424414687140">Přihlaste se</translation>
+<translation id="3953908535048190971">Gemini Enterprise v Chromu není kvůli zásadám vaší organizace k dispozici. Můžete pokračovat v procházení a práci s asistentem Gemini, ale nebude připojený ke zdrojům vaší organizace. Odpovědi nebudou ukotvené v souborech a službách vaší organizace.</translation>
 <translation id="3954953195017194676">Nemáte žádné nedávno zaznamenané protokoly událostí WebRTC.</translation>
 <translation id="3955321697524543127">Nepovolovat webům připojení k zařízením USB</translation>
 <translation id="3957663711862465084">Nastavení USB</translation>
@@ -3078,6 +3090,7 @@ Hesla můžete kdykoli zobrazit v nástroji <ph name="GOOGLE_PASSWORD_MANAGER" 
 <translation id="4330963457501417204">Rozbalovat sbalené karty najetím myší</translation>
 <translation id="4334768748331667190"><ph name="MODULE_NAME" /> už neuvidíte</translation>
 <translation id="4335835283689002019">Bezpečné prohlížení je vypnuté</translation>
+<translation id="4336342431188283719">Použít doporučený</translation>
 <translation id="4336967529148557673">Tento úkol bude moct Chromium dokončit až poté, co se přihlásíte</translation>
 <translation id="433776600277609450">Přidat filtr</translation>
 <translation id="4339203724549370495">Odinstalovat aplikaci</translation>
@@ -3113,6 +3126,7 @@ Hesla můžete kdykoli zobrazit v nástroji <ph name="GOOGLE_PASSWORD_MANAGER" 
 <translation id="4370759810292068807">Tyto funkce využívají umělou inteligenci, jsou v rané fázi vývoje a nebudou vždy fungovat správně</translation>
 <translation id="4373973310429385827">Maják</translation>
 <translation id="4375035964737468845">Otevírání stažených souborů</translation>
+<translation id="4375713324844644827"><ph name="DEVICE" /></translation>
 <translation id="4376226992615520204">Poloha je vypnutá</translation>
 <translation id="4377363674125277448">Došlo k problému s certifikátem serveru.</translation>
 <translation id="4378154925671717803">Telefon</translation>
@@ -3247,6 +3261,7 @@ Hesla můžete kdykoli zobrazit v nástroji <ph name="GOOGLE_PASSWORD_MANAGER" 
 <translation id="4522570452068850558">Podrobnosti</translation>
 <translation id="4522600456902129422">I nadále tomuto webu přístup ke schránce povolovat</translation>
 <translation id="4523876148417776526">Seznamy webů ve formátu XML zatím nebyly načteny.</translation>
+<translation id="4525145875333990752">Gemini Enterprise v Chromu není k dispozici</translation>
 <translation id="4526051299161934899">Skupiny uložených karet byly skryty</translation>
 <translation id="4528216716764031072">Moderní (průhledné)</translation>
 <translation id="4529455689802245339">Okamžité titulky Chrome nemusí fungovat</translation>
@@ -3307,6 +3322,7 @@ Hesla můžete kdykoli zobrazit v nástroji <ph name="GOOGLE_PASSWORD_MANAGER" 
 <translation id="4593021220803146968">&amp;Přejít na adresu <ph name="URL" /></translation>
 <translation id="4593962599442730215">Změnit předvolby</translation>
 <translation id="4595560905247879544">Aplikace a rozšíření může upravit pouze správce (<ph name="CUSTODIAN_NAME" />).</translation>
+<translation id="4595827772758283031">Může to mít vliv na vaši historii chatu nebo nastavení</translation>
 <translation id="4598345735110653698">Spravovat přístupové klíče</translation>
 <translation id="4600978165652322776">Došlo k chybě sítě. Zkontrolujte připojení k internetu a nastavení sítě.</translation>
 <translation id="4601095002996233687">Hloubkové kontroly podezřelých souborů ke stažení.</translation>
@@ -3372,6 +3388,7 @@ Hesla můžete kdykoli zobrazit v nástroji <ph name="GOOGLE_PASSWORD_MANAGER" 
 <translation id="4666483368282673356">Spravovat historii Gemini</translation>
 <translation id="4667646546186544608">oddálit, zmenšit, menší, snížit, zmenšení, oddálení, přiblížení stránky</translation>
 <translation id="4668929960204016307">,</translation>
+<translation id="4670516938999126440">Pokud chcete pokračovat v procházení s verzí Gemini, která byla původně přidružena k vašemu účtu Google, je potřeba Chrome znovu spustit</translation>
 <translation id="4670909875730475086">Gratulujeme! Na zařízení byla úspěšně nainstalována aplikace <ph name="APP_NAME" /></translation>
 <translation id="4672759829555593783">Otevřít soubor <ph name="FILE_NAME" /></translation>
 <translation id="4673785607287397025">Došlo k potížím s připojením. Ujistěte se, že váš Chromecast a počítač jsou ve stejné síti, a zkuste to znovu.</translation>
@@ -3408,8 +3425,10 @@ Hesla můžete kdykoli zobrazit v nástroji <ph name="GOOGLE_PASSWORD_MANAGER" 
 <translation id="4699172675775169585">Obrázky a soubory v mezipaměti</translation>
 <translation id="4699357559218762027">(spuštěno automaticky)</translation>
 <translation id="4699473989647132421">Pobřeží</translation>
+<translation id="4700248816060146237">Vítá vás Gemini Enterprise v Chromu</translation>
 <translation id="4700734033170984447">Shrnout tuto stránku pomocí Gemini</translation>
 <translation id="4705082603944362042">{MIN_PIN_LENGTH,plural, =1{Zadejte nový PIN. PIN musí být dlouhý alespoň jeden znak a může obsahovat písmena, číslice a další znaky.}few{Zadejte nový PIN. PIN musí být dlouhý alespoň # znaky a může obsahovat písmena, číslice i jiné znaky.}many{Zadejte nový PIN. PIN musí být dlouhý alespoň # znaku a může obsahovat písmena, číslice i jiné znaky.}other{Zadejte nový PIN. PIN musí být dlouhý alespoň # znaků a může obsahovat písmena, číslice i jiné znaky.}}</translation>
+<translation id="4705416609012354006">Použijte účet <ph name="USER_EMAIL_ADDRESS" /> v okně nového profilu. Vaše aktuální karty zůstanou otevřené.</translation>
 <translation id="4707337002099455863">Vždy na všech webech</translation>
 <translation id="4708849949179781599">Ukončit <ph name="PRODUCT_NAME" /></translation>
 <translation id="4708892882822652439">Povolit také zvuk karty</translation>
@@ -3422,6 +3441,7 @@ Hesla můžete kdykoli zobrazit v nástroji <ph name="GOOGLE_PASSWORD_MANAGER" 
 <translation id="4715631922189108923">Upravit uživatelské jméno</translation>
 <translation id="47158868804223727">Kliknutím na název skupiny ji rozbalíte nebo sbalíte</translation>
 <translation id="471759229191973607">Změnit motiv</translation>
+<translation id="4721436080211542611">Vaše organizace aktualizovala zásady pro Gemini Enterprise v Chromu. Pokud chcete pokračovat, musíte prohlížeč znovu spustit.</translation>
 <translation id="4722332387043141878">Weby obvykle používají senzory pohybu a světla na zařízení kvůli funkcím, jako je virtuální realita nebo sledování fitness aktivit</translation>
 <translation id="4722676601353983425">{GROUP_COUNT,plural, =1{Smazat skupinu}few{Smazat skupiny}many{Smazat skupiny}other{Smazat skupiny}}</translation>
 <translation id="4722735765955348426">Heslo uživatele <ph name="USERNAME" /></translation>
@@ -3611,6 +3631,7 @@ Hesla můžete kdykoli zobrazit v nástroji <ph name="GOOGLE_PASSWORD_MANAGER" 
 <translation id="490375751687810070">Na výšku</translation>
 <translation id="4906679076183257864">Obnovit výchozí zobrazení</translation>
 <translation id="4907129260985716018">Zvolte, kdy toto rozšíření může číst a měnit data webů</translation>
+<translation id="4908893273698037926">Kliknutím na „Jen při kliknutí na rozšíření“ zobrazíte všechny možnosti oprávnění</translation>
 <translation id="4912643508233590958">Probuzení z nečinnosti</translation>
 <translation id="4913209098186576320">Tento soubor může být nebezpečný.<ph name="LINE_BREAK" />Tato kontrola trvá déle než obvykle…</translation>
 <translation id="4915961947098019832">Povolení zobrazovat obrázky</translation>
@@ -3742,6 +3763,7 @@ Hesla můžete kdykoli zobrazit v nástroji <ph name="GOOGLE_PASSWORD_MANAGER" 
 <translation id="5068553687099139861">zobrazovat hesla</translation>
 <translation id="5068919226082848014">Pizza</translation>
 <translation id="5070630163913211970">Když zahájíte nový chat, bude se aktuální karta sdílet s Gemini. <ph name="LINK_BEGIN" />Další informace o AI a ochraně soukromí<ph name="LINK_END" /></translation>
+<translation id="5071044909215005741">Pokud chcete začít procházet s Gemini Enterprise, restartujte Chrome.</translation>
 <translation id="5071295820492622726">Zpět na nedávná stažení</translation>
 <translation id="5071892329440114717">Zobrazit podrobnosti standardní ochrany</translation>
 <translation id="5072836811783999860">Zobrazit spravované záložky</translation>
@@ -4083,7 +4105,6 @@ Hesla můžete kdykoli zobrazit v nástroji <ph name="GOOGLE_PASSWORD_MANAGER" 
 <translation id="5459864179070366255">Přesto nainstalovat</translation>
 <translation id="5460861858595506978">Inspirace</translation>
 <translation id="5463275305984126951">Index <ph name="LOCATION" /></translation>
-<translation id="5463348003600590648">Deaktivovat návrhy</translation>
 <translation id="5463625433003343978">Hledání zařízení…</translation>
 <translation id="5463856536939868464">Nabídka obsahující skryté záložky</translation>
 <translation id="5465214111614807935">Nové &amp;izolované okno</translation>
@@ -4222,6 +4243,7 @@ Hesla můžete kdykoli zobrazit v nástroji <ph name="GOOGLE_PASSWORD_MANAGER" 
 <translation id="5616571005307953937">Nejstarší</translation>
 <translation id="561698261642843490">Zavřete Firefox</translation>
 <translation id="5616991717083739666">Připnout skupinu na lištu záložek</translation>
+<translation id="5617102698820048861">Některá rozšíření mohou ke správnému fungování vyžadovat trvalý přístup. Toto nastavení můžete kdykoli změnit.</translation>
 <translation id="561748693926762192">Synchronizujte své skupiny karet</translation>
 <translation id="5620163320393916465">Nemáte žádná uložená hesla</translation>
 <translation id="5620540760831960151">Na tento seznam mají vliv seznamy <ph name="BEGIN_LINK1" />{BrowserSwitcherUrlList}<ph name="END_LINK1" />, <ph name="BEGIN_LINK2" />{BrowserSwitcherExternalSitelistUrl}<ph name="END_LINK2" /> a <ph name="BEGIN_LINK3" />{BrowserSwitcherUseIeSitelist}<ph name="END_LINK3" /></translation>
@@ -4535,6 +4557,7 @@ Hesla můžete kdykoli zobrazit v nástroji <ph name="GOOGLE_PASSWORD_MANAGER" 
 <translation id="5990386583461751448">Přeloženo</translation>
 <translation id="5991039386730545918">Vybraný barevný motiv stránky se použije, jen když je zapnutý systémový vysoký kontrast</translation>
 <translation id="5992652489368666106">Bez okraje</translation>
+<translation id="599463189994396731">Tady se zobrazí soubory, které otevřete nebo které s vámi někdo sdílí</translation>
 <translation id="5996490984199062729">Váš profil ještě není nastaven</translation>
 <translation id="5997337190805127100">Další informace o přístupu k webům</translation>
 <translation id="5997562608469198702">Zobrazit podrobnosti o modelu <ph name="MODEL_CATEGORY" /></translation>
@@ -4837,6 +4860,7 @@ Hesla můžete kdykoli zobrazit v nástroji <ph name="GOOGLE_PASSWORD_MANAGER" 
 <translation id="6334414747317381822">Tady najdete své dovednosti</translation>
 <translation id="6336496072159969591">Klikněte na tuto ikonu a pak si ho uložte do počítače</translation>
 <translation id="6337543438445391085">Některé osobní údaje mohou být v datech přesto zahrnuty. Exportované soubory si zkontrolujte.</translation>
+<translation id="633872643108308775">Účet byl změněn</translation>
 <translation id="6339668969738228384">Vytvořit nový profil pro uživatele <ph name="USER_EMAIL_ADDRESS" /></translation>
 <translation id="6341850831632289108">Určit vaše fyzické umístění</translation>
 <translation id="6342069812937806050">Právě teď</translation>
@@ -4874,6 +4898,7 @@ Hesla můžete kdykoli zobrazit v nástroji <ph name="GOOGLE_PASSWORD_MANAGER" 
 <translation id="6379228010899751161">Pokud chcete mít vždy možnost používat hesla ve svém účtu <ph name="ACCOUNT_EMAIL" />, ověřte svou totožnost</translation>
 <translation id="6379827283296619736">Ne, pokračovat v práci v tomhle profilu</translation>
 <translation id="6380618366311601172">Gemini nebude moct provádět úkoly, které vyžadují přihlášení na webu <ph name="DOMAIN" />.</translation>
+<translation id="6382325494528333354">Spravujte přístup tohoto rozšíření k datům</translation>
 <translation id="6383382161803538830">Režim čtení není na této stránce k dispozici</translation>
 <translation id="638418309848716977">Podporované odkazy</translation>
 <translation id="6384275966486438344">Změnit nastavení vyhledávání na: <ph name="SEARCH_HOST" /></translation>
@@ -4888,6 +4913,7 @@ Hesla můžete kdykoli zobrazit v nástroji <ph name="GOOGLE_PASSWORD_MANAGER" 
 <translation id="6393550101331051049">Povolení zobrazovat nezabezpečený obsah</translation>
 <translation id="6394634179843537518">Přidat soubor</translation>
 <translation id="6395423953133416962">Odesílat <ph name="BEGIN_LINK1" />informace o systému<ph name="END_LINK1" /> a <ph name="BEGIN_LINK2" />metriky<ph name="END_LINK2" /></translation>
+<translation id="6397487714290370018">Pokud chcete začít procházet s Gemini Enterprise v Chromu, restartujte prohlížeč</translation>
 <translation id="6398765197997659313">Ukončit režim celé obrazovky</translation>
 <translation id="639880411171387127">Váš výběr Google Lens. Stisknutím klávesy Enter nebo Backspace výběr Google Lens smažete</translation>
 <translation id="6400360390396538896">Vždy zapnuto <ph name="ORIGIN" /></translation>
@@ -5015,6 +5041,7 @@ Hesla můžete kdykoli zobrazit v nástroji <ph name="GOOGLE_PASSWORD_MANAGER" 
 <translation id="6540488083026747005">Pro tento web jste povolili soubory cookie třetích stran</translation>
 <translation id="6541638731489116978">Tomuto webu byl zablokován přístup k senzorům pohybu.</translation>
 <translation id="6542417422899025860">Automaticky odstranit většinu osobních údajů</translation>
+<translation id="6543442716664192638">Vytvořit profil?</translation>
 <translation id="654871471440386944">Zapnout procházení pomocí kurzoru?</translation>
 <translation id="6549689063733911810">Poslední</translation>
 <translation id="6550675742724504774">Možnosti</translation>
@@ -5138,6 +5165,7 @@ Máte # dalších prolomených hesel. Správce hesel Google doporučuje ihned ta
 <translation id="6659594942844771486">Tabulátor</translation>
 <translation id="6660099350750552197"><ph name="WINDOW_TITLE" /> – zaznamenávání kamery</translation>
 <translation id="6660301751798595791">Výběr hlasu</translation>
+<translation id="6660618475263683726">Pokud chcete pokračovat v procházení s Gemini, restartujte Chrome.</translation>
 <translation id="666099631117081440">Tiskové servery</translation>
 <translation id="6662339038589469159">Vybrat text a zeptat se Gemini</translation>
 <translation id="6662394424395160792">Používejte Správce hesel Google a přihlašujte se na weby rychleji ze všech svých zařízení</translation>
@@ -5152,6 +5180,7 @@ Máte # dalších prolomených hesel. Správce hesel Google doporučuje ihned ta
 <translation id="6670767097276846646">Některá rozšíření mohou do Chromu přidat vyhledávače</translation>
 <translation id="6672697278890207089">Zadejte přístupové heslo</translation>
 <translation id="6673353404516008367">Anonymní režim <ph name="BEGIN_LINK" />chrání soukromí vašeho prohlížení<ph name="END_LINK" /> před ostatními uživateli vašeho zařízení</translation>
+<translation id="6675643386639799976">Pokud přepnete, historie chatu se nepřenese, ale v nastavení můžete kdykoli přepnout zpět.</translation>
 <translation id="6675717447295898330">Vytvořit pro práci nový profil bez mých stávajících dat</translation>
 <translation id="6678604587151240716">Velké vlny šplouchající v moři s pevninou ve vzdáleném pozadí. Na jinak tmavé náladové obloze jsou těsně nad obzorem náznaky oranžového světla.</translation>
 <translation id="6678717876183468697">Adresa URL dotazu</translation>
@@ -5171,6 +5200,7 @@ Máte # dalších prolomených hesel. Správce hesel Google doporučuje ihned ta
 <translation id="6694634756612002311">Spravovat sdílení</translation>
 <translation id="6697172646384837537">Vyberte, kam chcete hesla importovat</translation>
 <translation id="6698810901424468597">Čtení a úprava dat na webu <ph name="WEBSITE_1" /> a <ph name="WEBSITE_2" /></translation>
+<translation id="6698843902793742388">Mezi profily můžete kdykoli přepínat</translation>
 <translation id="6700480081846086223">Odeslat <ph name="HOST_NAME" /></translation>
 <translation id="670121579181704262">&amp;Synchronizace je zapnutá</translation>
 <translation id="6701535245008341853">Profil nelze načíst.</translation>
@@ -5240,6 +5270,7 @@ Máte # dalších prolomených hesel. Správce hesel Google doporučuje ihned ta
 <translation id="6774766462964447244">Aby bylo možné včas navrhovat změny hesel, mohou být obsah a adresy URL navštívených stránek zpracovávány v soukromém prostoru v cloudu. <ph name="LINK" /></translation>
 <translation id="6776589734354015877">Získáte další funkce</translation>
 <translation id="6777817260680419853">Bylo zablokováno přesměrování</translation>
+<translation id="677790449852070664">Děkujeme! Váš názor nám pomůže.</translation>
 <translation id="6779092717724412415">Pokud chcete vytvořit podobné zvýraznění, vyberte text a klikněte pravým tlačítkem.</translation>
 <translation id="6779348349813025131">Správce hesel Google potřebuje přístup ke Klíčence systému MacOS</translation>
 <translation id="677965093459947883">Velmi malé</translation>
@@ -5489,6 +5520,7 @@ Máte # dalších prolomených hesel. Správce hesel Google doporučuje ihned ta
 <translation id="7015135594296285641">Povolit rozšíření</translation>
 <translation id="7017219178341817193">Přidat novou stránku</translation>
 <translation id="7017354871202642555">Po nastavení okna již nelze nastavit režim.</translation>
+<translation id="7017401995560463366">Administrátor tohoto prohlížeče povolil asistenta Gemini Enterprise v Chromu. Organizace <ph name="DOMAIN" /> ho nastavila pro práci. Dokáže najít informace nebo poskytnout odpovědi ukotvené v souborech a službách organizace.</translation>
 <translation id="7020810150082302220">Váš výchozí prohlížeč byl změněn</translation>
 <translation id="7020961208013161090">Rozšíření a dovednosti</translation>
 <translation id="7022562585984256452">Domovská stránka byla nastavena.</translation>
@@ -5608,6 +5640,7 @@ Máte # dalších prolomených hesel. Správce hesel Google doporučuje ihned ta
 <translation id="7165263843655074092">Na tomto zařízení máte standardní bezpečnostní ochranu</translation>
 <translation id="7166017546802325772">V této skupině nebyly provedeny žádné aktualizace</translation>
 <translation id="7167486101654761064">Vždy otevírat soubory tohoto typu</translation>
+<translation id="7167492035723448423">Změnit zpět na <ph name="USER_EMAIL" /></translation>
 <translation id="7168109975831002660">Minimální velikost písma</translation>
 <translation id="7171000599584840888">Přidat profil…</translation>
 <translation id="7172470549472604877">{NUM_TABS,plural, =1{Přidat kartu do nové skupiny}few{Přidat karty do nové skupiny}many{Přidat karty do nové skupiny}other{Přidat karty do nové skupiny}}</translation>
@@ -5678,11 +5711,13 @@ Máte # dalších prolomených hesel. Správce hesel Google doporučuje ihned ta
 <translation id="7227458944009118910">Odkazy s konkrétními protokoly mohou zpracovávat i aplikace uvedené níže. Ostatní aplikace budou žádat o oprávnění.</translation>
 <translation id="7232962679391151113">{BOOKMARK_COUNT,plural, =1{1 záložka a další položky jsou uložené jen na tomto zařízení. Pokud je chcete používat i na jiných zařízeních, uložte je do svého účtu Google.}few{{BOOKMARK_COUNT} záložky a další položky jsou uložené jen na tomto zařízení. Pokud je chcete používat i na jiných zařízeních, uložte je do svého účtu Google.}many{{BOOKMARK_COUNT} záložky a další položky jsou uložené jen na tomto zařízení. Pokud je chcete používat i na jiných zařízeních, uložte je do svého účtu Google.}other{{BOOKMARK_COUNT} záložek a další položky jsou uložené jen na tomto zařízení. Pokud je chcete používat i na jiných zařízeních, uložte je do svého účtu Google.}}</translation>
 <translation id="723343421145275488">Vyhledat obrázky pomocí <ph name="VISUAL_SEARCH_PROVIDER" /></translation>
+<translation id="7234562059184754703">Přepněte v tomto okně na účet <ph name="USER_EMAIL_ADDRESS" />. Vaše aktuální karty zůstanou otevřené.</translation>
 <translation id="7235716375204803342">Načítání aktivit...</translation>
 <translation id="7235737137505019098">Na bezpečnostním klíči již není dost místa pro žádné další účty.</translation>
 <translation id="7235873936132740888">Weby mohou provádět speciální úlohy, když kliknete na určité typy odkazů, např. vytvořit novou zprávu v e-mailovém klientu nebo přidat novou událost do online kalendáře.</translation>
 <translation id="7237454422623102448">Nastavení systému</translation>
 <translation id="7237820815228048635">Pro <ph name="EXAMPLE_DOMAIN_1" />, <ph name="EXAMPLE_DOMAIN_2" /></translation>
+<translation id="7238677216545503547">Možná budete muset obnovit stránky některých aplikací Google, jako je Gmail nebo YouTube.</translation>
 <translation id="7239401402533584029">Pomůže vám psát na internetu lépe nebo kreativněji</translation>
 <translation id="7241763419756062043">Vyberte si kvalitu vyhledávání a procházení</translation>
 <translation id="7243092385765551741">Smazat přístupový klíč?</translation>
@@ -6223,6 +6258,7 @@ To může zahrnovat informace o nainstalovaném softwaru, souborech, prohlíže
 <translation id="7843778027750163580">hledat, najít, stránka, text, řetězec, nahradit, editor, vyhledat</translation>
 <translation id="7846161022626028328">Došlo k chybě. Zkuste to znovu.</translation>
 <translation id="7846296061357476882">Služby Google</translation>
+<translation id="784652447248278262">Aktuální okno</translation>
 <translation id="7848244988854036372">Otevřít vše (<ph name="URL_COUNT" />) v nové skupině karet</translation>
 <translation id="7848892492535275379"><ph name="CREDENTIAL_TYPE" /> pro <ph name="USER_EMAIL" /></translation>
 <translation id="7849264908733290972">&amp;Otevřít obrázek v nové kartě</translation>
@@ -6241,6 +6277,7 @@ To může zahrnovat informace o nainstalovaném softwaru, souborech, prohlíže
 <translation id="7870005751202275328">Klikněte na adresní řádek</translation>
 <translation id="7876027585589532670">Zkratku nelze upravit</translation>
 <translation id="7876243839304621966">Odstranit vše</translation>
+<translation id="7876303817029245204">Historie chatu se nepřenese.</translation>
 <translation id="7877212753140190672">Zeptat se na tento obrázek</translation>
 <translation id="7877451762676714207">Neznámá chyba serveru. Zkuste to prosím znovu, nebo kontaktujte správce serveru.</translation>
 <translation id="7879631849810108578">Byla nastavena zkratka: <ph name="IDS_SHORT_SET_COMMAND" /></translation>
@@ -6307,6 +6344,7 @@ To může zahrnovat informace o nainstalovaném softwaru, souborech, prohlíže
 <translation id="7946243258100028201">Dokud nezavřete všechny karty webu <ph name="ORIGIN" />, bude si moct prohlížet soubory ve složce <ph name="FOLDERNAME" /> a vytvářet z nich vlastní kopie</translation>
 <translation id="7946586320617670168">Původ musí být zabezpečený</translation>
 <translation id="794676567536738329">Potvrdit oprávnění</translation>
+<translation id="7947179918742716848">Byl vytvořen profil pro účet <ph name="USER_EMAIL" />. V této nabídce se můžete vrátit do druhého profilu.</translation>
 <translation id="7947962633355574091">K&amp;opírovat adresu souboru videa</translation>
 <translation id="7947964080535614577">Weby obvykle zobrazují reklamy, aby mohly poskytovat obsah nebo služby bez dalších poplatků. Některé weby ale zobrazují rušivé nebo zavádějící reklamy.</translation>
 <translation id="7949038991703929816">Historii se nepodařilo načíst. Soubory musí obsahovat platné protokoly aktualizačního nástroje.</translation>
@@ -6360,6 +6398,8 @@ Svůj soubor klíče uchovávejte na bezpečném místě. Budete jej potřebovat
 <translation id="8000020256436988724">Lišta</translation>
 <translation id="800117767980299235">Zvýrazňování předčítaného textu</translation>
 <translation id="8001561107130904792">Sdílení obsahu stránky</translation>
+<translation id="8001891211663742263">Otevřete nabídku rozšíření</translation>
+<translation id="8001985815636144092">Vyberte, jak má k vašim datům přistupovat</translation>
 <translation id="8002597610026749658">Chrome umí vytvářet titulky pro tady uvedené jazyky</translation>
 <translation id="8004092996156083991">Pokud dojde k prolomení hesel, dáme vám vědět</translation>
 <translation id="8004582292198964060">Prohlížeč</translation>
@@ -6425,7 +6465,9 @@ Svůj soubor klíče uchovávejte na bezpečném místě. Budete jej potřebovat
 <translation id="8053390638574070785">Načíst tuto stránku znovu</translation>
 <translation id="8054517699425078995">Tento typ souboru může poškodit vaše zařízení. Chcete soubor <ph name="FILE_NAME" /> přesto zachovat?</translation>
 <translation id="8054883179223321715">Dostupné u konkrétních webů ke sledování videí</translation>
+<translation id="8056380829138945153">Zobrazit Google Lens a režim AI</translation>
 <translation id="8058655154417507695">Rok vypršení platnosti</translation>
+<translation id="8058859727260002063">Změněno na <ph name="USER_EMAIL" /></translation>
 <translation id="8058986560951482265">Trhané přehrávání</translation>
 <translation id="8059417245945632445">&amp;Zkontrolovat zařízení</translation>
 <translation id="8061091456562007989">Vrátit změnu</translation>
@@ -6518,11 +6560,13 @@ Svůj soubor klíče uchovávejte na bezpečném místě. Budete jej potřebovat
 <translation id="8163152278172770963">Nepovolovat webům automaticky aktivovat režim obrazu v obraze</translation>
 <translation id="8163708146810922598">nejstarší</translation>
 <translation id="8164842729077473463">Dál tomuto webu používání identifikátorů k přehrávání chráněného obsahu blokovat</translation>
+<translation id="8168423969194642240">Teď můžete při procházení používat asistenta Gemini vytvořeného pro práci. Dokáže najít informace nebo poskytnout odpovědi ukotvené v souborech a službách vaší organizace.</translation>
 <translation id="8168435359814927499">Obsah</translation>
 <translation id="8169165065843881617">{NUM_TABS,plural, =1{Přidat kartu do seznamu četby}few{Přidat karty do seznamu četby}many{Přidat karty do seznamu četby}other{Přidat karty do seznamu četby}}</translation>
 <translation id="8174047975335711832">Informace o zařízení</translation>
 <translation id="8176332201990304395">Růžová a bílá</translation>
 <translation id="8177318697334260664">{NUM_TABS,plural, =1{Přesunout kartu do nového okna}few{Přesunout karty do nového okna}many{Přesunout karty do nového okna}other{Přesunout karty do nového okna}}</translation>
+<translation id="8177438555390725227">Profil byl vytvořen</translation>
 <translation id="8178657161962192959">Včera jste otevřeli</translation>
 <translation id="8180785270975217276">Spořič energie zapnutý</translation>
 <translation id="8181132988581553950">Gemini bude mít přístup ke stejným webům jako vy, včetně webů, na kterých jste přihlášeni. Bude se třetími stranami sdílet nezbytné informace, v některých případech včetně osobních údajů, které můžete považovat za citlivé.</translation>
@@ -6753,6 +6797,7 @@ Svůj soubor klíče uchovávejte na bezpečném místě. Budete jej potřebovat
 <translation id="8434837876193928924">Podrobnosti o skupině karet</translation>
 <translation id="8435951291982398331">{NUM_TABS,plural, =1{Vyřešit tuto kartu}few{Vyřešit tyto karty}many{Vyřešit tyto karty}other{Vyřešit tyto karty}}</translation>
 <translation id="8436800506934625875">Vytvořte si alfanumerický PIN pro obnovení pro Správce hesel Google</translation>
+<translation id="8437114898564982762">V jiných aplikacích Google v tomto počítači používáte účet <ph name="USER_EMAIL" /></translation>
 <translation id="8438518537545182071">Teď budete díky nastavení od rodičů na internetu víc v bezpečí</translation>
 <translation id="8438566539970814960">Vylepšit vyhledávání a procházení</translation>
 <translation id="8439351243086395033">Odesílat zprávy do zařízení Bluetooth a přijímat z nich zprávy pomocí technologie Low Energy.</translation>
@@ -6910,6 +6955,7 @@ Svůj soubor klíče uchovávejte na bezpečném místě. Budete jej potřebovat
 <translation id="8606857385325125054">Tuto aplikaci nainstaloval uživatel <ph name="PARENT_APP_NAME" />. Odinstalace aplikace <ph name="APP_NAME" /> nemá vliv na aplikaci <ph name="PARENT_APP_NAME" /> ani na žádné jiné aplikace, které nainstalovala.</translation>
 <translation id="8607661817136110841">Vaše skupiny karet</translation>
 <translation id="860907040896565281">Přizpůsobit klávesovou zkratku…</translation>
+<translation id="8609384931113445781">Historie chatu se nepřenese, ale pořád ji najdete na adrese <ph name="GEMINI_URL" />. V nastavení můžete kdykoli přepnout zpět na asistenta Gemini, který byl původně přidružen k vašemu účtu Google.</translation>
 <translation id="8609465669617005112">Posunout nahoru</translation>
 <translation id="8611922158252451755">Kdokoli s odkazem může upravovat všechny karty, proto sdílejte s rozmyslem. Platnost odkazu vyprší za 48 hodin.</translation>
 <translation id="8612252270453580753">&amp;Vyhledat snímek videa pomocí <ph name="VISUAL_SEARCH_PROVIDER" /></translation>
@@ -7028,6 +7074,7 @@ Svůj soubor klíče uchovávejte na bezpečném místě. Budete jej potřebovat
 <translation id="8715480913140015283">Karta na pozadí používá vaši kameru</translation>
 <translation id="8716050156658570300">Weby mohou žádat o použití senzorů pohybu a světla</translation>
 <translation id="8717864919010420084">Kopírovat odkaz</translation>
+<translation id="871802252366489669">Změnit zpět na <ph name="USER_EMAIL" /></translation>
 <translation id="8719472795285728850">Naslouchání aktivitám rozšíření...</translation>
 <translation id="8721093493695533465">Tímto vymažete <ph name="TOTAL_USAGE" /> dat, která uložily zobrazené weby a nainstalované aplikace</translation>
 <translation id="8724859055372736596">Zobrazit ve &amp;složce</translation>
@@ -7145,6 +7192,7 @@ To může zahrnovat informace o nainstalovaném softwaru, souborech, prohlíže
 <translation id="8845001906332463065">Nápověda</translation>
 <translation id="8846132060409673887">Zjistit výrobce a model počítače</translation>
 <translation id="8847988622838149491">USB</translation>
+<translation id="8848795681217461838">Určete, kdy má mít rozšíření <ph name="EXTENSION_NAME" /> přístup k vašim datům</translation>
 <translation id="8849262417389398097"><ph name="CHECKED" /> z <ph name="CHECKING" /></translation>
 <translation id="885246833287407341">Argumenty funkce rozhraní API</translation>
 <translation id="8853586775156634952">Tato karta bude uložena jen na tomto zařízení</translation>
@@ -7158,6 +7206,7 @@ To může zahrnovat informace o nainstalovaném softwaru, souborech, prohlíže
 <translation id="8863753581171631212">Otevřít odkaz v novém okně aplikace <ph name="APP" /></translation>
 <translation id="8864055848767439877">Sdílení karty <ph name="TAB_NAME" /> s aplikací <ph name="APP_NAME" /></translation>
 <translation id="8864104359314908853">Heslo je uloženo</translation>
+<translation id="8864621997418130768">Pokud chcete pokračovat v procházení s Gemini, restartujte prohlížeč</translation>
 <translation id="8866424952450451412">Spravujte své vlastní pracovní postupy využívající</translation>
 <translation id="8867102760244540173">Hledat karty…</translation>
 <translation id="8867568208303837180">Odesílání...</translation>
@@ -7358,6 +7407,7 @@ Informace o tom, jaká data Google shromažďuje a proč je shromažďuje, naj
 <translation id="9084064520949870008">Otevřít jako okno</translation>
 <translation id="9084383457260170045">Izolované webové aplikace mohou žádat o ovládání čteček čipových karet</translation>
 <translation id="9085256200913095638">Duplikovat vybranou kartu</translation>
+<translation id="9087278630667466898">Zatím tady žádné soubory nejsou</translation>
 <translation id="9088234649737575428">Plugin <ph name="PLUGIN_NAME" /> je blokován podnikovými zásadami</translation>
 <translation id="90885733430013283">SSID sítě Wi-Fi</translation>
 <translation id="9088578317174654338">Spodní panel Gemini je zavřený.</translation>
@@ -7415,6 +7465,7 @@ Informace o tom, jaká data Google shromažďuje a proč je shromažďuje, naj
 <translation id="9148126808321036104">Znovu přihlásit</translation>
 <translation id="9148963623915467028">Tento web má přístup k vaší poloze.</translation>
 <translation id="9149350223856106714">Zeptat se Googlu na tuto stránku</translation>
+<translation id="9149838591339335235">Změnit účet?</translation>
 <translation id="9149866541089851383">Upravit...</translation>
 <translation id="9150045010208374699">Používat fotoaparát</translation>
 <translation id="9154194610265714752">Aktualizováno</translation>

@@ -80,12 +80,20 @@
 #include "ash/constants/ash_switches.h"
 #endif
 
+#if !BUILDFLAG(IS_ANDROID)
+#include "chrome/browser/ui/tabs/split_tab_metrics.h"
+#include "chrome/browser/ui/tabs/tab_strip_model.h"
+#include "components/split_tabs/split_tab_visual_data.h"
+#endif  // !BUILDFLAG(IS_ANDROID)
+
 #if BUILDFLAG(IS_ANDROID)
 #include "base/android/callback_android.h"
 #include "base/android/jni_android.h"
 #include "base/test/scoped_feature_list.h"
 #include "chrome/browser/flags/android/chrome_feature_list.h"
+#include "chrome/browser/prefs/incognito_mode_prefs.h"
 #include "chrome/browser/ui/android/tab_model/tab_model.h"
+#include "components/policy/core/common/policy_pref_names.h"
 
 // Must come after all headers that specialize FromJniType() / ToJniType().
 #include "chrome/test/test_support_jni_headers/TabWindowManagerNativeTestSupport_jni.h"
@@ -477,6 +485,35 @@ IN_PROC_BROWSER_TEST_F(ExtensionSessionsTest, RestoreMostRecentlyClosedWindow) {
   EXPECT_FALSE(tab_list3->GetTab(1)->IsActivated());
 }
 
+#if BUILDFLAG(IS_ANDROID)
+IN_PROC_BROWSER_TEST_F(ExtensionSessionsTest,
+                       RestoreClosedWindowWhenCreationDisallowed) {
+  BrowserWindowInterface* window =
+      CreateBrowserWindowWithType(BrowserWindowInterface::TYPE_NORMAL);
+  ASSERT_TRUE(window);
+  auto* tab_list = TabListInterface::From(window);
+  ASSERT_TRUE(tab_list);
+  ASSERT_EQ(1, tab_list->GetTabCount());
+  ASSERT_TRUE(NavigateToURL(tab_list->GetTab(0)->GetContents(),
+                            GURL("chrome://version/")));
+  CloseWindowAndWait(window);
+
+  Profile* profile = GetProfile();
+  // Rule out a tab restore failure, which would report the same error.
+  auto* service = TabRestoreServiceFactory::GetForProfile(profile);
+  ASSERT_TRUE(service);
+  ASSERT_TRUE(service->entries().empty());
+
+  // Block creation of a new regular window so the callback receives nullptr.
+  IncognitoModePrefs::SetAvailability(
+      profile->GetPrefs(), policy::IncognitoModeAvailability::kForced);
+  EXPECT_EQ(
+      "Failed to restore session.",
+      utils::RunFunctionAndReturnError(
+          CreateFunction<SessionsRestoreFunction>(true).get(), "[]", profile));
+}
+#endif  // BUILDFLAG(IS_ANDROID)
+
 IN_PROC_BROWSER_TEST_F(ExtensionSessionsTest, RestoreWindowBySessionId) {
   // Open a second window.
   BrowserWindowInterface* browser2 =
@@ -773,6 +810,49 @@ IN_PROC_BROWSER_TEST_F(ExtensionSessionsTest, GetRecentlyClosedWindow) {
   EXPECT_FALSE(api_test_utils::GetBoolean(*tab1, "pinned"));
   EXPECT_FALSE(api_test_utils::GetBoolean(*tab1, "active"));
 }
+
+#if !BUILDFLAG(IS_ANDROID)
+IN_PROC_BROWSER_TEST_F(ExtensionSessionsTest, GetRecentlyClosedSplit) {
+  TabStripModel* tab_strip_model =
+      browser_window_interface()->GetTabStripModel();
+  ASSERT_TRUE(tab_strip_model);
+
+  NavigateToURLInNewTab(GURL("chrome://version/"));
+  NavigateToURLInNewTab(GURL("chrome://credits/"));
+  ASSERT_EQ(3, tab_strip_model->count());
+
+  tab_strip_model->ActivateTabAt(1);
+  tab_strip_model->AddToNewSplit(
+      {2}, split_tabs::SplitTabVisualData(),
+      split_tabs::SplitTabCreatedSource::kToolbarButton);
+  tab_strip_model->CloseSelectedTabs();
+
+  sessions::TabRestoreService* service =
+      TabRestoreServiceFactory::GetForProfile(GetProfile());
+  ASSERT_TRUE(service);
+  ASSERT_FALSE(service->entries().empty());
+  ASSERT_EQ(sessions::tab_restore::Type::SPLIT,
+            service->entries().front()->type);
+
+  std::optional<base::Value> result = utils::RunFunctionAndReturnSingleResult(
+      CreateFunction<SessionsGetRecentlyClosedFunction>(true).get(), "[]",
+      GetProfile());
+  ASSERT_TRUE(result);
+  ASSERT_TRUE(result->is_list());
+  EXPECT_EQ(2u, result->GetList().size());
+
+  const base::DictValue* session0 = result->GetList()[0].GetIfDict();
+  const base::DictValue* session1 = result->GetList()[1].GetIfDict();
+  ASSERT_TRUE(session0);
+  ASSERT_TRUE(session1);
+  const base::DictValue* tab0 = session0->FindDict("tab");
+  const base::DictValue* tab1 = session1->FindDict("tab");
+  ASSERT_TRUE(tab0);
+  ASSERT_TRUE(tab1);
+  EXPECT_EQ("chrome://version/", api_test_utils::GetString(*tab0, "url"));
+  EXPECT_EQ("chrome://credits/", api_test_utils::GetString(*tab1, "url"));
+}
+#endif  // !BUILDFLAG(IS_ANDROID)
 
 IN_PROC_BROWSER_TEST_F(ExtensionSessionsTest, GetRecentlyClosedIncognito) {
   base::ListValue sessions(

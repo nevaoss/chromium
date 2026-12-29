@@ -40,11 +40,15 @@ chromium-metrics-reviews@google.com.
 <variants name="BaseModel">
   <variant name="Classifier" summary="Classifier base model"/>
   <variant name="Gemma4" summary="Gemma4 base model"/>
+  <variant name="Gemma4_4B" summary="Gemma4 4B base model"/>
+  <variant name="Gemma4_12B" summary="Gemma4 12B base model"/>
   <variant name="LanguageDetection" summary="Language Detection base model"/>
   <variant name="LayaEnWint8" summary="Laya EN Wint8 base model"/>
   <variant name="LayaMlWint8" summary="Laya ML Wint8 base model"/>
   <variant name="ProofreaderSmallExpert"
       summary="Proofreader Small Expert base model"/>
+  <variant name="SpeechRecognitionPolisher"
+      summary="Speech Recognition Polisher postprocessor model"/>
   <variant name="SpeechRecognitionSmallExpert"
       summary="Speech Recognition Small Expert base model"/>
   <variant name="SummarizerSmallExpert"
@@ -957,7 +961,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="OptimizationGuide.AnnotatedPageContent.TotalSize2.{AIPageContentMode}"
-    units="KB" expires_after="2027-04-04">
+    units="KB" expires_after="2027-06-06">
   <owner>khushalsagar@chromium.org</owner>
   <owner>abigailbklein@google.com</owner>
   <owner>gklassen@chromium.org</owner>
@@ -2049,6 +2053,45 @@ chromium-metrics-reviews@google.com.
     installed model, by subtracting from it the clients that have logged to
     `OptimizationGuide.OnDeviceModel.InstalledModel`.
   </summary>
+</histogram>
+
+<histogram name="OptimizationGuide.OnDeviceModel.MidSessionLowDiskDrop"
+    enum="OnDeviceModelMidSessionLowDiskDrop" expires_after="2027-06-01">
+  <owner>zekunjiang@google.com</owner>
+  <owner>wittman@chromium.org</owner>
+  <summary>
+    Records whether an on-device model was actively loaded in memory when free
+    disk space on the component install partition crossed from above the
+    low-disk threshold (5 GiB) to at or below it mid-session. Drops are detected
+    only when `ManifestAssetManager` evaluates disk space during registration
+    updates (not continuously). Emitted at most once per installed episode (any
+    period of time when at least one manifest component is installed that does
+    not span across browser restarts).
+  </summary>
+</histogram>
+
+<histogram
+    name="OptimizationGuide.OnDeviceModel.MidSessionLowDiskRecoveryTime.{Band}"
+    enum="OnDeviceModelMidSessionLowDiskRecoveryTime"
+    expires_after="2027-06-01">
+  <owner>zekunjiang@google.com</owner>
+  <owner>wittman@chromium.org</owner>
+  <summary>
+    Records the elapsed time bucket from a mid-session low-disk drop until
+    {Band}, within the same installed episode after
+    `OptimizationGuide.OnDeviceModel.MidSessionLowDiskDrop` was emitted.
+    Post-drop recovery is detected both during registration updates and via
+    increasing background polling checkpoints (10m, 30m, 1h, 2h, 6h, 24h, then
+    every 24h) while awaiting recovery. Emitted at most once per installed
+    episode (any period of time when at least one manifest component is
+    installed that does not span across browser restarts).
+  </summary>
+  <token key="Band">
+    <variant name="InstallBand"
+        summary="free disk space recovers to at least 20 GiB"/>
+    <variant name="RetainBand"
+        summary="free disk space recovers above 5 GiB and below 20 GiB"/>
+  </token>
 </histogram>
 
 <histogram

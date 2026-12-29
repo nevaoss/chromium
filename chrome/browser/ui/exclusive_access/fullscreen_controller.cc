@@ -261,7 +261,9 @@ void FullscreenController::EnterFullscreenModeForTab(
     // the element is in a different process, such as OOPIF, because the
     // renderer doesn't know if an element in other renderer process is in
     // fullscreen.
-    CHECK(tab_fullscreen_, base::NotFatalUntil::M162);
+    // TODO(crbug.com/592587252): CHECK-exclusion: Convert to a CHECK once we
+    // are confident it won't be triggered.
+    DCHECK(tab_fullscreen_);
 #if BUILDFLAG(IS_ANDROID)
     // On Android it is allowed to change the fullscreen parameters options when
     // in fullscreen.
@@ -467,8 +469,10 @@ void FullscreenController::WindowFullscreenStateChanged() {
 #if DCHECK_IS_ON()
   if (started_fullscreen_transition_ && IsTabFullscreen()) {
     CHECK(exclusive_access_tab(), base::NotFatalUntil::M162);
-    CHECK_EQ(tab_fullscreen_target_display_id_,
-             GetDisplayId(*exclusive_access_tab()), base::NotFatalUntil::M162);
+    // TODO(crbug.com/588443827): CHECK-exclusion: Convert to a CHECK once we
+    // are confident it won't be triggered.
+    DCHECK_EQ(tab_fullscreen_target_display_id_,
+              GetDisplayId(*exclusive_access_tab()));
   }
 #endif  // DCHECK_IS_ON()
   tab_fullscreen_target_display_id_ = display::kInvalidDisplayId;

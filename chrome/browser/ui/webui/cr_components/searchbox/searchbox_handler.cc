@@ -21,6 +21,7 @@
 #include "base/feature_list.h"
 #include "base/metrics/histogram_functions.h"
 #include "base/metrics/user_metrics.h"
+#include "base/notreached.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/time/time.h"
@@ -45,7 +46,6 @@
 #include "chrome/browser/ui/omnibox/omnibox_edit_model.h"
 #include "chrome/browser/ui/omnibox/omnibox_next_features.h"
 #include "chrome/browser/ui/ui_features.h"
-#include "chrome/browser/ui/views/permissions/permission_prompt_observer.h"
 #include "chrome/browser/ui/webui/new_tab_page/composebox/variations/composebox_fieldtrial.h"
 #include "chrome/browser/ui/webui/webui_embedding_context.h"
 #include "chrome/common/pref_names.h"
@@ -80,6 +80,7 @@
 #include "components/omnibox/common/input_state.h"
 #include "components/omnibox/common/omnibox_feature_configs.h"
 #include "components/omnibox/common/omnibox_features.h"
+#include "components/permissions/permission_prompt_observer.h"
 #include "components/search/ntp_features.h"
 #include "components/search_engines/template_url.h"
 #include "components/search_engines/template_url_service.h"
@@ -254,6 +255,33 @@ bool MatchHasSideTypeAndRenderType(
   return suggestion_groups_map.contains(group_id) &&
          suggestion_groups_map.at(group_id).side_type() == side_type &&
          suggestion_groups_map.at(group_id).render_type() == render_type;
+}
+
+// The switches below map each groups.proto value to its searchbox.mojom value.
+// If an omnibox_proto roll adds a SideType or RenderType value, -Wswitch breaks
+// the build here: add the value to searchbox.mojom and map it below.
+searchbox::mojom::SideType ToMojomSideType(
+    omnibox::GroupConfig::SideType side_type) {
+  switch (side_type) {
+    case omnibox::GroupConfig::DEFAULT_PRIMARY:
+      return searchbox::mojom::SideType::kDefaultPrimary;
+    case omnibox::GroupConfig::SECONDARY:
+      return searchbox::mojom::SideType::kSecondary;
+  }
+  NOTREACHED();
+}
+
+searchbox::mojom::RenderType ToMojomRenderType(
+    omnibox::GroupConfig::RenderType render_type) {
+  switch (render_type) {
+    case omnibox::GroupConfig::DEFAULT_VERTICAL:
+      return searchbox::mojom::RenderType::kDefaultVertical;
+    case omnibox::GroupConfig::HORIZONTAL:
+      return searchbox::mojom::RenderType::kHorizontal;
+    case omnibox::GroupConfig::GRID:
+      return searchbox::mojom::RenderType::kGrid;
+  }
+  NOTREACHED();
 }
 
 // Returns whether the secondary text of `match` has the URL classification.
@@ -927,10 +955,9 @@ SearchboxHandler::CreateSuggestionGroupsMap(
       searchbox::mojom::SuggestionGroupPtr suggestion_group =
           searchbox::mojom::SuggestionGroup::New();
       suggestion_group->header = header;
-      suggestion_group->side_type =
-          static_cast<searchbox::mojom::SideType>(pair.second.side_type());
+      suggestion_group->side_type = ToMojomSideType(pair.second.side_type());
       suggestion_group->render_type =
-          static_cast<searchbox::mojom::RenderType>(pair.second.render_type());
+          ToMojomRenderType(pair.second.render_type());
 
       result_map.emplace(static_cast<int>(pair.first),
                          std::move(suggestion_group));
@@ -1324,8 +1351,9 @@ SearchboxHandler::SearchboxHandler(
   }
 
   if (web_contents_) {
-    PermissionPromptObserver::CreateForWebContents(web_contents_);
-    PermissionPromptObserver::FromWebContents(web_contents_)->AddObserver(this);
+    permissions::PermissionPromptObserver::CreateForWebContents(web_contents_);
+    permissions::PermissionPromptObserver::FromWebContents(web_contents_)
+        ->AddObserver(this);
     speech::SpeechAudioLevelObserver::CreateForWebContents(web_contents_);
     speech::SpeechAudioLevelObserver::FromWebContents(web_contents_)
         ->AddObserver(this);
@@ -1350,8 +1378,8 @@ SearchboxHandler::SearchboxHandler(
 SearchboxHandler::~SearchboxHandler() {
   controller_ = nullptr;
   if (web_contents_) {
-    if (auto* observer =
-            PermissionPromptObserver::FromWebContents(web_contents_)) {
+    if (auto* observer = permissions::PermissionPromptObserver::FromWebContents(
+            web_contents_)) {
       observer->RemoveObserver(this);
     }
     if (auto* speech_observer =
@@ -2170,7 +2198,9 @@ void SearchboxHandler::OnPermissionPromptChanged(bool is_showing,
                              height > 0 ? height + kPromptHeightBuffer : 0);
   }
 
-  page_->OnPermissionPromptChanged(is_showing, size_with_buffer);
+  if (page_) {
+    page_->OnPermissionPromptChanged(is_showing, size_with_buffer);
+  }
 
   if (omnibox_delegate_) {
     omnibox_delegate_->OnEmbeddedPermissionDialogChanged(is_showing,

@@ -25,6 +25,7 @@
 #include "chrome/browser/global_features.h"
 #include "chrome/browser/new_tab_page/modules/modules_constants.h"
 #include "chrome/browser/new_tab_page/modules/new_tab_page_modules.h"
+#include "chrome/browser/new_tab_page/modules/widget_platform/widget_platform_page_handler.h"
 #include "chrome/browser/new_tab_page/prefs/ntp_pref_names.h"
 #include "chrome/browser/search/background/ntp_background_service_factory.h"
 #include "chrome/browser/search/background/ntp_custom_background_service.h"
@@ -76,6 +77,7 @@
 #include "ui/color/color_provider.h"
 #include "ui/native_theme/mock_os_settings_provider.h"
 #include "ui/native_theme/native_theme.h"
+#include "ui/shell_dialogs/select_file_dialog.h"
 #include "ui/shell_dialogs/select_file_dialog_factory.h"
 #include "ui/shell_dialogs/selected_file_info.h"
 
@@ -329,9 +331,7 @@ class CustomizeChromePageHandlerTest : public testing::Test {
     task_environment_.RunUntilIdle();
   }
 
-  void TearDown() override {
-    test_url_loader_factory_.ClearResponses();
-  }
+  void TearDown() override { test_url_loader_factory_.ClearResponses(); }
 
   void SetMostVisitedPrefs(bool custom_links_visible,
                            bool enterprise_shortcuts_visible,
@@ -1002,7 +1002,7 @@ TEST_F(CustomizeChromePageHandlerTest, ChooseLocalCustomBackgroundSuccess) {
   base::MockCallback<
       CustomizeChromePageHandler::ChooseLocalCustomBackgroundCallback>
       callback;
-  ui::SelectFileDialog::SetFactory(
+  ui::ScopedSetSelectFileDialogFactory dialog_factory(
       std::make_unique<TestSelectFileDialogFactory>(false));
   EXPECT_CALL(callback, Run(_)).Times(1).WillOnce(SaveArg<0>(&success));
   EXPECT_CALL(mock_ntp_custom_background_service_,
@@ -1021,7 +1021,7 @@ TEST_F(CustomizeChromePageHandlerTest, ChooseLocalCustomBackgroundCancel) {
   base::MockCallback<
       CustomizeChromePageHandler::ChooseLocalCustomBackgroundCallback>
       callback;
-  ui::SelectFileDialog::SetFactory(
+  ui::ScopedSetSelectFileDialogFactory dialog_factory(
       std::make_unique<TestSelectFileDialogFactory>(true));
   EXPECT_CALL(callback, Run(_)).Times(1).WillOnce(SaveArg<0>(&success));
   ASSERT_EQ(0, user_action_tester().GetActionCount(
@@ -1237,7 +1237,7 @@ TEST_P(CustomizeChromePageHandlerWallpaperSearchTest,
   base::MockCallback<
       CustomizeChromePageHandler::ChooseLocalCustomBackgroundCallback>
       callback;
-  ui::SelectFileDialog::SetFactory(
+  ui::ScopedSetSelectFileDialogFactory dialog_factory(
       std::make_unique<TestSelectFileDialogFactory>(false));
 
   if (WallpaperSearchEnabled()) {
@@ -1633,23 +1633,26 @@ TEST_F(CustomizeChromePageHandlerTest,
   EXPECT_EQ(7, event_count);
 
   // Local background upload: cancel does NOT emit, file selection emits.
-  ui::SelectFileDialog::SetFactory(
-      std::make_unique<TestSelectFileDialogFactory>(/*auto_cancel=*/true));
-  base::MockCallback<
-      CustomizeChromePageHandler::ChooseLocalCustomBackgroundCallback>
-      cancel_callback;
-  EXPECT_CALL(cancel_callback, Run(false)).Times(1);
-  handler().ChooseLocalCustomBackground(cancel_callback.Get());
-  EXPECT_EQ(7, event_count);
-
-  ui::SelectFileDialog::SetFactory(
-      std::make_unique<TestSelectFileDialogFactory>(/*auto_cancel=*/false));
-  base::MockCallback<
-      CustomizeChromePageHandler::ChooseLocalCustomBackgroundCallback>
-      select_callback;
-  EXPECT_CALL(select_callback, Run(true)).Times(1);
-  handler().ChooseLocalCustomBackground(select_callback.Get());
-  EXPECT_EQ(8, event_count);
+  {
+    ui::ScopedSetSelectFileDialogFactory dialog_factory(
+        std::make_unique<TestSelectFileDialogFactory>(/*auto_cancel=*/true));
+    base::MockCallback<
+        CustomizeChromePageHandler::ChooseLocalCustomBackgroundCallback>
+        cancel_callback;
+    EXPECT_CALL(cancel_callback, Run(false)).Times(1);
+    handler().ChooseLocalCustomBackground(cancel_callback.Get());
+    EXPECT_EQ(7, event_count);
+  }
+  {
+    ui::ScopedSetSelectFileDialogFactory dialog_factory(
+        std::make_unique<TestSelectFileDialogFactory>(/*auto_cancel=*/false));
+    base::MockCallback<
+        CustomizeChromePageHandler::ChooseLocalCustomBackgroundCallback>
+        select_callback;
+    EXPECT_CALL(select_callback, Run(true)).Times(1);
+    handler().ChooseLocalCustomBackground(select_callback.Get());
+    EXPECT_EQ(8, event_count);
+  }
 
   // Non-customization navigation links and refresh calls do NOT emit.
   handler().OpenChromeWebStore();
@@ -1657,6 +1660,97 @@ TEST_F(CustomizeChromePageHandlerTest,
   handler().UpdateMostVisitedSettings();
   EXPECT_EQ(8, event_count);
 
-  ui::SelectFileDialog::SetFactory(nullptr);
   webui::SetBrowserWindowInterface(web_contents_.get(), nullptr);
+}
+
+class CustomizeChromePageHandlerWidgetPlatformTest
+    : public CustomizeChromePageHandlerTest {
+ public:
+  void SetUp() override {
+    scoped_feature_list_.InitWithFeatures(
+        /*enabled_features=*/{ntp_features::kNtpMostRelevantTabResumptionModule,
+                              ntp_features::kNtpWidgetPlatform},
+        /*disabled_features=*/{});
+    CustomizeChromePageHandlerTest::SetUp();
+  }
+
+ private:
+  base::test::ScopedFeatureList scoped_feature_list_;
+};
+
+TEST_F(CustomizeChromePageHandlerWidgetPlatformTest,
+       SetModuleDisabledUpdatesWidgetPlatformPresets) {
+  // Toggling modules while `active_preset_id` is unset does not persist
+  // changes to `kNtpWidgetPlatformPresets` or legacy module prefs.
+  const std::string kTabResumptionId(
+      ntp_modules::kMostRelevantTabResumptionModuleId);
+  EXPECT_CALL(mock_page_, SetModulesSettings).Times(0);
+  handler().SetModuleDisabled(kTabResumptionId, /*disabled=*/false);
+  handler().SetModuleDisabled(kTabResumptionId, /*disabled=*/true);
+  mock_page_.FlushForTesting();
+
+  EXPECT_TRUE(profile()
+                  .GetPrefs()
+                  ->GetDict(ntp_prefs::kNtpWidgetPlatformPresets)
+                  .empty());
+  EXPECT_TRUE(
+      profile().GetPrefs()->GetList(prefs::kNtpDisabledModules).empty());
+  EXPECT_TRUE(profile()
+                  .GetPrefs()
+                  ->GetDict(ntp_prefs::kNtpModulesAutoRemovalDisabledDict)
+                  .empty());
+
+  // With an active preset set, enabling a module updates
+  // `kNtpWidgetPlatformPresets` without writing `kNtpDisabledModules`.
+  profile().GetPrefs()->SetDict(
+      ntp_prefs::kNtpWidgetPlatformPresets,
+      base::DictValue()
+          .Set(ntp::kWidgetPlatformActivePresetIdKey,
+               ntp::kClassicWidgetPresetId)
+          .Set(ntp::kWidgetPlatformPresetsKey,
+               base::DictValue().Set(
+                   ntp::kClassicWidgetPresetId,
+                   base::DictValue().Set(ntp::kWidgetPresetLayoutKey,
+                                         base::ListValue()))));
+
+  handler().SetModuleDisabled(kTabResumptionId, /*disabled=*/false);
+  mock_page_.FlushForTesting();
+
+  EXPECT_TRUE(
+      profile().GetPrefs()->GetList(prefs::kNtpDisabledModules).empty());
+  EXPECT_TRUE(profile()
+                  .GetPrefs()
+                  ->GetDict(ntp_prefs::kNtpModulesAutoRemovalDisabledDict)
+                  .empty());
+  const base::DictValue& presets_dict =
+      profile().GetPrefs()->GetDict(ntp_prefs::kNtpWidgetPlatformPresets);
+  EXPECT_THAT(presets_dict.FindString(ntp::kWidgetPlatformActivePresetIdKey),
+              testing::Pointee(testing::Eq(ntp::kClassicWidgetPresetId)));
+  const base::ListValue* layout =
+      presets_dict.FindDict(ntp::kWidgetPlatformPresetsKey)
+          ->FindDict(ntp::kClassicWidgetPresetId)
+          ->FindList(ntp::kWidgetPresetLayoutKey);
+  ASSERT_TRUE(layout);
+  ASSERT_EQ(layout->size(), 1u);
+  EXPECT_THAT((*layout)[0].GetDict().FindString(ntp::kWidgetIdKey),
+              testing::Pointee(testing::Eq(kTabResumptionId)));
+  EXPECT_EQ((*layout)[0].GetDict().FindBool(ntp::kWidgetEnabledKey), true);
+
+  // Disabling flips `enabled` back to false in `kNtpWidgetPlatformPresets`.
+  handler().SetModuleDisabled(kTabResumptionId, /*disabled=*/true);
+  mock_page_.FlushForTesting();
+
+  EXPECT_TRUE(
+      profile().GetPrefs()->GetList(prefs::kNtpDisabledModules).empty());
+  const base::ListValue* updated_layout =
+      profile()
+          .GetPrefs()
+          ->GetDict(ntp_prefs::kNtpWidgetPlatformPresets)
+          .FindDict(ntp::kWidgetPlatformPresetsKey)
+          ->FindDict(ntp::kClassicWidgetPresetId)
+          ->FindList(ntp::kWidgetPresetLayoutKey);
+  ASSERT_TRUE(updated_layout);
+  ASSERT_EQ(updated_layout->size(), 1u);
+  EXPECT_EQ((*updated_layout)[0].GetDict().FindBool(ntp::kWidgetEnabledKey),
+            false);
 }

@@ -28,7 +28,6 @@
 @class BookmarksCoordinator;
 @class BrowserContentViewController;
 @protocol BrowserCoordinatorCommands;
-@protocol DefaultPromoNonModalPresentationDelegate;
 @protocol FindInPageCommands;
 class FullscreenBrowserAgent;
 class FullscreenController;
@@ -119,10 +118,6 @@ struct BrowserViewControllerDependencies {
 // Whether web usage is enabled for the WebStates in `self.browser`.
 @property(nonatomic) BOOL webUsageEnabled;
 
-// Presentation delegate for the non-modal default browser promo.
-@property(nonatomic, weak) id<DefaultPromoNonModalPresentationDelegate>
-    nonModalPromoPresentationDelegate;
-
 // Command handler for Gemini commands.
 @property(nonatomic, weak) id<GeminiCommands> geminiHandler;
 
@@ -135,6 +130,11 @@ struct BrowserViewControllerDependencies {
 // Callback that will be invoked when the browser view visibility changed.
 @property(nonatomic, assign) const BrowserViewVisibilityStateChangedCallback&
     browserViewVisibilityStateChangedCallback;
+
+// Left and right insets of the vertical sidebar (iPhone Duo folded), which the
+// web content spans while laying its pages out beside it. Zero unless the
+// sidebar is active.
+@property(nonatomic, readonly) UIEdgeInsets verticalSidebarInsets;
 
 // Opens a new tab as if originating from `originPoint` and `focusOmnibox`.
 - (void)openNewTabFromOriginPoint:(CGPoint)originPoint

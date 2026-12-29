@@ -233,6 +233,7 @@ class OmniboxEverywhereUI
   void ExecuteScreenshotOption(
       int command_id,
       base::WeakPtr<ContextualSearchboxScreenshareController> controller);
+  void OnLensSearchClicked();
 
   void OnFileChooserOpened();
   void OnFileChooserClosed();
@@ -270,6 +271,11 @@ class OmniboxEverywhereUI
   }
 
  private:
+  // Whether this WebUI's WebContents is the popup owned by the UI manager,
+  // rather than a tab or any other host. Production handlers are only bound
+  // there.
+  bool IsOwnedByUIManager() const;
+
   void OnComposeboxHandlerDisconnected();
   void ExecuteScreenshotCommand(
       int command_id,

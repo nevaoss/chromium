@@ -44,6 +44,7 @@ source_set("coordinator") {
     "//ios/chrome/browser/overlays/model",
     "//ios/chrome/browser/overlays/model/public/default",
     "//ios/chrome/browser/overlays/model/public/infobar_modal",
+    "//ios/chrome/browser/permissions/model:origin_util",
     "//ios/chrome/browser/permissions/model:tab_helper",
     "//ios/chrome/browser/reader_mode/coordinator:options",
     "//ios/chrome/browser/reader_mode/model",
@@ -66,7 +67,9 @@ source_set("coordinator") {
     "//ios/chrome/browser/web_distiller/model",
     "//ios/public/provider/chrome/browser/bwg:gemini_api",
     "//ios/web/public",
+    "//ios/web/public/navigation",
     "//ios/web/public/permissions",
+    "//url",
   ]
 }
 
@@ -80,7 +83,6 @@ source_set("unit_tests") {
     "//components/content_settings/core/browser",
     "//components/lens:enterprise_policy",
     "//components/pref_registry",
-    "//components/prefs:test_support",
     "//components/search_engines",
     "//components/search_engines:test_support",
     "//components/signin/public/identity_manager:test_support",
@@ -104,7 +106,6 @@ source_set("unit_tests") {
     "//ios/chrome/browser/search_engines/model",
     "//ios/chrome/browser/search_engines/model:template_url_service_factory",
     "//ios/chrome/browser/shared/model/application_context",
-    "//ios/chrome/browser/shared/model/prefs:browser_prefs",
     "//ios/chrome/browser/shared/model/profile/test",
     "//ios/chrome/browser/shared/public/commands",
     "//ios/chrome/browser/shared/public/features",

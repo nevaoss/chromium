@@ -172,6 +172,12 @@ class ConditionalMeasureInfo final : public ConditionalUserTimingInfo {
 class AnimationFrameTimingInfo final
     : public GarbageCollected<AnimationFrameTimingInfo> {
  public:
+  struct OriginScriptCount {
+    scoped_refptr<const SecurityOrigin> security_origin;
+    uint32_t count = 0;
+  };
+  using OriginScriptCounts = Vector<OriginScriptCount, 1>;
+
   explicit AnimationFrameTimingInfo(base::TimeTicks start_time)
       : frame_start_time(start_time) {}
   void SetRenderStartTime(base::TimeTicks time) { render_start_time = time; }
@@ -181,7 +187,11 @@ class AnimationFrameTimingInfo final
   }
 
   void SetRenderEndTime(base::TimeTicks time) { render_end_time = time; }
-  void SetFirstUIEventTime(base::TimeTicks time) { first_ui_event_time = time; }
+  void SetFirstUIEventTime(base::TimeTicks time,
+                           scoped_refptr<const SecurityOrigin> origin) {
+    first_ui_event_time_ = time;
+    first_ui_event_origin_ = std::move(origin);
+  }
 
   base::TimeTicks FrameStartTime() const { return frame_start_time; }
   base::TimeTicks RenderStartTime() const { return render_start_time; }
@@ -189,7 +199,13 @@ class AnimationFrameTimingInfo final
     return style_and_layout_start_time;
   }
   base::TimeTicks RenderEndTime() const { return render_end_time; }
-  base::TimeTicks FirstUIEventTime() const { return first_ui_event_time; }
+  // Event timestamp of the first UI event across all frames in this local root
+  // (for trusted tracing/instrumentation only; web-exposed consumers must
+  // check FirstUIEventOrigin() via CanAccess()).
+  base::TimeTicks FirstUIEventTime() const { return first_ui_event_time_; }
+  const SecurityOrigin* FirstUIEventOrigin() const {
+    return first_ui_event_origin_.get();
+  }
   base::TimeDelta Duration() const {
     return RenderEndTime() - FrameStartTime();
   }
@@ -272,8 +288,10 @@ class AnimationFrameTimingInfo final
   void SetDidPause() { did_pause_ = true; }
   bool DidPause() const { return did_pause_; }
 
-  uint32_t ScriptCount() const { return script_count_; }
-  void SetScriptCount(uint32_t count) { script_count_ = count; }
+  const OriginScriptCounts& ScriptCounts() const { return script_counts_; }
+  void SetScriptCounts(OriginScriptCounts counts) {
+    script_counts_ = std::move(counts);
+  }
 
   uint64_t GetTraceId() const;
 
@@ -294,8 +312,10 @@ class AnimationFrameTimingInfo final
   // a main frame update
   base::TimeTicks render_end_time;
 
-  // The event timestamp of the first UI event that coincided with the frame.
-  base::TimeTicks first_ui_event_time;
+  // The event timestamp and origin of the first UI event that coincided with
+  // the frame.
+  base::TimeTicks first_ui_event_time_;
+  scoped_refptr<const SecurityOrigin> first_ui_event_origin_;
 
   // Task intervals contributing to blocking duration.
   Vector<TimingInterval> task_intervals_;
@@ -322,8 +342,8 @@ class AnimationFrameTimingInfo final
   // Whether the LoAF included sync XHR or alerts (pause).
   bool did_pause_ = false;
 
-  // Number of JS entry points observed within this entry's interval.
-  uint32_t script_count_ = 0;
+  // Number of JS entry points observed per origin within this entry's interval.
+  OriginScriptCounts script_counts_;
 
   // Unique ID used to tie together trace events for this animation frame.
   mutable uint64_t trace_id_ = 0;

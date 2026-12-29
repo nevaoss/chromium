@@ -4,6 +4,7 @@
 
 #include "ash/wm/client_controlled_state.h"
 
+#include <optional>
 #include <queue>
 
 #include "ash/display/screen_orientation_controller.h"
@@ -81,6 +82,27 @@ using WindowStateRequestCallback =
     base::RepeatingCallback<void(WindowStateType new_state)>;
 
 constexpr gfx::Rect kInitialBounds(0, 0, 100, 100);
+
+class RecordingPinnedWindowStateDelegate : public WindowStateDelegate {
+ public:
+  RecordingPinnedWindowStateDelegate(int* count,
+                                     std::optional<bool>* last_is_pinned)
+      : count_(count), last_is_pinned_(last_is_pinned) {}
+  RecordingPinnedWindowStateDelegate(
+      const RecordingPinnedWindowStateDelegate&) = delete;
+  RecordingPinnedWindowStateDelegate& operator=(
+      const RecordingPinnedWindowStateDelegate&) = delete;
+  ~RecordingPinnedWindowStateDelegate() override = default;
+
+  void ToggleTrustedPinned(WindowState* window_state) override {
+    ++(*count_);
+    *last_is_pinned_ = window_state->IsPinned();
+  }
+
+ private:
+  raw_ptr<int> count_;
+  raw_ptr<std::optional<bool>> last_is_pinned_;
+};
 
 class TestClientControlledStateDelegate
     : public ClientControlledState::Delegate {
@@ -1780,6 +1802,7 @@ TEST_F(ClientControlledStateTest, Pinned) {
   EXPECT_FALSE(window_state()->IsPinned());
   EXPECT_EQ(WindowStateType::kDefault, delegate()->old_state());
   EXPECT_EQ(WindowStateType::kPinned, delegate()->new_state());
+  EXPECT_EQ(0, window_state_delegate()->toggle_trusted_pinned_count());
 
   state()->EnterNextState(window_state(), WindowStateType::kPinned);
   EXPECT_TRUE(window_state()->IsPinned());
@@ -1787,20 +1810,24 @@ TEST_F(ClientControlledStateTest, Pinned) {
   EXPECT_EQ(WindowStateType::kPinned, window_state()->GetStateType());
   EXPECT_EQ(WindowStateType::kDefault, delegate()->old_state());
   EXPECT_EQ(WindowStateType::kPinned, delegate()->new_state());
+  EXPECT_EQ(0, window_state_delegate()->toggle_trusted_pinned_count());
 
   // All state transition events are ignored except for NORMAL.
   widget()->Maximize();
   EXPECT_EQ(WindowStateType::kPinned, window_state()->GetStateType());
   EXPECT_TRUE(GetScreenPinningController()->IsPinned());
+  EXPECT_EQ(0, window_state_delegate()->toggle_trusted_pinned_count());
 
   widget()->Minimize();
   EXPECT_EQ(WindowStateType::kPinned, window_state()->GetStateType());
   EXPECT_TRUE(GetScreenPinningController()->IsPinned());
   EXPECT_TRUE(window()->IsVisible());
+  EXPECT_EQ(0, window_state_delegate()->toggle_trusted_pinned_count());
 
   widget()->SetFullscreen(true);
   EXPECT_EQ(WindowStateType::kPinned, window_state()->GetStateType());
   EXPECT_TRUE(GetScreenPinningController()->IsPinned());
+  EXPECT_EQ(0, window_state_delegate()->toggle_trusted_pinned_count());
 
   // WM/User cannot change the bounds of the pinned window.
   constexpr gfx::Rect new_bounds(100, 100, 200, 100);
@@ -1816,11 +1843,13 @@ TEST_F(ClientControlledStateTest, Pinned) {
   EXPECT_TRUE(window_state()->IsPinned());
   EXPECT_EQ(WindowStateType::kPinned, delegate()->old_state());
   EXPECT_EQ(WindowStateType::kNormal, delegate()->new_state());
+  EXPECT_EQ(0, window_state_delegate()->toggle_trusted_pinned_count());
   state()->EnterNextState(window_state(), WindowStateType::kNormal);
 
   EXPECT_FALSE(window_state()->IsPinned());
   EXPECT_EQ(WindowStateType::kNormal, window_state()->GetStateType());
   EXPECT_FALSE(GetScreenPinningController()->IsPinned());
+  EXPECT_EQ(0, window_state_delegate()->toggle_trusted_pinned_count());
 
   // Two windows cannot be pinned simultaneously.
   auto widget2 =
@@ -1834,6 +1863,7 @@ TEST_F(ClientControlledStateTest, Pinned) {
   EXPECT_FALSE(window_state()->IsPinned());
   window_state()->OnWMEvent(&pin_event);
   EXPECT_NE(WindowStateType::kPinned, delegate()->new_state());
+  EXPECT_EQ(0, window_state_delegate()->toggle_trusted_pinned_count());
 }
 
 TEST_F(ClientControlledStateTest, TrustedPinnedBasic) {
@@ -1845,6 +1875,7 @@ TEST_F(ClientControlledStateTest, TrustedPinnedBasic) {
   EXPECT_FALSE(window_state()->IsPinned());
   EXPECT_EQ(WindowStateType::kDefault, delegate()->old_state());
   EXPECT_EQ(WindowStateType::kTrustedPinned, delegate()->new_state());
+  EXPECT_EQ(0, window_state_delegate()->toggle_trusted_pinned_count());
 
   state()->EnterNextState(window_state(), WindowStateType::kTrustedPinned);
   EXPECT_TRUE(window_state()->IsPinned());
@@ -1853,20 +1884,24 @@ TEST_F(ClientControlledStateTest, TrustedPinnedBasic) {
   EXPECT_EQ(WindowStateType::kTrustedPinned, window_state()->GetStateType());
   EXPECT_EQ(WindowStateType::kDefault, delegate()->old_state());
   EXPECT_EQ(WindowStateType::kTrustedPinned, delegate()->new_state());
+  EXPECT_EQ(1, window_state_delegate()->toggle_trusted_pinned_count());
 
   // All state transition events are ignored except for NORMAL.
   widget()->Maximize();
   EXPECT_EQ(WindowStateType::kTrustedPinned, window_state()->GetStateType());
   EXPECT_TRUE(GetScreenPinningController()->IsPinned());
+  EXPECT_EQ(1, window_state_delegate()->toggle_trusted_pinned_count());
 
   widget()->Minimize();
   EXPECT_EQ(WindowStateType::kTrustedPinned, window_state()->GetStateType());
   EXPECT_TRUE(GetScreenPinningController()->IsPinned());
   EXPECT_TRUE(window()->IsVisible());
+  EXPECT_EQ(1, window_state_delegate()->toggle_trusted_pinned_count());
 
   widget()->SetFullscreen(true);
   EXPECT_EQ(WindowStateType::kTrustedPinned, window_state()->GetStateType());
   EXPECT_TRUE(GetScreenPinningController()->IsPinned());
+  EXPECT_EQ(1, window_state_delegate()->toggle_trusted_pinned_count());
 
   // WM/User cannot change the bounds of the trusted-pinned window.
   constexpr gfx::Rect new_bounds(100, 100, 200, 100);
@@ -1882,10 +1917,12 @@ TEST_F(ClientControlledStateTest, TrustedPinnedBasic) {
   EXPECT_TRUE(window_state()->IsPinned());
   EXPECT_EQ(WindowStateType::kTrustedPinned, delegate()->old_state());
   EXPECT_EQ(WindowStateType::kNormal, delegate()->new_state());
+  EXPECT_EQ(1, window_state_delegate()->toggle_trusted_pinned_count());
   state()->EnterNextState(window_state(), WindowStateType::kNormal);
   EXPECT_FALSE(window_state()->IsPinned());
   EXPECT_EQ(WindowStateType::kNormal, window_state()->GetStateType());
   EXPECT_FALSE(GetScreenPinningController()->IsPinned());
+  EXPECT_EQ(2, window_state_delegate()->toggle_trusted_pinned_count());
 
   // Two windows cannot be trusted-pinned simultaneously.
   auto widget2 =
@@ -1899,9 +1936,17 @@ TEST_F(ClientControlledStateTest, TrustedPinnedBasic) {
   window_state()->OnWMEvent(&trusted_pin_event);
   EXPECT_NE(WindowStateType::kTrustedPinned, delegate()->new_state());
   EXPECT_TRUE(window_state_2->IsTrustedPinned());
+  EXPECT_EQ(2, window_state_delegate()->toggle_trusted_pinned_count());
 }
 
 TEST_F(ClientControlledStateTest, ClosePinned) {
+  int toggle_count = 0;
+  std::optional<bool> last_is_pinned;
+  window_state()->SetDelegate(nullptr);
+  window_state()->SetDelegate(
+      std::make_unique<RecordingPinnedWindowStateDelegate>(&toggle_count,
+                                                           &last_is_pinned));
+
   EXPECT_FALSE(window_state()->IsPinned());
   EXPECT_FALSE(GetScreenPinningController()->IsPinned());
 
@@ -1914,8 +1959,14 @@ TEST_F(ClientControlledStateTest, ClosePinned) {
 
   EXPECT_TRUE(window_state()->IsPinned());
   EXPECT_TRUE(GetScreenPinningController()->IsPinned());
+  EXPECT_EQ(1, toggle_count);
+  EXPECT_EQ(true, last_is_pinned);
   delegate()->mark_as_deleted();
   widget()->CloseNow();
+
+  EXPECT_FALSE(GetScreenPinningController()->IsPinned());
+  EXPECT_EQ(2, toggle_count);
+  EXPECT_EQ(false, last_is_pinned);
 }
 
 TEST_F(ClientControlledStateTest, MoveWindowToDisplay) {
@@ -2397,6 +2448,33 @@ TEST_P(ClientControlledStateTestClamshellAndTablet, FloatWindow) {
   state()->EnterNextState(window_state(), delegate()->new_state());
   EXPECT_FALSE(window_state()->IsFloated());
   EXPECT_NE(kShellWindowId_FloatContainer, window()->parent()->GetId());
+}
+
+TEST_F(ClientControlledStateTest, NoFloatWhilePinned) {
+  window()->SetProperty(chromeos::kAppTypeKey, AppType::ARC_APP);
+  widget_delegate()->EnableFloat();
+  ASSERT_TRUE(chromeos::wm::CanFloatWindow(window()));
+
+  std::unique_ptr<aura::Window> pinned_window =
+      CreateWindowWithAppType(AppType::SYSTEM_APP);
+  wm::ActivateWindow(pinned_window.get());
+  window_util::PinWindow(pinned_window.get(), /*trusted=*/true);
+
+  const WindowFloatWMEvent float_event(
+      chromeos::FloatStartLocation::kBottomRight);
+  window_state()->OnWMEvent(&float_event);
+  EXPECT_NE(WindowStateType::kFloated, delegate()->new_state());
+
+  EXPECT_FALSE(
+      state()->EnterNextState(window_state(), WindowStateType::kFloated));
+  EXPECT_FALSE(window_state()->IsFloated());
+  EXPECT_NE(kShellWindowId_FloatContainer, window()->parent()->GetId());
+
+  pinned_window.reset();
+  EXPECT_TRUE(
+      state()->EnterNextState(window_state(), WindowStateType::kFloated));
+  EXPECT_TRUE(window_state()->IsFloated());
+  EXPECT_EQ(kShellWindowId_FloatContainer, window()->parent()->GetId());
 }
 
 TEST_P(ClientControlledStateTestClamshellAndTablet,

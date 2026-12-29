@@ -29,6 +29,7 @@
 #include "chrome/browser/ui/webui/cr_components/searchbox/contextual_searchbox_handler.h"
 #include "chrome/browser/ui/webui/cr_components/searchbox/plural_string_provider.h"
 #include "chrome/browser/ui/webui/cr_components/searchbox/searchbox_handler.h"
+#include "chrome/browser/ui/webui/cr_components/searchbox/searchbox_utils.h"
 #include "chrome/browser/ui/webui/favicon_source.h"
 #include "chrome/browser/ui/webui/metrics_reporter/metrics_reporter_service.h"
 #include "chrome/browser/ui/webui/omnibox_popup/full_webui_omnibox_layout_helper.h"
@@ -346,6 +347,14 @@ OmniboxPopupUI::OmniboxPopupUI(content::WebUI* web_ui)
                 base::BindRepeating(&OmniboxPopupUI::OnLensIconShown,
                                     base::Unretained(this)));
   }
+
+  // A popup page hosted in a tab follows the tab across windows.
+  // `base::Unretained(this)` is safe because `this` owns the subscription.
+  tab_window_changed_subscription_ =
+      OmniboxPopupWebContentsHelper::GetOrCreateForWebContents(
+          web_ui->GetWebContents())
+          ->RegisterTabWindowChanged(base::BindRepeating(
+              &OmniboxPopupUI::OnTabWindowChanged, base::Unretained(this)));
 }
 
 OmniboxPopupUI::~OmniboxPopupUI() = default;
@@ -688,6 +697,24 @@ void OmniboxPopupUI::OnDetachedFromWindow() {
   }
   // Attachments and tab context in the session come from the old window.
   ClearContextualSessionHandle();
+}
+
+void OmniboxPopupUI::OnTabWindowChanged(OmniboxController* omnibox_controller) {
+  if (omnibox::ShouldUseWebUIOmniboxFullHandler()) {
+    // The full WebUI popup's handler is bound to one window and can't be
+    // rebound, so drop it rather than leave it pointing into the old window.
+    omnibox_handler_.reset();
+  }
+  if (!omnibox_controller) {
+    OnDetachedFromWindow();
+    return;
+  }
+  OnAttachedToWindow(
+      {.omnibox_controller = omnibox_controller,
+       .searchbox_delegate =
+           OmniboxPopupWebContentsHelper::GetOrCreateForWebContents(
+               web_ui()->GetWebContents())
+               ->searchbox_delegate()});
 }
 
 bool OmniboxPopupUI::CanMoveToAnotherWindow() const {

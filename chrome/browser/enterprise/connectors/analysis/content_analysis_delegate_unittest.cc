@@ -755,6 +755,44 @@ TEST_F(ContentAnalysisDelegateAuditOnlyTest, StringDataAndReportSuccess_Actor) {
   EXPECT_TRUE(called);
 }
 
+#if !BUILDFLAG(IS_ANDROID)
+TEST_F(ContentAnalysisDelegateAuditOnlyTest, StringDataAndReportSuccess_Copy) {
+  base::HistogramTester histogram_tester;
+
+  enterprise_connectors::test::SetAnalysisConnector(
+      profile_->GetPrefs(), DATA_COPIED, kBlockingScansForDlp);
+
+  GURL url(kTestUrl);
+  ContentAnalysisDelegate::Data data;
+  ASSERT_TRUE(
+      ContentAnalysisDelegate::IsEnabled(profile(), url, &data, DATA_COPIED));
+
+  data.text.emplace_back(ui::ClipboardFormatType::PlainTextType(),
+                         large_text());
+
+  bool called = false;
+  ScanUpload(contents(), std::move(data),
+             base::BindOnce(
+                 [](bool* called, const ContentAnalysisDelegate::Data& data,
+                    ContentAnalysisDelegate::Result& result) {
+                   ASSERT_EQ(1u, result.text_results.size());
+                   EXPECT_TRUE(result.text_results[0]);
+                   *called = true;
+                 },
+                 &called),
+             DeepScanAccessPoint::COPY);
+  RunUntilDone();
+  EXPECT_EQ(1,
+            test::FakeContentAnalysisDelegate::GetTotalAnalysisRequestsCount());
+
+  histogram_tester.ExpectTotalCount("Enterprise.DataCopied.DataSize", 1);
+  histogram_tester.ExpectTotalCount("Enterprise.OnBulkDataEntry.DataSize", 0);
+  histogram_tester.ExpectTotalCount(
+      "Enterprise.ContentAnalysis.Copy.Success.Duration", 1);
+  EXPECT_TRUE(called);
+}
+#endif  // !BUILDFLAG(IS_ANDROID)
+
 TEST_F(ContentAnalysisDelegateAuditOnlyTest, StringData2) {
   GURL url(kTestUrl);
   ContentAnalysisDelegate::Data data;
@@ -2188,7 +2226,6 @@ TEST(ContentAnalysisDelegateDataTest, AddClipboardDataTagsTextFormats) {
   content::ClipboardPasteData clipboard_paste_data;
   clipboard_paste_data.text = u"text";
   clipboard_paste_data.html = u"<b>html</b>";
-  clipboard_paste_data.svg = u"<svg></svg>";
   clipboard_paste_data.rtf = "{\\rtf1 rtf}";
   clipboard_paste_data.custom_data[u"custom/type"] = u"custom";
 
@@ -2199,11 +2236,23 @@ TEST(ContentAnalysisDelegateDataTest, AddClipboardDataTagsTextFormats) {
             (std::vector<ContentAnalysisData::FormattedData>{
                 {ui::ClipboardFormatType::PlainTextType(), "text"},
                 {ui::ClipboardFormatType::HtmlType(), "<b>html</b>"},
-                {ui::ClipboardFormatType::SvgType(), "<svg></svg>"},
                 {ui::ClipboardFormatType::RtfType(), "{\\rtf1 rtf}"},
                 {ui::ClipboardFormatType::DataTransferCustomType(), "custom"},
             }));
   EXPECT_FALSE(data.image);
+}
+
+TEST(ContentAnalysisDelegateDataTest, AddClipboardDataTagsSvgImage) {
+  content::ClipboardPasteData clipboard_paste_data;
+  clipboard_paste_data.svg = u"<svg></svg>";
+
+  ContentAnalysisDelegate::Data data;
+  data.AddClipboardData(clipboard_paste_data);
+
+  EXPECT_TRUE(data.text.empty());
+  ASSERT_TRUE(data.image);
+  EXPECT_EQ(data.image->format_type, ui::ClipboardFormatType::SvgType());
+  EXPECT_EQ(data.image->data, "<svg></svg>");
 }
 
 TEST(ContentAnalysisDelegateDataTest, AddClipboardDataTagsPngImage) {

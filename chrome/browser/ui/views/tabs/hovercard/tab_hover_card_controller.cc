@@ -304,6 +304,10 @@ void TabHoverCardController::UpdateHoverCard(
     update_type = HoverCardUpdateType::kAnimating;
   }
 
+  if (suppress_hover_card_show_ && anchor_target) {
+    return;
+  }
+
   // Never display a hover card for an invalid tab.
   if (anchor_target && !anchor_target->IsValidHoverCardTarget()) {
     anchor_target = nullptr;
@@ -371,6 +375,10 @@ void TabHoverCardController::PreventImmediateReshow() {
 std::unique_ptr<TabHoverCardController::ScopedHideHoverCardLock>
 TabHoverCardController::GetHoverCardHideLock() {
   return std::make_unique<ScopedHideHoverCardLock>(this);
+}
+
+base::AutoReset<bool> TabHoverCardController::ScopedSuppressHoverCardShow() {
+  return base::AutoReset<bool>(&suppress_hover_card_show_, true);
 }
 
 void TabHoverCardController::OnLockCreated() {
@@ -588,11 +596,19 @@ void TabHoverCardController::StartThumbnailObservation(
     return;
   }
 
+  // If our desire to capture changed while we were waiting, don't do anything.
+  //
+  // TODO(https://crbug.com/594302174): The wait state is not always updated
+  // consistently to match the state of the chard, and the timer which fires
+  // this method is also used to show the card. This makes it hard to quantify
+  // or reason about what state the controller could be in at any given time.
+  // Fixing this will likely require a refactor of the controller.
+  if (!waiting_for_preview()) {
+    return;
+  }
+
   CHECK(anchor_target, base::NotFatalUntil::M162);
   CHECK(hover_card_, base::NotFatalUntil::M162);
-  // TODO(crbug.com/584203133): CHECK-exclusion: Convert to a CHECK once we are
-  // confident it won't be triggered.
-  DCHECK(waiting_for_preview());
 
   const TabCardData& card_data = std::get<TabCardData>(anchor_target->data());
   auto thumbnail = card_data.thumbnail;

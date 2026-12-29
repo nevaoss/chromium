@@ -14,7 +14,6 @@ wpt_internal/*
 virtual/ico-cpp/wpt_internal/*
 virtual/digital-credentials-fake-ui/wpt_internal/*
 virtual/threaded/wpt_internal/*
-virtual/background-fetch-service-worker-allowed/wpt_internal/*
 virtual/stable/wpt_internal/*
 virtual/forced-high-contrast-colors/wpt_internal/*
 virtual/trust-tokens/wpt_internal/*
@@ -462,6 +461,7 @@ virtual/direct-sockets/external/wpt/direct-sockets/disabled-by-permissions-polic
 virtual/direct-sockets/external/wpt/direct-sockets/tcp_socket.https.html
 virtual/direct-sockets/external/wpt/direct-sockets/udp_socket.https.html
 virtual/direct-sockets/external/wpt/direct-sockets/udp_socket_multicast.https.html
+virtual/direct-sockets/external/wpt/direct-sockets/window-open-brand-check.https.html
 virtual/isolated-context/wpt_internal/*
 virtual/isolated-context-stable/wpt_internal/*
 external/wpt/subapps/*

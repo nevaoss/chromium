@@ -4,6 +4,7 @@
 
 #include "chrome/browser/web_applications/os_integration/web_app_protocol_handler_registration.h"
 
+#include <optional>
 #include <string>
 
 #include "base/files/file_util.h"
@@ -161,6 +162,17 @@ class WebAppProtocolHandlerRegistrationWinTest : public testing::Test {
     return web_app_dir.Append(app_specific_launcher_filepath);
   }
 
+  void UnregisterProtocolHandlersAndWait(const webapps::AppId& app_id) {
+    base::RunLoop run_loop;
+    UnregisterProtocolHandlersWithOs(
+        app_id, GetProfile()->GetPath(),
+        base::BindLambdaForTesting([&](Result result) {
+          EXPECT_EQ(Result::kOk, result);
+          run_loop.Quit();
+        }));
+    run_loop.Run();
+  }
+
  private:
   content::BrowserTaskEnvironment task_environment_{
       content::BrowserTaskEnvironment::IO_MAINLOOP};
@@ -303,6 +315,80 @@ TEST_F(WebAppProtocolHandlerRegistrationWinTest,
   ShellUtil::ApplicationInfo app_info = ShellUtil::GetApplicationInfoForProgId(
       GetProgIdForApp(GetProfile()->GetPath(), kApp1Id));
   EXPECT_TRUE(app_info.application_name.empty());
+}
+
+// If another app owns the ProgID of an app, registration must not create a
+// launcher for the app or change the ProgID.
+TEST_F(WebAppProtocolHandlerRegistrationWinTest,
+       RegisterSkipsProgIdOwnedByOtherApp) {
+  const base::FilePath profile_path = GetProfile()->GetPath();
+  const std::wstring prog_id = GetProgIdForApp(profile_path, kApp1Id);
+  const base::FilePath app2_launcher_path =
+      GetLauncherPathForApp(GetProfile(), kApp2Id, kApp2Name);
+  ASSERT_TRUE(ShellUtil::AddApplicationClass(
+      prog_id, GetAppLauncherCommand(kApp2Id, app2_launcher_path, profile_path),
+      L"app2 name", L"app2 name", base::FilePath()));
+
+  apps::ProtocolHandlerInfo handler_info;
+  handler_info.protocol = "mailto";
+  handler_info.url = GURL(kApp1Url);
+  base::RunLoop run_loop;
+  RegisterProtocolHandlersWithOs(kApp1Id, kApp1Name, profile_path,
+                                 {handler_info},
+                                 base::BindLambdaForTesting([&](Result result) {
+                                   EXPECT_EQ(Result::kOk, result);
+                                   run_loop.Quit();
+                                 }));
+  run_loop.Run();
+
+  EXPECT_FALSE(base::PathExists(
+      GetLauncherPathForApp(GetProfile(), kApp1Id, kApp1Name)));
+  EXPECT_FALSE(ProgIdRegisteredForProtocol("mailto", kApp1Id, GetProfile()));
+  EXPECT_EQ(ShellUtil::GetAppName(prog_id), L"app2 name");
+  EXPECT_EQ(ShellUtil::GetApplicationPathForProgId(prog_id),
+            app2_launcher_path);
+  EXPECT_EQ(GetProgIdOwnership(prog_id, profile_path, kApp2Id),
+            ProgIdOwnershipState::kOwnedByApp);
+}
+
+// If another app owns the ProgID of an app, uninstall must not delete the
+// ProgID, its protocol associations, or its launcher.
+TEST_F(WebAppProtocolHandlerRegistrationWinTest,
+       UnregisterKeepsProgIdOwnedByOtherApp) {
+  const base::FilePath profile_path = GetProfile()->GetPath();
+  const std::wstring prog_id = GetProgIdForApp(profile_path, kApp1Id);
+  const std::optional<base::FilePath> app2_launcher_path =
+      CreateAppLauncherFile(L"app2 name", L"",
+                            GetOsIntegrationResourcesDirectoryForApp(
+                                profile_path, kApp2Id, GURL()));
+  ASSERT_TRUE(app2_launcher_path.has_value());
+  ASSERT_TRUE(ShellUtil::AddApplicationClass(
+      prog_id,
+      GetAppLauncherCommand(kApp2Id, app2_launcher_path.value(), profile_path),
+      L"app2 name", L"app2 name", base::FilePath()));
+  ShellUtil::AddAppProtocolAssociations({L"mailto"}, prog_id);
+  ASSERT_TRUE(ProgIdRegisteredForProtocol("mailto", kApp1Id, GetProfile()));
+
+  UnregisterProtocolHandlersAndWait(kApp1Id);
+
+  EXPECT_TRUE(base::PathExists(app2_launcher_path.value()));
+  EXPECT_EQ(ShellUtil::GetAppName(prog_id), L"app2 name");
+  EXPECT_TRUE(ProgIdRegisteredForProtocol("mailto", kApp1Id, GetProfile()));
+}
+
+// If the ProgID key of an app is gone, uninstall still removes the protocol
+// associations of the app.
+TEST_F(WebAppProtocolHandlerRegistrationWinTest,
+       UnregisterRemovesAssociationsOfUnregisteredProgId) {
+  AddAndVerifyProtocolAssociations(kApp1Id, kApp1Name, kApp1Url, GetProfile(),
+                                   "");
+  ASSERT_TRUE(ShellUtil::DeleteApplicationClass(
+      GetProgIdForApp(GetProfile()->GetPath(), kApp1Id)));
+
+  UnregisterProtocolHandlersAndWait(kApp1Id);
+
+  EXPECT_FALSE(ProgIdRegisteredForProtocol("mailto", kApp1Id, GetProfile()));
+  EXPECT_FALSE(ProgIdRegisteredForProtocol("web+test", kApp1Id, GetProfile()));
 }
 
 }  // namespace web_app

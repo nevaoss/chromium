@@ -16,6 +16,7 @@
 #include "base/i18n/unicodestring.h"
 #include "base/strings/string_view_util.h"
 #include "base/strings/stringprintf.h"
+#include "base/third_party/icu/icu_utf.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "third_party/icu/source/common/unicode/normalizer2.h"
 #include "third_party/icu/source/common/unicode/uchar.h"
@@ -484,5 +485,167 @@ TEST(UnicodeStringUtilTest, TruncateUTF16ToCodeUnitSize_EmbeddedNul) {
   EXPECT_EQ(TruncateUTF16ToCodeUnitSize(kWithNul, 4),
             base::MakeStringViewWithNulChars(u"a\0\U0001F600"));
 }
+
+TEST(UnicodeStringUtilTest, IsUnicodeDefaultIgnorableCodePoint) {
+  // Default ignorable code points, in the BMP and above it.
+  EXPECT_TRUE(IsUnicodeDefaultIgnorableCodePoint(0x00AD));  // SOFT HYPHEN
+  EXPECT_TRUE(IsUnicodeDefaultIgnorableCodePoint(0x034F));  // CGJ
+  // HANGUL CHOSEONG FILLER
+  EXPECT_TRUE(IsUnicodeDefaultIgnorableCodePoint(0x115F));
+  EXPECT_TRUE(IsUnicodeDefaultIgnorableCodePoint(0x180B));  // MONGOLIAN FVS1
+  EXPECT_TRUE(IsUnicodeDefaultIgnorableCodePoint(0x200B));  // ZERO WIDTH SPACE
+  EXPECT_TRUE(IsUnicodeDefaultIgnorableCodePoint(0x200C));  // ZWNJ
+  EXPECT_TRUE(IsUnicodeDefaultIgnorableCodePoint(0x200D));  // ZWJ
+  // LEFT-TO-RIGHT MARK
+  EXPECT_TRUE(IsUnicodeDefaultIgnorableCodePoint(0x200E));
+  EXPECT_TRUE(IsUnicodeDefaultIgnorableCodePoint(0x2060));  // WORD JOINER
+  // Unassigned, reserved
+  EXPECT_TRUE(IsUnicodeDefaultIgnorableCodePoint(0x2065));
+  EXPECT_TRUE(IsUnicodeDefaultIgnorableCodePoint(0x3164));  // HANGUL FILLER
+  // VARIATION SELECTOR-16
+  EXPECT_TRUE(IsUnicodeDefaultIgnorableCodePoint(0xFE0F));
+  EXPECT_TRUE(IsUnicodeDefaultIgnorableCodePoint(0xFEFF));  // ZWNBSP (BOM)
+  // HALFWIDTH HANGUL FILLER
+  EXPECT_TRUE(IsUnicodeDefaultIgnorableCodePoint(0xFFA0));
+  // SHORTHAND FORMAT LETTER OVERLAP and MUSICAL SYMBOL BEGIN BEAM.
+  EXPECT_TRUE(IsUnicodeDefaultIgnorableCodePoint(0x1BCA0));
+  EXPECT_TRUE(IsUnicodeDefaultIgnorableCodePoint(0x1D173));
+  EXPECT_TRUE(IsUnicodeDefaultIgnorableCodePoint(0xE0001));  // LANGUAGE TAG
+  // VARIATION SELECTOR-17
+  EXPECT_TRUE(IsUnicodeDefaultIgnorableCodePoint(0xE0100));
+  // Unassigned, reserved
+  EXPECT_TRUE(IsUnicodeDefaultIgnorableCodePoint(0xE0FFF));
+
+  // Code points that are not default ignorable, including format characters
+  // (Cf) that are visible, such as U+0600 and U+FFF9.
+  EXPECT_FALSE(IsUnicodeDefaultIgnorableCodePoint(U'a'));
+  EXPECT_FALSE(IsUnicodeDefaultIgnorableCodePoint(U' '));
+  EXPECT_FALSE(IsUnicodeDefaultIgnorableCodePoint(0x00A0));  // NO-BREAK SPACE
+  // COMBINING GRAVE ACCENT
+  EXPECT_FALSE(IsUnicodeDefaultIgnorableCodePoint(0x0300));
+  // ARABIC NUMBER SIGN
+  EXPECT_FALSE(IsUnicodeDefaultIgnorableCodePoint(0x0600));
+  // IDEOGRAPHIC SPACE
+  EXPECT_FALSE(IsUnicodeDefaultIgnorableCodePoint(0x3000));
+  // INTERLINEAR ANNOTATION ANCHOR.
+  EXPECT_FALSE(IsUnicodeDefaultIgnorableCodePoint(0xFFF9));
+  EXPECT_FALSE(IsUnicodeDefaultIgnorableCodePoint(0x10FFFF));  // Noncharacter
+
+  // Surrogates and values that are not code points.
+  EXPECT_FALSE(IsUnicodeDefaultIgnorableCodePoint(0xD800));
+  EXPECT_FALSE(IsUnicodeDefaultIgnorableCodePoint(0xDFFF));
+  EXPECT_FALSE(IsUnicodeDefaultIgnorableCodePoint(0x110000));
+  EXPECT_FALSE(IsUnicodeDefaultIgnorableCodePoint(0xFFFFFFFF));
+
+  // Any type wider than eight bits that converts to char32_t is accepted.
+  EXPECT_TRUE(IsUnicodeDefaultIgnorableCodePoint(u'\u200B'));
+  EXPECT_FALSE(IsUnicodeDefaultIgnorableCodePoint(u'a'));
+  EXPECT_FALSE(IsUnicodeDefaultIgnorableCodePoint(u' '));
+  // NO-BREAK SPACE
+  EXPECT_FALSE(IsUnicodeDefaultIgnorableCodePoint(u'\u00A0'));
+  EXPECT_TRUE(IsUnicodeDefaultIgnorableCodePoint(U'\U000E0001'));
+  EXPECT_TRUE(IsUnicodeDefaultIgnorableCodePoint(base_icu::UChar32{0xE0001}));
+  EXPECT_FALSE(IsUnicodeDefaultIgnorableCodePoint(base_icu::UChar32{-1}));
+}
+
+template <typename T>
+concept CanCheckUnicodeDefaultIgnorable =
+    requires(T c) { IsUnicodeDefaultIgnorableCodePoint(c); };
+static_assert(CanCheckUnicodeDefaultIgnorable<char16_t>);
+static_assert(CanCheckUnicodeDefaultIgnorable<char32_t>);
+static_assert(CanCheckUnicodeDefaultIgnorable<base_icu::UChar32>);
+static_assert(!CanCheckUnicodeDefaultIgnorable<char>);
+static_assert(!CanCheckUnicodeDefaultIgnorable<unsigned char>);
+static_assert(!CanCheckUnicodeDefaultIgnorable<std::u16string_view>);
+
+TEST(UnicodeStringUtilTest, IsUnicodeWidthVariant) {
+  // <wide>: IDEOGRAPHIC SPACE and full-width ASCII and signs.
+  EXPECT_TRUE(IsUnicodeWidthVariant(0x3000));
+  EXPECT_TRUE(IsUnicodeWidthVariant(0xFF01));  // FULLWIDTH EXCLAMATION MARK
+  EXPECT_TRUE(IsUnicodeWidthVariant(0xFF21));  // FULLWIDTH LATIN CAPITAL A
+  EXPECT_TRUE(IsUnicodeWidthVariant(0xFF5E));  // FULLWIDTH TILDE
+  // FULLWIDTH LEFT WHITE PARENTHESIS
+  EXPECT_TRUE(IsUnicodeWidthVariant(0xFF5F));
+  EXPECT_TRUE(IsUnicodeWidthVariant(0xFFE6));  // FULLWIDTH WON SIGN
+  // <narrow>: half-width katakana, Hangul and signs.
+  // HALFWIDTH IDEOGRAPHIC FULL STOP
+  EXPECT_TRUE(IsUnicodeWidthVariant(0xFF61));
+  EXPECT_TRUE(IsUnicodeWidthVariant(0xFF76));  // HALFWIDTH KATAKANA LETTER KA
+  // HALFWIDTH KATAKANA VOICED SOUND MARK
+  EXPECT_TRUE(IsUnicodeWidthVariant(0xFF9E));
+  // HALFWIDTH HANGUL FILLER, which is also default ignorable.
+  EXPECT_TRUE(IsUnicodeWidthVariant(0xFFA0));
+  // HALFWIDTH HANGUL LETTER KIYEOK
+  EXPECT_TRUE(IsUnicodeWidthVariant(0xFFA1));
+  EXPECT_TRUE(IsUnicodeWidthVariant(0xFFEE));  // HALFWIDTH WHITE CIRCLE
+
+  // Not width variants: ordinary forms, including the targets of folding,
+  // and other compatibility characters.
+  EXPECT_FALSE(IsUnicodeWidthVariant(U'A'));
+  EXPECT_FALSE(IsUnicodeWidthVariant(U' '));
+  EXPECT_FALSE(IsUnicodeWidthVariant(0x30AB));  // KATAKANA LETTER KA
+  EXPECT_FALSE(IsUnicodeWidthVariant(0x3131));  // HANGUL LETTER KIYEOK
+  // WON SIGN has East_Asian_Width=Halfwidth, but no decomposition.
+  EXPECT_FALSE(IsUnicodeWidthVariant(0x20A9));
+  // <noBreak> NO-BREAK SPACE, <compat> LATIN SMALL LIGATURE FI and <font>
+  // MATHEMATICAL BOLD CAPITAL A.
+  EXPECT_FALSE(IsUnicodeWidthVariant(0x00A0));
+  EXPECT_FALSE(IsUnicodeWidthVariant(0xFB01));
+  EXPECT_FALSE(IsUnicodeWidthVariant(0x1D400));
+  // Unassigned inside the Halfwidth and Fullwidth Forms block.
+  EXPECT_FALSE(IsUnicodeWidthVariant(0xFFBF));
+
+  // Surrogates and values that are not code points.
+  EXPECT_FALSE(IsUnicodeWidthVariant(0xD800));
+  EXPECT_FALSE(IsUnicodeWidthVariant(0xDFFF));
+  EXPECT_FALSE(IsUnicodeWidthVariant(0x110000));
+  EXPECT_FALSE(IsUnicodeWidthVariant(0xFFFFFFFF));
+
+  // Any type wider than eight bits that converts to char32_t is accepted.
+  EXPECT_TRUE(IsUnicodeWidthVariant(u'\uFF21'));
+  EXPECT_FALSE(IsUnicodeWidthVariant(u'A'));
+  EXPECT_TRUE(IsUnicodeWidthVariant(U'\u3000'));
+  EXPECT_TRUE(IsUnicodeWidthVariant(base_icu::UChar32{0xFF76}));
+  EXPECT_FALSE(IsUnicodeWidthVariant(base_icu::UChar32{-1}));
+}
+
+// Checks that IsUnicodeWidthVariant() returns true for exactly the code points
+// FoldToOrdinaryWidth() changes. All of them are U+3000 or in U+FF01..U+FFEE,
+// so FoldToOrdinaryWidth() is compared over those ranges only, and the rest of
+// the code space is checked to have no width variant. FoldToOrdinaryWidthTest.
+// MatchesIcu checks the folding itself for every code point.
+TEST(UnicodeStringUtilTest, IsUnicodeWidthVariantMatchesFoldToOrdinaryWidth) {
+  auto in_width_variant_ranges = [](UChar32 c) {
+    return c == 0x3000 || (c >= 0xFF01 && c <= 0xFFEE);
+  };
+  size_t count = 0;
+  for (UChar32 c = 0; c <= 0x10FFFF; ++c) {
+    if (!in_width_variant_ranges(c)) {
+      EXPECT_FALSE(IsUnicodeWidthVariant(c)) << base::StringPrintf("U+%04X", c);
+      continue;
+    }
+    EXPECT_EQ(IsUnicodeWidthVariant(c),
+              FoldToOrdinaryWidth(CodePointToUtf16(c)).has_value())
+        << base::StringPrintf("U+%04X", c);
+    if (IsUnicodeWidthVariant(c)) {
+      ++count;
+    }
+  }
+  // U+3000, the 94 full-width forms of ASCII U+FF01..U+FF5E, and 131 more in
+  // U+FF5F..U+FFEE. This and the ranges above are as of ICU's current Unicode
+  // version. If an ICU update adds a width variant, update them, and check that
+  // FoldToOrdinaryWidth() folds the new code point.
+  EXPECT_EQ(count, 226u);
+}
+
+template <typename T>
+concept CanCheckUnicodeWidthVariant =
+    requires(T c) { IsUnicodeWidthVariant(c); };
+static_assert(CanCheckUnicodeWidthVariant<char16_t>);
+static_assert(CanCheckUnicodeWidthVariant<char32_t>);
+static_assert(CanCheckUnicodeWidthVariant<base_icu::UChar32>);
+static_assert(!CanCheckUnicodeWidthVariant<char>);
+static_assert(!CanCheckUnicodeWidthVariant<unsigned char>);
+static_assert(!CanCheckUnicodeWidthVariant<std::u16string_view>);
 
 }  // namespace base::i18n

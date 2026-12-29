@@ -52,7 +52,7 @@
 #include "components/webapps/browser/uninstall_result_code.h"
 #include "components/webapps/browser/web_contents/web_app_url_loader.h"
 #include "components/webapps/common/web_app_id.h"
-#include "content/public/browser/render_frame_host.h"
+#include "content/public/browser/page.h"
 #include "content/public/browser/web_contents.h"
 #include "third_party/blink/public/common/manifest/manifest.h"
 #include "ui/base/mojom/window_open_disposition.mojom-shared.h"
@@ -197,10 +197,12 @@ void ExternalAppResolutionCommand::OnUrlLoadedAndBranchInstallation(
   //    try to install from the app info factory as a last resort.
   GetMutableDebugValue().Set("load_url_result", base::ToString(result));
   if (result == webapps::WebAppUrlLoaderResult::kUrlLoaded) {
-    if (IsCrossOriginCommittedDocument()) {
+    if (IsCrossOriginCommittedDocument(*web_contents_,
+                                       install_options_.install_url)) {
       RejectCrossOriginInstallInfo();
       return;
     }
+    loaded_page_ = web_contents_->GetPrimaryPage().GetWeakPtr();
     data_retriever_->GetWebAppInstallInfo(
         web_contents_.get(),
         base::BindOnce(
@@ -280,13 +282,6 @@ void ExternalAppResolutionCommand::MaybeInstallPlaceholderOrFallback(
   TryAppInfoFactoryOnFailure(ExternallyManagedAppManager::InstallResult(code));
 }
 
-bool ExternalAppResolutionCommand::IsCrossOriginCommittedDocument() const {
-  content::RenderFrameHost* main_frame = web_contents_->GetPrimaryMainFrame();
-  return !main_frame->GetLastCommittedURL().is_empty() &&
-         main_frame->GetLastCommittedOrigin() !=
-             url::Origin::Create(install_options_.install_url);
-}
-
 void ExternalAppResolutionCommand::RejectCrossOriginInstallInfo() {
   GetMutableDebugValue().Set("cross_origin_install_info_rejected", true);
   web_app_info_.reset();
@@ -332,7 +327,8 @@ void ExternalAppResolutionCommand::OnGetWebAppInstallInfoInCommand(
 void ExternalAppResolutionCommand::OnDidPerformInstallableCheck(
     std::optional<blink::Manifest> opt_manifest,
     bool valid_manifest_for_web_app,
-    webapps::InstallableStatusCode error_code) {
+    webapps::InstallableStatusCode error_code,
+    std::optional<blink::mojom::ManifestRequestResult>) {
   CHECK(install_params_.has_value());
   CHECK(web_contents_ && !web_contents_->IsBeingDestroyed());
   CHECK(web_app_info_);
@@ -354,7 +350,8 @@ void ExternalAppResolutionCommand::OnDidPerformInstallableCheck(
   }
 
   GetMutableDebugValue().Set("had_manifest", opt_manifest ? true : false);
-  if (IsCrossOriginCommittedDocument() ||
+  if (IsCrossOriginCommittedDocument(*web_contents_,
+                                     install_options_.install_url) ||
       (opt_manifest && !url::IsSameOriginWith(install_options_.install_url,
                                               opt_manifest->id()))) {
     RejectCrossOriginInstallInfo();
@@ -374,24 +371,15 @@ void ExternalAppResolutionCommand::OnDidPerformInstallableCheck(
   }
 
   // Follow the path to install using the existing `web_app_info_`, AKA, the
-  // fallback option.
+  // fallback option. Reset the shared `WebContents` to an opaque `about:blank`
+  // context before fetching fallback icons so no further navigation or
+  // redirection is still running that could interrupt icon fetching.
   IconUrlSizeSet icon_urls = GetValidIconUrlsToDownload(*web_app_info_);
-  if (!web_contents_->GetVisibleURL().EqualsIgnoringRef(
-          GURL(url::kAboutBlankURL))) {
-    // Navigate to about:blank. This ensure that no further
-    // navigation/redirection is still running that could interrupt icon
-    // fetching.
-    const GURL kAboutBlankURL = GURL(url::kAboutBlankURL);
-    url_loader_->LoadUrl(
-        kAboutBlankURL, web_contents_.get(),
-        webapps::WebAppUrlLoader::UrlComparison::kExact,
-        base::BindOnce(&ExternalAppResolutionCommand::
-                           OnPreparedForIconRetrievingForFallbackInfo,
-                       weak_ptr_factory_.GetWeakPtr(), std::move(icon_urls)));
-    return;
-  }
-  OnPreparedForIconRetrievingForFallbackInfo(
-      std::move(icon_urls), webapps::WebAppUrlLoaderResult::kUrlLoaded);
+  url_loader_->PrepareForLoad(
+      web_contents_.get(),
+      base::BindOnce(&ExternalAppResolutionCommand::
+                         OnPreparedForIconRetrievingForFallbackInfo,
+                     weak_ptr_factory_.GetWeakPtr(), std::move(icon_urls)));
 }
 
 void ExternalAppResolutionCommand::RetrieveWebAppInfoFromManifest(
@@ -411,9 +399,8 @@ void ExternalAppResolutionCommand::RetrieveWebAppInfoFromManifest(
   manifest_to_install_info_job_ =
       ManifestToWebAppInstallInfoJob::CreateAndStart(
           manifest, *data_retriever_.get(),
-          /*background_installation=*/true, install_surface_,
-          web_contents_->GetWeakPtr(), [](IconUrlSizeSet&) {},
-          GetMutableDebugValue(),
+          /*background_installation=*/true, install_surface_, loaded_page_,
+          [](IconUrlSizeSet&) {}, GetMutableDebugValue(),
           base::BindOnce(&ExternalAppResolutionCommand::
                              OnWebAppInstallInfoParsedFromManifest,
                          weak_ptr_factory_.GetWeakPtr()),
@@ -423,9 +410,12 @@ void ExternalAppResolutionCommand::RetrieveWebAppInfoFromManifest(
 void ExternalAppResolutionCommand::OnWebAppInstallInfoParsedFromManifest(
     std::unique_ptr<WebAppInstallInfo> install_info) {
   CHECK(install_params_.has_value());
-  CHECK(web_contents_ && !web_contents_->IsBeingDestroyed());
 
   web_app_info_ = std::move(install_info);
+  if (!web_app_info_) {
+    Abort(webapps::InstallResultCode::kCancelledDueToMainFrameNavigation);
+    return;
+  }
   if (install_params_->install_as_diy) {
     web_app_info_->is_diy_app = true;
     const GURL document_url = web_contents_->GetLastCommittedURL();
@@ -438,12 +428,29 @@ void ExternalAppResolutionCommand::OnWebAppInstallInfoParsedFromManifest(
 void ExternalAppResolutionCommand::OnPreparedForIconRetrievingForFallbackInfo(
     IconUrlSizeSet icon_urls,
     webapps::WebAppUrlLoaderResult result) {
-  // `skip_page_favicons` is false since the icons are no longer being read from
-  // the manifest, as a result of which favicons from the page will need to be
-  // used as the app icon.
+  GetMutableDebugValue().Set("fallback_about_blank_load_result",
+                             base::ToString(result));
+  if (result == webapps::WebAppUrlLoaderResult::kFailedWebContentsDestroyed) {
+    Abort(webapps::InstallResultCode::kWebContentsDestroyed);
+    return;
+  }
+
+  if (result != webapps::WebAppUrlLoaderResult::kUrlLoaded) {
+    GetMutableDebugValue().Set(
+        "fallback_committed_url",
+        web_contents_->GetLastCommittedURL().possibly_invalid_spec());
+    OnIconsRetrievedUpgradeLockDescription(
+        IconsDownloadedResult::kPrimaryPageChanged, IconsMap{},
+        DownloadedIconsHttpResults{});
+    return;
+  }
+
+  // `download_page_favicons` is false because `web_contents_` has been reset
+  // to `about:blank` and only the icons in `icon_urls` are downloaded.
   data_retriever_->GetIcons(
-      web_contents_.get(), std::move(icon_urls), /*skip_page_favicons=*/false,
-      /*fail_all_if_any_fail=*/false,
+      web_contents_->GetPrimaryPage().GetWeakPtr(), std::move(icon_urls),
+      IconDownloaderOptions{.download_page_favicons = false,
+                            .fail_all_if_any_fail = false},
       base::BindOnce(
           &ExternalAppResolutionCommand::OnIconsRetrievedUpgradeLockDescription,
           weak_ptr_factory_.GetWeakPtr()));

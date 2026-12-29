@@ -16,6 +16,7 @@
 #include "chrome/browser/actor/tool_result_data.h"
 #include "chrome/browser/actor/tools/get_pointer/get_pointer_tool_result.h"
 #include "chrome/browser/actor/tools/get_pointer/pointer_context.h"
+#include "chrome/browser/actor/tools/get_pointer/pointer_snapshot.h"
 #include "chrome/browser/actor/tools/tool_result.h"
 #include "components/actor/public/mojom/actor_types.mojom.h"
 #include "components/optimization_guide/proto/features/common_quality_data.pb.h"
@@ -32,9 +33,6 @@ namespace {
 
 using base::test::IsJson;
 using Location = PointerLocation;
-
-// With the selection reported when the user is not pointing.
-constexpr GetPointerResultOptions kUseSelection = {.use_selection = true};
 
 // The dict of `result`, which must not be an error.
 const base::DictValue& Dict(const ToolResult& result) {
@@ -108,8 +106,7 @@ PointerContext MakeContext() {
 TEST(GetPointerResultBuilderTest, ShowsAndDescribesWhereTheUserPointed) {
   const std::vector<Location> locations = {
       {.point = gfx::PointF(500, 300), .is_dwell = true}};
-  const ToolResult result = BuildGetPointerResult(MakeContext(), locations,
-                                                  GetPointerResultOptions());
+  const ToolResult result = BuildGetPointerResult(MakeContext(), locations);
   ASSERT_TRUE(result.Ok());
 
   // The element is described with its identity, which the server maps to the
@@ -147,8 +144,7 @@ TEST(GetPointerResultBuilderTest, SeveralPoints) {
       {.point = gfx::PointF(700, 300)},
       {.point = gfx::PointF(-5, 10)},
       {.point = gfx::PointF(300, 300), .is_press = true, .is_dwell = true}};
-  const ToolResult result = BuildGetPointerResult(MakeContext(), locations,
-                                                  GetPointerResultOptions());
+  const ToolResult result = BuildGetPointerResult(MakeContext(), locations);
   ASSERT_TRUE(result.Ok());
   EXPECT_THAT(Dict(result), IsJson(R"({
     "status": "ok",
@@ -170,8 +166,7 @@ TEST(GetPointerResultBuilderTest, FramesOfOtherOriginsArePaintedOver) {
 
   // The user points into the frame.
   const std::vector<Location> locations = {{.point = gfx::PointF(475, 275)}};
-  const ToolResult result =
-      BuildGetPointerResult(context, locations, GetPointerResultOptions());
+  const ToolResult result = BuildGetPointerResult(context, locations);
   ASSERT_TRUE(result.Ok());
   // What is in the frame is not described.
   const base::ListValue* points = Dict(result).FindList("points");
@@ -202,8 +197,7 @@ TEST(GetPointerResultBuilderTest, NoPointInTheViewport) {
       {.point = gfx::PointF(500, std::numeric_limits<float>::infinity())}};
   for (const std::vector<Location>& locations :
        {std::vector<Location>(), outside}) {
-    const ToolResult result = BuildGetPointerResult(MakeContext(), locations,
-                                                    GetPointerResultOptions());
+    const ToolResult result = BuildGetPointerResult(MakeContext(), locations);
     ASSERT_TRUE(result.Ok());
     EXPECT_THAT(Dict(result), IsJson(R"({"status": "no_active_pointer"})"));
     EXPECT_TRUE(ImageData(result).empty());
@@ -234,7 +228,7 @@ class GetPointerResultBuilderSelectionTest : public testing::Test {
 
 TEST_F(GetPointerResultBuilderSelectionTest, ShowsSelectionWhenNotPointing) {
   const ToolResult result =
-      BuildGetPointerResult(MakeContextWithSelection(), {}, kUseSelection);
+      BuildGetPointerResult(MakeContextWithSelection(), {});
   ASSERT_TRUE(result.Ok());
   EXPECT_THAT(Dict(result), IsJson(R"({
     "status": "ok",
@@ -255,7 +249,7 @@ TEST_F(GetPointerResultBuilderSelectionTest,
   // At (300,100) of 50x50 DIP, below the selected paragraph.
   AddCrossOriginFrame(context, gfx::Rect(600, 200, 100, 100));
 
-  const ToolResult result = BuildGetPointerResult(context, {}, kUseSelection);
+  const ToolResult result = BuildGetPointerResult(context, {});
   ASSERT_TRUE(result.Ok());
   ASSERT_FALSE(ImageData(result).empty());
   // The image starts at the viewport's origin, so the frame is where it is in
@@ -293,7 +287,7 @@ TEST_F(GetPointerResultBuilderSelectionTest, SelectionOverSeveralNodes) {
                         ->mutable_selection();
   selection->set_end_node_id(61);
 
-  ToolResult result = BuildGetPointerResult(context, {}, kUseSelection);
+  ToolResult result = BuildGetPointerResult(context, {});
   ASSERT_TRUE(result.Ok());
   const base::DictValue* bounds =
       Dict(result).FindDictByDottedPath("selection.bounds");
@@ -304,7 +298,7 @@ TEST_F(GetPointerResultBuilderSelectionTest, SelectionOverSeveralNodes) {
   // A selection from inside an element to its end ends at the element, which
   // comes before the start node in the page content.
   selection->set_start_node_id(63);
-  result = BuildGetPointerResult(context, {}, kUseSelection);
+  result = BuildGetPointerResult(context, {});
   ASSERT_TRUE(result.Ok());
   bounds = Dict(result).FindDictByDottedPath("selection.bounds");
   ASSERT_TRUE(bounds);
@@ -338,7 +332,7 @@ TEST_F(GetPointerResultBuilderSelectionTest, SelectionOfAnImage) {
   // With a no-break space, as an empty paragraph often has.
   selection->set_selected_text("\n\u00A0\n");
 
-  const ToolResult result = BuildGetPointerResult(context, {}, kUseSelection);
+  const ToolResult result = BuildGetPointerResult(context, {});
   ASSERT_TRUE(result.Ok());
   const base::DictValue* description = Dict(result).FindDict("selection");
   ASSERT_TRUE(description);
@@ -360,8 +354,7 @@ TEST_F(GetPointerResultBuilderSelectionTest, SelectionOfAnImage) {
   // If text is selected as well, only the text is reported. The bounds are of
   // everything in the range: the two paragraphs and the image.
   selection->set_selected_text("brown\n\nfox");
-  const ToolResult with_text =
-      BuildGetPointerResult(context, {}, kUseSelection);
+  const ToolResult with_text = BuildGetPointerResult(context, {});
   ASSERT_TRUE(with_text.Ok());
   const base::DictValue* text_description =
       Dict(with_text).FindDict("selection");
@@ -395,7 +388,7 @@ TEST_F(GetPointerResultBuilderSelectionTest, SelectionOfManyImages) {
   selection->set_end_node_id(61);
   selection->set_selected_text(" ");
 
-  const ToolResult result = BuildGetPointerResult(context, {}, kUseSelection);
+  const ToolResult result = BuildGetPointerResult(context, {});
   ASSERT_TRUE(result.Ok());
   const base::ListValue* nodes =
       Dict(result).FindListByDottedPath("selection.nodes");
@@ -411,8 +404,8 @@ TEST_F(GetPointerResultBuilderSelectionTest, SelectionOfManyImages) {
 TEST_F(GetPointerResultBuilderSelectionTest, PointingWinsOverSelection) {
   const std::vector<Location> locations = {
       {.point = gfx::PointF(500, 300), .is_dwell = true}};
-  const ToolResult result = BuildGetPointerResult(MakeContextWithSelection(),
-                                                  locations, kUseSelection);
+  const ToolResult result =
+      BuildGetPointerResult(MakeContextWithSelection(), locations);
   ASSERT_TRUE(result.Ok());
   EXPECT_TRUE(Dict(result).contains("points"));
   EXPECT_FALSE(Dict(result).contains("selection"));
@@ -464,26 +457,10 @@ TEST_F(GetPointerResultBuilderSelectionTest, SelectionThatCannotBeShown) {
   for (const PointerContext* context :
        {&no_text, &only_whitespace, &unknown_node, &no_node_ids,
         &end_before_start, &offscreen}) {
-    const ToolResult result =
-        BuildGetPointerResult(*context, {}, kUseSelection);
+    const ToolResult result = BuildGetPointerResult(*context, {});
     ASSERT_TRUE(result.Ok());
     EXPECT_THAT(Dict(result), IsJson(R"({"status": "no_active_pointer"})"));
   }
-}
-
-// The selection is not used unless it is asked for.
-TEST(GetPointerResultBuilderTest, SelectionIgnoredByDefault) {
-  PointerContext context = MakeContext();
-  auto* selection = context.page_content.mutable_main_frame_data()
-                        ->mutable_frame_interaction_info()
-                        ->mutable_selection();
-  selection->set_start_node_id(57);
-  selection->set_end_node_id(57);
-  selection->set_selected_text("quick brown");
-  const ToolResult result =
-      BuildGetPointerResult(context, {}, GetPointerResultOptions());
-  ASSERT_TRUE(result.Ok());
-  EXPECT_THAT(Dict(result), IsJson(R"({"status": "no_active_pointer"})"));
 }
 
 // A screenshot that gives no viewport is an error, not an absent pointer.
@@ -497,12 +474,151 @@ TEST(GetPointerResultBuilderTest, UnusableScreenshot) {
   infinite_scale_factor.scale_factor = std::numeric_limits<float>::infinity();
   for (const PointerContext* context :
        {&not_an_image, &no_scale_factor, &infinite_scale_factor}) {
-    const ToolResult result =
-        BuildGetPointerResult(*context, locations, GetPointerResultOptions());
+    const ToolResult result = BuildGetPointerResult(*context, locations);
     ASSERT_FALSE(result.Ok());
     EXPECT_EQ(result.error()->code,
               actor::mojom::ActionResultCode::kScreenshotCaptureFailed);
   }
+}
+
+TEST(GetPointerResultBuilderTest, BuildPointerSnapshotsBatchAndCopy) {
+  std::vector<PointerSnapshotTarget> targets = {
+      {.word = "this", .point = gfx::PointF(500, 300)},
+      {.word = "that", .point = gfx::PointF(500, 300)},
+      {.word = "outside", .point = gfx::PointF(1500, 300)},
+  };
+  std::vector<std::optional<PointerSnapshot>> snapshots =
+      BuildPointerSnapshots(MakeContext(), std::move(targets));
+  ASSERT_EQ(snapshots.size(), 3u);
+  ASSERT_TRUE(snapshots[0].has_value());
+  ASSERT_TRUE(snapshots[1].has_value());
+  EXPECT_FALSE(snapshots[2].has_value());
+
+  EXPECT_EQ(snapshots[0]->word, "this");
+  EXPECT_EQ(snapshots[0]->viewport, gfx::Size(1000, 600));
+  EXPECT_EQ(snapshots[0]->scale_factor, 2.0f);
+  EXPECT_FALSE(snapshots[0]->crop_jpeg.empty());
+  EXPECT_FALSE(gfx::JPEGCodec::Decode(snapshots[0]->crop_jpeg).drawsNothing());
+  ASSERT_TRUE(snapshots[0]->node.has_value());
+  EXPECT_EQ(snapshots[0]->node->FindInt("dom_node_id"), 57);
+
+  ASSERT_TRUE(snapshots[1]->node.has_value());
+  EXPECT_EQ(snapshots[1]->node->FindInt("dom_node_id"), 57);
+
+  // Copy clones the node dict cleanly.
+  PointerSnapshot copy = *snapshots[1];
+  EXPECT_EQ(copy.word, "that");
+  ASSERT_TRUE(copy.node.has_value());
+  EXPECT_EQ(*copy.node, *snapshots[1]->node);
+}
+
+// No snapshot is built from a screenshot that cannot be read, or without a
+// usable scale factor.
+TEST(GetPointerResultBuilderTest, BuildPointerSnapshotsFromUnusableContext) {
+  PointerContext not_an_image = MakeContext();
+  not_an_image.screenshot = {1, 2, 3};
+  PointerContext no_scale_factor = MakeContext();
+  no_scale_factor.scale_factor = 0;
+
+  for (const PointerContext* context : {&not_an_image, &no_scale_factor}) {
+    const std::vector<std::optional<PointerSnapshot>> snapshots =
+        BuildPointerSnapshots(
+            *context, {{.word = "this", .point = gfx::PointF(500, 300)},
+                       {.word = "that", .point = gfx::PointF(100, 100)}});
+    ASSERT_EQ(snapshots.size(), 2u);
+    EXPECT_FALSE(snapshots[0].has_value());
+    EXPECT_FALSE(snapshots[1].has_value());
+  }
+}
+
+TEST(GetPointerResultBuilderTest, BuildPointerSnapshotsRedactsCrossOrigin) {
+  PointerContext context = MakeContext();
+  AddCrossOriginFrame(context, gfx::Rect(0, 0, 2000, 1200));
+  std::vector<std::optional<PointerSnapshot>> snapshots = BuildPointerSnapshots(
+      context, {{.word = "here", .point = gfx::PointF(500, 300)}});
+  ASSERT_EQ(snapshots.size(), 1u);
+  ASSERT_TRUE(snapshots[0].has_value());
+  // Top-left corner of the crop (away from the crosshair) is painted over.
+  SkBitmap decoded = gfx::JPEGCodec::Decode(snapshots[0]->crop_jpeg);
+  ASSERT_FALSE(decoded.drawsNothing());
+  EXPECT_NE(decoded.getColor(0, 0), SK_ColorWHITE);
+}
+
+TEST(GetPointerResultBuilderTest, BuildGetPointerResultFromSingleSnapshot) {
+  std::vector<std::optional<PointerSnapshot>> built = BuildPointerSnapshots(
+      MakeContext(), {{.word = "this", .point = gfx::PointF(500.4f, 299.6f)}});
+  ASSERT_EQ(built.size(), 1u);
+  ASSERT_TRUE(built[0].has_value());
+
+  std::vector<PointerSnapshot> snapshots;
+  snapshots.push_back(*built[0]);
+  const ToolResult result = BuildGetPointerResultFromSnapshots(snapshots);
+  ASSERT_TRUE(result.Ok());
+
+  const base::DictValue& dict = Dict(result);
+  EXPECT_EQ(dict.FindStr("status"), "ok");
+  EXPECT_THAT(*dict.FindDict("viewport"),
+              IsJson(R"({"width": 1000, "height": 600})"));
+  EXPECT_TRUE(dict.FindDict("crop_region"));
+
+  const base::ListValue* points = dict.FindList("points");
+  ASSERT_TRUE(points);
+  ASSERT_EQ(points->size(), 1u);
+  const base::DictValue& point = points->front().GetDict();
+  EXPECT_EQ(point.FindInt("index"), 1);
+  EXPECT_EQ(point.FindStr("word"), "this");
+  EXPECT_EQ(point.FindStr("kind"), "word");
+  EXPECT_EQ(point.FindInt("x"), 500);
+  EXPECT_EQ(point.FindInt("y"), 300);
+  const base::DictValue* node = point.FindDict("node");
+  ASSERT_TRUE(node);
+  EXPECT_EQ(node->FindInt("dom_node_id"), 57);
+  EXPECT_TRUE(node->contains("document_id"));
+  EXPECT_EQ(ImageData(result), snapshots[0].crop_jpeg);
+}
+
+TEST(GetPointerResultBuilderTest, BuildGetPointerResultFromMultipleSnapshots) {
+  std::vector<std::optional<PointerSnapshot>> built = BuildPointerSnapshots(
+      MakeContext(), {{.word = "this", .point = gfx::PointF(200, 150)},
+                      {.word = "that", .point = gfx::PointF(500, 300)}});
+  ASSERT_EQ(built.size(), 2u);
+  ASSERT_TRUE(built[0].has_value());
+  ASSERT_TRUE(built[1].has_value());
+
+  std::vector<PointerSnapshot> snapshots = {*built[0], *built[1]};
+  const ToolResult result = BuildGetPointerResultFromSnapshots(snapshots);
+  ASSERT_TRUE(result.Ok());
+
+  const base::DictValue& dict = Dict(result);
+  EXPECT_EQ(dict.FindStr("status"), "ok");
+  EXPECT_FALSE(dict.contains("crop_region"));
+  EXPECT_THAT(*dict.FindDict("viewport"),
+              IsJson(R"({"width": 1000, "height": 600})"));
+
+  const base::ListValue* points = dict.FindList("points");
+  ASSERT_TRUE(points);
+  ASSERT_EQ(points->size(), 2u);
+  EXPECT_EQ((*points)[0].GetDict().FindInt("index"), 1);
+  EXPECT_EQ((*points)[0].GetDict().FindStr("word"), "this");
+  EXPECT_EQ((*points)[0].GetDict().FindStr("kind"), "word");
+  EXPECT_EQ((*points)[0].GetDict().FindInt("x"), 200);
+  EXPECT_EQ((*points)[1].GetDict().FindInt("index"), 2);
+  EXPECT_EQ((*points)[1].GetDict().FindStr("word"), "that");
+  EXPECT_EQ((*points)[1].GetDict().FindStr("kind"), "word");
+  EXPECT_EQ((*points)[1].GetDict().FindInt("x"), 500);
+
+  const SkBitmap first = gfx::JPEGCodec::Decode(snapshots[0].crop_jpeg);
+  const SkBitmap second = gfx::JPEGCodec::Decode(snapshots[1].crop_jpeg);
+  const SkBitmap stacked = gfx::JPEGCodec::Decode(ImageData(result));
+  ASSERT_FALSE(stacked.drawsNothing());
+  EXPECT_GT(stacked.height(), first.height() + second.height());
+
+  // Corrupt JPEG in a multi-snapshot batch fails with kScreenshotCaptureFailed.
+  snapshots[1].crop_jpeg = {1, 2, 3};
+  const ToolResult failed = BuildGetPointerResultFromSnapshots(snapshots);
+  ASSERT_FALSE(failed.Ok());
+  EXPECT_EQ(failed.error()->code,
+            actor::mojom::ActionResultCode::kScreenshotCaptureFailed);
 }
 
 }  // namespace

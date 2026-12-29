@@ -150,9 +150,15 @@ void ForEachSupportedPseudo(const Element* element, Functor& func) {
   ViewTransitionUtils::ForEachTransitionPseudo(
       *element, func, ViewTransitionUtils::Filter::kDirectChildren);
   if (const ColumnPseudoElementsVector* column_pseudo_elements =
-      element->GetColumnPseudoElements()) {
-    for (const auto& column_pseudo_element : *column_pseudo_elements) {
-      func(column_pseudo_element.Get());
+          element->GetColumnPseudoElements();
+      column_pseudo_elements && !column_pseudo_elements->empty()) {
+    // Snapshot the vector before iterating in case `func` (e.g., Unbind with a
+    // DOM breakpoint) mutates the DOM and clears or modifies the column
+    // pseudo-elements vector.
+    HeapVector<Member<ColumnPseudoElement>> columns_snapshot(
+        *column_pseudo_elements);
+    for (ColumnPseudoElement* column_pseudo_element : columns_snapshot) {
+      func(column_pseudo_element);
     }
   }
 }
@@ -465,7 +471,15 @@ PseudoId InspectorDOMAgent::ProtocolPseudoTypeToPseudoId(
   if (type == protocol::DOM::PseudoTypeEnum::InterestButton) {
     return kPseudoIdInterestButton;
   }
-  NOTREACHED();
+  if (type == protocol::DOM::PseudoTypeEnum::OverscrollAreaParent) {
+    return kPseudoIdOverscrollAreaParent;
+  }
+  if (type == protocol::DOM::PseudoTypeEnum::Skeleton) {
+    return kPseudoIdSkeleton;
+  }
+  // The protocol layer does not validate enum strings, so `type` can be any
+  // string sent by the client.
+  return kPseudoIdInvalid;
 }
 
 InspectorDOMAgent::InspectorDOMAgent(v8::Isolate* isolate,

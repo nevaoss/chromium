@@ -24,14 +24,16 @@ android_library("search_java") {
     "search/java/src/org/chromium/chrome/browser/settings/search/ChromeBaseSearchIndexProvider.java",
     "search/java/src/org/chromium/chrome/browser/settings/search/ChromeSearchIndexProvider.java",
     "search/java/src/org/chromium/chrome/browser/settings/search/RecentSearchQueue.java",
+    "search/java/src/org/chromium/chrome/browser/settings/search/SettingsIndexDataHolder.java",
   ]
 
   deps = [
     "//base:base_java",
-    "//base:base_shared_preferences_java",
     "//chrome/browser/preferences:java",
     "//chrome/browser/profiles/android:java",
     "//components/browser_ui/settings/android:java",
+    "//components/prefs/android:java",
+    "//components/user_prefs/android:java",
     "//content/public/android:content_java",
     "//third_party/androidx:androidx_annotation_annotation_java",
     "//third_party/androidx:androidx_preference_preference_java",

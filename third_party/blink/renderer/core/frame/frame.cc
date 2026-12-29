@@ -32,9 +32,11 @@
 
 #include <memory>
 
+#include "base/check.h"
 #include "base/metrics/histogram_functions.h"
 #include "base/no_destructor.h"
 #include "base/strings/strcat.h"
+#include "base/types/pass_key.h"
 #include "third_party/blink/public/common/features.h"
 #include "third_party/blink/public/mojom/frame/frame.mojom-blink.h"
 #include "third_party/blink/public/mojom/frame/frame_owner_properties.mojom-blink.h"
@@ -938,6 +940,7 @@ bool Frame::SwapImpl(
     TRACE_EVENT0("navigation", "Frame::SwapImpl.CloneState");
     base::ScopedUmaHistogramTimer clone_state_timer(
         "Navigation.Frame.SwapImpl.CloneState");
+    new_local_frame->CopyUniqueNameFrom(base::PassKey<Frame>(), *this);
     // A `LocalFrame` being swapped in is created provisionally, so
     // `Page::MainFrame()` or `FrameOwner::ContentFrame()` needs to be updated
     // to point to the newly swapped-in frame.
@@ -996,16 +999,18 @@ bool Frame::SwapImpl(
 
       // Set the provisioanl LocalFrame to become the new page's main frame.
       new_page->SetMainFrame(new_local_frame);
-      // We've done this in init() already, but any changes to the state have
-      // only been dispatched to the active frame tree and pending frames
-      // did not get them.
-      new_local_frame->OnPageLifecycleStateUpdated();
 
       // This trace event is needed to detect the main frame of the
       // renderer in telemetry metrics. See crbug.com/692112#c11.
       TRACE_EVENT_INSTANT("loading", "markAsMainFrame", "frame",
                           ::blink::GetFrameIdForTracing(new_local_frame));
     }
+
+    // We've done this in `Init()` already, but any changes to the state have
+    // only been dispatched to the active frame tree and pending frames
+    // did not get them.
+    CHECK(new_local_frame->IsAttached());
+    new_local_frame->OnPageLifecycleStateUpdated();
   }
 
   new_frame->GetWindowProxyManager()->SetGlobalProxies(global_proxies);

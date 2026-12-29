@@ -146,6 +146,7 @@
 <translation id="1515901671075971249">Спалучэнні клавіш для пераходу па ўкладках</translation>
 <translation id="1516966594427080024">Адкрыць новае акно ў рэжыме інкогніта</translation>
 <translation id="152204906462707884">Хутка выдаляйце гісторыю прагляду сайтаў і атрымайце больш кантролю над прыватнасцю</translation>
+<translation id="1531038290222364269">Паказваць укладкі</translation>
 <translation id="153446405401665083">Выйшла новая версія Chrome</translation>
 <translation id="1537160738459068682">Адкрыць элементы інструментаў распрацоўшчыка</translation>
 <translation id="1540012742443808215">Адрасны радок знаходзіцца ў верхняй частцы экрана</translation>
@@ -168,6 +169,7 @@
 <translation id="1600756129506222718"><ph name="TAB_TITLE" />, укладка, змесціва якой абагульваецца</translation>
 <translation id="1601378265092360672">Даныя пра работу ў браўзеры ўключаюць гісторыю прагляду сайтаў, файлы cookie і іншыя даныя сайтаў, кэшаваныя відарысы і файлы, а таксама адкрытыя ўкладкі</translation>
 <translation id="160275202205869636">Калі параметр уключаны, даныя можна выкарыстоўваць і захоўваць ва Уліковым запісе Google. Калі выключаны – даныя захоўваюцца толькі на гэтай прыладзе.</translation>
+<translation id="1620510694547887537">Камера</translation>
 <translation id="1628019612362412531">{NUM_SELECTED,plural, =1{Выдаліць 1 выбраны элемент}one{Выдаліць # выбраны элемент}few{Выдаліць # выбраныя элементы}many{Выдаліць # выбраных элементаў}other{Выдаліць # выбранага элемента}}</translation>
 <translation id="1639239467298939599">Ідзе загрузка</translation>
 <translation id="1641113438599504367">Бяспечны прагляд</translation>
@@ -496,6 +498,7 @@
 <translation id="2909615210195135082">Платформа апавяшчэнняў Google</translation>
 <translation id="2912247081180973411">Закрыць вокны</translation>
 <translation id="2912345083818861431">Выкарыстоўваць блакіроўку экрана для прагляду адкрытых укладак у рэжыме інкогніта</translation>
+<translation id="2916900049900975670"><ph name="FIRST_PART" />, <ph name="SECOND_PART" /></translation>
 <translation id="2918484639460781603">Перайсці ў налады</translation>
 <translation id="2920713489113095380"><ph name="TAB_TITLE" />, укладка з выключаным гукам</translation>
 <translation id="2923908459366352541">Няправільная назва.</translation>
@@ -579,6 +582,7 @@
 <translation id="3232754137068452469">Вэб-праграма</translation>
 <translation id="3236059992281584593">Засталася 1 хвіліна</translation>
 <translation id="3237087289225714896">Стандартная перадзагрузка:</translation>
+<translation id="3242123554343253302">Дадаць профіль Chrome</translation>
 <translation id="3243650379537999343">Рысаваць</translation>
 <translation id="3244271242291266297">ММ</translation>
 <translation id="3245429137663807393">Калі вы абагульваеце справаздачы пра выкарыстанне браўзера Chrome, у іх уключаюцца URL-адрасы наведаных вамі старонак.</translation>
@@ -769,6 +773,7 @@
 <translation id="4024768890073681126">Браўзерам кіруюць бацькі</translation>
 <translation id="4027569221211770437">Папка: <ph name="FOLDER_TITLE" /></translation>
 <translation id="4034817413553209278">{HOURS,plural, =1{# гадз}one{# гадз}few{# гадз}many{# гадз}other{# гадз}}</translation>
+<translation id="4035877632587724847">Не дазваляць</translation>
 <translation id="4042941173059740150">Працягвайце выкарыстоўваць сэрвіс "<ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" />" для доступу да вэб-сайта <ph name="SITE_ETLD_PLUS_ONE" /></translation>
 <translation id="4044708993631234325">Ніжні аркуш</translation>
 <translation id="4045441967987592849">Зноў адкрыць</translation>
@@ -1404,6 +1409,7 @@
 <translation id="6411219469806822692">Не ўдаецца перамясціцца вышэй. Паспрабуйце пачаць з месца, якое б знаходзілася вышэй на старонцы.</translation>
 <translation id="6412215853589222273"><ph name="TAB_TITLE" />, выбраная ўкладка</translation>
 <translation id="641643625718530986">Друк…</translation>
+<translation id="6421842534761702437">Каб змяніць спосаб доступу сайта да вашых даных, выберыце ў гэтым меню "Толькі пасля націскання" ў раздзеле "<ph name="EXTENSION_NAME" />".</translation>
 <translation id="6433501201775827830">Выберыце пошукавую сістэму</translation>
 <translation id="6434309073475700221">Адхіліць</translation>
 <translation id="6435307030888827407">Не ўваходзіць</translation>
@@ -2134,6 +2140,7 @@
 <translation id="9027728231343310283">Адрабіць для вэб-сайта <ph name="SITE" /></translation>
 <translation id="9035378196785279980">Перамясціць сюды:\u2026</translation>
 <translation id="9038316201889095704">Функцыя "Пошук на старонцы" адключана, пакуль ёсць незахаваныя змяненні.</translation>
+<translation id="9038940927403120310">Увайсці ў поўнаэкранны рэжым або выйсці з яго</translation>
 <translation id="904146253922032365">Націсніце і ўтрымлівайце, каб паказваць укладкі вертыкальна</translation>
 <translation id="9042893549633094279">Прыватнасць і бяспека</translation>
 <translation id="9047347135558855162">Хутка пачаць пошук у Chrome</translation>

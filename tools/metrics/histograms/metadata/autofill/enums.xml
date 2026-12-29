@@ -4659,6 +4659,17 @@ Called by update_autofill_enums.py.-->
   <int value="3" label="Expiration date did not match, masked server card"/>
 </enum>
 
+<!-- LINT.IfChange(AutofillSuggestionAcceptedFailureReasonIos) -->
+
+<enum name="AutofillSuggestionAcceptedFailureReasonIos">
+  <int value="0" label="Dead delegate"/>
+  <int value="1" label="Dead frame"/>
+  <int value="2" label="Frame mismatch"/>
+  <int value="3" label="No fallback state"/>
+</enum>
+
+<!-- LINT.ThenChange(/components/autofill/ios/browser/autofill_agent.h:AutofillSuggestionAcceptedFailureReasonIos) -->
+
 <!-- LINT.IfChange(AutofillSuggestionHidingReason) -->
 
 <enum name="AutofillSuggestionHidingReason">
@@ -5267,6 +5278,23 @@ Called by update_autofill_enums.py.-->
   <int value="4" label=":-| Full fill but exp. date missing"/>
   <int value="5" label=":-( Partial fill"/>
 </enum>
+
+<!-- LINT.IfChange(CustomFormControlOperationResult) -->
+
+<enum name="CustomFormControlOperationResult">
+  <int value="0" label="Script error">
+    The script failed, e.g. it isn't loaded, threw or returned invalid data.
+  </int>
+  <int value="1" label="Success">The call succeeded.</int>
+  <int value="2" label="Document gone">
+    The document changed during the call, e.g. by a navigation.
+  </int>
+  <int value="3" label="Element not found">
+    The element isn't in the document or isn't accessible to scripts.
+  </int>
+</enum>
+
+<!-- LINT.ThenChange(//components/autofill/core/common/mojom/autofill_types.mojom:CustomFormControlOperationResult) -->
 
 <enum name="CvcFillingFlowType">
   <int value="0" label="CVC filled without any interactive authentication"/>

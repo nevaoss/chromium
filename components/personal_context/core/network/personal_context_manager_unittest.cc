@@ -21,14 +21,12 @@
 #include "base/run_loop.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/test/metrics/histogram_tester.h"
-#include "base/test/scoped_feature_list.h"
 #include "base/test/task_environment.h"
 #include "base/test/test.pb.h"
 #include "base/test/test_future.h"
 #include "base/time/time.h"
 #include "components/personal_context/core/context_memory_error.h"
 #include "components/personal_context/core/network/personal_context_fetcher.h"
-#include "components/personal_context/core/personal_context_features.h"
 #include "components/personal_context/core/personal_context_types.h"
 #include "components/personal_context/proto/context_memory_service.pb.h"
 #include "components/signin/public/identity_manager/identity_test_environment.h"
@@ -134,7 +132,6 @@ class PersonalContextManagerTest : public testing::Test {
   ~PersonalContextManagerTest() override = default;
 
   void SetUp() override {
-    scoped_feature_list_.InitAndEnableFeature(features::kPersonalContext);
     url_loader_factory_ =
         base::MakeRefCounted<network::WeakWrapperSharedURLLoaderFactory>(
             &test_url_loader_factory_);
@@ -219,7 +216,6 @@ class PersonalContextManagerTest : public testing::Test {
       base::test::TaskEnvironment::TimeSource::MOCK_TIME};
   variations::test::ScopedVariationsIdsProvider scoped_variations_ids_provider_{
       variations::VariationsIdsProvider::Mode::kUseSignedInState};
-  base::test::ScopedFeatureList scoped_feature_list_;
   signin::IdentityTestEnvironment identity_test_env_;
   scoped_refptr<network::SharedURLLoaderFactory> url_loader_factory_;
   network::TestURLLoaderFactory test_url_loader_factory_;
@@ -264,6 +260,39 @@ TEST_F(PersonalContextManagerTest, FetchContextWithUserSignIn) {
   histogram_tester.ExpectTotalCount(
       "PersonalContext.FetchContext.Latency.AmbientAutofill",
       /*expected_count=*/1);
+}
+
+// Tests that the latency histogram of Project Resume, whose requests take
+// minutes, tells apart latencies above the 3 minutes that the histograms of
+// the other features cover.
+TEST_F(PersonalContextManagerTest, ProjectResumeLatencyAboveThreeMinutes) {
+  base::HistogramTester histogram_tester;
+  SetAutomaticIssueOfAccessTokens();
+
+  for (proto::ContextMemoryFeature feature :
+       {proto::CONTEXT_MEMORY_FEATURE_PROJECT_RESUME,
+        proto::CONTEXT_MEMORY_FEATURE_AMBIENT_AUTOFILL}) {
+    for (base::TimeDelta latency : {base::Minutes(4), base::Minutes(9)}) {
+      RemoteResponseHolder response_holder;
+      personal_context_manager()->FetchContext(feature, TestMessage(),
+                                               /*timeout=*/std::nullopt,
+                                               response_holder.GetCallback());
+      task_environment_.FastForwardBy(latency);
+      EXPECT_TRUE(SimulateSuccessfulResponse());
+      EXPECT_TRUE(response_holder.GetFinalStatus());
+    }
+  }
+
+  histogram_tester.ExpectTimeBucketCount(
+      "PersonalContext.FetchContext.Latency.ProjectResume", base::Minutes(4),
+      /*expected_count=*/1);
+  histogram_tester.ExpectTimeBucketCount(
+      "PersonalContext.FetchContext.Latency.ProjectResume", base::Minutes(9),
+      /*expected_count=*/1);
+  // A histogram that covers 3 minutes puts both samples in its last bucket.
+  histogram_tester.ExpectTimeBucketCount(
+      "PersonalContext.FetchContext.Latency.AmbientAutofill", base::Minutes(4),
+      /*expected_count=*/2);
 }
 
 // Tests that when a new request is issued and the total number of active

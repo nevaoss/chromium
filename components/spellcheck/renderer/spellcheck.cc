@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <set>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -28,6 +29,7 @@
 #include "components/spellcheck/common/spellcheck_common.h"
 #include "components/spellcheck/common/spellcheck_features.h"
 #include "components/spellcheck/common/spellcheck_result.h"
+#include "components/spellcheck/renderer/document_custom_dictionary.h"
 #include "components/spellcheck/renderer/spellcheck_language.h"
 #include "components/spellcheck/renderer/spellcheck_provider.h"
 #include "components/spellcheck/renderer/spellcheck_renderer_metrics.h"
@@ -35,8 +37,6 @@
 #include "content/public/renderer/render_frame.h"
 #include "content/public/renderer/render_frame_visitor.h"
 #include "content/public/renderer/render_thread.h"
-#include "mojo/public/cpp/bindings/remote.h"
-#include "services/service_manager/public/cpp/local_interface_provider.h"
 #include "third_party/blink/public/platform/web_string.h"
 #include "third_party/blink/public/web/web_local_frame.h"
 #include "third_party/blink/public/web/web_text_check_client.h"
@@ -200,7 +200,6 @@ void SpellCheck::Initialize(
     bool enable) {
   base::ScopedUmaHistogramTimer timer("SpellCheck.Renderer.InitializeTime");
   languages_.clear();
-  dictionary_state_ = DictionaryState::kInitialized;
 
   for (const auto& dictionary : dictionaries)
     AddSpellcheckLanguage(std::move(dictionary->file), dictionary->language);
@@ -418,7 +417,7 @@ bool SpellCheck::SpellCheckParagraph(
     const std::u16string& text,
     spellcheck::mojom::SpellCheckHost& host,
     std::vector<WebTextCheckingResult>* results,
-    const std::set<std::u16string>* document_custom_words) {
+    const DocumentCustomDictionary* document_custom_dictionary) {
   DCHECK(results);
   std::vector<WebTextCheckingResult> textcheck_results;
   const size_t text_length = text.length();
@@ -460,8 +459,9 @@ bool SpellCheck::SpellCheckParagraph(
     const bool in_custom_dictionary =
         custom_dictionary_.SpellCheckWord(text, misspelling_start,
                                           misspelling_length) ||
-        (document_custom_words && document_custom_words->contains(text.substr(
-                                      misspelling_start, misspelling_length)));
+        (document_custom_dictionary &&
+         document_custom_dictionary->Contains(std::u16string_view(text).substr(
+             misspelling_start, misspelling_length)));
     if (!in_custom_dictionary) {
       textcheck_results.emplace_back(
           blink::kWebTextDecorationTypeSpelling,
@@ -494,27 +494,9 @@ void SpellCheck::RequestTextChecking(
 }
 #endif
 
-void SpellCheck::RequestDictionaryIfNeeded() {
-  if (!base::FeatureList::IsEnabled(
-          spellcheck::kOnDemandSpellcheckInitialization)) {
-    return;
-  }
-
-  if (dictionary_state_ > DictionaryState::kNotRequested) {
-    return;
-  }
-
-  mojo::Remote<spellcheck::mojom::SpellCheckInitializationHost> host;
-  embedder_provider_->GetInterface(host.BindNewPipeAndPassReceiver());
-  host->RequestDictionary();
-  dictionary_state_ = DictionaryState::kRequested;
-}
-
 bool SpellCheck::InitializeIfNeeded() {
-  RequestDictionaryIfNeeded();
-
   if (languages_.empty()) {
-    return dictionary_state_ != DictionaryState::kInitialized;
+    return true;
   }
 
   bool initialize_if_needed = false;
@@ -553,10 +535,9 @@ void SpellCheck::PerformSpellCheck(SpellcheckRequest* param) {
       !std::ranges::all_of(languages_, &SpellcheckLanguage::IsEnabled)) {
     param->completion()->DidCancelCheckingText();
   } else {
-    const std::set<std::u16string>& document_custom_words =
-        provider->document_custom_words();
     std::vector<blink::WebTextCheckingResult> results;
-    SpellCheckParagraph(param->text(), *host, &results, &document_custom_words);
+    SpellCheckParagraph(param->text(), *host, &results,
+                        &provider->document_custom_dictionary());
     param->completion()->DidFinishCheckingText(results);
 #if BUILDFLAG(IS_WIN) && BUILDFLAG(USE_BROWSER_SPELLCHECKER)
     spellcheck_renderer_metrics::RecordSpellcheckDuration(
@@ -574,7 +555,7 @@ void SpellCheck::CreateTextCheckingResults(
     const std::u16string& line_text,
     const std::vector<SpellCheckResult>& spellcheck_results,
     std::vector<WebTextCheckingResult>* textcheck_results,
-    const std::set<std::u16string>* document_custom_words) {
+    const DocumentCustomDictionary* document_custom_dictionary) {
   DCHECK(!line_text.empty());
 
   std::vector<WebTextCheckingResult> results;
@@ -605,8 +586,8 @@ void SpellCheck::CreateTextCheckingResults(
       continue;
     }
 
-    if (document_custom_words &&
-        document_custom_words->contains(misspelled_word)) {
+    if (document_custom_dictionary &&
+        document_custom_dictionary->Contains(misspelled_word)) {
       continue;
     }
 

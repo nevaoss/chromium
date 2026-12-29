@@ -118,6 +118,7 @@
 #include "extensions/common/constants.h"
 #include "extensions/test/result_catcher.h"
 #include "extensions/test/test_extension_dir.h"
+#include "net/base/filename_util.h"
 #include "net/test/embedded_test_server/controllable_http_response.h"
 #include "net/test/embedded_test_server/embedded_test_server.h"
 #include "net/test/embedded_test_server/http_request.h"
@@ -904,7 +905,8 @@ IN_PROC_BROWSER_TEST_F(PDFExtensionTest, EnsureInternalPluginDisabled) {
                 "plugin_loaded;"));
 }
 
-// Ensure cross-origin replies won't work for getSelectedText.
+// Ensure cross-origin 'selectAll' and 'getSelectedText' scripting commands and
+// replies are blocked.
 IN_PROC_BROWSER_TEST_F(PDFExtensionTest, EnsureCrossOriginRepliesBlocked) {
   std::string url = embedded_test_server()->GetURL("/pdf/test.pdf").spec();
   std::string data_url =
@@ -919,7 +921,32 @@ IN_PROC_BROWSER_TEST_F(PDFExtensionTest, EnsureCrossOriginRepliesBlocked) {
       LoadPdfInFirstChildGetExtensionHost(GURL(data_url));
   ASSERT_TRUE(extension_host);
 
+  ASSERT_TRUE(content::ExecJs(
+      GetActiveWebContents(),
+      "document.querySelector('embed').postMessage({type: 'selectAll'});"));
   TestGetSelectedTextReply(extension_host, false);
+  EXPECT_EQ("",
+            content::EvalJs(extension_host,
+                            "viewer.currentController.getSelectedText().then("
+                            "    result => result.selectedText);"));
+}
+
+// Ensure a 'file://' origin does not match a 'file://' PDF's origin. Uses a
+// synthetic MessageEvent since real 'file://' frames serialize their origin as
+// 'null'.
+IN_PROC_BROWSER_TEST_F(PDFExtensionTest,
+                       EnsureFileOriginScriptingCommandsBlocked) {
+  base::FilePath test_data_dir;
+  ASSERT_TRUE(base::PathService::Get(chrome::DIR_TEST_DATA, &test_data_dir));
+  content::RenderFrameHost* file_extension_host = LoadPdfGetExtensionHost(
+      net::FilePathToFileURL(test_data_dir.AppendASCII("pdf/test.pdf")));
+  ASSERT_TRUE(file_extension_host);
+  EXPECT_EQ(false, content::EvalJs(file_extension_host, R"(
+    viewer.handleScriptingMessage(new MessageEvent('message', {
+      data: {type: 'selectAll'},
+      origin: 'file://',
+    }));
+  )"));
 }
 
 // Ensure that the PDF viewer is loaded for the text/pdf MIME type.
@@ -1574,12 +1601,9 @@ IN_PROC_BROWSER_TEST_F(PDFExtensionTest, GetStringAtPoint) {
   content::RenderFrameHost* extension_host = LoadPdfGetExtensionHost(
       embedded_test_server()->GetURL("/pdf/text_large.pdf"));
   ASSERT_TRUE(extension_host);
-  content::WaitForHitTestData(extension_host);
-
   content::RenderFrameHost* plugin_frame =
       pdf_frame_util::FindPdfChildFrame(extension_host);
   ASSERT_TRUE(plugin_frame);
-  content::WaitForHitTestData(plugin_frame);
   content::RenderWidgetHostView* plugin_view = plugin_frame->GetView();
 
   // A point on the text, converted from the extension frame's coordinates to
@@ -1643,11 +1667,9 @@ IN_PROC_BROWSER_TEST_F(PDFExtensionHighDpiTest, LookUpDictionaryAtPoint) {
   content::RenderFrameHost* extension_host =
       LoadPdfGetExtensionHost(embedded_test_server()->GetURL("/pdf/test.pdf"));
   ASSERT_TRUE(extension_host);
-  content::WaitForHitTestData(extension_host);
   content::RenderFrameHost* plugin_frame =
       pdf_frame_util::FindPdfChildFrame(extension_host);
   ASSERT_TRUE(plugin_frame);
-  content::WaitForHitTestData(plugin_frame);
 
   // A point on the "o" of "more". It is the only "more" in the document, and
   // it is small, so a point that is off by the plugin frame's offset in the
@@ -1660,6 +1682,32 @@ IN_PROC_BROWSER_TEST_F(PDFExtensionHighDpiTest, LookUpDictionaryAtPoint) {
   content::AskForLookUpDictionaryAtPoint(
       GetActiveWebContents()->GetRenderWidgetHostView(), point_in_root);
   EXPECT_EQ("more", observer.WaitForWord());
+}
+
+// "Look Up" in the context menu shows the definition of the selected text.
+// That has to work for the selection in a PDF too.
+IN_PROC_BROWSER_TEST_F(PDFExtensionTest, ShowDefinitionForSelection) {
+  content::RenderFrameHost* extension_host = LoadPdfGetExtensionHost(
+      embedded_test_server()->GetURL("/pdf/text_large.pdf"));
+  ASSERT_TRUE(extension_host);
+  content::RenderFrameHost* plugin_frame =
+      pdf_frame_util::FindPdfChildFrame(extension_host);
+  ASSERT_TRUE(plugin_frame);
+
+  // Give the PDF focus, then select its text.
+  SetInputFocusOnPlugin(extension_host, GetActiveWebContents());
+  content::SimulateKeyPress(GetActiveWebContents(),
+                            ui::DomKey::FromCharacter('a'), ui::DomCode::US_A,
+                            ui::VKEY_A, /*control=*/false, /*shift=*/false,
+                            /*alt=*/false, /*command=*/true);
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return plugin_frame->GetView()->GetSelectedText() == u"LargeText";
+  }));
+
+  // This is what the context menu item does.
+  ShowDefinitionObserver observer(GetActiveWebContents());
+  plugin_frame->GetView()->ShowDefinitionForSelection();
+  EXPECT_EQ("LargeText", observer.WaitForWord());
 }
 #endif  // BUILDFLAG(IS_MAC)
 

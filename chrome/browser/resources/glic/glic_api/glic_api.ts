@@ -44,6 +44,8 @@ export import CloseAuthTabOptions = generated.CloseAuthTabOptions;
 export import CloseAuthTabResponse = generated.CloseAuthTabResponse;
 export import CloseSignInTabOptions = generated.CloseSignInTabOptions;
 export import ConversationInfo = generated.ConversationInfo;
+export import ConversationNeedsAttention = generated.ConversationNeedsAttention;
+export import ConversationStatus = generated.ConversationStatus;
 export import CounterAbuseVerdict = generated.CounterAbuseVerdict;
 export import CreateActorTabOptions = generated.CreateActorTabOptions;
 export import CreateSkillRequest = generated.CreateSkillRequest;
@@ -74,6 +76,7 @@ export import GmailOtpOptInRequest = generated.GmailOtpOptInRequest;
 export import GmailOtpOptInResponse = generated.GmailOtpOptInResponse;
 export import ImageBytesResult = generated.ImageBytesResult;
 export import ImageInfo = generated.ImageInfo;
+export import InvocationPayload = generated.InvocationPayload;
 export import InvokeOptions = generated.InvokeOptions;
 export import MetaTag = generated.MetaTag;
 export import OnResponseStoppedDetails = generated.OnResponseStoppedDetails;
@@ -148,6 +151,8 @@ export import ClientCapabilities = generated.ClientCapabilities;
 export import ClientErrorDialogType = generated.ClientErrorDialogType;
 export import CloseAuthTabResult = generated.CloseAuthTabResult;
 export import CloseSignInTabResult = generated.CloseSignInTabResult;
+export import ConversationAttentionReason =
+    generated.ConversationAttentionReason;
 export import CreateTaskErrorReason = generated.CreateTaskErrorReason;
 export import CredentialType = generated.CredentialType;
 export import DataTransferAction = generated.DataTransferAction;
@@ -244,14 +249,6 @@ export declare interface AdditionalContextPart {
   region?: CapturedRegion;
   pendingRegion?: PendingCapturedRegion;
   parentConversationMetadata?: ParentConversationMetadata;
-}
-
-/** Union representing source-specific payloads. */
-export declare interface InvocationPayload {
-  universalCart?: UniversalCartPayload;
-  skillsPayload?: SkillsPayload;
-  experimentalTriggering?: ExperimentalTriggeringPayload;
-  captureRegion?: CaptureRegionPayload;
 }
 
 /**
@@ -1403,6 +1400,12 @@ export declare interface GlicBrowserHost {
   registerConversation?(info: ConversationInfo): Promise<void>;
 
   /**
+   * Updates the live status of the active conversation in this instance (e.g.
+   * idle, responding, needing user attention, response ready, or error).
+   */
+  updateConversationStatus?(status: ConversationStatus): void;
+
+  /**
    * Returns an observable that emits when additional context is available.
    */
   getAdditionalContext?(): Observable<AdditionalContext>;
@@ -1486,7 +1489,7 @@ export declare interface GlicBrowserHost {
   /**
    * Notifies the host that one or more WebMCP script tool sets declared by page
    * documents were withheld for a query, along with the coarse rejection
-   * reason.
+   * reason. Documents without a tabId are currently ignored.
    */
   reportScriptToolRejections?(rejections: ScriptToolRejection[]): void;
 
@@ -1872,6 +1875,23 @@ export declare interface Point {
   y: number;
 }
 
+/**
+ * A serialized web origin formatted as `scheme://host[:port]` (including the
+ * port whenever non-zero, e.g. `:443` for `https`), or `''` if the scheme is
+ * empty. Opaque origins serialize as `'null'`.
+ */
+export type SerializedOrigin = string;
+
+/**
+ * A serialized web origin formatted as `scheme://host[:port]` (including the
+ * port whenever non-zero), except opaque origins serialize as `''` (when the
+ * scheme is empty) or as their precursor `scheme://host[:port]` instead of
+ * `'null'`.
+ *
+ * @deprecated Prefer `SerializedOrigin` for new fields.
+ */
+export type LegacyOrigin = string;
+
 /** An encoded journal. */
 export declare interface Journal {
   /** Encoded journal data. */
@@ -2237,7 +2257,7 @@ export declare interface GlicApiBootMessage {
 export declare interface UserConfirmationDialogRequest {
   // If present, the actor is requesting the user confirm that it can
   // navigate or act on the provided origin.
-  navigationOrigin?: string;
+  navigationOrigin?: LegacyOrigin;
   // If present, true when the navigationOrigin in a request is on the
   // Optimization Guide blocklist.
   forBlocklistedOrigin?: boolean;
@@ -2263,7 +2283,7 @@ export declare interface NavigationConfirmationRequest {
   // ID of the actor's task.
   taskId: number;
   // Origin to request the actor navigate to.
-  navigationOrigin: string;
+  navigationOrigin: LegacyOrigin;
 
   // The WebClient must call this function to respond back to the browser when
   // the confirmation request has a decision.

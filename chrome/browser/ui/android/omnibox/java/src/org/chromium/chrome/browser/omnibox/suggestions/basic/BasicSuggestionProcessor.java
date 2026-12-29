@@ -150,6 +150,9 @@ public class BasicSuggestionProcessor extends BaseSuggestionViewProcessor {
             case IconType.PROMPT_SUGGESTION:
                 return R.drawable.ic_prompt_suggestion_24dp;
 
+            case IconType.SCHEDULE_AUTO:
+                return R.drawable.ic_schedule_auto_24dp;
+
             default: // Icon type is specified, but not recognized
                 assert false : "Unrecognized IconType: " + iconType;
                 return 0;
@@ -229,7 +232,7 @@ public class BasicSuggestionProcessor extends BaseSuggestionViewProcessor {
                 imageSupplier.getVectorIcon(
                         suggestion,
                         mBookmarkState.isBookmarked(suggestion.getUrl()),
-                        mUiContext.resourceProvider.getEdgeSizeDp(IconSize.MEDIUM));
+                        mUiContext.resourceProvider.getEdgeSize(IconSize.MEDIUM));
         return drawable == null ? null : OmniboxDrawableState.forVectorIcon(drawable);
     }
 
@@ -303,7 +306,11 @@ public class BasicSuggestionProcessor extends BaseSuggestionViewProcessor {
             textLine2 = null;
         }
 
-        model.set(SuggestionViewProperties.IS_SEARCH_SUGGESTION, isSearchSuggestion);
+        model.set(
+                SuggestionViewProperties.TEXT_LINE_2_CONTENT_DISPLAY_TYPE,
+                (!isSearchSuggestion && !isDocumentSuggestion)
+                        ? SuggestionViewProperties.TextLine2ContentDisplayType.URL
+                        : SuggestionViewProperties.TextLine2ContentDisplayType.DESCRIPTION);
         model.set(SuggestionViewProperties.TEXT_LINE_1_WRAP, suggestion.shouldWrapPrimaryText());
         model.set(SuggestionViewProperties.TEXT_LINE_2_WRAP, suggestion.shouldWrapSecondaryText());
         model.set(SuggestionViewProperties.TEXT_LINE_1_TEXT, textLine1);

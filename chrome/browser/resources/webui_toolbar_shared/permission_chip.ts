@@ -191,6 +191,18 @@ export class PermissionChipElement extends PermissionChipElementBase {
     this.onPointerleave_();
   }
 
+  override focus(options?: FocusOptions) {
+    this.$.chip.focus(options);
+  }
+
+  protected onFocus_() {
+    this.delegate?.onChipFocusChanged?.(this.getIdentifier_(), true);
+  }
+
+  protected onBlur_() {
+    this.delegate?.onChipFocusChanged?.(this.getIdentifier_(), false);
+  }
+
   protected onPointerdown_(e: PointerEvent) {
     if (!isPrimaryClick(e)) {
       return;

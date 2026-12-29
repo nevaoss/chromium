@@ -4,6 +4,7 @@
 
 package org.chromium.chrome.browser.customtabs.features.toolbar;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -12,6 +13,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.isNull;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -36,7 +38,9 @@ import org.chromium.base.supplier.ObservableSuppliers;
 import org.chromium.base.test.BaseRobolectricTestRunner;
 import org.chromium.base.test.util.Features.DisableFeatures;
 import org.chromium.base.test.util.Features.EnableFeatures;
+import org.chromium.base.test.util.UserActionTester;
 import org.chromium.blink.mojom.DisplayMode;
+import org.chromium.cc.input.BrowserControlsState;
 import org.chromium.chrome.browser.browser_controls.BrowserControlsVisibilityManager;
 import org.chromium.chrome.browser.browser_controls.BrowserStateBrowserControlsVisibilityDelegate;
 import org.chromium.chrome.browser.browserservices.intents.BrowserServicesIntentDataProvider.CustomTabsUiType;
@@ -48,6 +52,7 @@ import org.chromium.chrome.browser.customtabs.content.CustomTabActivityContentTe
 import org.chromium.chrome.browser.customtabs.content.CustomTabActivityTabController;
 import org.chromium.chrome.browser.customtabs.content.CustomTabActivityTabProvider;
 import org.chromium.chrome.browser.flags.ActivityType;
+import org.chromium.chrome.browser.flags.ChromeFeatureList;
 import org.chromium.chrome.browser.share.ShareDelegate;
 import org.chromium.chrome.browser.share.ShareDelegate.ShareOrigin;
 import org.chromium.chrome.browser.share.ShareDelegateSupplier;
@@ -92,6 +97,7 @@ public class CustomTabToolbarCoordinatorUnitTest {
     @Mock private ToolbarManager mToolbarManager;
     @Mock private DesktopWindowStateManager mDesktopWindowStateManager;
     @Mock private CustomTabToolbarButtonsCoordinator mToolbarButtonsCoordinator;
+    @Mock private Runnable mOpenTabSwitcherRunnable;
 
     private CustomTabBrowserControlsVisibilityDelegate mVisibilityDelegate;
     private Activity mActivity;
@@ -136,7 +142,8 @@ public class CustomTabToolbarCoordinatorUnitTest {
                 mVisibilityDelegate,
                 mToolbarColorController,
                 mDesktopWindowStateManager,
-                mCompositorContentInitializer);
+                mCompositorContentInitializer,
+                mOpenTabSwitcherRunnable);
     }
 
     private void clickButtonAndVerifyPendingIntent() {
@@ -159,6 +166,17 @@ public class CustomTabToolbarCoordinatorUnitTest {
         mCoordinator.onCustomButtonClick(
                 mActivity, CustomButtonParamsImpl.createShareButton(mActivity, testColor));
         verify(mShareDelegate).share(any(), eq(false), eq(ShareOrigin.CUSTOM_TAB_SHARE_BUTTON));
+    }
+
+    @Test
+    public void testTabSwitcherButtonClicked() {
+        UserActionTester userActionTester = new UserActionTester();
+        mCoordinator.onCustomButtonClick(
+                mActivity, CustomButtonParamsImpl.createTabSwitcherButton(mActivity));
+        verify(mOpenTabSwitcherRunnable).run();
+        verify(mShareDelegate, never()).share(any(Tab.class), eq(false), anyInt());
+        assertEquals(1, userActionTester.getActionCount("CustomTabs.ToolbarTabSwitcherClicked"));
+        assertEquals(1, userActionTester.getActionCount("CustomTabsCustomActionButtonClick"));
     }
 
     @Test
@@ -307,5 +325,78 @@ public class CustomTabToolbarCoordinatorUnitTest {
 
         observer.onDesktopWindowingModeChanged(false);
         verify(mCloseButtonVisibilityManager).setVisibility(true);
+    }
+
+    @Test
+    @EnableFeatures(ChromeFeatureList.BROWSER_CONTROLS_HIDING_TOKEN)
+    public void testSetBrowserControlsState_suppressesToolbarSceneLayer() {
+        when(mToolbarManager.setToolbarSceneLayerSuppressed(eq(true), anyInt())).thenReturn(1);
+        when(mToolbarManager.setToolbarSceneLayerSuppressed(eq(false), anyInt()))
+                .thenReturn(TokenHolder.INVALID_TOKEN);
+        mCoordinator.onToolbarInitialized(mToolbarManager, mToolbarButtonsCoordinator);
+
+        mCoordinator.setBrowserControlsState(BrowserControlsState.HIDDEN);
+        verify(mToolbarManager).setToolbarSceneLayerSuppressed(true, TokenHolder.INVALID_TOKEN);
+
+        mCoordinator.setBrowserControlsState(BrowserControlsState.HIDDEN);
+        verify(mToolbarManager).setToolbarSceneLayerSuppressed(true, 1);
+
+        mCoordinator.setBrowserControlsState(BrowserControlsState.BOTH);
+        verify(mToolbarManager).setToolbarSceneLayerSuppressed(false, 1);
+
+        mCoordinator.setBrowserControlsState(BrowserControlsState.HIDDEN);
+        verify(mToolbarManager, times(2))
+                .setToolbarSceneLayerSuppressed(true, TokenHolder.INVALID_TOKEN);
+    }
+
+    @Test
+    @EnableFeatures(ChromeFeatureList.BROWSER_CONTROLS_HIDING_TOKEN)
+    public void testSetBrowserControlsStateBeforeToolbarInit_suppressesToolbarSceneLayer() {
+        when(mToolbarManager.setToolbarSceneLayerSuppressed(eq(true), anyInt())).thenReturn(1);
+        when(mToolbarManager.setToolbarSceneLayerSuppressed(eq(false), anyInt()))
+                .thenReturn(TokenHolder.INVALID_TOKEN);
+        mCoordinator.setBrowserControlsState(BrowserControlsState.HIDDEN);
+
+        mCoordinator.onToolbarInitialized(mToolbarManager, mToolbarButtonsCoordinator);
+        verify(mToolbarManager).setToolbarSceneLayerSuppressed(true, TokenHolder.INVALID_TOKEN);
+
+        mCoordinator.setBrowserControlsState(BrowserControlsState.BOTH);
+        verify(mToolbarManager).setToolbarSceneLayerSuppressed(false, 1);
+    }
+
+    @Test
+    @DisableFeatures(ChromeFeatureList.BROWSER_CONTROLS_HIDING_TOKEN)
+    public void testSetBrowserControlsState_flagDisabled_doesNotSuppressToolbarSceneLayer() {
+        mCoordinator.onToolbarInitialized(mToolbarManager, mToolbarButtonsCoordinator);
+
+        mCoordinator.setBrowserControlsState(BrowserControlsState.HIDDEN);
+        mCoordinator.setBrowserControlsState(BrowserControlsState.BOTH);
+        verify(mToolbarManager, never()).setToolbarSceneLayerSuppressed(anyBoolean(), anyInt());
+    }
+
+    @Test
+    @EnableFeatures(ChromeFeatureList.BROWSER_CONTROLS_HIDING_TOKEN)
+    public void testSetBrowserControlsState_shown_releasesSuppressionToken() {
+        when(mToolbarManager.setToolbarSceneLayerSuppressed(eq(true), anyInt())).thenReturn(1);
+        when(mToolbarManager.setToolbarSceneLayerSuppressed(eq(false), anyInt()))
+                .thenReturn(TokenHolder.INVALID_TOKEN);
+        mCoordinator.onToolbarInitialized(mToolbarManager, mToolbarButtonsCoordinator);
+
+        mCoordinator.setBrowserControlsState(BrowserControlsState.HIDDEN);
+        verify(mToolbarManager).setToolbarSceneLayerSuppressed(true, TokenHolder.INVALID_TOKEN);
+
+        mCoordinator.setBrowserControlsState(BrowserControlsState.SHOWN);
+        verify(mToolbarManager).setToolbarSceneLayerSuppressed(false, 1);
+    }
+
+    @Test
+    @EnableFeatures(ChromeFeatureList.BROWSER_CONTROLS_HIDING_TOKEN)
+    public void
+            testSetBrowserControlsState_hiddenThenBothBeforeToolbarInit_doesNotSuppressOnInit() {
+        mCoordinator.setBrowserControlsState(BrowserControlsState.HIDDEN);
+        mCoordinator.setBrowserControlsState(BrowserControlsState.BOTH);
+
+        mCoordinator.onToolbarInitialized(mToolbarManager, mToolbarButtonsCoordinator);
+        verify(mToolbarManager, never()).setToolbarSceneLayerSuppressed(anyBoolean(), anyInt());
     }
 }

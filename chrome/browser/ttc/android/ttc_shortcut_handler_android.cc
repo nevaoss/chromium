@@ -45,13 +45,13 @@ class JavaDelegate : public TtcShortcutHandlerAndroid::Delegate {
     Java_TtcShortcutHandler_onKeyboardShortcut(AttachCurrentThread(),
                                                java_obj_);
   }
-  void OnHoldToSpeakPressed() override {
-    Java_TtcShortcutHandler_onHoldToSpeakPressed(AttachCurrentThread(),
+  void OnHoldToSpeakStarted() override {
+    Java_TtcShortcutHandler_onHoldToSpeakStarted(AttachCurrentThread(),
                                                  java_obj_);
   }
-  void OnHoldToSpeakReleased() override {
-    Java_TtcShortcutHandler_onHoldToSpeakReleased(AttachCurrentThread(),
-                                                  java_obj_);
+  void OnHoldToSpeakEnded() override {
+    Java_TtcShortcutHandler_onHoldToSpeakEnded(AttachCurrentThread(),
+                                               java_obj_);
   }
 
  private:
@@ -131,7 +131,6 @@ bool TtcShortcutHandlerAndroid::AcceleratorPressed(
       return false;
     }
     StopHolding();
-    delegate_->OnHoldToSpeakReleased();
     return true;
   }
   if (accelerator == keyboard_shortcut_) {
@@ -141,7 +140,6 @@ bool TtcShortcutHandlerAndroid::AcceleratorPressed(
   if (accelerator == hold_to_speak_shortcut_) {
     if (!holding_) {
       StartHolding();
-      delegate_->OnHoldToSpeakPressed();
     }
     return true;
   }
@@ -156,7 +154,6 @@ void TtcShortcutHandlerAndroid::UpdateRegistrations() {
   if (holding_) {
     // The hold ends with the shortcut it was started with.
     StopHolding();
-    delegate_->OnHoldToSpeakReleased();
   }
   UnregisterAll();
   PrefService* prefs = pref_registrar_.prefs();
@@ -207,6 +204,7 @@ void TtcShortcutHandlerAndroid::StartHolding() {
       break;
     }
   }
+  delegate_->OnHoldToSpeakStarted();
 }
 
 void TtcShortcutHandlerAndroid::StopHolding() {
@@ -218,6 +216,7 @@ void TtcShortcutHandlerAndroid::StopHolding() {
     registry_->Unregister(accelerator, this);
     return true;
   });
+  delegate_->OnHoldToSpeakEnded();
 }
 
 static int64_t JNI_TtcShortcutHandler_Init(

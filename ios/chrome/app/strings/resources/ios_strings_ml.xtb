@@ -22,7 +22,6 @@
 <translation id="1049743911850919806">ആള്‍‌മാറാട്ടം</translation>
 <translation id="1053651653201045802">സൈൻ ഔട്ട് ചെയ്‌തു. നിങ്ങളുടെ അക്കൗണ്ടിലെ ബുക്ക്‌മാർക്കുകളും പാസ്‌വേഡുകളും മറ്റും ഉപയോഗിക്കാൻ വീണ്ടും സൈൻ ഇൻ ചെയ്യുക.</translation>
 <translation id="1054745118061919935">തുടരുന്നതിലൂടെ, നിങ്ങൾ <ph name="BEGIN_LINK" />സേവന നിബന്ധനകൾ<ph name="END_LINK" /> അംഗീകരിക്കുന്നു.</translation>
-<translation id="1056818261333183659">ഞാൻ ഏതാണ് വാങ്ങേണ്ടത്?</translation>
 <translation id="10614374240317010">ഒരിക്കലും സംരക്ഷിച്ചില്ല</translation>
 <translation id="1062138828266376352">നിങ്ങളുടെ പിൻ മാറ്റിയിട്ടില്ല. നിങ്ങളുടെ ഇന്റർനെറ്റ് കണക്ഷൻ പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക</translation>
 <translation id="1063070031224282617">"<ph name="BEGIN_BOLD" /><ph name="FILENAME" /><ph name="END_BOLD" />" (<ph name="FILE_SIZE" />) എവിടെ സംരക്ഷിക്കണമെന്ന് തിരഞ്ഞെടുക്കുക</translation>
@@ -58,7 +57,6 @@
 <translation id="1147031633655575115"><ph name="USER" /> ആയി സൈൻ ഇൻ ചെയ്‌തിരിക്കുന്നു</translation>
 <translation id="1149401351239820326">കാലാവധി കഴിയുന്ന മാസം</translation>
 <translation id="1150989369772528668">കലണ്ടർ</translation>
-<translation id="1158134713295836892">Chrome-ലെ Gemini</translation>
 <translation id="1159484622358475170">{count,plural, =1{നിങ്ങൾ ഒരു പാസ്‌വേഡ് പരിശോധിച്ചു}other{നിങ്ങൾ # പാസ്‌വേഡുകൾ പരിശോധിച്ചു}}</translation>
 <translation id="1161444134753003495">സൈൻ ഇൻ ചെയ്യുക</translation>
 <translation id="1161663161838091892">തുടരാൻ, ടാബുകളും ചരിത്രവും സമന്വയിപ്പിക്കൂ</translation>
@@ -111,7 +109,6 @@
 <translation id="1312168552565502328">കുക്കികൾ, സൈറ്റ് ഡാറ്റ</translation>
 <translation id="1312721752506309252">മെച്ചപ്പെടുത്തിയ പരിരക്ഷ ഓണാക്കിയിരിക്കുന്നു</translation>
 <translation id="1321993286294231467">ചിത്രം സംരക്ഷിക്കുന്നതിൽ പിശക്.</translation>
-<translation id="1322683976135389755">പ്രോംപ്റ്റ്: ഈ ലേഖനം സംഗ്രഹിക്കുക, 3-ൽ 1</translation>
 <translation id="1322735045095424339">അദൃശ്യ മോഡ് ഉപയോഗിക്കാൻ നിങ്ങളുടെ സ്ഥാപനം ആവശ്യപ്പെടുന്നു</translation>
 <translation id="1323735185997015385">ഇല്ലാതാക്കുക</translation>
 <translation id="132683371494960526">പാരന്റ് ഫോൾഡർ മാറ്റാൻ ഡബിൾ ടാപ്പ് ചെയ്യുക.</translation>
@@ -186,7 +183,6 @@
 <translation id="1513858653616922153">പാസ്‌വേഡ് ഇല്ലാതാക്കുക</translation>
 <translation id="1517166097004694782">"ഈ ടാബിൽ തുടരുക" മറയ്ക്കുക</translation>
 <translation id="1520027731907768768">നിങ്ങൾ ട്രാക്ക് ചെയ്യുന്ന ഉൽപ്പന്നങ്ങളുടെ വിലക്കുറവുമായി ബന്ധപ്പെട്ട അലേർട്ടുകൾ നേടുക.</translation>
-<translation id="1521366073263497277">ടാബ് ഗ്രിഡിലേക്ക് പോകുക</translation>
 <translation id="1523567067736644845">പാസ്‌വേഡ് കാണിക്കാൻ അൺലോക്ക് ചെയ്യുക</translation>
 <translation id="1524563461097350801">വേണ്ട</translation>
 <translation id="1531038290222364269">ടാബുകൾ കാണിക്കുക</translation>
@@ -775,7 +771,6 @@
 <translation id="3378214228000661758">ഇനിപ്പറയുന്നതിനായി ഒരു പാസ്‌കീ സൃഷ്‌ടിക്കുക</translation>
 <translation id="3380352560400387991">ഒരു ആപ്പ് തുറക്കാൻ ഈ സൈറ്റ് ശ്രമിക്കുന്നു. ഇത് നിങ്ങളെ അദൃശ്യ മോഡിന് പുറത്തെത്തിക്കും.</translation>
 <translation id="3391765987934722383">വിലക്കുറവ് നഷ്ടപ്പെടുത്തരുത്</translation>
-<translation id="3392923070107623576">ടാബ് ഗ്രൂപ്പുകൾ സൃഷ്ടിക്കുന്നതിലൂടെ ഓർഗനൈസ് ചെയ്ത നിലയിൽ തുടരുക</translation>
 <translation id="3404232721752787413">Google Photos-ൽ സംരക്ഷിക്കുക</translation>
 <translation id="3406506285180498376">പേജ് പങ്കിടുക…</translation>
 <translation id="340669334496430859">അവസാനം പരിഷ്‌കരിച്ചത്</translation>
@@ -790,7 +785,6 @@
 <translation id="3441673211568148613">നിങ്ങളുടെ ബ്രൗസിംഗ് സ്വകാര്യമായി നിലനിർത്തുക</translation>
 <translation id="3445288400492335833"><ph name="MINUTES" /> മി.</translation>
 <translation id="344589138074534176">Google Lens സംബന്ധിച്ച് കൂടുതലറിയുക</translation>
-<translation id="3449029510150690417">പേരും നിറവും നൽകി നിങ്ങളുടെ പുതിയ ടാബ് ഗ്രൂപ്പ് സൃഷ്ടിക്കുക</translation>
 <translation id="345348365500626747">വിലാസം കണ്ടെത്തി</translation>
 <translation id="3453878468834191501">നിങ്ങൾ ഒരു പുതിയ ചാറ്റ് ആരംഭിക്കുമ്പോൾ നിലവിലെ ടാബ് Gemini-യുമായി പങ്കിടുന്നു. <ph name="BEGIN_LINK" />AI-യെയും സ്വകാര്യതയെയും കുറിച്ച് കൂടുതലറിയുക<ph name="END_LINK" /></translation>
 <translation id="3459644598174926977">ഒരു പേജിനെ കുറിച്ച് ചോദിക്കാനും ബ്രെയിൻസ്റ്റോം ചെയ്യാനും ആശയവിനിമയം നടത്താനും Gemini-യിൽ Live ചാറ്റ് ചെയ്യൂ.</translation>
@@ -1008,7 +1002,6 @@
 <translation id="4154753961803534698">ക്യാമറ ഉപയോഗിച്ച് തിരയുക</translation>
 <translation id="4158491215857439601">Password Manager</translation>
 <translation id="4159430626587776301">നിങ്ങൾ അടുത്തിടെ ബ്രൗസ് ചെയ്ത ഉൽപ്പന്നങ്ങളുടെ റിവ്യൂകൾ കാണുക</translation>
-<translation id="4161488339191275792">നിങ്ങളുടെ തുറന്ന ടാബുകൾ ഓർഗനൈസ് ചെയ്യാൻ ടാബ് ഗ്രൂപ്പുകൾ സൃഷ്ടിക്കുക</translation>
 <translation id="4163699139741158298">{count,plural, =1{"{title}" എന്നതിലേക്ക് ബുക്ക്‌മാർക്ക് സംരക്ഷിച്ചു. ഈ ഉപകരണത്തിൽ മാത്രമാണ് ഇത് സംരക്ഷിച്ചിരിക്കുന്നത്.}other{"{title}" എന്നതിലേക്ക് {count} ബുക്ക്‌മാർക്കുകൾ സംരക്ഷിച്ചു. ഈ ഉപകരണത്തിൽ മാത്രമാണ് ഇവ സംരക്ഷിച്ചിരിക്കുന്നത്.}}</translation>
 <translation id="4164514562270305824">ഡൗൺലോഡുകൾ സ്വയമേവ ഇല്ലാതാക്കുക</translation>
 <translation id="4165986682804962316">സൈറ്റ് ക്രമീകരണങ്ങൾ</translation>
@@ -1100,7 +1093,6 @@
 <translation id="4431928532022419942">Chrome-ൽ നിന്ന് നീക്കം ചെയ്യണോ?</translation>
 <translation id="4432122368769493392">ക്രമീകരണം…</translation>
 <translation id="443295142249850475">പ്രസക്തമായ നിർദ്ദേശങ്ങൾ നൽകാൻ, നിങ്ങളുടെ തുറന്നിരിക്കുന്ന ടാബുകളുടെ പേജുകളുടെ പേരുകളും URL-കളും ഉപയോഗിക്കുന്നു.</translation>
-<translation id="4439968635693513370">നിങ്ങളുടെ വാരാന്ത്യം പ്ലാൻ ചെയ്യാൻ</translation>
 <translation id="4442550905108052454"><ph name="BEGIN_BOLD" />ക്രമീകരണം<ph name="END_BOLD" /> തുറക്കുക</translation>
 <translation id="4445840280797509738"><ph name="CELL_ACCESSIBILITY_LABEL" /> എന്നതിനുള്ള കൂടുതൽ ഓപ്‌ഷനുകൾ</translation>
 <translation id="4455710003856931944">മുന്നിലേക്കോ പിന്നിലേക്കോ പോകാൻ അറ്റത്ത് സ്വൈപ്പ് ചെയ്യാം.</translation>
@@ -1173,7 +1165,6 @@
 <translation id="4668929960204016307">,</translation>
 <translation id="4669618761237477717">സ്വകാര്യമായി ബ്രൗസ് ചെയ്യാൻ നിങ്ങളുടെ സ്ഥാപനം ആവശ്യപ്പെടുന്നു. അദൃശ്യ മോഡിൽ ടാബ് ഗ്രൂപ്പുകൾ സമന്വയിപ്പിച്ചിട്ടില്ല.
 <ph name="BEGIN_LINK" />കൂടുതലറിയുക<ph name="END_LINK" /></translation>
-<translation id="4670422040696550256">ആത്മവിശ്വാസത്തോടെ ഷോപ്പ് ചെയ്യാൻ</translation>
 <translation id="467189612236587057">ഫോൺ കോൾ ചെയ്‌ത് ഒരു ബിസിനസുമായി കണക്‌റ്റ് ചെയ്യൂ</translation>
 <translation id="4673565891421389203">മാനേജ് ചെയ്യപ്പെടുന്ന അക്കൗണ്ട് ഉപയോഗിച്ച് സൈൻ ഇൻ ചെയ്യുന്നത്, നിങ്ങളുടെ സ്ഥാപനവുമായി ബന്ധപ്പെട്ട ബ്രൗസിംഗ് (ടാബുകളും ചരിത്രവും പാസ്‌വേഡുകളും ഉൾപ്പെടെ) നിങ്ങളുടെ മറ്റ് ബ്രൗസിംഗിൽ നിന്ന് വേറിട്ട് നിർത്താൻ സഹായിക്കുന്നു.
 
@@ -1284,7 +1275,6 @@
 <translation id="4985921635659180565">ഒരു ഫയൽ ഇല്ലാതാക്കാൻ ഷെഡ്യൂൾ ചെയ്‌തുകഴിഞ്ഞാൽ, അത് റദ്ദാക്കാനാകില്ല.</translation>
 <translation id="4985969760619279130">{COUNT,plural, =1{പങ്കിട്ട ഒരു ടാബ്}other{പങ്കിട്ട {COUNT} ടാബുകൾ}}</translation>
 <translation id="498624032394115435">ലിങ്കുള്ള ആർക്ക് വേണമെങ്കിലും എല്ലാ ടാബുകളും എഡിറ്റ് ചെയ്യാം.</translation>
-<translation id="4986428648020277392">പ്രോംപ്റ്റ്: ഞാൻ ഏതാണ് വാങ്ങേണ്ടത്? 3-ൽ 2</translation>
 <translation id="498768198683310172">Gemini ഉപയോഗിച്ച് തുടങ്ങുക</translation>
 <translation id="4989163558385430922">എല്ലാം കാണുക</translation>
 <translation id="499122600724363620"><ph name="NAME" />, <ph name="EMAIL" />, നിങ്ങളുടെ സ്ഥാപനം മാനേജ് ചെയ്യുന്നത്.</translation>
@@ -1557,7 +1547,6 @@
 <translation id="583281660410589416">അജ്ഞാതം</translation>
 <translation id="5838430324585198889">Google ആപ്പുകൾ ഉപയോഗിച്ച് നിങ്ങളുടെ iPad-ൽ കൂടുതൽ ഫീച്ചറുകൾ അൺലോക്ക് ചെയ്യൂ</translation>
 <translation id="583923961930319521">നിങ്ങളുടെ എല്ലാ ഉപകരണങ്ങളിലും പാസ്‌വേഡുകൾ ഉപയോഗിക്കുക</translation>
-<translation id="5841763734702350465">പ്രോംപ്റ്റ്: ഇത് എന്റെ കലണ്ടറിലേക്ക് ചേർക്കുക, 3-ൽ 3</translation>
 <translation id="5843013299019689749">പശ്ചാത്തല നിറം കറുപ്പ്</translation>
 <translation id="5844284118433003733">നിങ്ങൾ സൈൻ ഇൻ ചെയ്‌തിരിക്കുമ്പോൾ, Google സേവനങ്ങളിലുടനീളം നിങ്ങളെ പരിരക്ഷിക്കുന്നതിന് ഈ ഡാറ്റ നിങ്ങളുടെ Google Account-മായി ലിങ്ക് ചെയ്യും, ഉദാഹരണത്തിന് സുരക്ഷാ വീഴ്ചക്ക് ശേഷം Gmail-ൽ പരിരക്ഷ വർദ്ധിപ്പിക്കുക.</translation>
 <translation id="5854790677617711513">30 ദിവസത്തിൽ കൂടുതൽ പഴക്കമുള്ളത്</translation>
@@ -1565,7 +1554,6 @@
 <translation id="5859715514067755465">മുന്നോട്ട് പോകുക</translation>
 <translation id="5860491529813859533">ഓൺ ചെയ്യുക</translation>
 <translation id="5868644772996939262">പാസ്‌വേഡുകളും പാസ്‌കീകളും സ്വയമേവ പൂരിപ്പിക്കൽ</translation>
-<translation id="5873179562631407582">തുറന്നിരിക്കുന്ന ഏതെങ്കിലും ടാബുകൾ ടാപ്പ് ചെയ്‌ത് പിടിക്കുക</translation>
 <translation id="5887400589839399685">കാർഡ് സംരക്ഷിച്ചു</translation>
 <translation id="5888889603768021126">ഇതുപയോഗിച്ച് സൈൻ ഇൻ ചെയ്തു</translation>
 <translation id="5889333064153755823">ബ്രൗസിംഗ് ഡാറ്റ ഇല്ലാതാക്കുക</translation>
@@ -1574,7 +1562,6 @@
 <translation id="5898848375214731122">ഭാരം</translation>
 <translation id="5899314093904173337">സമീപമുള്ള ആളുകളുമായി പങ്കിടുന്നതിന്, അവരുടെ ക്യാമറയോ QR സ്‌കാനർ ആപ്പോ ഉപയോഗിച്ച് ഈ QR കോഡ് സ്‌കാൻ ചെയ്യാൻ അവരെ അനുവദിക്കുക</translation>
 <translation id="5902752768726620872">{count,plural, =1{പുതിയ {count} ടാബ്}other{പുതിയ {count} ടാബുകൾ}}</translation>
-<translation id="5906163261248594192">ഡാനിന്റെ ജന്മദിനം</translation>
 <translation id="5911030830365207728">Google Translate</translation>
 <translation id="5912796581727968237">Google Wallet തുറക്കുക</translation>
 <translation id="5922999516621365983">പിൻ ചെയ്യാൻ, ടാബ് ഇവിടേക്ക് വലിച്ചിടുക.</translation>
@@ -1668,7 +1655,6 @@
 <translation id="6187302354554850004">അവസാനം സമന്വയിപ്പിച്ചത്: <ph name="LAST_USED_TIME" /></translation>
 <translation id="6188737759358894319"><ph name="DATE" />-ന് സൃഷ്‌ടിച്ചത്</translation>
 <translation id="6189413832092199491">വായിക്കാത്തവ</translation>
-<translation id="6192388920090306326">ടോക്കിയോയിലേക്കുള്ള ട്രിപ്പ്</translation>
 <translation id="6193448654517602979">തിരഞ്ഞെടുക്കൂ</translation>
 <translation id="6196207969502475924">ശബ്ദ തിരയൽ</translation>
 <translation id="6198252989419008588">PIN മാറ്റുക</translation>
@@ -1856,7 +1842,6 @@
 <translation id="667999046851023355">പ്രമാണം</translation>
 <translation id="6681791404926413601">{count,plural, =1{നിങ്ങളുടെ കീബോർഡിന് മുകളിൽ, പേയ്‌മെന്റ് രീതിക്കുള്ള {count} ഓപ്ഷൻ ലഭ്യമാണ്.}other{നിങ്ങളുടെ കീബോർഡിന് മുകളിൽ, പേയ്‌മെന്റ് രീതിക്കുള്ള {count} ഓപ്ഷനുകൾ ലഭ്യമാണ്.}}</translation>
 <translation id="6682680306647339111">റിമൈൻഡർ നീക്കം ചെയ്‌തു</translation>
-<translation id="6683022854667115063">ഹെഡ്ഫോണുകൾ</translation>
 <translation id="6684262542644248484">ഒരു വെബ്സൈറ്റിലേക്ക് സൈൻ ഇൻ ചെയ്യുക</translation>
 <translation id="668475086425500258">സൈറ്റ് ക്രമീകരണം</translation>
 <translation id="6685259053455152195">വേഗത്തിൽ ക്രമീകരണം പരിഷ്‌കരിക്കാനും വിലാസ ബാറിൽ നിന്നുള്ള ഫീച്ചറുകൾ ഉപയോഗിക്കാനുമുള്ള കുറുക്കുവഴികൾ.</translation>
@@ -1890,7 +1875,6 @@
 <translation id="6782311720357312958">Google-നോട് ചോദിക്കുക</translation>
 <translation id="6782531425936234573">ഡാറ്റ എക്‌സ്‌പോർട്ട് ചെയ്യുക</translation>
 <translation id="6789665473250283877"><ph name="TOOL_NAME" /> നീക്കം ചെയ്യുക</translation>
-<translation id="6791425686608802741">"പുതിയ ഗ്രൂപ്പിലേക്ക് ടാബ് ചേർക്കുക" ടാപ്പ് ചെയ്യുക</translation>
 <translation id="6794476726485507147">ഈ പേജ് വീണ്ടും സന്ദർശിക്കാനുള്ള റിമൈൻഡർ അറിയിപ്പ് ലഭിക്കാൻ ഒരു തീയതിയും സമയവും തിരഞ്ഞെടുക്കുക</translation>
 <translation id="6797543908718012274">റീഡിംഗ് മോഡ് ഓണാക്കുക</translation>
 <translation id="6806550742467879742">പേജ് ടൂളുകൾ</translation>
@@ -2216,7 +2200,6 @@
 <translation id="7812377703891978671"><ph name="HISTORY_BUTTON_ACCESSIBILITY_LABEL" /> തിരഞ്ഞെടുക്കുന്നതിലൂടെ നിങ്ങളുടെ എല്ലാ ബ്രൗസിംഗ് ചരിത്രവും ആക്‌സസ് ചെയ്യാൻ കഴിയും.</translation>
 <translation id="78146569776629510">ഡൗൺലോഡുകൾ</translation>
 <translation id="7815852444315004084">ഇപ്പോഴത്തേക്ക് മറയ്ക്കുക</translation>
-<translation id="7825973332242257878">ടാബ് ഗ്രൂപ്പുകൾ</translation>
 <translation id="7828344837949522075">നിർദ്ദേശം കാണിക്കുക</translation>
 <translation id="7839994177130598711">നിങ്ങളുടെ കുടുംബാംഗങ്ങൾക്ക് ഇപ്പോൾ, <ph name="BEGIN_BOLD" /><ph name="WEBSITE" /><ph name="END_BOLD" /> എന്നതിലേക്ക് സൈൻ ഇൻ ചെയ്യാൻ Google Password Manager ഉപയോഗിക്കുമ്പോൾ നിങ്ങളുടെ ഉപയോക്തൃനാമവും പാസ്‌വേഡും ഉപയോഗിക്കാനാകും.</translation>
 <translation id="7841180087127694526">പകർത്തിയ ടെക്‌സ്‌റ്റ് തിരയുക</translation>
@@ -2360,7 +2343,6 @@
 <translation id="8232956427053453090">ഡാറ്റ സൂക്ഷിക്കുക</translation>
 <translation id="8233237502828137700">ബാനർ പ്രമോ അടയ്ക്കുക</translation>
 <translation id="823339794112333264">മൈക്രോഫോൺ ഓണാക്കുക</translation>
-<translation id="8240217649914883113">ഇത് എന്റെ കലണ്ടറിലേക്ക് ചേർക്കുക</translation>
 <translation id="8244387390464017490">പുതിയ ടാബ് പേജ് ഇഷ്ടാനുസൃതമാക്കൂ</translation>
 <translation id="8250920743982581267">ഡോക്യുമെന്റുകൾ</translation>
 <translation id="8258734532103758067">എന്റെ ഡാറ്റ ഞാൻ എക്‌സ്‌പോർട്ട് ചെയ്തിട്ടുണ്ട്</translation>
@@ -2630,7 +2612,6 @@
 <translation id="9029650858822697271">നിങ്ങൾ സൈൻ ഔട്ട് ആയി</translation>
 <translation id="9030785788945687215">Gmail</translation>
 <translation id="9032405509996909363">ബ്രൗസിംഗ് ഡാറ്റ ഇല്ലാതാക്കുന്നത് സ്ഥിരീകരിക്കുക</translation>
-<translation id="9038526468059454274">സംഗ്രഹിക്കാൻ</translation>
 <translation id="9039373489628511875">ബാൻഡ്‌വിഡ്‌ത്ത്</translation>
 <translation id="9042363670218758847">അതിവേഗ തിരയലുകൾക്കായി നിർമ്മിച്ച ലേഔട്ടിലേക്ക് മാറുക</translation>
 <translation id="9042893549633094279">സ്വകാര്യതയും സുരക്ഷയും</translation>

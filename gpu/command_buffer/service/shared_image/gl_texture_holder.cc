@@ -115,11 +115,7 @@ void GLTextureHolder::Initialize(
   context_ = gl::GLContext::GetCurrent();
   CHECK(context_);
 
-  format_desc_.target = GL_TEXTURE_2D;
-  format_desc_.data_format = format_info.gl_format;
-  format_desc_.data_type = format_info.gl_type;
-  format_desc_.image_internal_format = format_info.image_internal_format;
-  format_desc_.storage_internal_format = format_info.storage_internal_format;
+  format_desc_ = format_info.desc;
 
   MakeTextureAndSetParameters(format_desc_.target, framebuffer_attachment_angle,
                               is_passthrough_ ? &passthrough_texture_ : nullptr,
@@ -160,7 +156,7 @@ void GLTextureHolder::Initialize(
 #endif
       gl::ScopedProgressReporter scoped_progress_reporter(progress_reporter_);
       api->glTexStorage2DEXTFn(format_desc_.target, /*levels=*/1,
-                               format_info.adjusted_storage_internal_format,
+                               format_desc_.storage_internal_format,
                                plane_size.width(), plane_size.height());
     }
 
@@ -170,7 +166,7 @@ void GLTextureHolder::Initialize(
       gl::ScopedProgressReporter scoped_progress_reporter(progress_reporter_);
       api->glTexSubImage2DFn(format_desc_.target, /*level=*/0, /*xoffset=*/0,
                              /*yoffset=*/0, plane_size.width(),
-                             plane_size.height(), format_info.adjusted_format,
+                             plane_size.height(), format_desc_.data_format,
                              format_desc_.data_type, pixel_data.data());
     }
   } else if (format_info.is_compressed) {
@@ -184,10 +180,10 @@ void GLTextureHolder::Initialize(
     ScopedUnpackState scoped_unpack_state(!pixel_data.empty());
     gl::ScopedProgressReporter scoped_progress_reporter(progress_reporter_);
     const void* data = pixel_data.empty() ? nullptr : pixel_data.data();
-    api->glTexImage2DFn(
-        format_desc_.target, /*level=*/0, format_desc_.image_internal_format,
-        plane_size.width(), plane_size.height(), /*border=*/0,
-        format_info.adjusted_format, format_desc_.data_type, data);
+    api->glTexImage2DFn(format_desc_.target, /*level=*/0,
+                        format_desc_.image_internal_format, plane_size.width(),
+                        plane_size.height(), /*border=*/0,
+                        format_desc_.data_format, format_desc_.data_type, data);
   }
 
   if (!is_passthrough_) {
@@ -212,8 +208,6 @@ void GLTextureHolder::Initialize(
     } else {
       LOG(ERROR) << "GLTextureHolder: native storage allocation failed";
     }
-    // Must be set after initial pixel upload.
-    texture_->SetCompatibilitySwizzle(format_info.swizzle);
   }
 
   // If the extension does not exist, do not pass debug label to avoid crashes.
@@ -504,10 +498,10 @@ sk_sp<GrPromiseImageTexture> GLTextureHolder::GetPromiseImage(
     SharedContextState* context_state) {
   const gfx::Size plane_size = format_.GetPlaneSize(plane_index_, size_);
   GrBackendTexture backend_texture;
-  GetGrBackendTexture(
-      context_state->feature_info(), format_desc_.target, plane_size,
-      GetServiceId(), format_desc_.storage_internal_format,
-      context_state->gr_context()->threadSafeProxy(), &backend_texture);
+  GetGrBackendTexture(format_desc_.target, plane_size, GetServiceId(),
+                      format_desc_.storage_internal_format,
+                      context_state->gr_context()->threadSafeProxy(),
+                      &backend_texture);
   return GrPromiseImageTexture::Make(backend_texture);
 }
 

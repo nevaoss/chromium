@@ -23,6 +23,7 @@
 #include "base/test/run_until.h"
 #include "base/test/scoped_feature_list.h"
 #include "base/test/test_future.h"
+#include "base/time/time.h"
 #include "build/build_config.h"
 #include "chrome/browser/glic/gemini_enterprise/geic_enabling.h"
 #include "chrome/browser/glic/glic_enums.h"
@@ -40,6 +41,7 @@
 #include "chrome/common/chrome_features.h"
 #include "chrome/common/chrome_switches.h"
 #include "chrome/grit/generated_resources.h"
+#include "components/input/native_web_keyboard_event.h"
 #include "components/metrics/structured/buildflags/buildflags.h"
 #include "components/metrics/structured/structured_events.h"
 #include "components/metrics/structured/test/test_structured_metrics_recorder.h"
@@ -48,6 +50,7 @@
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_throttle_registry.h"
+#include "content/public/browser/render_widget_host.h"
 #include "content/public/test/browser_test.h"
 #include "content/public/test/browser_test_utils.h"
 #include "content/public/test/no_renderer_crashes_assertion.h"
@@ -62,7 +65,10 @@
 #include "services/network/public/cpp/network_switches.h"
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
+#include "third_party/blink/public/common/input/web_input_event.h"
+#include "third_party/blink/public/common/input/web_mouse_event.h"
 #include "ui/base/l10n/l10n_util.h"
+#include "ui/events/keycodes/keyboard_codes.h"
 #include "url/gurl.h"
 
 #if !BUILDFLAG(IS_ANDROID)
@@ -186,12 +192,25 @@ class TestHostObserver : public Host::Observer {
     reasons_.push_back(reason);
     ++error_count_;
   }
+  void PanelUserInteraction() override { ++panel_interaction_count_; }
+
+  void WebClientStateChanged(mojom::WebClientState state) override {
+    if (on_web_client_state_changed_) {
+      on_web_client_state_changed_.Run(state);
+    }
+  }
+
+  void SetOnWebClientStateChanged(
+      base::RepeatingCallback<void(mojom::WebClientState)> callback) {
+    on_web_client_state_changed_ = std::move(callback);
+  }
 
   std::optional<ClientLoadErrorReason> last_error_reason() const {
     return reasons_.empty() ? std::nullopt
                             : std::make_optional(reasons_.back());
   }
   int error_count() const { return error_count_; }
+  int panel_interaction_count() const { return panel_interaction_count_; }
 
   const std::vector<ClientLoadErrorReason>& reasons() const { return reasons_; }
 
@@ -199,6 +218,9 @@ class TestHostObserver : public Host::Observer {
   base::ScopedObservation<Host, Host::Observer> observation_{this};
   std::vector<ClientLoadErrorReason> reasons_;
   int error_count_ = 0;
+  int panel_interaction_count_ = 0;
+  base::RepeatingCallback<void(mojom::WebClientState)>
+      on_web_client_state_changed_;
 };
 }  // namespace
 
@@ -432,8 +454,7 @@ IN_PROC_BROWSER_TEST_F(GlicNoWebviewOverlayBrowserTest,
                                                  /*initially_hidden=*/true);
     warming_manager.OnGuestNavigated(GURL("https://example.com/"),
                                      /*is_api_allowed=*/true,
-                                     mojom::GuestPageType::kLoadError,
-                                     /*is_initial_commit=*/true);
+                                     mojom::GuestPageType::kLoadError);
     EXPECT_THAT(GetRecordedClientLoadErrors(recorder), testing::IsEmpty());
     warming_manager.AttachToHost(&instance->host());
     EXPECT_THAT(GetRecordedClientLoadErrors(recorder),
@@ -454,8 +475,7 @@ IN_PROC_BROWSER_TEST_F(GlicNoWebviewOverlayBrowserTest,
 
   manager->OnGuestNavigated(GURL("https://example.com/"),
                             /*is_api_allowed=*/true,
-                            mojom::GuestPageType::kLogin,
-                            /*is_initial_commit=*/true);
+                            mojom::GuestPageType::kLogin);
   // A web login page is shown to the user directly rather than as an error, so
   // it is not reported.
   EXPECT_THAT(
@@ -466,8 +486,7 @@ IN_PROC_BROWSER_TEST_F(GlicNoWebviewOverlayBrowserTest,
 
   manager->OnGuestNavigated(GURL("https://example.com/"),
                             /*is_api_allowed=*/false,
-                            mojom::GuestPageType::kSecurityInterstitial,
-                            /*is_initial_commit=*/true);
+                            mojom::GuestPageType::kSecurityInterstitial);
   // A security interstitial page is shown to the user directly rather than as
   // an error, so it is not reported.
   EXPECT_THAT(
@@ -478,8 +497,7 @@ IN_PROC_BROWSER_TEST_F(GlicNoWebviewOverlayBrowserTest,
 
   manager->OnGuestNavigated(GURL("https://example.com/"),
                             /*is_api_allowed=*/true,
-                            mojom::GuestPageType::kDisabledByAdmin,
-                            /*is_initial_commit=*/true);
+                            mojom::GuestPageType::kDisabledByAdmin);
   EXPECT_THAT(GetRecordedClientLoadErrors(recorder),
               testing::ElementsAre(StructuredErrorReason::GUEST_LOAD_FAILED,
                                    StructuredErrorReason::CLIENT_ERROR,
@@ -612,8 +630,7 @@ IN_PROC_BROWSER_TEST_F(GlicNoWebviewOverlayBrowserTest,
                            StructuredErrorReason::GUEST_HTTP_SERVER_ERROR));
 
   manager->OnGuestNavigated(GURL(), /*is_api_allowed=*/false,
-                            mojom::GuestPageType::kOriginBlocked,
-                            /*is_initial_commit=*/true);
+                            mojom::GuestPageType::kOriginBlocked);
   EXPECT_EQ(manager->error_type(), mojom::ErrorPanelType::kError);
   EXPECT_THAT(
       GetRecordedClientLoadErrors(recorder),
@@ -626,10 +643,16 @@ IN_PROC_BROWSER_TEST_F(GlicNoWebviewOverlayBrowserTest,
                            StructuredErrorReason::GUEST_HTTP_SERVER_ERROR,
                            StructuredErrorReason::GUEST_ORIGIN_BLOCKED));
 
+  // The blocked URL selects a more specific reason (see
+  // `GetGuestOriginBlockedReason()`).
+  manager->ClearErrorState();
+  manager->OnGuestNavigated(GURL("about:blank"), /*is_api_allowed=*/false,
+                            mojom::GuestPageType::kOriginBlocked);
+  EXPECT_EQ(manager->error_type(), mojom::ErrorPanelType::kError);
+
   manager->OnGuestNavigated(GURL("https://example.com/"),
                             /*is_api_allowed=*/false,
-                            mojom::GuestPageType::kRegular,
-                            /*is_initial_commit=*/true);
+                            mojom::GuestPageType::kRegular);
   EXPECT_EQ(manager->error_type(), mojom::ErrorPanelType::kError);
   EXPECT_THAT(
       GetRecordedClientLoadErrors(recorder),
@@ -641,6 +664,7 @@ IN_PROC_BROWSER_TEST_F(GlicNoWebviewOverlayBrowserTest,
                            StructuredErrorReason::GUEST_HTTP_SERVER_ERROR,
                            StructuredErrorReason::GUEST_HTTP_SERVER_ERROR,
                            StructuredErrorReason::GUEST_ORIGIN_BLOCKED,
+                           StructuredErrorReason::GUEST_ORIGIN_BLOCKED_NON_HTTP,
                            StructuredErrorReason::GUEST_API_NOT_ALLOWED));
 }
 
@@ -891,8 +915,7 @@ IN_PROC_BROWSER_TEST_P(GlicNoWebviewOverlayParamBrowserTest,
 
   manager.OnGuestNavigated(manager.guest_contents()->GetLastCommittedURL(),
                            /*is_api_allowed=*/true,
-                           mojom::GuestPageType::kRegular,
-                           /*is_initial_commit=*/true);
+                           mojom::GuestPageType::kRegular);
   EXPECT_EQ(manager.guest_contents()->GetVisibility(),
             content::Visibility::HIDDEN);
 
@@ -1943,6 +1966,40 @@ IN_PROC_BROWSER_TEST_F(GlicNoWebviewContentsManagerBrowserTest,
   ASSERT_OK(WaitForErrorPanelType(std::nullopt));
   ASSERT_OK(WaitForGlicClient(instance));
 
+  auto* manager = GetNoWebviewContentsManager(instance);
+  ASSERT_TRUE(manager);
+
+  // Verify that while disconnect is deferred before process-gone arrives, the
+  // host leaves `kReady`, `WaitForLoad()` parks instead of resolving
+  // `failed=false`, and `Invoke()` / `StopMicrophone()` do not strand
+  // callbacks on the dead pipe.
+  bool saw_uninitialized_on_crash = false;
+  std::optional<bool> wait_for_load_failed;
+  bool invoke_ran = false;
+  bool stop_mic_ran = false;
+  observer.SetOnWebClientStateChanged(
+      base::BindLambdaForTesting([&](mojom::WebClientState state) {
+        if (state != mojom::WebClientState::kUninitialized ||
+            saw_uninitialized_on_crash) {
+          return;
+        }
+        saw_uninitialized_on_crash = true;
+        EXPECT_FALSE(instance->host().IsWebClientConnected());
+        EXPECT_FALSE(instance->host().IsPrimaryClientOpen());
+        EXPECT_EQ(instance->host().client_load_state(),
+                  ClientLoadState::kLoading);
+        manager->WaitForLoad(base::BindLambdaForTesting(
+            [&](bool failed) { wait_for_load_failed = failed; }));
+        EXPECT_FALSE(wait_for_load_failed.has_value());
+        instance->host().Invoke(
+            mojom::InvokeOptions::New(),
+            base::BindLambdaForTesting([&]() { invoke_ran = true; }));
+        EXPECT_TRUE(invoke_ran);
+        instance->host().StopMicrophone(
+            base::BindLambdaForTesting([&]() { stop_mic_ran = true; }));
+        EXPECT_TRUE(stop_mic_ran);
+      }));
+
   content::ScopedAllowRendererCrashes scoped_allow_renderer_crashes;
   content::CrashTab(instance->host().web_client_contents());
 #if BUILDFLAG(IS_ANDROID)
@@ -1955,6 +2012,11 @@ IN_PROC_BROWSER_TEST_F(GlicNoWebviewContentsManagerBrowserTest,
   ASSERT_TRUE(base::test::RunUntil([&]() {
     return std::ranges::contains(observer.reasons(), kExpectedCrashReason);
   }));
+  observer.SetOnWebClientStateChanged({});
+  EXPECT_TRUE(saw_uninitialized_on_crash);
+  EXPECT_EQ(wait_for_load_failed, true);
+  EXPECT_FALSE(std::ranges::contains(observer.reasons(),
+                                     ClientLoadErrorReason::kClientError));
   EXPECT_EQ(instance->host().client_load_state(), ClientLoadState::kError);
   EXPECT_EQ(instance->host().client_load_error_reason(), kExpectedCrashReason);
 
@@ -1962,8 +2024,6 @@ IN_PROC_BROWSER_TEST_F(GlicNoWebviewContentsManagerBrowserTest,
   // the host in `ClientLoadState::kError` with `kUnknown` as the active cause,
   // and does not emit an additional `ClientLoadErrorOccurred` event.
   const int error_count_before_guest_error = observer.error_count();
-  auto* manager = GetNoWebviewContentsManager(instance);
-  ASSERT_TRUE(manager);
   ASSERT_TRUE(content::NavigateToURL(
       manager->guest_contents(),
       embedded_https_test_server().GetURL("/sorry/index")));
@@ -2207,19 +2267,18 @@ IN_PROC_BROWSER_TEST_F(GlicNoWebviewGuestInitialSizeBrowserTest,
                        AppliesInitialSizeWhileWarming) {
   auto& warming_pool = coordinator().GetWebContentsWarmingPoolForTesting();
   warming_pool.MaybeStartWarming(GlicWarmingTrigger::kStartup);
-  auto warmed_contents = warming_pool.GetWarmedWebContents();
-  ASSERT_TRUE(warmed_contents.has_value());
-  ASSERT_TRUE(warmed_contents->guest_contents);
-  EXPECT_TRUE(content::WaitForLoadStop(warmed_contents->guest_contents.get()));
+  content::WebContents* warmed_contents = warming_pool.GetWarmedWebContents();
+  ASSERT_TRUE(warmed_contents);
+  EXPECT_TRUE(content::WaitForLoadStop(warmed_contents));
 
-  auto actual_size = warmed_contents->guest_contents->GetRenderWidgetHostView()
-                         ->GetVisibleViewportSize();
+  auto actual_size =
+      warmed_contents->GetRenderWidgetHostView()->GetVisibleViewportSize();
   // Don't check exact size, it may round to a different value than the one
   // that's specified.
   EXPECT_GT(actual_size.width(), 0);
   EXPECT_GT(actual_size.height(), 0);
 
-  EXPECT_EQ(true, content::EvalJs(warmed_contents->guest_contents.get(),
+  EXPECT_EQ(true, content::EvalJs(warmed_contents,
                                   "window.innerWidth > 0 && "
                                   "window.innerHeight > 0"));
 }
@@ -2233,10 +2292,9 @@ IN_PROC_BROWSER_TEST_F(GlicNoWebviewGuestInitialSizeBrowserTest,
     return container && container->web_client_manager()
                             .has_pending_web_client_receiver_for_testing();
   }));
-  auto warmed_contents = warming_pool.GetWarmedWebContents();
-  ASSERT_TRUE(warmed_contents.has_value());
-  ASSERT_TRUE(warmed_contents->guest_contents);
-  EXPECT_TRUE(content::WaitForLoadStop(warmed_contents->guest_contents.get()));
+  content::WebContents* warmed_contents = warming_pool.GetWarmedWebContents();
+  ASSERT_TRUE(warmed_contents);
+  EXPECT_TRUE(content::WaitForLoadStop(warmed_contents));
 
   ASSERT_OK_AND_ASSIGN(GlicInstanceImpl * instance, OpenGlicForActiveTab());
   ASSERT_OK(WaitForGlicClient(instance));
@@ -2924,5 +2982,59 @@ IN_PROC_BROWSER_TEST_F(GlicNoWebviewContentsManagerBrowserTest,
   EXPECT_EQ(observer.last_error_reason(),
             ClientLoadErrorReason::kGuestApiNotAllowed);
   EXPECT_FALSE(instance->host().IsWebClientConnected());
+}
+
+IN_PROC_BROWSER_TEST_F(GlicNoWebviewWebUiLoaderOverlayBrowserTest,
+                       OverlayUserInteractionNotifiesHostObservers) {
+  ASSERT_OK_AND_ASSIGN(GlicInstanceImpl * instance, OpenGlicForActiveTab());
+  auto* manager = GetNoWebviewContentsManager(instance);
+  ASSERT_TRUE(manager);
+  content::WebContents* overlay = manager->overlay_contents();
+  ASSERT_NE(nullptr, overlay);
+  ASSERT_TRUE(content::WaitForLoadStop(overlay));
+  content::SimulateEndOfPaintHoldingOnPrimaryMainFrame(overlay);
+
+  content::RenderWidgetHost* rwh =
+      overlay->GetPrimaryMainFrame()->GetRenderWidgetHost();
+  ASSERT_NE(nullptr, rwh);
+
+  TestHostObserver observer(instance->host());
+
+  auto send_key = [&](ui::KeyboardCode key_code, int modifiers) {
+    input::NativeWebKeyboardEvent key_event(
+        blink::WebInputEvent::Type::kRawKeyDown, modifiers,
+        base::TimeTicks::Now());
+    key_event.windows_key_code = key_code;
+    rwh->ForwardKeyboardEvent(key_event);
+  };
+
+  // Bare modifier keys do not count as direct panel interaction.
+  send_key(ui::VKEY_SHIFT, blink::WebInputEvent::kShiftKey);
+  send_key(ui::VKEY_CONTROL, blink::WebInputEvent::kControlKey);
+  EXPECT_EQ(observer.panel_interaction_count(), 0);
+
+  // Direct click on the WebUI loading overlay notifies host observers.
+  blink::WebMouseEvent mouse_event(blink::WebInputEvent::Type::kMouseDown,
+                                   blink::WebInputEvent::kNoModifiers,
+                                   base::TimeTicks::Now());
+  mouse_event.button = blink::WebMouseEvent::Button::kLeft;
+  mouse_event.SetPositionInWidget(10, 10);
+  mouse_event.click_count = 1;
+  rwh->ForwardMouseEvent(mouse_event);
+  mouse_event.SetType(blink::WebInputEvent::Type::kMouseUp);
+  rwh->ForwardMouseEvent(mouse_event);
+  EXPECT_EQ(observer.panel_interaction_count(), 1);
+
+  // Regular typing and platform paste chords on the overlay also count.
+  send_key(ui::VKEY_A, blink::WebInputEvent::kNoModifiers);
+  EXPECT_EQ(observer.panel_interaction_count(), 2);
+
+#if BUILDFLAG(IS_MAC)
+  constexpr int kPasteModifier = blink::WebInputEvent::kMetaKey;
+#else
+  constexpr int kPasteModifier = blink::WebInputEvent::kControlKey;
+#endif
+  send_key(ui::VKEY_V, kPasteModifier);
+  EXPECT_EQ(observer.panel_interaction_count(), 3);
 }
 }  // namespace glic

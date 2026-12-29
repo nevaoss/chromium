@@ -630,23 +630,25 @@ TEST(ToolRegistryTest, GetPointerToolDefinition) {
 }
 
 // The description tells the model what a result holds, so it follows the
-// params that requests are made with.
+// params of kActorGetPointerTool.
 TEST(ToolRegistryTest, GetPointerToolDescriptionFollowsParams) {
   {
     const std::optional<ToolDefinition> by_default =
         GetPointerToolRequest::GetToolDefinition();
     ASSERT_TRUE(by_default.has_value());
+    EXPECT_THAT(by_default->description, testing::HasSubstr("selection"));
     EXPECT_THAT(by_default->description,
-                testing::Not(testing::HasSubstr("selection")));
+                testing::Not(testing::HasSubstr("numbered word headers")));
   }
   {
     base::test::ScopedFeatureList feature_list;
     feature_list.InitAndEnableFeatureWithParameters(
-        kActorGetPointerTool, {{"use_selection", "true"}});
-    const std::optional<ToolDefinition> with_selection =
+        kActorGetPointerTool, {{"speech_capture", "true"}});
+    const std::optional<ToolDefinition> with_speech_capture =
         GetPointerToolRequest::GetToolDefinition();
-    ASSERT_TRUE(with_selection.has_value());
-    EXPECT_THAT(with_selection->description, testing::HasSubstr("selection"));
+    ASSERT_TRUE(with_speech_capture.has_value());
+    EXPECT_THAT(with_speech_capture->description,
+                testing::HasSubstr("numbered word headers"));
   }
 }
 

@@ -144,12 +144,7 @@ BASE_FEATURE(kLensRestrictAnnotatedPageContentToSameSiteFramesForNextQueries,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
 BASE_FEATURE(kLensWakeHiddenTabForPageContentExtraction,
-#if BUILDFLAG(IS_ANDROID)
-             base::FEATURE_ENABLED_BY_DEFAULT
-#else
-             base::FEATURE_DISABLED_BY_DEFAULT
-#endif
-);
+             base::FEATURE_ENABLED_BY_DEFAULT);
 
 BASE_FEATURE(kLensDeleteContextOnPageNavigation,
              base::FEATURE_ENABLED_BY_DEFAULT);
@@ -180,6 +175,12 @@ const base::FeatureParam<int> kLensDesktopImageUploadJpegQuality{
     &kLensDesktopImageUploadParams, "jpeg-quality", 70};
 const base::FeatureParam<int> kLensDesktopNtpImageUploadMaxArea{
     &kLensDesktopImageUploadParams, "ntp-upload-max-area", 1000000};
+const base::FeatureParam<int> kLensDesktopImageUploadMaxArea{
+    &kLensDesktopImageUploadParams, "max-area", 1500000};
+const base::FeatureParam<int> kLensDesktopImageUploadMaxHeight{
+    &kLensDesktopImageUploadParams, "max-height", 1600};
+const base::FeatureParam<int> kLensDesktopImageUploadMaxWidth{
+    &kLensDesktopImageUploadParams, "max-width", 1600};
 const base::FeatureParam<bool> kLensOverlayUseTieredDownscaling{
     &kLensOverlay, "enable-tiered-downscaling", false};
 const base::FeatureParam<bool> kLensOverlaySendLatencyGen204{
@@ -616,6 +617,18 @@ int GetLensDesktopImageUploadJpegQuality() {
 
 int GetLensDesktopNtpImageUploadMaxArea() {
   return kLensDesktopNtpImageUploadMaxArea.Get();
+}
+
+int GetLensDesktopImageUploadMaxArea() {
+  return kLensDesktopImageUploadMaxArea.Get();
+}
+
+int GetLensDesktopImageUploadMaxHeight() {
+  return kLensDesktopImageUploadMaxHeight.Get();
+}
+
+int GetLensDesktopImageUploadMaxWidth() {
+  return kLensDesktopImageUploadMaxWidth.Get();
 }
 
 int GetLensOverlayScreenshotRenderQuality() {

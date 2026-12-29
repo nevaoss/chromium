@@ -101,6 +101,8 @@ class CodeItemParser {
   using size_type = BufferSource::size_type;
 
   explicit CodeItemParser(ConstBufferView image) : image_(image) {}
+  CodeItemParser(const CodeItemParser&) = delete;
+  CodeItemParser& operator=(const CodeItemParser&) = delete;
 
   // Initializes the parser, returns true on success and false on error.
   bool Init(const dex::MapItem& code_map_item) {
@@ -284,6 +286,8 @@ class InstructionParser {
       : image_begin_(image.begin()),
         insns_(CodeItemParser::GetCodeItemInsns(image, base_offset)),
         payload_boundary_(insns_.end()) {}
+  InstructionParser(InstructionParser&&) = default;
+  InstructionParser& operator=(InstructionParser&&) = default;
 
   // Reads the next instruction. On success, makes the data read available via
   // value() and returns true. Otherwise (done or found error) returns false.
@@ -370,8 +374,8 @@ class InstructionReferenceReader : public ReferenceReader {
                              offset_t lo,
                              offset_t hi,
                              const std::vector<offset_t>& code_item_offsets,
-                             Filter&& filter,
-                             Mapper&& mapper)
+                             Filter filter,
+                             Mapper mapper)
       : image_(image),
         lo_(lo),
         hi_(hi),
@@ -388,6 +392,9 @@ class InstructionReferenceReader : public ReferenceReader {
       --cur_it_;
     parser_ = InstructionParser(image_, *cur_it_);
   }
+  InstructionReferenceReader(const InstructionReferenceReader&) = delete;
+  InstructionReferenceReader& operator=(const InstructionReferenceReader&) =
+      delete;
 
   // ReferenceReader:
   std::optional<Reference> GetNext() override {
@@ -450,7 +457,7 @@ class ItemReferenceReader : public ReferenceReader {
                       const dex::MapItem& map_item,
                       size_t item_size,
                       size_t rel_location,
-                      Mapper&& mapper,
+                      Mapper mapper,
                       bool mapper_wants_item = false)
       : hi_(hi),
         item_base_offset_(base::checked_cast<offset_t>(map_item.offset)),
@@ -478,6 +485,8 @@ class ItemReferenceReader : public ReferenceReader {
       cur_idx_ = num_items_;
     }
   }
+  ItemReferenceReader(const ItemReferenceReader&) = delete;
+  ItemReferenceReader& operator=(const ItemReferenceReader&) = delete;
 
   // ReferenceReader:
   std::optional<Reference> GetNext() override {
@@ -662,11 +671,11 @@ class CachedItemListReferenceReader : public ReferenceReader {
                                 offset_t hi,
                                 uint32_t rel_location,
                                 const std::vector<offset_t>& item_offsets,
-                                Mapper&& mapper)
+                                Mapper mapper)
       : hi_(hi),
         rel_location_(rel_location),
         end_it_(item_offsets.cend()),
-        mapper_(mapper) {
+        mapper_(std::move(mapper)) {
     cur_it_ = std::upper_bound(item_offsets.cbegin(), item_offsets.cend(), lo);
     // Adding |rel_location_| is necessary as references can be offset from the
     // start of the item.
@@ -674,7 +683,7 @@ class CachedItemListReferenceReader : public ReferenceReader {
       --cur_it_;
   }
   CachedItemListReferenceReader(const CachedItemListReferenceReader&) = delete;
-  const CachedItemListReferenceReader& operator=(
+  CachedItemListReferenceReader& operator=(
       const CachedItemListReferenceReader&) = delete;
 
   // ReferenceReader:
@@ -806,8 +815,10 @@ class ReferenceWriterAdaptor : public ReferenceWriter {
  public:
   using Writer = base::RepeatingCallback<void(Reference, MutableBufferView)>;
 
-  ReferenceWriterAdaptor(MutableBufferView image, Writer&& writer)
+  ReferenceWriterAdaptor(MutableBufferView image, Writer writer)
       : image_(image), writer_(std::move(writer)) {}
+  ReferenceWriterAdaptor(const ReferenceWriterAdaptor&) = delete;
+  ReferenceWriterAdaptor& operator=(const ReferenceWriterAdaptor&) = delete;
 
   // ReferenceWriter:
   void PutNext(Reference ref) override { writer_.Run(ref, image_); }

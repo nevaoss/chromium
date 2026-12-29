@@ -57,12 +57,12 @@ class MEDIA_EXPORT SilentSinkSuspender
   void OnRenderError() override;
 
   // Cancels any outstanding callbacks and transitions, and suppresses
-  // subsequent Render() callbacks from `sink_` until OnResumed() is called
-  // (since AudioRendererSink::Pause() is asynchronous).
+  // subsequent `Render()` callbacks from `sink_` until `OnResumed()` is called
+  // (since `AudioRendererSink::Pause()` is asynchronous).
   void OnPaused();
 
-  // Allows Render() callbacks from `sink_` to pass through again after
-  // OnPaused(). Subsequent playback will be through the real sink until the
+  // Allows `Render()` callbacks from `sink_` to pass through again after
+  // `OnPaused()`. Subsequent playback will be through the real sink until the
   // suspend conditions are met again.
   void OnResumed();
 
@@ -106,8 +106,8 @@ class MEDIA_EXPORT SilentSinkSuspender
   // we don't have concurrent access to Render().
   base::Lock transition_lock_;
 
-  // Whether the client has paused playback via OnPaused(). While true,
-  // asynchronous Render() callbacks arriving from `sink_` before its pause
+  // Whether the client has paused playback via `OnPaused()`. While true,
+  // asynchronous `Render()` callbacks arriving from `sink_` before its pause
   // takes effect are discarded as silence.
   bool is_paused_ GUARDED_BY(transition_lock_) = false;
 

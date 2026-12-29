@@ -171,9 +171,6 @@ BASE_DECLARE_FEATURE(kOmniboxFuseboxPopupVariations);
 
 // Enables Fusebox user education features on Android.
 BASE_DECLARE_FEATURE(kOmniboxFuseboxUserEdModelSubtitles);
-BASE_DECLARE_FEATURE(kOmniboxFuseboxUserEdPlusButtonIph);
-BASE_DECLARE_FEATURE(kOmniboxFuseboxUserEdTabPickerIph);
-BASE_DECLARE_FEATURE(kOmniboxFuseboxUserEdFakeboxAnimation);
 BASE_DECLARE_FEATURE(kOmniboxFuseboxUserEdGuidedTour);
 
 // Navigation experiments.
@@ -242,7 +239,6 @@ BASE_DECLARE_FEATURE(kOmniboxMobileParityUpdate);
 BASE_DECLARE_FEATURE(kOmniboxMobileParityUpdateV2);
 BASE_DECLARE_FEATURE(kOmniboxXGeoFailClosedOnPreciseLeak);
 BASE_DECLARE_FEATURE(kOmniboxValidateDeletionUrl);
-BASE_DECLARE_FEATURE(kExactMatchFavicons);
 BASE_DECLARE_FEATURE(kOmniboxAimImageDownscaling);
 
 // Omnibox suggestions tuning
@@ -359,6 +355,11 @@ BASE_DECLARE_FEATURE(kPlatformAgnosticXGeo);
 // matches for the same URL with different casing, so verbatim input casing is
 // preserved for URL paths, which may be case sensitive.
 BASE_DECLARE_FEATURE(kOmniboxPreserveVerbatimUrlCase);
+
+// If enabled, `ShortcutsBackend` uses `USER_VISIBLE` task priority instead of
+// `BEST_EFFORT` for its database task runner; and enables database loading
+// optimizations during startup.
+BASE_DECLARE_FEATURE(kShortcutsBackendFastStartup);
 
 // If enabled, Inline Location Signaling is enabled gating all development
 // and experimentation for the feature.

@@ -15,16 +15,17 @@
 #include "base/containers/to_vector.h"
 #include "testing/gmock/include/gmock/gmock-matchers.h"
 #include "testing/gtest/include/gtest/gtest.h"
+#include "third_party/blink/renderer/bindings/core/v8/v8_keyboard_event_init.h"
 #include "third_party/blink/renderer/core/css/css_property_names.h"
 #include "third_party/blink/renderer/core/css/css_value.h"
 #include "third_party/blink/renderer/core/css/properties/css_property.h"
 #include "third_party/blink/renderer/core/css/resolver/style_resolver.h"
-#include "third_party/blink/renderer/bindings/core/v8/v8_keyboard_event_init.h"
 #include "third_party/blink/renderer/core/display_lock/display_lock_utilities.h"
 #include "third_party/blink/renderer/core/dom/dom_node_ids.h"
 #include "third_party/blink/renderer/core/dom/node-inl.h"
 #include "third_party/blink/renderer/core/dom/pseudo_element.h"
 #include "third_party/blink/renderer/core/events/keyboard_event.h"
+#include "third_party/blink/renderer/core/frame/settings.h"
 #include "third_party/blink/renderer/core/fullscreen/fullscreen.h"
 #include "third_party/blink/renderer/core/html/custom/element_internals.h"
 #include "third_party/blink/renderer/core/html/forms/html_input_element.h"
@@ -34,8 +35,8 @@
 #include "third_party/blink/renderer/core/html/html_element.h"
 #include "third_party/blink/renderer/core/html/media/html_media_element.h"
 #include "third_party/blink/renderer/core/html_names.h"
-#include "third_party/blink/renderer/core/style/computed_style.h"
 #include "third_party/blink/renderer/core/keywords.h"
+#include "third_party/blink/renderer/core/style/computed_style.h"
 #include "third_party/blink/renderer/modules/accessibility/ax_node_object.h"
 #include "third_party/blink/renderer/modules/accessibility/ax_object-inl.h"
 #include "third_party/blink/renderer/modules/accessibility/ax_object_cache_impl.h"
@@ -3375,6 +3376,109 @@ TEST_F(AccessibilityTest, DynamicScrollHeightUpdatesScrollMax) {
   EXPECT_TRUE(found_container_update);
 }
 
+TEST_F(AccessibilityTest, AriaActionsNameFromContentRespectsFeature) {
+  for (bool is_enabled : {false, true}) {
+    SCOPED_TRACE(is_enabled);
+    ScopedAriaActionsForTest aria_actions(is_enabled);
+    SetBodyInnerHTML(R"HTML(
+      <div id="direct" role="menuitem" aria-actions="direct-edit">
+        Run <button id="direct-edit">Edit</button>
+      </div>
+      <div id="wrapped" role="menuitem" aria-actions="wrapped-edit">
+        Run <span><button id="wrapped-edit">Edit</button></span>
+      </div>
+    )HTML");
+
+    for (const char* id : {"direct", "wrapped"}) {
+      const AXObject* host = GetAXObjectByElementId(id);
+      ASSERT_NE(nullptr, host);
+      const String expected_name = is_enabled ? "Run" : "Run Edit";
+      EXPECT_EQ(expected_name, host->ComputedName().StripWhiteSpace());
+    }
+  }
+}
+
+TEST_F(AccessibilityTest, AriaActionsTooltipNameSourcesKeepNamingRoot) {
+  ScopedAriaActionsForTest aria_actions(true);
+  GetDocument().GetSettings()->SetScriptEnabled(true);
+  SetBodyInnerHTML(R"HTML(
+    <button id="button" interestfor="hint" aria-actions="edit"></button>
+    <input id="image" type="image" popovertarget="hint" aria-actions="edit">
+    <div id="hint" popover="hint">
+      Run <img id="edit" alt="Edit" tabindex="0" onclick="void 0"
+               onkeydown="if (event.key === 'Enter') this.click()">
+    </div>
+  )HTML");
+  To<HTMLElement>(GetElementById("hint"))->showPopover(ASSERT_NO_EXCEPTION);
+  GetAXObjectCache().UpdateAXForAllDocuments();
+
+  const AXObject* hint = GetAXObjectByElementId("hint");
+  ASSERT_NE(nullptr, hint);
+  ASSERT_TRUE(hint->IsPlainContent());
+  const AXObject* action = GetAXObjectByElementId("edit");
+  ASSERT_NE(nullptr, action);
+  ASSERT_TRUE(action->IsClickable());
+  ASSERT_TRUE(action->CanSetFocusAttribute());
+
+  for (const char* id : {"button", "image"}) {
+    SCOPED_TRACE(id);
+    const AXObject* host = GetAXObjectByElementId(id);
+    ASSERT_NE(nullptr, host);
+    ax::mojom::blink::NameFrom name_from;
+    AXObject::NameSources name_sources;
+    host->GetName(name_from, nullptr, &name_sources);
+    const auto expected_source =
+        host->IsInputImage() ? ax::mojom::blink::NameFrom::kPopoverTarget
+                             : ax::mojom::blink::NameFrom::kInterestFor;
+    EXPECT_EQ(expected_source, name_from);
+    const NameSource* hint_source = nullptr;
+    for (const NameSource& source : name_sources) {
+      if (source.type == expected_source && !source.superseded) {
+        hint_source = &source;
+        break;
+      }
+    }
+    ASSERT_NE(nullptr, hint_source);
+    EXPECT_EQ("Run", hint_source->text.StripWhiteSpace());
+    ASSERT_EQ(1u, hint_source->related_objects.size());
+    EXPECT_EQ(hint, hint_source->related_objects[0]->object.Get());
+    EXPECT_EQ("Run", hint_source->related_objects[0]->text.StripWhiteSpace());
+
+    ui::AXNodeData node_data;
+    {
+      ScopedFreezeAXCache freeze(GetAXObjectCache());
+      host->Serialize(&node_data, ui::kAXModeComplete);
+    }
+    EXPECT_EQ(std::vector<int32_t>{action->AXObjectID()},
+              node_data.GetIntListAttribute(
+                  ax::mojom::blink::IntListAttribute::kActionsIds));
+  }
+}
+
+TEST_F(AccessibilityTest, AriaActionsProhibitedNameRepairKeepsNamingRoot) {
+  ScopedAriaActionsForTest enable_aria_actions(true);
+  ScopedAccessibilityProhibitedNamesForTest enable_prohibited_names(true);
+  SetBodyInnerHTML(R"HTML(
+    <p id="paragraph" aria-labelledby="label">Body</p>
+    <div id="label" role="group" aria-actions="edit">
+      <button id="edit">Edit</button>
+    </div>
+  )HTML");
+
+  const AXObject* paragraph = GetAXObjectByElementId("paragraph");
+  ASSERT_NE(nullptr, paragraph);
+  ui::AXNodeData node_data;
+  {
+    ScopedFreezeAXCache freeze(GetAXObjectCache());
+    paragraph->Serialize(&node_data, ui::kAXModeComplete);
+  }
+  EXPECT_EQ(ax::mojom::blink::NameFrom::kProhibited, node_data.GetNameFrom());
+  EXPECT_EQ(ax::mojom::blink::DescriptionFrom::kProhibitedNameRepair,
+            node_data.GetDescriptionFrom());
+  EXPECT_EQ("Edit", node_data.GetStringAttribute(
+                        ax::mojom::blink::StringAttribute::kDescription));
+}
+
 TEST_F(AccessibilityTest, AriaActionsDeduplicatesTargetIds) {
   ScopedAriaActionsForTest enable_aria_actions(true);
   SetBodyInnerHTML(R"HTML(
@@ -3909,6 +4013,119 @@ TEST_F(AccessibilityTest, InterestForRichHintIncrementalUpdates) {
   ax_other_popover = find_update("otherPopover");
   ASSERT_NE(nullptr, ax_other_popover);
   EXPECT_EQ(ax::mojom::blink::Role::kGroup, ax_other_popover->role);
+}
+
+TEST_F(AccessibilityTest, InterestForRichHintPrecedence) {
+  SetBodyInnerHTML(R"HTML(
+      <div id="richOpen" popover="manual">
+        <a href="#">Rich open</a>
+        <button id="insideRichInvoker" popovertarget="popOpen"
+                interestfor="richOpen">Inside rich</button>
+      </div>
+      <div id="richClosed" popover="manual"><a href="#">Rich closed</a></div>
+      <div id="popOpen" popover="manual">Pop open</div>
+      <div id="popClosed" popover="manual">Pop closed</div>
+
+      <button id="popTargetOpenInterest" popovertarget="popClosed"
+              interestfor="richOpen">A</button>
+      <button id="popTargetClosedInterest" popovertarget="popOpen"
+              interestfor="richClosed">B</button>
+      <button id="cmdOpenInterest" commandfor="popClosed"
+              command="toggle-popover" interestfor="richOpen">C</button>
+      <button id="cmdClosedInterest" commandfor="popOpen"
+              command="show-popover" interestfor="richClosed">D</button>
+      <div id="containerPop" popover="manual">
+        <button id="insideContainerPop" popovertarget="containerPop"
+                interestfor="richOpen">E</button>
+      </div>
+      <button id="explicitFalse" interestfor="richOpen"
+              aria-expanded="false">F</button>
+      <button id="explicitTrue" interestfor="richClosed"
+              aria-expanded="true">G</button>
+      <button id="explicitFalseWithPop" popovertarget="popOpen"
+              interestfor="richOpen" aria-expanded="false">H</button>
+      )HTML");
+
+  for (const char* id : {"richOpen", "popOpen", "containerPop"}) {
+    To<HTMLElement>(GetElementById(id))->showPopover(ASSERT_NO_EXCEPTION);
+  }
+  GetAXObjectCache().UpdateAXForAllDocuments();
+
+  auto serialize = [&](const char* id) {
+    ui::AXNodeData node_data;
+    AXObject* ax_object = GetAXObjectByElementId(id);
+    if (!ax_object) {
+      ADD_FAILURE() << "No AXObject for " << id;
+      return node_data;
+    }
+    ScopedFreezeAXCache freeze(GetAXObjectCache());
+    ax_object->Serialize(&node_data, ui::kAXModeComplete);
+    return node_data;
+  };
+
+  const AXObject* rich_open = GetAXObjectByElementId("richOpen");
+  ASSERT_NE(nullptr, rich_open);
+  const std::vector<int32_t> rich_open_ids = {
+      static_cast<int32_t>(rich_open->AXObjectID())};
+
+  // interestfor takes precedence over popovertarget and commandfor.
+  for (const char* id :
+       {"popTargetOpenInterest", "cmdOpenInterest", "insideContainerPop"}) {
+    ui::AXNodeData data = serialize(id);
+    EXPECT_TRUE(data.HasState(ax::mojom::blink::State::kHasInterestFor)) << id;
+    EXPECT_TRUE(data.HasState(ax::mojom::blink::State::kExpanded)) << id;
+    EXPECT_FALSE(data.HasState(ax::mojom::blink::State::kCollapsed)) << id;
+    EXPECT_EQ(rich_open_ids,
+              data.GetIntListAttribute(
+                  ax::mojom::blink::IntListAttribute::kDetailsIds))
+        << id;
+    EXPECT_EQ(ax::mojom::blink::DetailsFrom::kInterestFor,
+              data.GetDetailsFrom())
+        << id;
+  }
+
+  // When the rich hint is closed, interestfor still takes precedence over an
+  // open popovertarget/commandfor target (collapsed, no details relation).
+  for (const char* id : {"popTargetClosedInterest", "cmdClosedInterest"}) {
+    ui::AXNodeData data = serialize(id);
+    EXPECT_TRUE(data.HasState(ax::mojom::blink::State::kHasInterestFor)) << id;
+    EXPECT_TRUE(data.HasState(ax::mojom::blink::State::kCollapsed)) << id;
+    EXPECT_FALSE(data.HasState(ax::mojom::blink::State::kExpanded)) << id;
+    EXPECT_FALSE(data.HasIntListAttribute(
+        ax::mojom::blink::IntListAttribute::kDetailsIds))
+        << id;
+  }
+
+  // An interest invoker inside its own rich hint popover does not fall through
+  // to popovertarget for expanded state or details.
+  ui::AXNodeData inside_rich = serialize("insideRichInvoker");
+  EXPECT_TRUE(inside_rich.HasState(ax::mojom::blink::State::kHasInterestFor));
+  EXPECT_FALSE(inside_rich.HasState(ax::mojom::blink::State::kExpanded));
+  EXPECT_FALSE(inside_rich.HasState(ax::mojom::blink::State::kCollapsed));
+  EXPECT_FALSE(inside_rich.HasIntListAttribute(
+      ax::mojom::blink::IntListAttribute::kDetailsIds));
+
+  // Explicit aria-expanded takes precedence over interestfor.
+  for (const char* id : {"explicitFalse", "explicitFalseWithPop"}) {
+    ui::AXNodeData data = serialize(id);
+    EXPECT_TRUE(data.HasState(ax::mojom::blink::State::kHasInterestFor)) << id;
+    EXPECT_TRUE(data.HasState(ax::mojom::blink::State::kCollapsed)) << id;
+    EXPECT_FALSE(data.HasState(ax::mojom::blink::State::kExpanded)) << id;
+    EXPECT_EQ(rich_open_ids,
+              data.GetIntListAttribute(
+                  ax::mojom::blink::IntListAttribute::kDetailsIds))
+        << id;
+    EXPECT_EQ(ax::mojom::blink::DetailsFrom::kInterestFor,
+              data.GetDetailsFrom())
+        << id;
+  }
+
+  ui::AXNodeData explicit_true = serialize("explicitTrue");
+  EXPECT_TRUE(explicit_true.HasState(ax::mojom::blink::State::kHasInterestFor));
+  EXPECT_TRUE(explicit_true.HasState(ax::mojom::blink::State::kExpanded));
+  EXPECT_FALSE(explicit_true.HasState(ax::mojom::blink::State::kCollapsed));
+  EXPECT_FALSE(explicit_true.HasIntListAttribute(
+      ax::mojom::blink::IntListAttribute::kDetailsIds));
 }
 
 TEST_F(AccessibilityTest, InterestForPlainHintRedundantDescription) {
@@ -4648,6 +4865,49 @@ TEST_F(AccessibilityTest, SerializeDisplayStyleMatchesCSSValue) {
                   ax::mojom::blink::StringAttribute::kDisplay));
   }
   element->SetComputedStyle(original_style);
+}
+
+TEST_F(AccessibilityTest, SerializeCommittedTextLengthOnTextField) {
+  SetBodyInnerHTML(
+      R"HTML(<div id="target" role="textbox" contenteditable></div>)HTML");
+  GetAXObjectCache().UpdateAXForAllDocuments();
+
+  GetAXObjectCache().HandleCommitText(GetElementById("target"), 1);
+  GetAXObjectCache().UpdateAXForAllDocuments();
+
+  ScopedFreezeAXCache freeze(GetAXObjectCache());
+  const AXObject* ax_target = GetAXObjectByElementId("target");
+  ASSERT_NE(nullptr, ax_target);
+  ui::AXNodeData node_data;
+  ax_target->Serialize(&node_data, ui::kAXModeComplete);
+  ASSERT_TRUE(node_data.IsTextField());
+  EXPECT_EQ(1, node_data.GetIntAttribute(
+                   ax::mojom::blink::IntAttribute::kCommittedTextLength));
+}
+
+// The page can change the role of the element that received an IME commit
+// before the commit is serialized. kCommittedTextLength must only be
+// serialized on text fields. https://crbug.com/579983703
+TEST_F(AccessibilityTest, SerializeCommittedTextLengthAfterRoleChange) {
+  SetBodyInnerHTML(
+      R"HTML(<div id="target" role="textbox" contenteditable></div>)HTML");
+  GetAXObjectCache().UpdateAXForAllDocuments();
+
+  Element* target = GetElementById("target");
+  GetAXObjectCache().HandleCommitText(target, 1);
+  target->setAttribute(html_names::kRoleAttr, AtomicString("combobox"));
+  target->setAttribute(html_names::kContenteditableAttr, AtomicString("false"));
+  UpdateAllLifecyclePhasesForTest();
+  GetAXObjectCache().UpdateAXForAllDocuments();
+
+  ScopedFreezeAXCache freeze(GetAXObjectCache());
+  const AXObject* ax_target = GetAXObjectByElementId("target");
+  ASSERT_NE(nullptr, ax_target);
+  ui::AXNodeData node_data;
+  ax_target->Serialize(&node_data, ui::kAXModeComplete);
+  ASSERT_FALSE(node_data.IsTextField());
+  EXPECT_FALSE(node_data.HasIntAttribute(
+      ax::mojom::blink::IntAttribute::kCommittedTextLength));
 }
 
 TEST_F(AccessibilityTest, AriaAttributeLookupsAndElementInternals) {

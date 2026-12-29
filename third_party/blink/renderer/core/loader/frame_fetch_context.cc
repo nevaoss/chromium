@@ -416,7 +416,7 @@ void FrameFetchContext::PrepareRequest(
   // this is called during redirect.
   const bool for_redirect = request.GetRedirectInfo().has_value();
 
-  request.SetHTTPUserAgent(AtomicString(GetUserAgent()));
+  SetUserAgentOnRequest(request);
 
   if (GetResourceFetcherProperties().IsDetached()) {
     return;
@@ -947,10 +947,15 @@ void FrameFetchContext::PopulateResourceRequestBeforeCacheAccess(
   }
 
   SetFirstPartyCookie(request);
-  if (!is_fast_memory_cache_with_devtools_enabled_ &&
-      CoreProbeSink::HasAgentsGlobal(CoreProbeSink::kInspectorEmulationAgent |
+  if (CoreProbeSink::HasAgentsGlobal(CoreProbeSink::kInspectorEmulationAgent |
                                      CoreProbeSink::kInspectorNetworkAgent)) {
-    request.SetRequiresUpgradeForLoader();
+    bool requires_upgrade = !is_fast_memory_cache_with_devtools_enabled_;
+    if (!requires_upgrade && !GetResourceFetcherProperties().IsDetached()) {
+      probe::ShouldUpgradeResourceRequestForLoader(Probe(), &requires_upgrade);
+    }
+    if (requires_upgrade) {
+      request.SetRequiresUpgradeForLoader();
+    }
   }
   if (document_loader_->ForceFetchCacheMode()) {
     request.SetCacheMode(*document_loader_->ForceFetchCacheMode());
@@ -1254,7 +1259,7 @@ Settings* FrameFetchContext::GetSettings() const {
   return GetFrame()->GetSettings();
 }
 
-String FrameFetchContext::GetUserAgent() const {
+String FrameFetchContext::UserAgent() const {
   if (GetResourceFetcherProperties().IsDetached()) {
     return frozen_state_->user_agent;
   }
@@ -1326,15 +1331,12 @@ FetchContext* FrameFetchContext::Detach() {
     return this;
   }
 
-  // As we completed the reduction in the user-agent, the reduced User-Agent
-  // string returns from GetUserAgent() should also be set on the User-Agent
-  // request header.
   const ClientHintsPreferences& client_hints_prefs =
       GetClientHintsPreferences();
   frozen_state_ = MakeGarbageCollected<FrozenState>(
       Url(), GetContentSecurityPolicy(), GetSiteForCookies(),
       GetTopFrameOrigin(), client_hints_prefs, GetDevicePixelRatio(),
-      GetUserAgent(), GetUserAgentMetadata(), IsIsolatedSVGChromeClient(),
+      UserAgent(), GetUserAgentMetadata(), IsIsolatedSVGChromeClient(),
       IsPrerendering());
   document_loader_ = nullptr;
   document_ = nullptr;

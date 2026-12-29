@@ -15,9 +15,9 @@
 
 #include "base/memory/weak_ptr.h"
 #include "base/types/expected.h"
-#include "chrome/browser/actor/actor_surface_handle.h"
 #include "chrome/browser/actor/tools/file_upload_tool_request.h"
 #include "chrome/browser/actor/tools/tool.h"
+#include "components/actor/core/actor_surface_handle.h"
 #include "components/actor/core/shared_types.h"
 #include "content/public/browser/weak_document_ptr.h"
 
@@ -39,7 +39,10 @@ class ActorSurface;
 class ActorTask;
 
 // Tool responsible for intercepting file chooser dialogs and injecting
-// authorized files into page file inputs during actor task execution.
+// authorized files into page file inputs during actor task execution. While
+// kGlicActorFileUploadToolCredentialedHostsOnly is enabled, only https URLs on
+// the hosts listed in kGlicActorFileUploadToolCredentialedHosts pass
+// validation.
 //
 // Invoking the tool:
 //   1. downloads each source URL into memory. Redirects are not followed and

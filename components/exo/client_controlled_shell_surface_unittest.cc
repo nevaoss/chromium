@@ -4,6 +4,10 @@
 
 #include "components/exo/client_controlled_shell_surface.h"
 
+#include <memory>
+#include <optional>
+#include <utility>
+
 #include "ash/constants/ash_features.h"
 #include "ash/display/screen_orientation_controller.h"
 #include "ash/frame/frame_view_ash.h"
@@ -14,9 +18,12 @@
 #include "ash/shelf/shelf.h"
 #include "ash/shell.h"
 #include "ash/system/unified/unified_system_tray.h"
+#include "ash/test/ash_test_helper.h"
+#include "ash/test_shell_delegate.h"
 #include "ash/wm/overview/overview_test_util.h"
 #include "ash/wm/pip/pip_controller.h"
 #include "ash/wm/pip/pip_positioner.h"
+#include "ash/wm/screen_pinning_controller.h"
 #include "ash/wm/splitview/split_view_controller.h"
 #include "ash/wm/tablet_mode/tablet_mode_controller_test_api.h"
 #include "ash/wm/window_resizer.h"
@@ -87,7 +94,58 @@ using chromeos::WindowStateType;
 namespace exo {
 namespace {
 
-using ClientControlledShellSurfaceTest = test::ExoTestBase;
+class PinTrackingShellDelegate : public ash::TestShellDelegate {
+ public:
+  PinTrackingShellDelegate() = default;
+  PinTrackingShellDelegate(const PinTrackingShellDelegate&) = delete;
+  PinTrackingShellDelegate& operator=(const PinTrackingShellDelegate&) = delete;
+  ~PinTrackingShellDelegate() override = default;
+
+  // ash::TestShellDelegate:
+  void SetUpEnvironmentForLockedFullscreen(
+      const ash::WindowState& window_state) override {
+    ++locked_fullscreen_setup_count_;
+    last_locked_state_ = window_state.IsPinned();
+  }
+
+  int locked_fullscreen_setup_count() const {
+    return locked_fullscreen_setup_count_;
+  }
+  std::optional<bool> last_locked_state() const { return last_locked_state_; }
+
+ private:
+  int locked_fullscreen_setup_count_ = 0;
+  std::optional<bool> last_locked_state_;
+};
+
+class ClientControlledShellSurfaceTest : public test::ExoTestBase {
+ public:
+  ClientControlledShellSurfaceTest() = default;
+  ClientControlledShellSurfaceTest(const ClientControlledShellSurfaceTest&) =
+      delete;
+  ClientControlledShellSurfaceTest& operator=(
+      const ClientControlledShellSurfaceTest&) = delete;
+  ~ClientControlledShellSurfaceTest() override = default;
+
+ protected:
+  // test::ExoTestBase:
+  void SetUpInitParams(ash::AshTestHelper::InitParams& init_params) override {
+    test::ExoTestBase::SetUpInitParams(init_params);
+    auto delegate = std::make_unique<PinTrackingShellDelegate>();
+    shell_delegate_ = delegate.get();
+    init_params.delegate = std::move(delegate);
+  }
+
+  void TearDown() override {
+    shell_delegate_ = nullptr;
+    test::ExoTestBase::TearDown();
+  }
+
+  PinTrackingShellDelegate* shell_delegate() { return shell_delegate_; }
+
+ private:
+  raw_ptr<PinTrackingShellDelegate> shell_delegate_ = nullptr;
+};
 
 bool HasBackdrop() {
   ash::WorkspaceController* wc = ash::ShellTestApi().workspace_controller();
@@ -138,26 +196,116 @@ class TestCanvas : public SkNoDrawCanvas {
 TEST_F(ClientControlledShellSurfaceTest, SetPinned) {
   auto shell_surface = exo::test::ShellSurfaceBuilder({256, 256})
                            .BuildClientControlledShellSurface();
+  EXPECT_EQ(0, shell_delegate()->locked_fullscreen_setup_count());
+  EXPECT_EQ(std::nullopt, shell_delegate()->last_locked_state());
 
   shell_surface->SetPinned(chromeos::WindowPinType::kTrustedPinned);
   EXPECT_FALSE(IsWidgetPinned(shell_surface->GetWidget()));
+  EXPECT_EQ(0, shell_delegate()->locked_fullscreen_setup_count());
   shell_surface->root_surface()->Commit();
   EXPECT_TRUE(IsWidgetPinned(shell_surface->GetWidget()));
+  EXPECT_EQ(1, shell_delegate()->locked_fullscreen_setup_count());
+  EXPECT_EQ(true, shell_delegate()->last_locked_state());
 
   shell_surface->SetRestored();
   EXPECT_TRUE(IsWidgetPinned(shell_surface->GetWidget()));
+  EXPECT_EQ(1, shell_delegate()->locked_fullscreen_setup_count());
   shell_surface->root_surface()->Commit();
   EXPECT_FALSE(IsWidgetPinned(shell_surface->GetWidget()));
+  EXPECT_EQ(2, shell_delegate()->locked_fullscreen_setup_count());
+  EXPECT_EQ(false, shell_delegate()->last_locked_state());
 
+  // Plain `kPinned` (Android user screen pinning) should not invoke locked
+  // fullscreen setup.
   shell_surface->SetPinned(chromeos::WindowPinType::kPinned);
   EXPECT_FALSE(IsWidgetPinned(shell_surface->GetWidget()));
+  EXPECT_EQ(2, shell_delegate()->locked_fullscreen_setup_count());
   shell_surface->root_surface()->Commit();
   EXPECT_TRUE(IsWidgetPinned(shell_surface->GetWidget()));
+  EXPECT_EQ(2, shell_delegate()->locked_fullscreen_setup_count());
 
   shell_surface->SetRestored();
   EXPECT_TRUE(IsWidgetPinned(shell_surface->GetWidget()));
+  EXPECT_EQ(2, shell_delegate()->locked_fullscreen_setup_count());
   shell_surface->root_surface()->Commit();
   EXPECT_FALSE(IsWidgetPinned(shell_surface->GetWidget()));
+  EXPECT_EQ(2, shell_delegate()->locked_fullscreen_setup_count());
+
+  // Non-pinned state transitions should not invoke locked fullscreen setup.
+  shell_surface->SetMaximized();
+  shell_surface->root_surface()->Commit();
+  EXPECT_EQ(2, shell_delegate()->locked_fullscreen_setup_count());
+
+  shell_surface->SetRestored();
+  shell_surface->root_surface()->Commit();
+  EXPECT_EQ(2, shell_delegate()->locked_fullscreen_setup_count());
+}
+
+TEST_F(ClientControlledShellSurfaceTest, DestroyTrustedPinnedUnlocks) {
+  auto* screen_pinning_controller =
+      ash::Shell::Get()->screen_pinning_controller();
+
+  // Destroying the shell surface while trusted-pinned unlocks the environment.
+  {
+    auto shell_surface = exo::test::ShellSurfaceBuilder({256, 256})
+                             .BuildClientControlledShellSurface();
+    shell_surface->SetPinned(chromeos::WindowPinType::kTrustedPinned);
+    shell_surface->root_surface()->Commit();
+    ASSERT_TRUE(IsWidgetPinned(shell_surface->GetWidget()));
+    ASSERT_TRUE(screen_pinning_controller->IsPinned());
+    EXPECT_EQ(1, shell_delegate()->locked_fullscreen_setup_count());
+    EXPECT_EQ(true, shell_delegate()->last_locked_state());
+  }
+  EXPECT_FALSE(screen_pinning_controller->IsPinned());
+  EXPECT_EQ(2, shell_delegate()->locked_fullscreen_setup_count());
+  EXPECT_EQ(false, shell_delegate()->last_locked_state());
+
+  // Destroying the root surface before the shell surface (e.g. client crash)
+  // also unlocks once.
+  auto shell_surface = exo::test::ShellSurfaceBuilder({256, 256})
+                           .BuildClientControlledShellSurface();
+  shell_surface->SetPinned(chromeos::WindowPinType::kTrustedPinned);
+  shell_surface->root_surface()->Commit();
+  ASSERT_TRUE(IsWidgetPinned(shell_surface->GetWidget()));
+  EXPECT_EQ(3, shell_delegate()->locked_fullscreen_setup_count());
+  EXPECT_EQ(true, shell_delegate()->last_locked_state());
+
+  test::ShellSurfaceBuilder::DestroyRootSurface(shell_surface.get());
+  EXPECT_FALSE(screen_pinning_controller->IsPinned());
+  EXPECT_EQ(4, shell_delegate()->locked_fullscreen_setup_count());
+  EXPECT_EQ(false, shell_delegate()->last_locked_state());
+
+  shell_surface.reset();
+  EXPECT_EQ(4, shell_delegate()->locked_fullscreen_setup_count());
+}
+
+TEST_F(ClientControlledShellSurfaceTest, NoFloatWhilePinnedResetsPendingState) {
+  auto pinned_surface = exo::test::ShellSurfaceBuilder({256, 256})
+                            .BuildClientControlledShellSurface();
+  pinned_surface->SetPinned(chromeos::WindowPinType::kTrustedPinned);
+  pinned_surface->root_surface()->Commit();
+  ASSERT_TRUE(IsWidgetPinned(pinned_surface->GetWidget()));
+
+  auto shell_surface = exo::test::ShellSurfaceBuilder({256, 256})
+                           .BuildClientControlledShellSurface();
+  auto* window_state =
+      ash::WindowState::Get(shell_surface->GetWidget()->GetNativeWindow());
+  ASSERT_FALSE(window_state->IsFloated());
+
+  // Requesting float while another window is pinned is rejected and clears
+  // `pending_window_state_`.
+  shell_surface->SetFloatToLocation(chromeos::FloatStartLocation::kBottomRight);
+  shell_surface->root_surface()->Commit();
+  EXPECT_FALSE(window_state->IsFloated());
+
+  // Unpinning and committing an unrelated update must not retroactively float
+  // the window.
+  pinned_surface->SetRestored();
+  pinned_surface->root_surface()->Commit();
+  ASSERT_FALSE(IsWidgetPinned(pinned_surface->GetWidget()));
+
+  shell_surface->root_surface()->Commit();
+  EXPECT_FALSE(window_state->IsFloated());
 }
 
 TEST_F(ClientControlledShellSurfaceTest, SetSystemUiVisibility) {

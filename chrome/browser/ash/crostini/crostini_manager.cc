@@ -1351,7 +1351,8 @@ CrostiniManager::CrostiniManager(
   // which is fine, since e.g. force-quitting a running VM because policy
   // changed isn't something we're going to do.
   for (const auto& vm_type : {kCrostiniDefaultVmType, kBaguetteDefaultVmType}) {
-    for (const auto& container : guest_os::GetContainers(profile_, vm_type)) {
+    for (const auto& container :
+         guest_os::GetContainers(*profile_->GetPrefs(), vm_type)) {
       if (crostini::CrostiniFeatures::Get()->IsEnabled(profile_)) {
         RegisterContainer(container);
       } else {
@@ -2517,6 +2518,17 @@ CrostiniManager::RestartId CrostiniManager::RestartCrostiniWithOptions(
     return kUninitializedRestartId;
   }
 
+  // Callers such as app launch (where cicerone reports apps as TERMINA) and
+  // DefaultContainerId() pass TERMINA or UNKNOWN even when Baguette is
+  // installed. Normalize vm_type so the restarter uses the Baguette flow
+  // consistently with CreateDiskImage() and StartTerminaVm().
+  if ((container_id.vm_type == kCrostiniDefaultVmType ||
+       container_id.vm_type == guest_os::VmType::UNKNOWN) &&
+      container_id.vm_name == kCrostiniDefaultVmName &&
+      GetTerminaFlavor(profile_) == TerminaFlavor::BAGUETTE) {
+    container_id.vm_type = kBaguetteDefaultVmType;
+  }
+
   // Initialize create_options which contains the stored CreateOptions.
   RestartOptions create_options;
 
@@ -3462,12 +3474,12 @@ void CrostiniManager::OnRemoveTermina(bool success) {
   // Container prefs are wiped as part of lxd container removal callbacks in the
   // regular crostini flow, so we must remove them manually here for baguette.
   if (GetTerminaFlavor(profile_) == TerminaFlavor::BAGUETTE) {
-    guest_os::RemoveVmFromPrefs(profile_, kBaguetteDefaultVmType);
+    guest_os::RemoveVmFromPrefs(*profile_->GetPrefs(), kBaguetteDefaultVmType);
   }
 
   profile_->GetPrefs()->SetBoolean(prefs::kCrostiniEnabled, false);
   profile_->GetPrefs()->ClearPref(prefs::kCrostiniLastDiskSize);
-  guest_os::RemoveVmFromPrefs(profile_, kCrostiniDefaultVmType);
+  guest_os::RemoveVmFromPrefs(*profile_->GetPrefs(), kCrostiniDefaultVmType);
   profile_->GetPrefs()->ClearPref(prefs::kCrostiniDefaultContainerConfigured);
   UnregisterAllContainers();
   FinishUninstall(CrostiniResult::SUCCESS);
@@ -4017,8 +4029,8 @@ bool CrostiniManager::RegisterCreateOptions(
     const guest_os::GuestId& container_id,
     const RestartOptions& options) {
   if (guest_os::GetContainerPrefValue(
-          profile_, container_id, guest_os::prefs::kContainerCreateOptions) !=
-      nullptr) {
+          *profile_->GetPrefs(), container_id,
+          guest_os::prefs::kContainerCreateOptions) != nullptr) {
     return false;
   }
 
@@ -4051,15 +4063,16 @@ bool CrostiniManager::RegisterCreateOptions(
   new_create_options.Set(prefs::kCrostiniCreateOptionsUsedKey,
                          base::Value(false));
 
-  guest_os::UpdateContainerPref(profile_, container_id,
+  guest_os::UpdateContainerPref(*profile_->GetPrefs(), container_id,
                                 guest_os::prefs::kContainerCreateOptions,
                                 base::Value(std::move(new_create_options)));
   return true;
 }
 
 bool CrostiniManager::IsPendingCreation(const guest_os::GuestId& container_id) {
-  const base::Value* create_options = guest_os::GetContainerPrefValue(
-      profile_, container_id, guest_os::prefs::kContainerCreateOptions);
+  const base::Value* create_options =
+      guest_os::GetContainerPrefValue(*profile_->GetPrefs(), container_id,
+                                      guest_os::prefs::kContainerCreateOptions);
   if (create_options == nullptr) {
     // Will only reach here if it's a vmc-started container. Treat it as if the
     // create options have already been used.
@@ -4072,8 +4085,9 @@ bool CrostiniManager::IsPendingCreation(const guest_os::GuestId& container_id) {
 
 void CrostiniManager::SetCreateOptionsUsed(
     const guest_os::GuestId& container_id) {
-  const base::Value* create_options_val = guest_os::GetContainerPrefValue(
-      profile_, container_id, guest_os::prefs::kContainerCreateOptions);
+  const base::Value* create_options_val =
+      guest_os::GetContainerPrefValue(*profile_->GetPrefs(), container_id,
+                                      guest_os::prefs::kContainerCreateOptions);
   if (create_options_val == nullptr) {
     // Should never reach here.
     LOG(ERROR)
@@ -4085,7 +4099,7 @@ void CrostiniManager::SetCreateOptionsUsed(
       create_options_val->GetDict().Clone();
   mutable_create_options.Set(prefs::kCrostiniCreateOptionsUsedKey,
                              base::Value(true));
-  guest_os::UpdateContainerPref(profile_, container_id,
+  guest_os::UpdateContainerPref(*profile_->GetPrefs(), container_id,
                                 guest_os::prefs::kContainerCreateOptions,
                                 base::Value(std::move(mutable_create_options)));
 }
@@ -4094,8 +4108,9 @@ bool CrostiniManager::FetchCreateOptions(const guest_os::GuestId& container_id,
                                          RestartOptions* options) {
   CHECK(options != nullptr, base::NotFatalUntil::M160);
 
-  const base::Value* create_options_val = guest_os::GetContainerPrefValue(
-      profile_, container_id, guest_os::prefs::kContainerCreateOptions);
+  const base::Value* create_options_val =
+      guest_os::GetContainerPrefValue(*profile_->GetPrefs(), container_id,
+                                      guest_os::prefs::kContainerCreateOptions);
   if (create_options_val == nullptr) {
     // Should never reach here. If we somehow do, just restart with the given
     // options.

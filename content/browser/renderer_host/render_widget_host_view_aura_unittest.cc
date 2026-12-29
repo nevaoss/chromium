@@ -36,6 +36,7 @@
 #include "build/build_config.h"
 #include "cc/trees/render_frame_metadata.h"
 #include "components/input/event_with_latency_info.h"
+#include "components/input/features.h"
 #include "components/input/input_router.h"
 #include "components/input/mouse_wheel_event_queue.h"
 #include "components/input/native_web_keyboard_event.h"
@@ -96,6 +97,8 @@
 #include "third_party/blink/public/common/input/synthetic_web_input_event_builders.h"
 #include "third_party/blink/public/mojom/input/touch_event.mojom.h"
 #include "ui/aura/client/aura_constants.h"
+#include "ui/aura/client/drag_drop_client.h"
+#include "ui/aura/client/screen_position_client.h"
 #include "ui/aura/client/window_parenting_client.h"
 #include "ui/aura/env.h"
 #include "ui/aura/layout_manager.h"
@@ -121,6 +124,7 @@
 #include "ui/base/ime/mojom/text_input_state.mojom.h"
 #include "ui/base/ime/virtual_keyboard_controller.h"
 #include "ui/base/mojom/menu_source_type.mojom.h"
+#include "ui/base/owned_window_anchor.h"
 #include "ui/base/ui_base_features.h"
 #include "ui/base/ui_base_switches.h"
 #include "ui/compositor/compositor.h"
@@ -219,6 +223,32 @@ CreateStylusWritingFocusResultForTesting() {
 }
 }  // namespace
 #endif  // BUILDFLAG(IS_WIN)
+
+namespace {
+
+// `wm::DefaultScreenPositionClient` derives the root window's screen origin
+// from `WindowTreeHost::GetBoundsInPixels()`, which on Windows
+// (`ui::WinWindow`) queries `GetClientRect()` and always returns (0, 0).
+// Override `GetRootWindowOriginInScreen()` to place the test root at a known
+// non-zero screen origin across all platforms.
+class OffsetScreenPositionClient : public wm::DefaultScreenPositionClient {
+ public:
+  OffsetScreenPositionClient(aura::Window* root_window,
+                             const gfx::Point& origin_in_screen)
+      : wm::DefaultScreenPositionClient(root_window),
+        origin_in_screen_(origin_in_screen) {}
+
+ protected:
+  gfx::Point GetRootWindowOriginInScreen(
+      const aura::Window* root_window) override {
+    return origin_in_screen_;
+  }
+
+ private:
+  const gfx::Point origin_in_screen_;
+};
+
+}  // namespace
 
 void ParentHostView(RenderWidgetHostView* host_view,
                     RenderWidgetHostView* parent_host_view,
@@ -1652,6 +1682,89 @@ TEST_F(RenderWidgetHostViewAuraTest, PopupForwardsOpeningDragToParent) {
   EXPECT_FALSE(modifiers & blink::WebInputEvent::kRightButtonDown);
   EXPECT_TRUE(view_->GetNativeView()->HasCapture());
 }
+
+// While a popup holds mouse capture, every press is dispatched to the popup
+// window, wherever it happens. Check that a press outside the popup still
+// destroys it.
+TEST_F(RenderWidgetHostViewAuraTest, DestroyPopupWithCaptureClickOutsidePopup) {
+  parent_view_->SetBounds(gfx::Rect(10, 10, 400, 400));
+  parent_view_->Focus();
+  EXPECT_TRUE(parent_view_->HasFocus());
+
+  InitViewForPopup(parent_view_, gfx::Rect(10, 10, 100, 100));
+  ASSERT_TRUE(view_->NeedsMouseCapture());
+  aura::Window* window = view_->GetNativeView();
+  ASSERT_TRUE(window);
+  EXPECT_TRUE(window->HasCapture());
+
+  // Inside the parent view, outside the popup.
+  gfx::Point click_point(200, 200);
+  EXPECT_FALSE(window->GetBoundsInScreen().Contains(click_point));
+  EXPECT_TRUE(
+      parent_view_->GetNativeView()->GetBoundsInScreen().Contains(click_point));
+
+  TestWindowObserver observer(window);
+  ui::test::EventGenerator generator(window->GetRootWindow(), click_point);
+  widget_host_ = nullptr;  // Owned by `view_`.
+  view_ = nullptr;         // Self destroying during `ClickLeftButton()`.
+  generator.ClickLeftButton();
+  EXPECT_TRUE(parent_view_->HasFocus());
+  EXPECT_TRUE(observer.destroyed());
+}
+
+// Same as above, for a tap outside the popup.
+TEST_F(RenderWidgetHostViewAuraTest, DestroyPopupWithCaptureTapOutsidePopup) {
+  parent_view_->SetBounds(gfx::Rect(10, 10, 400, 400));
+  parent_view_->Focus();
+  EXPECT_TRUE(parent_view_->HasFocus());
+
+  InitViewForPopup(parent_view_, gfx::Rect(10, 10, 100, 100));
+  aura::Window* window = view_->GetNativeView();
+  ASSERT_TRUE(window);
+  EXPECT_TRUE(window->HasCapture());
+
+  gfx::Point tap_point(200, 200);
+  EXPECT_FALSE(window->GetBoundsInScreen().Contains(tap_point));
+
+  TestWindowObserver observer(window);
+  ui::test::EventGenerator generator(window->GetRootWindow(), tap_point);
+  widget_host_ = nullptr;  // Owned by `view_`.
+  view_ = nullptr;         // Self destroying during `GestureTapAt()`.
+  generator.GestureTapAt(tap_point);
+  EXPECT_TRUE(parent_view_->HasFocus());
+  EXPECT_TRUE(observer.destroyed());
+}
+
+// A press inside a popup that holds capture keeps it open and keeps capture,
+// with the root window at a non-zero screen origin.
+TEST_F(RenderWidgetHostViewAuraTest, PopupWithCaptureClickInsideStaysOpen) {
+  parent_view_->SetBounds(gfx::Rect(10, 10, 400, 400));
+  parent_view_->Focus();
+
+  InitViewForPopup(parent_view_, gfx::Rect(10, 10, 100, 100));
+  aura::Window* window = view_->GetNativeView();
+  ASSERT_TRUE(window);
+  EXPECT_TRUE(window->HasCapture());
+
+  aura::Window* root_window = window->GetRootWindow();
+  aura::client::ScreenPositionClient* original_screen_position_client =
+      aura::client::GetScreenPositionClient(root_window);
+  {
+    OffsetScreenPositionClient screen_position_client(root_window,
+                                                      gfx::Point(300, 200));
+    ASSERT_EQ(gfx::Rect(310, 210, 100, 100), window->GetBoundsInScreen());
+
+    gfx::Point click_point(360, 260);
+    TestWindowObserver observer(window);
+    ui::test::EventGenerator generator(root_window);
+    generator.MoveMouseTo(click_point);
+    generator.ClickLeftButton();
+    EXPECT_FALSE(observer.destroyed());
+    EXPECT_TRUE(window->HasCapture());
+  }
+  aura::client::SetScreenPositionClient(root_window,
+                                        original_screen_position_client);
+}
 #endif
 
 // Test that select boxes close when their parent window loses focus (e.g. due
@@ -1748,6 +1861,68 @@ TEST_F(RenderWidgetHostViewAuraTest, PopupBeforeInitAsPopupHandlesNullWindow) {
   InitViewForPopup(parent_view_, gfx::Rect(50, 60, 120, 80));
   EXPECT_TRUE(view_->IsHTMLFormPopup());
   EXPECT_EQ(gfx::Rect(50, 60, 120, 80), view_->GetViewBounds());
+}
+
+// On platforms that place popups relative to their anchor rect (Wayland), a
+// popup below its anchor may be flipped above it. The flip is only allowed
+// while the flipped popup stays at or below the line of death, including after
+// the popup is resized.
+TEST_F(RenderWidgetHostViewAuraTest, PopupAnchorFlipStaysBelowLineOfDeath) {
+  parent_view_->SetBounds(gfx::Rect(0, 0, 800, 600));
+  render_widget_host_delegate()->set_popup_line_of_death(100);
+  view_->SetWidgetType(WidgetType::kPopup);
+  const gfx::Rect anchor_rect(50, 300, 200, 20);
+  view_->InitAsPopup(parent_view_, gfx::Rect(50, 320, 200, 150), anchor_rect);
+  widget_host_->RendererWidgetCreated(/*for_frame_widget=*/false);
+
+  auto adjustment =
+      [&]() -> std::optional<ui::OwnedWindowConstraintAdjustment> {
+    const ui::OwnedWindowAnchor* anchor =
+        view_->GetNativeView()->GetProperty(aura::client::kOwnedWindowAnchor);
+    if (!anchor) {
+      return std::nullopt;
+    }
+    EXPECT_EQ(anchor_rect, anchor->anchor_rect);
+    return anchor->constraint_adjustment;
+  };
+
+  // Flipped above the anchor rect, the popup's top is at 150.
+  EXPECT_EQ(gfx::Rect(50, 320, 200, 150), view_->GetViewBounds());
+  EXPECT_EQ(ui::OwnedWindowConstraintAdjustment::kAdjustmentFlipY,
+            adjustment());
+
+  // Flipped above the anchor rect, the popup's top would be at 50.
+  view_->SetBounds(gfx::Rect(50, 320, 200, 250));
+  EXPECT_EQ(gfx::Rect(50, 320, 200, 250), view_->GetViewBounds());
+  EXPECT_EQ(ui::OwnedWindowConstraintAdjustment::kAdjustmentNone, adjustment());
+
+  view_->SetBounds(gfx::Rect(50, 320, 200, 200));
+  EXPECT_EQ(ui::OwnedWindowConstraintAdjustment::kAdjustmentFlipY,
+            adjustment());
+
+  view_->SetSize(gfx::Size(200, 250));
+  EXPECT_EQ(ui::OwnedWindowConstraintAdjustment::kAdjustmentNone, adjustment());
+}
+
+// A popup whose top is above its anchor rect's top but whose bottom extends
+// past the anchor (e.g. a color picker placed beside its anchor when space is
+// tight) keeps its requested bounds and disables the upward flip.
+TEST_F(RenderWidgetHostViewAuraTest, PopupOverlappingAnchorKeepsBounds) {
+  parent_view_->SetBounds(gfx::Rect(0, 0, 800, 600));
+  render_widget_host_delegate()->set_popup_line_of_death(67);
+  view_->SetWidgetType(WidgetType::kPopup);
+  const gfx::Rect anchor_rect(15, 75, 50, 27);
+  const gfx::Rect popup_bounds(65, 67, 234, 252);
+  view_->InitAsPopup(parent_view_, popup_bounds, anchor_rect);
+  widget_host_->RendererWidgetCreated(/*for_frame_widget=*/false);
+
+  EXPECT_EQ(popup_bounds, view_->GetViewBounds());
+  const ui::OwnedWindowAnchor* anchor =
+      view_->GetNativeView()->GetProperty(aura::client::kOwnedWindowAnchor);
+  ASSERT_TRUE(anchor);
+  EXPECT_EQ(anchor_rect, anchor->anchor_rect);
+  EXPECT_EQ(ui::OwnedWindowConstraintAdjustment::kAdjustmentNone,
+            anchor->constraint_adjustment);
 }
 
 // Verify that Shutdown() on a view whose destruction is already deferred is a
@@ -1955,6 +2130,49 @@ TEST_F(RenderWidgetHostViewAuraTest,
   EXPECT_EQ(nullptr, popup_child_host_view(parent));
 
   parent_pin.reset();
+}
+
+// Verify that destroying a popup's native aura::Window externally (e.g. when
+// the OS or compositor closes the hosting window) shuts down the popup's
+// RenderWidgetHostImpl and disconnects its PopupWidgetHost pipe so the
+// renderer does not keep the popup open.
+TEST_F(RenderWidgetHostViewAuraTest,
+       PopupWindowDestroyedShutsDownHostAndDisconnectsPipe) {
+  parent_view_->SetBounds(gfx::Rect(10, 10, 400, 400));
+  parent_view_->Focus();
+  InitViewForPopup(parent_view_, gfx::Rect(10, 10, 100, 100));
+
+  mojo::AssociatedRemote<blink::mojom::PopupWidgetHost> popup_host_remote;
+  widget_host_->BindPopupWidgetInterface(
+      popup_host_remote.BindNewEndpointAndPassDedicatedReceiver());
+  bool disconnected = false;
+  base::RunLoop disconnect_loop;
+  popup_host_remote.set_disconnect_handler(base::BindLambdaForTesting([&]() {
+    disconnected = true;
+    disconnect_loop.Quit();
+  }));
+
+  base::WeakPtr<RenderWidgetHostViewBase> popup_weak = view_->GetWeakPtr();
+  base::WeakPtr<RenderWidgetHostImpl> popup_host_weak =
+      widget_host_->GetWeakPtr();
+  aura::Window* popup_window = view_->GetNativeView();
+  ASSERT_TRUE(popup_window);
+
+  // Clear fixture pointers before deleting the popup window, which tears down
+  // both the view and its host.
+  widget_host_ = nullptr;
+  view_ = nullptr;
+  aura::Env::GetInstance()->gesture_recognizer()->CancelActiveTouches(
+      popup_window);
+  aura::Env::GetInstance()->gesture_recognizer()->CleanupStateForConsumer(
+      popup_window);
+  delete popup_window;
+
+  disconnect_loop.Run();
+  EXPECT_TRUE(disconnected);
+  EXPECT_FALSE(popup_weak);
+  EXPECT_FALSE(popup_host_weak);
+  EXPECT_EQ(nullptr, popup_child_host_view(parent_view_));
 }
 
 // Checks that IME-composition-event state is maintained correctly.
@@ -4014,6 +4232,153 @@ TEST_F(RenderWidgetHostViewAuraTest, UpdateCursorIfOverSelf) {
   EXPECT_EQ(0, cursor_client.calls_to_set_cursor());
 }
 
+TEST_F(RenderWidgetHostViewAuraTest, UpdateCursorWhenCapturedOutsideWindow) {
+  base::test::ScopedFeatureList scoped_feature_list(
+      input::features::kCustomCursorViewportContainment);
+  class ScopedTestDragDropClient : public aura::client::DragDropClient {
+   public:
+    explicit ScopedTestDragDropClient(aura::Window* root_window)
+        : root_window_(root_window) {
+      aura::client::SetDragDropClient(root_window_, this);
+    }
+    ~ScopedTestDragDropClient() override {
+      aura::client::SetDragDropClient(root_window_, nullptr);
+    }
+
+    ui::mojom::DragOperation StartDragAndDrop(
+        std::unique_ptr<ui::OSExchangeData> data,
+        aura::Window* root_window,
+        aura::Window* source_window,
+        const gfx::Point& screen_location,
+        int allowed_operations,
+        ui::mojom::DragEventSource source) override {
+      return ui::mojom::DragOperation::kNone;
+    }
+#if BUILDFLAG(IS_LINUX)
+    void UpdateDragImage(const gfx::ImageSkia& image,
+                         const gfx::Vector2d& offset) override {}
+#endif
+    void DragCancel() override {}
+    bool IsDragDropInProgress() override { return in_progress_; }
+    void AddObserver(aura::client::DragDropClientObserver* observer) override {}
+    void RemoveObserver(
+        aura::client::DragDropClientObserver* observer) override {}
+
+    void set_in_progress(bool in_progress) { in_progress_ = in_progress; }
+
+   private:
+    raw_ptr<aura::Window> root_window_;
+    bool in_progress_ = false;
+  };
+
+  InitViewForFrame(nullptr);
+  ParentHostView(view_, parent_view_);
+  view_->SetBounds(gfx::Rect(60, 60, 100, 100));
+  view_->ShowWithVisibility(PageVisibilityState::kVisible);
+  view_->set_use_real_should_skip_cursor_update(true);
+
+  aura::Window* root_window = parent_view_->GetNativeView()->GetRootWindow();
+  aura::test::TestCursorClient cursor_client(root_window);
+  ScopedTestDragDropClient drag_drop_client(root_window);
+
+  // Move pointer outside both `view_` and `root_window` while `view_` holds
+  // mouse capture: cursor updates must still apply so custom cursors can be
+  // replaced with the default pointer during a drag.
+  aura::Env::GetInstance()->SetLastMouseLocation(gfx::Point(-50, -50));
+  view_->GetNativeView()->SetCapture();
+  ASSERT_TRUE(view_->GetNativeView()->HasCapture());
+
+  cursor_client.reset_calls_to_set_cursor();
+  view_->UpdateCursorIfOverSelf();
+  EXPECT_EQ(1, cursor_client.calls_to_set_cursor());
+
+  // During an active HTML5 drag-and-drop session, `DragDropClient` owns the
+  // cursor, so `UpdateCursorIfOverSelf()` must not overwrite it outside
+  // `view_`.
+  drag_drop_client.set_in_progress(true);
+  cursor_client.reset_calls_to_set_cursor();
+  view_->UpdateCursorIfOverSelf();
+  EXPECT_EQ(0, cursor_client.calls_to_set_cursor());
+
+  view_->GetNativeView()->ReleaseCapture();
+}
+
+TEST_F(RenderWidgetHostViewAuraTest,
+       CustomCursorSizeChangeRefreshesContainment) {
+  base::test::ScopedFeatureList scoped_feature_list(
+      input::features::kCustomCursorViewportContainment);
+  class CustomSizeCursorClient : public RecordingCursorClient {
+   public:
+    explicit CustomSizeCursorClient(aura::Window* root_window)
+        : RecordingCursorClient(root_window) {}
+
+    void SetCustomCursorSize(std::optional<int> custom_cursor_size) override {
+      custom_cursor_size_ = custom_cursor_size;
+      for (auto& observer : size_observers_) {
+        observer.OnCustomCursorSizeChanged(custom_cursor_size_);
+      }
+    }
+
+    std::optional<int> GetCustomCursorSize() const override {
+      return custom_cursor_size_;
+    }
+
+    void AddObserver(aura::client::CursorClientObserver* observer) override {
+      RecordingCursorClient::AddObserver(observer);
+      size_observers_.AddObserver(observer);
+    }
+
+    void RemoveObserver(aura::client::CursorClientObserver* observer) override {
+      size_observers_.RemoveObserver(observer);
+      RecordingCursorClient::RemoveObserver(observer);
+    }
+
+   private:
+    std::optional<int> custom_cursor_size_;
+    base::ObserverList<aura::client::CursorClientObserver>::Unchecked
+        size_observers_;
+  };
+
+  InitViewForFrame(nullptr);
+  ParentHostView(view_, parent_view_);
+  view_->SetBounds(gfx::Rect(0, 0, 200, 200));
+  view_->ShowWithVisibility(PageVisibilityState::kVisible);
+
+  aura::Window* root_window = parent_view_->GetNativeView()->GetRootWindow();
+  CustomSizeCursorClient cursor_client(root_window);
+  cursor_client.AddObserver(view_);
+  aura::Env::GetInstance()->SetLastMouseLocation(gfx::Point(40, 40));
+
+  SkBitmap bitmap;
+  bitmap.allocN32Pixels(40, 40);
+  bitmap.eraseColor(SK_ColorRED);
+  const ui::Cursor custom_cursor =
+      ui::Cursor::NewCustom(std::move(bitmap), gfx::Point(20, 20), 1.0f);
+
+  // At (40, 40) with default cursor size, the 40x40 cursor covers [20, 60]^2
+  // and fits inside the 200x200 viewport.
+  view_->GetCursorManager()->UpdateCursorPosition(gfx::PointF(40, 40));
+  view_->UpdateCursor(custom_cursor);
+  EXPECT_EQ(ui::mojom::CursorType::kCustom,
+            view_->GetCursorManager()->GetLastSetCursorTypeForTesting());
+  EXPECT_EQ(ui::mojom::CursorType::kCustom, cursor_client.GetCursor().type());
+
+  // Scaling custom cursor height to 100 DIPs makes it 100x100 with hotspot
+  // (50, 50), so at (40, 40) it extends past (0, 0) and falls back to kPointer.
+  cursor_client.SetCustomCursorSize(100);
+  EXPECT_EQ(ui::mojom::CursorType::kPointer,
+            view_->GetCursorManager()->GetLastSetCursorTypeForTesting());
+  EXPECT_EQ(ui::mojom::CursorType::kPointer, cursor_client.GetCursor().type());
+
+  // Restoring default cursor size restores the custom cursor.
+  cursor_client.SetCustomCursorSize(std::nullopt);
+  EXPECT_EQ(ui::mojom::CursorType::kCustom,
+            view_->GetCursorManager()->GetLastSetCursorTypeForTesting());
+  EXPECT_EQ(ui::mojom::CursorType::kCustom, cursor_client.GetCursor().type());
+
+  cursor_client.RemoveObserver(view_);
+}
+
 // A cursor update from the renderer is displayed while the pointer is over the
 // unbounded surface spawned by the view, even though the surface lies outside
 // the view's bounds, and the surface window hands out the view's cursor.
@@ -4110,32 +4475,6 @@ TEST_F(RenderWidgetHostViewAuraTest, UpdateCursorOverUnboundedSurface) {
   view_->DisplayCursor(ui::Cursor(ui::mojom::CursorType::kHand));
   EXPECT_EQ(0, cursor_client.calls_to_set_cursor());
 }
-
-namespace {
-
-// `wm::DefaultScreenPositionClient` derives the root window's screen origin
-// from `WindowTreeHost::GetBoundsInPixels()`, which on Windows
-// (`ui::WinWindow`) queries `GetClientRect()` and always returns (0, 0).
-// Override `GetRootWindowOriginInScreen()` to place the test root at a known
-// non-zero screen origin across all platforms.
-class OffsetScreenPositionClient : public wm::DefaultScreenPositionClient {
- public:
-  OffsetScreenPositionClient(aura::Window* root_window,
-                             const gfx::Point& origin_in_screen)
-      : wm::DefaultScreenPositionClient(root_window),
-        origin_in_screen_(origin_in_screen) {}
-
- protected:
-  gfx::Point GetRootWindowOriginInScreen(
-      const aura::Window* root_window) override {
-    return origin_in_screen_;
-  }
-
- private:
-  const gfx::Point origin_in_screen_;
-};
-
-}  // namespace
 
 // Same as above with the surface in its own root window, as on desktop Aura
 // where the surface is a top-level window: the pointer is hit-tested in the
@@ -6704,6 +7043,151 @@ TEST_F(RenderWidgetHostViewAuraOverscrollTest, ScrollDeltasResetOnEnd) {
   }
 }
 
+// Verifies that `GestureEventAck()` pins the view while invoking the
+// overscroll controller so a synchronous `DestroyOrDefer()` during
+// `OnOverscrollModeChange()` defers teardown until `GestureEventAck()` unwinds
+// and suppresses trailing `OnOverscrollUpdate()` notifications.
+TEST_F(RenderWidgetHostViewAuraOverscrollTest,
+       GestureEventAckDefersViewDestructionDuringOverscrollModeChange) {
+  SetUpOverscrollEnvironment();
+
+  aura::Window* window = view_->GetNativeView();
+  aura::WindowTracker tracker({window});
+  bool callback_ran = false;
+  bool window_survived_callback = false;
+  bool destroy_pending_in_callback = false;
+
+  blink::WebGestureEvent gsb = blink::SyntheticWebGestureEventBuilder::Build(
+      WebInputEvent::Type::kGestureScrollBegin,
+      blink::WebGestureDevice::kTouchscreen);
+  view_->GestureEventAck(
+      gsb, blink::mojom::InputEventResultSource::kBrowser,
+      blink::mojom::InputEventResultState::kNoConsumerExists);
+
+  FakeRenderWidgetHostViewAura* raw_view = view_.ExtractAsDangling();
+  overscroll_delegate()->set_on_mode_change_callback(
+      base::BindLambdaForTesting([&]() {
+        callback_ran = true;
+        raw_view->DestroyOrDefer();
+        window_survived_callback = tracker.Contains(window);
+        if (window_survived_callback) {
+          destroy_pending_in_callback = raw_view->destroy_pending();
+        }
+      }));
+
+  blink::WebGestureEvent gsu =
+      blink::SyntheticWebGestureEventBuilder::BuildScrollUpdate(
+          300.0f, 0.0f, 0, blink::WebGestureDevice::kTouchscreen);
+  raw_view->GestureEventAck(
+      gsu, blink::mojom::InputEventResultSource::kBrowser,
+      blink::mojom::InputEventResultState::kNoConsumerExists);
+
+  EXPECT_TRUE(callback_ran);
+  EXPECT_TRUE(window_survived_callback);
+  EXPECT_TRUE(destroy_pending_in_callback);
+  EXPECT_EQ(0.0f, overscroll_delegate()->delta_x());
+  EXPECT_FALSE(tracker.Contains(window));
+  EXPECT_EQ(nullptr, widget_host_->GetView());
+}
+
+// Verifies that disabling the overscroll controller synchronously inside
+// `OnOverscrollModeChange()` during a momentum `GestureEventAck()` does not
+// dereference a null `overscroll_controller_`.
+TEST_F(RenderWidgetHostViewAuraOverscrollTest,
+       GestureEventAckSurvivesOverscrollControllerDisable) {
+  SetUpOverscrollEnvironment();
+
+  blink::WebGestureEvent gsb = blink::SyntheticWebGestureEventBuilder::Build(
+      WebInputEvent::Type::kGestureScrollBegin,
+      blink::WebGestureDevice::kTouchscreen);
+  view_->GestureEventAck(
+      gsb, blink::mojom::InputEventResultSource::kBrowser,
+      blink::mojom::InputEventResultState::kNoConsumerExists);
+
+  blink::WebGestureEvent gsu =
+      blink::SyntheticWebGestureEventBuilder::BuildScrollUpdate(
+          100.0f, 0.0f, 0, blink::WebGestureDevice::kTouchscreen);
+  view_->GestureEventAck(
+      gsu, blink::mojom::InputEventResultSource::kBrowser,
+      blink::mojom::InputEventResultState::kNoConsumerExists);
+  ASSERT_EQ(OVERSCROLL_EAST, overscroll_mode());
+
+  bool disabled_in_callback = false;
+  overscroll_delegate()->set_on_mode_change_callback(
+      base::BindLambdaForTesting([&]() {
+        disabled_in_callback = true;
+        view_->SetOverscrollControllerEnabled(false);
+      }));
+
+  blink::WebGestureEvent momentum_gsu =
+      blink::SyntheticWebGestureEventBuilder::BuildScrollUpdate(
+          -200.0f, 0.0f, 0, blink::WebGestureDevice::kTouchscreen);
+  momentum_gsu.data.scroll_update.inertial_phase =
+      blink::WebGestureEvent::InertialPhaseState::kMomentum;
+  view_->GestureEventAck(
+      momentum_gsu, blink::mojom::InputEventResultSource::kBrowser,
+      blink::mojom::InputEventResultState::kNoConsumerExists);
+
+  EXPECT_TRUE(disabled_in_callback);
+  EXPECT_EQ(nullptr, view_->overscroll_controller());
+}
+
+// Verifies that `FilterInputEvent()` defers view destruction triggered
+// synchronously during an overscroll mode change, and returns
+// `kNotConsumed` once the view is pending destruction.
+TEST_F(RenderWidgetHostViewAuraOverscrollTest,
+       FilterInputEventDefersViewDestructionDuringOverscrollModeChange) {
+  SetUpOverscrollEnvironment();
+
+  aura::Window* window = view_->GetNativeView();
+  aura::WindowTracker tracker({window});
+
+  blink::WebGestureEvent scroll_begin =
+      blink::SyntheticWebGestureEventBuilder::Build(
+          WebInputEvent::Type::kGestureScrollBegin,
+          blink::WebGestureDevice::kTouchpad);
+  view_->GestureEventAck(scroll_begin,
+                         blink::mojom::InputEventResultSource::kBrowser,
+                         blink::mojom::InputEventResultState::kNotConsumed);
+
+  blink::WebGestureEvent scroll_update =
+      blink::SyntheticWebGestureEventBuilder::BuildScrollUpdate(
+          100.0f, 0.0f, 0, blink::WebGestureDevice::kTouchpad);
+  view_->GestureEventAck(scroll_update,
+                         blink::mojom::InputEventResultSource::kBrowser,
+                         blink::mojom::InputEventResultState::kNotConsumed);
+  ASSERT_EQ(OVERSCROLL_EAST, overscroll_mode());
+
+  FakeRenderWidgetHostViewAura* raw_view = view_.ExtractAsDangling();
+  bool callback_ran = false;
+  bool window_survived_callback = false;
+  bool destroy_pending_in_callback = false;
+  overscroll_delegate()->set_on_mode_change_callback(
+      base::BindLambdaForTesting([&]() {
+        callback_ran = true;
+        raw_view->DestroyOrDefer();
+        window_survived_callback = tracker.Contains(window);
+        if (window_survived_callback) {
+          destroy_pending_in_callback = raw_view->destroy_pending();
+        }
+      }));
+
+  blink::WebGestureEvent reverse_gsu =
+      blink::SyntheticWebGestureEventBuilder::BuildScrollUpdate(
+          -80.0f, 0.0f, 0, blink::WebGestureDevice::kTouchpad);
+  // This sub-threshold reverse scroll ends the overscroll and
+  // `WillHandleEvent()` consumes it, so only the `destroy_pending()` check in
+  // `FilterInputEvent()` makes the result `kNotConsumed`.
+  EXPECT_EQ(blink::mojom::InputEventResultState::kNotConsumed,
+            raw_view->FilterInputEvent(reverse_gsu));
+
+  EXPECT_TRUE(callback_ran);
+  EXPECT_TRUE(window_survived_callback);
+  EXPECT_TRUE(destroy_pending_in_callback);
+  EXPECT_FALSE(tracker.Contains(window));
+  EXPECT_EQ(nullptr, widget_host_->GetView());
+}
+
 TEST_F(RenderWidgetHostViewAuraTest, ForwardMouseEvent) {
   aura::Window* root = parent_view_->GetNativeView()->GetRootWindow();
 
@@ -8753,6 +9237,32 @@ TEST_F(InputMethodStateAuraTest, SelectedTextCopiedToClipboard) {
         clipboard, ui::ClipboardBuffer::kSelection, /* data_dst = */ nullptr);
     EXPECT_EQ(expected_text, result_text);
   }
+}
+
+// Verifies that a password-like selection is not written to the selection
+// clipboard.
+TEST_F(InputMethodStateAuraTest, PasswordSelectionNotCopiedToClipboard) {
+  if (!ui::Clipboard::IsSupportedClipboardBuffer(
+          ui::ClipboardBuffer::kSelection)) {
+    return;
+  }
+
+  // Avoid the X11 selection, which is shared with concurrent test processes.
+  ui::Clipboard* clipboard = ui::TestClipboard::CreateForCurrentThread();
+  absl::Cleanup destroy_clipboard = [] {
+    ui::Clipboard::DestroyClipboardForCurrentThread();
+  };
+  render_widget_host_delegate()->set_focused_widget(
+      RenderWidgetHostImpl::From(views_[0]->GetRenderWidgetHost()));
+
+  ui::mojom::TextInputState password_state;
+  password_state.type = ui::TEXT_INPUT_TYPE_PASSWORD;
+  views_[0]->TextInputStateChanged(password_state);
+  views_[0]->SelectionChanged(u"secret", 0U, gfx::Range(0, 6));
+  EXPECT_TRUE(ui::clipboard_test_util::ReadText(clipboard,
+                                                ui::ClipboardBuffer::kSelection,
+                                                /*data_dst=*/nullptr)
+                  .empty());
 }
 
 // Verifies that a selection made during a mouse drag captured by the view is

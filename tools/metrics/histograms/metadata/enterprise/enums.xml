@@ -2908,6 +2908,15 @@ chromium-metrics-reviews@google.com.
 
 <!-- LINT.ThenChange(//ios/chrome/browser/enterprise/proxy/model/proxy_service_controller.h:SecureGatewayProxyAuthChallengeResult) -->
 
+<!-- LINT.IfChange(EnterpriseSecureGatewayStartupGateOpenReason) -->
+
+<enum name="EnterpriseSecureGatewayStartupGateOpenReason">
+  <int value="0" label="Rules applied"/>
+  <int value="1" label="Deadline (fail open)"/>
+</enum>
+
+<!-- LINT.ThenChange(//ios/chrome/browser/enterprise/proxy/model/enterprise_proxy_startup_gate.h:OpenReason) -->
+
 <!-- LINT.IfChange(EnterpriseSecureGatewayStaticErrorPageRedirectOutcome) -->
 
 <enum name="EnterpriseSecureGatewayStaticErrorPageRedirectOutcome">
@@ -3381,7 +3390,7 @@ chromium-metrics-reviews@google.com.
   <int value="2" label="Platform-managed device, would be blocked on rollout"/>
 </enum>
 
-<!-- LINT.ThenChange(//components/proxy_config/pref_proxy_config_tracker_impl.h:ProxyPlatformAffiliationImpact) -->
+<!-- LINT.ThenChange(//components/proxy_config/pref_proxy_override_rules_tracker.h:ProxyPlatformAffiliationImpact) -->
 
 <enum name="PsmResult">
   <int value="0" label="Successful Determination"/>

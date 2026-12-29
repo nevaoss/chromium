@@ -565,6 +565,25 @@ _CONFIG = [
     },
     {
         'paths': [
+            'third_party/blink/common/security/'
+            'opaque_origin_trustworthiness.cc',
+            'third_party/blink/public/common/security/'
+            'opaque_origin_trustworthiness.h',
+        ],
+        'allowed': [
+            # Shared between content/ and Blink to compute opaque origin
+            # trustworthiness.
+            'GURL',
+            'net::IsOriginPotentiallyTrustworthy',
+            'net::IsUrlPotentiallyTrustworthy',
+            'url::kAboutScheme',
+            'url::kDataScheme',
+            'url::Origin',
+            'url::SchemeHostPort',
+        ],
+    },
+    {
+        'paths': [
             'third_party/blink/common/navigation/navigation_params.cc',
         ],
         'allowed': [
@@ -880,6 +899,7 @@ _CONFIG = [
             'shadow_element_utils::.+',
             'style_change_extra_data::.+',
             'style_change_reason::.+',
+            'svg_layout_support::.+',
             'svg_path_parser::.+',
             'touch_action_util::.+',
             'trace_event::.+',
@@ -1600,15 +1620,6 @@ _CONFIG = [
         ],
         'allowed': [
             'ui::mojom::MenuSourceType',
-        ],
-    },
-    {
-        'paths': [
-            'third_party/blink/public/common/fingerprinting_protection/noise_token.h',
-        ],
-        'allowed': [
-            # Needed to expose a default constructor to Mojo for typemapping.
-            'mojo::DefaultConstruct',
         ],
     },
     {
@@ -3100,14 +3111,6 @@ _CONFIG = [
         'allowed': [
             'base::flat_map',
             'network::PermissionsPolicy',
-        ],
-    },
-    {
-        'paths': [
-            'third_party/blink/renderer/core/canvas_interventions/',
-        ],
-        'allowed': [
-            'gfx::SkPixmapToWritableSpan',
         ],
     },
     {

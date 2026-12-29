@@ -15,6 +15,7 @@
 #include "base/metrics/histogram_functions.h"
 #include "base/metrics/histogram_macros.h"
 #include "base/metrics/user_metrics.h"
+#include "base/types/optional_util.h"
 #include "build/build_config.h"
 #include "chrome/browser/favicon/favicon_utils.h"
 #include "chrome/browser/resource_coordinator/tab_lifecycle_unit_external.h"
@@ -177,7 +178,11 @@ void BrowserTabStripController::InitFromModel(TabStrip* tabstrip) {
 
   // Set the active selected tab.
   if (!model_->empty()) {
-    tabstrip_->SetSelection(GetSelectionModel());
+    const tabs::TabStripModelSelectionState& selection_state =
+        model_->selection_model();
+    tabstrip_->SetSelection(selection_state.selected_tabs(),
+                            selection_state.active_tab_handle(),
+                            selection_state.anchor_tab_handle());
   }
 
   tabstrip_->StopAnimating();
@@ -631,7 +636,9 @@ void BrowserTabStripController::OnTabStripModelChanged(
   }
 
   if (selection.selection_changed()) {
-    tabstrip_->SetSelection(selection.new_model);
+    tabstrip_->SetSelection(selection.new_state.selected_tabs(),
+                            selection.new_state.active_tab_handle(),
+                            selection.new_state.anchor_tab_handle());
   }
 }
 
@@ -674,9 +681,9 @@ void BrowserTabStripController::OnTabGroupChanged(
       const TabGroupChange::VisualsChange* visuals_delta =
           change.GetVisualsChange();
       const tab_groups::TabGroupVisualData* old_visuals =
-          visuals_delta->old_visuals;
+          base::OptionalToPtr(visuals_delta->old_visuals);
       const tab_groups::TabGroupVisualData* new_visuals =
-          visuals_delta->new_visuals;
+          base::OptionalToPtr(visuals_delta->new_visuals);
       if (old_visuals &&
           old_visuals->is_collapsed() != new_visuals->is_collapsed()) {
         gfx::Range tabs_in_group = ListTabsInGroup(change.group);

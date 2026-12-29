@@ -2289,14 +2289,6 @@ void FileManagerBrowserTestBase::SetUpCommandLine(
         ash::features::kFileTransferEnterpriseConnector);
   }
 
-  if (options.enable_file_transfer_connector_new_ux) {
-    enabled_features.push_back(
-        ash::features::kFileTransferEnterpriseConnectorUI);
-  } else {
-    disabled_features.push_back(
-        ash::features::kFileTransferEnterpriseConnectorUI);
-  }
-
   if (options.enable_local_image_search) {
     enabled_features.push_back(ash::features::kFilesLocalImageSearch);
     enabled_features.push_back(
@@ -2575,7 +2567,7 @@ void FileManagerBrowserTestBase::SetUpOnMainThread() {
   auto select_factory =
       std::make_unique<SelectFileDialogExtensionTestFactory>();
   select_factory_ = select_factory.get();
-  ui::SelectFileDialog::SetFactory(std::move(select_factory));
+  scoped_select_factory_.emplace(std::move(select_factory));
 }
 
 void FileManagerBrowserTestBase::TearDownOnMainThread() {
@@ -2583,7 +2575,7 @@ void FileManagerBrowserTestBase::TearDownOnMainThread() {
 
   file_tasks_observer_.reset();
   select_factory_ = nullptr;
-  ui::SelectFileDialog::SetFactory(nullptr);
+  scoped_select_factory_.reset();
   if (error_url_.is_valid()) {
     storage::CopyOrMoveOperationDelegate::SetErrorUrlForTest(nullptr);
   }

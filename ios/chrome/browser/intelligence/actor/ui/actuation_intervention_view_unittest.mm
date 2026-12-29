@@ -7,8 +7,10 @@
 #import "ios/chrome/browser/intelligence/actor/ui/actuation_task_card_view.h"
 #import "ios/chrome/browser/intelligence/actor/ui/actuation_worklog_constants.h"
 #import "ios/chrome/browser/intelligence/actor/ui/actuation_worklog_view_data.h"
+#import "ios/chrome/browser/shared/ui/symbols/symbols.h"
 #import "ios/chrome/common/ui/util/chrome_button.h"
 #import "ios/chrome/test/app/uikit_test_util.h"
+#import "ios/chrome/test/scoped_key_window.h"
 #import "testing/gtest/include/gtest/gtest.h"
 #import "testing/gtest_mac.h"
 #import "testing/platform_test.h"
@@ -16,12 +18,18 @@
 @interface FakeActuationInterventionViewDelegate
     : NSObject <ActuationInterventionViewDelegate>
 @property(nonatomic, strong) ActuationInterventionAction* triggeredAction;
+@property(nonatomic, copy) NSString* submittedText;
 @end
 
 @implementation FakeActuationInterventionViewDelegate
 - (void)interventionView:(ActuationInterventionView*)view
         didTriggerAction:(ActuationInterventionAction*)action {
-  _triggeredAction = action;
+  self.triggeredAction = action;
+}
+
+- (void)interventionView:(ActuationInterventionView*)view
+           didSubmitText:(NSString*)text {
+  self.submittedText = text;
 }
 @end
 
@@ -42,11 +50,17 @@ class ActuationInterventionViewTest : public PlatformTest {
     view_.delegate = delegate_;
   }
 
-  // Returns an action with `title`.
-  ActuationInterventionAction* Action(NSString* title) {
+  // Returns an action with `title` and optional `icon`.
+  ActuationInterventionAction* Action(NSString* title, UIImage* icon = nil) {
     return [[ActuationInterventionAction alloc]
         initWithIdentifier:kActionIdentifier
-                     title:title];
+                     title:title
+                      icon:icon];
+  }
+
+  // Returns an arbitrary icon for the test actions.
+  UIImage* Icon() {
+    return SymbolWithPointSize(SymbolSquareAndPencil, kSymbolActionPointSize);
   }
 
   // Returns the card view inside `view_`.
@@ -73,6 +87,24 @@ class ActuationInterventionViewTest : public PlatformTest {
         view_, kActuationTaskCardActionButtonAccessibilityIdentifier);
   }
 
+  // Returns the input plate inside `view_`.
+  UIView* InputPlate() {
+    return FindViewById(
+        view_, kActuationInterventionInputPlateAccessibilityIdentifier);
+  }
+
+  // Returns the text field of the input plate inside `view_`.
+  UITextField* InputPlateTextField() {
+    return FindViewById<UITextField>(
+        view_, kActorInputPlateTextFieldAccessibilityIdentifier);
+  }
+
+  // Returns the send button of the input plate inside `view_`.
+  UIButton* InputPlateSendButton() {
+    return FindViewById<UIButton>(
+        view_, kActorInputPlateSendButtonAccessibilityIdentifier);
+  }
+
   ActuationInterventionView* view_ = nil;
   FakeActuationInterventionViewDelegate* delegate_ = nil;
 };
@@ -96,6 +128,56 @@ TEST_F(ActuationInterventionViewTest, TestCardLayout) {
 
   [action_button sendActionsForControlEvents:UIControlEventTouchUpInside];
   EXPECT_EQ(delegate_.triggeredAction, action);
+}
+
+// Tests that the card displays the icon of its action, and clears it when
+// reconfigured with an action without icon.
+TEST_F(ActuationInterventionViewTest, TestCardActionIcon) {
+  [view_ configureWithData:[ActuationInterventionData
+                               cardItemWithTitle:@"Title"
+                                        subtitle:nil
+                                          action:Action(@"Answer", Icon())]];
+
+  ChromeButton* action_button = CardActionButton();
+  ASSERT_NE(action_button, nil);
+  EXPECT_NE(action_button.configuration.image, nil);
+  EXPECT_EQ(action_button.primaryButtonImage, PrimaryButtonImageCustom);
+
+  [view_ configureWithData:[ActuationInterventionData
+                               cardItemWithTitle:@"Title"
+                                        subtitle:nil
+                                          action:Action(@"Continue")]];
+
+  EXPECT_EQ(action_button.configuration.image, nil);
+  EXPECT_EQ(action_button.primaryButtonImage, PrimaryButtonImageNone);
+}
+
+// Tests that a lone primary action displays its icon.
+TEST_F(ActuationInterventionViewTest, TestLoneActionIcon) {
+  [view_ configureWithData:[ActuationInterventionData
+                               rowItemWithActions:@[ Action(@"Take over task",
+                                                            Icon()) ]]];
+
+  ChromeButton* button = ActionButton(0);
+  ASSERT_NE(button, nil);
+  EXPECT_EQ(button.style, ChromeButtonStylePrimary);
+  EXPECT_NE(button.configuration.image, nil);
+  EXPECT_EQ(button.primaryButtonImage, PrimaryButtonImageCustom);
+}
+
+// Tests that the icons of tertiary actions are not displayed.
+TEST_F(ActuationInterventionViewTest, TestTertiaryActionsIgnoreIcons) {
+  [view_ configureWithData:[ActuationInterventionData rowItemWithActions:@[
+           Action(@"Cancel", Icon()), Action(@"Confirm", Icon())
+         ]]];
+
+  for (NSUInteger index = 0; index < 2; ++index) {
+    SCOPED_TRACE(index);
+    ChromeButton* button = ActionButton(index);
+    ASSERT_NE(button, nil);
+    EXPECT_EQ(button.style, ChromeButtonStyleTertiary);
+    EXPECT_EQ(button.configuration.image, nil);
+  }
 }
 
 // Tests that a two-action row presents the actions in order with equal
@@ -197,18 +279,62 @@ TEST_F(ActuationInterventionViewTest, TestNilDataCollapsesView) {
   EXPECT_EQ([view_ systemLayoutSizeFittingSize:size].height, 0.0);
 }
 
-// Tests that passing an input intervention hides the view and collapses it to
-// zero height until input plate presentation is wired.
-TEST_F(ActuationInterventionViewTest, TestInputDataCollapsesView) {
-  [view_ configureWithData:[ActuationInterventionData
-                               rowItemWithActions:@[ Action(@"Done") ]]];
+// Tests that a text input intervention presents only the input plate, and
+// dispatches the text submitted in it.
+TEST_F(ActuationInterventionViewTest, TestTextInputLayout) {
+  [view_ configureWithData:[ActuationInterventionData inputItem]];
+
+  UIView* input_plate = InputPlate();
+  ASSERT_NE(input_plate, nil);
+  EXPECT_FALSE(input_plate.hidden);
+  EXPECT_TRUE(CardView().hidden);
+  EXPECT_TRUE(ButtonStack().hidden);
   EXPECT_FALSE(view_.hidden);
   CGSize size = UILayoutFittingCompressedSize;
   EXPECT_GT([view_ systemLayoutSizeFittingSize:size].height, 0.0);
 
+  UITextField* text_field = InputPlateTextField();
+  ASSERT_NE(text_field, nil);
+  text_field.text = @"typed_answer";
+  [text_field sendActionsForControlEvents:UIControlEventEditingChanged];
+  [InputPlateSendButton()
+      sendActionsForControlEvents:UIControlEventTouchUpInside];
+  EXPECT_NSEQ(delegate_.submittedText, @"typed_answer");
+}
+
+// Tests that replacing a focused text input intervention hides and unfocuses
+// its input plate.
+TEST_F(ActuationInterventionViewTest, TestTextInputFocus) {
+  ScopedKeyWindow scoped_key_window;
+  [scoped_key_window.Get() addSubview:view_];
+
   [view_ configureWithData:[ActuationInterventionData inputItem]];
-  EXPECT_TRUE(view_.hidden);
-  EXPECT_EQ([view_ systemLayoutSizeFittingSize:size].height, 0.0);
+  ASSERT_TRUE([InputPlate() becomeFirstResponder]);
+
+  [view_ configureWithData:[ActuationInterventionData
+                               rowItemWithActions:@[ Action(@"Done") ]]];
+  EXPECT_TRUE(InputPlate().hidden);
+  EXPECT_FALSE(InputPlate().isFirstResponder);
+}
+
+// Tests that a new text input intervention clears the typed text and keeps the
+// input plate focused.
+TEST_F(ActuationInterventionViewTest, TestTextInputClearedOnNewIntervention) {
+  ScopedKeyWindow scoped_key_window;
+  [scoped_key_window.Get() addSubview:view_];
+
+  [view_ configureWithData:[ActuationInterventionData inputItem]];
+  ASSERT_TRUE([InputPlate() becomeFirstResponder]);
+  UITextField* text_field = InputPlateTextField();
+  ASSERT_NE(text_field, nil);
+  text_field.text = @"stale_answer";
+  [text_field sendActionsForControlEvents:UIControlEventEditingChanged];
+
+  [view_ configureWithData:[ActuationInterventionData inputItem]];
+  EXPECT_NSEQ(text_field.text, @"");
+  EXPECT_FALSE(InputPlateSendButton().enabled);
+  EXPECT_TRUE(InputPlate().isFirstResponder);
+  EXPECT_NSEQ(delegate_.submittedText, nil);
 }
 
 }  // namespace

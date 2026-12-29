@@ -689,7 +689,7 @@ TEST_F(ModelBrokerAndroidStatusCheckTest,
   client.CreateSession(mojom::OnDeviceFeature::kTest, SessionConfigParams{},
                        future.GetCallback());
   ASSERT_TRUE(base::test::RunUntil([&]() {
-    return fake_broker_.java_helper().GetStatusCheckerCount() == 3;
+    return fake_broker_.java_helper().GetStatusCheckerCount() == 2;
   }));
 
   task_environment_.FastForwardBy(base::Seconds(7));

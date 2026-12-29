@@ -88,12 +88,6 @@ GlicTabRestoreData* GetTabRestoreData(const TabCreationEvent& creation_event) {
       creation_event.new_tab->GetContents());
 }
 
-bool IsEligibleForHibernation(const GlicInstanceImpl* instance) {
-  return !instance->IsHibernated() && !instance->IsActuating() &&
-         !instance->HasActiveExperimentalTriggeringSession() &&
-         !instance->IsShowing();
-}
-
 constexpr base::MemoryConsumerTraits kGlicInstanceCoordinatorTraits(
     // Each awake Glic instance can use up to a hundred megabytes.
     base::MemoryConsumerTraits::EstimatedMemoryUsage::kLarge,
@@ -159,8 +153,6 @@ GlicInstanceCoordinatorImpl::GlicInstanceCoordinatorImpl(
                                     weak_ptr_factory_.GetWeakPtr()));
   hotkey_manager_ = std::make_unique<InstanceIndependentHotkeyManager>(
       this, profile_, enabling);
-  onboarding_tracker_ =
-      std::make_unique<GlicOnboardingTracker>(profile_, enabling);
   // Wayfinding is desktop only.
 #if !BUILDFLAG(IS_ANDROID)
   if (base::FeatureList::IsEnabled(features::kGlicAskGeminiWayfinding)) {
@@ -251,10 +243,11 @@ bool GlicInstanceCoordinatorImpl::IsInvoking(
          nullptr;
 }
 
-void GlicInstanceCoordinatorImpl::CancelInvoke(GlicInstanceImpl* instance) {
+void GlicInstanceCoordinatorImpl::CancelInvoke(GlicInstanceImpl* instance,
+                                               GlicInvokeError error) {
   for (auto& handler : TakeInvokeHandlers(instance)) {
     if (handler) {
-      std::exchange(handler, nullptr)->Cancel(GlicInvokeError::kCancelled);
+      std::exchange(handler, nullptr)->Cancel(error);
     }
   }
 }
@@ -293,26 +286,9 @@ GlicInstanceCoordinatorImpl::TakeInvokeHandlers(GlicInstance* instance) {
   return handlers;
 }
 
-void GlicInstanceCoordinatorImpl::OnInvoked(mojom::InvocationSource source,
-                                            ukm::SourceId source_id) {
+void GlicInstanceCoordinatorImpl::OnInvoked(mojom::InvocationSource source) {
   if (wayfinding_controller_) {
     wayfinding_controller_->OnInvoke(source);
-  }
-  if (onboarding_tracker_) {
-    onboarding_tracker_->OnInvoke(source, source_id);
-  }
-}
-
-void GlicInstanceCoordinatorImpl::OnUserInputSubmitted(
-    ukm::SourceId source_id) {
-  if (onboarding_tracker_) {
-    onboarding_tracker_->OnPrompt(source_id);
-  }
-}
-
-void GlicInstanceCoordinatorImpl::OnFreOptInShown(ukm::SourceId source_id) {
-  if (onboarding_tracker_) {
-    onboarding_tracker_->OnFreOptInShown(source_id);
   }
 }
 
@@ -461,15 +437,14 @@ GlicInstanceCoordinatorImpl::GetAllUnhibernatedWebContents() {
   for (const auto& entry : instances_) {
     if (entry.second && !entry.second->IsHibernated()) {
       auto* manager = entry.second->host().contents_manager();
-      result.push_back({manager ? manager->webui_contents() : nullptr,
+      result.push_back({manager ? manager->overlay_contents() : nullptr,
                         entry.second->host().web_client_contents()});
     }
   }
   if (web_contents_warming_pool_) {
-    if (auto warmed_contents =
+    if (content::WebContents* warmed_contents =
             web_contents_warming_pool_->GetWarmedWebContents()) {
-      result.push_back({warmed_contents->webui_contents.get(),
-                        warmed_contents->guest_contents.get()});
+      result.push_back({nullptr, warmed_contents});
     }
   }
   return result;
@@ -678,6 +653,7 @@ void GlicInstanceCoordinatorImpl::Show(BrowserWindowInterface* browser,
     } else {
       EmbedderKey key = FloatingEmbedderKey();
       if (GlicInstanceImpl* instance = GetInstanceWithFloaty()) {
+        instance->UpdateDaisyChainingSuppressionState(source);
         instance->instance_metrics().OnToggle(source, key, /*is_showing=*/true);
         return;
       }
@@ -701,6 +677,7 @@ void GlicInstanceCoordinatorImpl::Show(BrowserWindowInterface* browser,
   EmbedderKey key = SidePanelEmbedderKey(tab);
   if (GlicInstanceImpl* instance = GetInstanceImplForTab(tab);
       instance && instance->IsActiveEmbedder(key)) {
+    instance->UpdateDaisyChainingSuppressionState(source);
     instance->instance_metrics().OnToggle(source, key, /*is_showing=*/true);
     return;
   }
@@ -821,7 +798,7 @@ void GlicInstanceCoordinatorImpl::CloseAllForLockedFullscreen() {
     if (!instance) {
       continue;
     }
-    CancelInvoke(instance.get());
+    CancelInvoke(instance.get(), GlicInvokeError::kCancelled);
     instance->CancelTask();
     instance->CloseAllEmbedders({.suppress_animations = true});
     instance->Hibernate();
@@ -1553,7 +1530,7 @@ void GlicInstanceCoordinatorImpl::TrimAwakeInstancesTo(
   for (const auto& [id, instance] : instances_) {
     if (!instance->IsHibernated()) {
       total_awake_count++;
-      if (IsEligibleForHibernation(instance.get())) {
+      if (instance->IsEligibleForHibernation()) {
         hibernatable_instances.push_back(instance.get());
       }
     }
@@ -2002,6 +1979,11 @@ void GlicInstanceCoordinatorImpl::MaybeDaisyChainNewTab(
 
   if (!GlicSidePanelCoordinator::IsGlicSidePanelActive(
           creation_event.old_tab)) {
+    return;
+  }
+
+  if (auto* old_instance = GetInstanceImplForTab(creation_event.old_tab);
+      old_instance && old_instance->ShouldSuppressDaisyChaining()) {
     return;
   }
 

@@ -205,6 +205,7 @@ VirtualAuthenticator::ConstructDevice() {
       config.advertised_algorithms = {
           device::CoseAlgorithmIdentifier::kEdDSA,
           device::CoseAlgorithmIdentifier::kEs256,
+          device::CoseAlgorithmIdentifier::kEs384,
           device::CoseAlgorithmIdentifier::kMlDsa44,
           device::CoseAlgorithmIdentifier::kMlDsa65,
           device::CoseAlgorithmIdentifier::kMlDsa87,
@@ -250,7 +251,7 @@ void VirtualAuthenticator::GetLargeBlob(const std::vector<uint8_t>& key_handle,
   }
   std::optional<device::LargeBlob> blob =
       state_->GetLargeBlob(registration->second);
-  if (!blob) {
+  if (!blob || blob->original_size > device::kMaxLargeBlobReadSize) {
     std::move(callback).Run(std::nullopt);
     return;
   }

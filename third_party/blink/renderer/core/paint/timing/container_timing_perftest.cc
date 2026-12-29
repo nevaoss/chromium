@@ -4,6 +4,8 @@
 
 #include "third_party/blink/renderer/core/paint/timing/container_timing.h"
 
+#include <tuple>
+
 #include "base/timer/lap_timer.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "testing/perf/perf_result_reporter.h"
@@ -79,7 +81,7 @@ String GenerateNestedHTML(size_t container_depth, size_t non_container_depth) {
     }
     html.Append("</div>");  // ct_root
   }
-  return html.ToString();
+  return html.ReleaseString();
 }
 
 // A container timing root holding `image_count` <img> elements. Real <img>s,
@@ -92,7 +94,7 @@ String GenerateImagesHTML(size_t image_count) {
     FormatTo(html, "<img id='image_{}' style='width:10px;height:10px'>", i);
   }
   html.Append("</div>");
-  return html.ToString();
+  return html.ReleaseString();
 }
 
 // Per-image attribution: each lap paints a different image, where the depth
@@ -109,7 +111,7 @@ void RunImageAttributionBenchmark(const std::string& story,
   page->GetFrameView().UpdateAllLifecyclePhasesForTest();
 
   ContainerTiming& container_timing =
-      ContainerTiming::From(*document.domWindow());
+      *ContainerTiming::From(*document.domWindow());
 
   HeapVector<Member<Element>> images;
   images.ReserveInitialCapacity(static_cast<wtf_size_t>(image_count));
@@ -122,19 +124,19 @@ void RunImageAttributionBenchmark(const std::string& story,
 
   // Fail rather than time empty calls if the images were not attributed.
   auto* performance = DOMWindowPerformance::performance(*document.domWindow());
-  SimulateContainerTimingPaint(container_timing, images.front(),
-                               gfx::RectF(0, 0, 10, 10));
+  SimulatedContainerTimingPaint paint;
+  paint.Add(images.front(), gfx::RectF(0, 0, 10, 10));
   SimulateContainerTimingPresentation(
-      container_timing, performance->NavigationId().web_exposed_id);
+      paint.Finish(container_timing),
+      performance->NavigationId().web_exposed_id);
   ASSERT_FALSE(
       performance->getBufferedEntriesByType(AtomicString("container")).empty());
 
   base::LapTimer timer(kWarmupLaps, base::TimeDelta(), kLaps);
   for (int i = 0; i < kLaps + kWarmupLaps; ++i) {
     Element* image = images[static_cast<wtf_size_t>(i) % images.size()];
-    SimulateContainerTimingPaint(
-        container_timing, image,
-        gfx::RectF((i % 1000) * 10, (i / 1000) * 10, 10, 10));
+    paint.Add(image, gfx::RectF((i % 1000) * 10, (i / 1000) * 10, 10, 10));
+    std::ignore = paint.Finish(container_timing);
     timer.NextLap();
   }
 
@@ -164,20 +166,22 @@ void RunPaintBenchmark(const std::string& story_base,
   page->GetFrameView().UpdateAllLifecyclePhasesForTest();
 
   ContainerTiming& container_timing =
-      ContainerTiming::From(*document.domWindow());
+      *ContainerTiming::From(*document.domWindow());
 
   AtomicString content_id(
       Format("content_{}_{}", container_timing_depth, non_container_depth));
   Element* content = document.getElementById(content_id);
   ASSERT_TRUE(content);
 
+  SimulatedContainerTimingPaint paint;
   base::LapTimer timer(kWarmupLaps, base::TimeDelta(), kLaps);
 
   for (int i = 0; i < kLaps + kWarmupLaps; ++i) {
     gfx::RectF rect =
         same_rect ? gfx::RectF(0, 0, 10, 10)
                   : gfx::RectF((i % 1000) * 10, (i / 1000) * 10, 10, 10);
-    SimulateContainerTimingPaint(container_timing, content, rect);
+    paint.Add(content, rect);
+    std::ignore = paint.Finish(container_timing);
     timer.NextLap();
   }
 
@@ -203,7 +207,7 @@ void RunInvalidationCycleBenchmark(const std::string& story_base,
   page->GetFrameView().UpdateAllLifecyclePhasesForTest();
 
   ContainerTiming& container_timing =
-      ContainerTiming::From(*document.domWindow());
+      *ContainerTiming::From(*document.domWindow());
   AtomicString ct_root_id(Format("ct_root_{}", changing_ct_root));
   Element* ct_root = document.getElementById(ct_root_id);
   AtomicString content_id(Format("content_{}_{}", container_timing_depth,
@@ -218,6 +222,7 @@ void RunInvalidationCycleBenchmark(const std::string& story_base,
   const AtomicString value_even("new_value0");
   const AtomicString value_odd("new_value1");
 
+  SimulatedContainerTimingPaint paint;
   base::LapTimer timer(kWarmupLaps, base::TimeDelta(), kLaps);
 
   for (int i = 0; i < kLaps + kWarmupLaps; ++i) {
@@ -229,55 +234,13 @@ void RunInvalidationCycleBenchmark(const std::string& story_base,
                           (i % 2) ? value_odd : value_even);
 
     gfx::RectF rect((i % 1000) * 10, (i / 1000) * 10, 10, 10);
-    SimulateContainerTimingPaint(container_timing, content, rect);
+    paint.Add(content, rect);
+    std::ignore = paint.Finish(container_timing);
     timer.NextLap();
   }
 
   std::string story = "invalidation_cycle_" + story_base;
   auto reporter = SetUpReporter(story);
-  reporter.AddResult(kMetricRunsPerSecond, timer.LapsPerSecond());
-}
-
-// Paint-time check: how fast ContributesToContainerTiming() decides whether a
-// paint of the innermost content is queued. `stopped` paints every root and
-// then simulates an input, so no root in the chain is recording.
-void RunPaintTimeCheckBenchmark(const std::string& story_base,
-                                size_t container_timing_depth,
-                                bool stopped) {
-  constexpr int kChecksPerLap = 1000;
-  ScopedContainerTimingForTest scoped_feature(true);
-  auto page = std::make_unique<DummyPageHolder>(gfx::Size(800, 600));
-  Document& document = page->GetDocument();
-  document.body()->SetInnerHTMLWithoutTrustedTypes(
-      GenerateNestedHTML(container_timing_depth, 1));
-  page->GetFrameView().UpdateAllLifecyclePhasesForTest();
-
-  ContainerTiming& container_timing =
-      ContainerTiming::From(*document.domWindow());
-  Element* content = document.getElementById(
-      AtomicString(Format("content_{}_1", container_timing_depth)));
-  ASSERT_TRUE(content);
-  SimulateContainerTimingPaint(container_timing, content,
-                               gfx::RectF(0, 0, 10, 10));
-  ASSERT_TRUE(ContainerTiming::ContributesToContainerTiming(content));
-  if (stopped) {
-    container_timing.OnInputOrScroll();
-    ASSERT_FALSE(ContainerTiming::ContributesToContainerTiming(content));
-  }
-
-  int contributing = 0;
-  base::LapTimer timer(kWarmupLaps, base::TimeDelta(), kLaps);
-  for (int i = 0; i < kLaps + kWarmupLaps; ++i) {
-    for (int j = 0; j < kChecksPerLap; ++j) {
-      contributing += ContainerTiming::ContributesToContainerTiming(content);
-    }
-    timer.NextLap();
-  }
-  EXPECT_EQ(stopped ? 0 : (kLaps + kWarmupLaps) * kChecksPerLap, contributing);
-
-  auto reporter = SetUpReporter(Format("paint_time_check_{}_{}", story_base,
-                                       stopped ? "stopped" : "recording")
-                                    .Utf8());
   reporter.AddResult(kMetricRunsPerSecond, timer.LapsPerSecond());
 }
 
@@ -331,30 +294,6 @@ TEST_F(ContainerTimingPerfTest, CacheInvalidationCycle_Depth10_100_5) {
 
 TEST_F(ContainerTimingPerfTest, CacheInvalidationCycle_Depth10_100_1) {
   RunInvalidationCycleBenchmark("depth10_100_1", 10, 100, 1);
-}
-
-TEST_F(ContainerTimingPerfTest, PaintTimeCheck_Depth1_Recording) {
-  RunPaintTimeCheckBenchmark("depth_1", 1, /*stopped=*/false);
-}
-
-TEST_F(ContainerTimingPerfTest, PaintTimeCheck_Depth1_Stopped) {
-  RunPaintTimeCheckBenchmark("depth_1", 1, /*stopped=*/true);
-}
-
-TEST_F(ContainerTimingPerfTest, PaintTimeCheck_Depth10_Recording) {
-  RunPaintTimeCheckBenchmark("depth_10", 10, /*stopped=*/false);
-}
-
-TEST_F(ContainerTimingPerfTest, PaintTimeCheck_Depth10_Stopped) {
-  RunPaintTimeCheckBenchmark("depth_10", 10, /*stopped=*/true);
-}
-
-TEST_F(ContainerTimingPerfTest, PaintTimeCheck_Depth50_Recording) {
-  RunPaintTimeCheckBenchmark("depth_50", 50, /*stopped=*/false);
-}
-
-TEST_F(ContainerTimingPerfTest, PaintTimeCheck_Depth50_Stopped) {
-  RunPaintTimeCheckBenchmark("depth_50", 50, /*stopped=*/true);
 }
 
 TEST_F(ContainerTimingPerfTest, ImageAttribution_100) {

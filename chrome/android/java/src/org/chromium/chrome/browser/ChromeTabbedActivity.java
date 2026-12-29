@@ -969,7 +969,7 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
 
             // LocaleManager can only function after the native library is loaded.
             mLocaleManager = LocaleManager.getInstance();
-            mLocaleManager.showSearchEnginePromoIfNeeded(this, null);
+            mLocaleManager.showSearchEnginePromoIfNeeded(this, getOriginalProfile(), null);
 
             // Initialize TabModel.
             mTabModelOrchestrator.onNativeLibraryReady(getTabContentManager());
@@ -1142,7 +1142,8 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
                         ? TabLaunchType.FROM_TAB_SWITCHER_UI
                         : TabLaunchType.FROM_CHROME_UI;
         getCurrentTabCreator().launchNtp(tabLaunchType);
-        mLocaleManager.showSearchEnginePromoIfNeeded(ChromeTabbedActivity.this, null);
+        mLocaleManager.showSearchEnginePromoIfNeeded(
+                ChromeTabbedActivity.this, getOriginalProfile(), null);
         if (getTabModelSelector().isIncognitoSelected()) {
             RecordUserAction.record("MobileToolbarStackViewNewIncognitoTab");
         } else {
@@ -2059,10 +2060,6 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
     public void onNewIntentWithNative(Intent intent) {
         try {
             TraceEvent.begin("ChromeTabbedActivity.onNewIntentWithNative");
-            if (IntentHandler.isActorNotificationIntent(intent)) {
-                ActorNotificationService.maybeDismissNotificationFromIntent(
-                        intent, mTabModelProfileSupplier.get());
-            }
             super.onNewIntentWithNative(intent);
 
             if (!IntentHandler.shouldIgnoreIntent(intent, this, /* isCustomTab= */ false)) {
@@ -3806,11 +3803,9 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
                         SetupListModuleUtils::isSetupListActive);
         moduleRegistry.registerModule(ModuleType.SINGLE_TAB, singleTabModuleBuilder);
 
-        if (ChromeFeatureList.sPriceChangeModule.isEnabled()) {
-            PriceChangeModuleBuilder priceChangeModuleBuilder =
-                    new PriceChangeModuleBuilder(this, mTabModelSelector);
-            moduleRegistry.registerModule(ModuleType.PRICE_CHANGE, priceChangeModuleBuilder);
-        }
+        PriceChangeModuleBuilder priceChangeModuleBuilder =
+                new PriceChangeModuleBuilder(this, mTabModelSelector);
+        moduleRegistry.registerModule(ModuleType.PRICE_CHANGE, priceChangeModuleBuilder);
 
         SafetyHubMagicStackBuilder safetyHubMagicStackBuilder =
                 new SafetyHubMagicStackBuilder(
@@ -4624,7 +4619,7 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
             if (fromMenu) RecordUserAction.record("MobileMenuNewTab.AppMenu");
             TabCreatorUtil.launchNtp(getTabCreator(/* incognito= */ false));
 
-            mLocaleManager.showSearchEnginePromoIfNeeded(this, null);
+            mLocaleManager.showSearchEnginePromoIfNeeded(this, getOriginalProfile(), null);
         } else if (id == R.id.new_incognito_tab_menu_id) {
             if (!mTabModelSelector.isTabStateInitialized()) {
                 RecordUserAction.record("MobileMenuNewIncognitoTab.BeforeTabRestore");

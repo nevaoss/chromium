@@ -36,6 +36,7 @@ class BrowserWindowInterface;
 class Profile;
 
 namespace content {
+class Page;
 class WebContents;
 }
 
@@ -100,15 +101,17 @@ class ExternalAppResolutionCommand
   // * offline installation from install info (in all other cases).
   void OnUrlLoadedAndBranchInstallation(webapps::WebAppUrlLoaderResult result);
   void MaybeInstallPlaceholderOrFallback(webapps::InstallResultCode code);
-  bool IsCrossOriginCommittedDocument() const;
   void RejectCrossOriginInstallInfo();
 
   // Regular installation path:
   void OnGetWebAppInstallInfoInCommand(
       std::unique_ptr<WebAppInstallInfo> web_app_info);
-  void OnDidPerformInstallableCheck(std::optional<blink::Manifest> opt_manifest,
-                                    bool valid_manifest_for_web_app,
-                                    webapps::InstallableStatusCode error_code);
+  void OnDidPerformInstallableCheck(
+      std::optional<blink::Manifest> opt_manifest,
+      bool valid_manifest_for_web_app,
+      webapps::InstallableStatusCode error_code,
+      std::optional<blink::mojom::ManifestRequestResult>
+          manifest_request_result);
 
   // Installation flow followed by path where the `WebAppInstallInfo` is
   // generated from the `manifest`.
@@ -186,6 +189,7 @@ class ExternalAppResolutionCommand
   raw_ref<Profile> profile_;
 
   raw_ptr<content::WebContents> web_contents_ = nullptr;
+  base::WeakPtr<content::Page> loaded_page_;
   std::unique_ptr<webapps::WebAppUrlLoader> url_loader_;
   std::unique_ptr<WebAppDataRetriever> data_retriever_;
   std::unique_ptr<WebAppInstallInfo> web_app_info_;

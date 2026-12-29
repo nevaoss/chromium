@@ -191,6 +191,8 @@ inline constexpr char kChromeUIGlicExperimentalOptInHost[] =
     "glic-experimental-opt-in";
 inline constexpr char kChromeUIGlicExperimentalOptInURL[] =
     "chrome://glic-experimental-opt-in";
+inline constexpr char kChromeUIGlicTabPickerHost[] = "glic-tab-picker";
+inline constexpr char kChromeUIGlicTabPickerURL[] = "chrome://glic-tab-picker/";
 inline constexpr char kChromeUIHangUIHost[] = "uithreadhang";
 inline constexpr char kChromeUIHelpHost[] = "help";
 inline constexpr char kChromeUIHelpURL[] = "chrome://help/";
@@ -396,6 +398,7 @@ inline constexpr char kChromeUIActorTaskSidePanelHost[] =
     "actor-task-side-panel.top-chrome";
 inline constexpr char kChromeUIActorTaskSidePanelURL[] =
     "chrome://actor-task-side-panel.top-chrome/";
+inline constexpr char kChromeUIAgentsFlyoutHost[] = "agents-flyout.top-chrome";
 inline constexpr char kChromeUIAppServiceInternalsHost[] =
     "app-service-internals";
 inline constexpr char kChromeUIAutofillMlInternalsHost[] =
@@ -587,7 +590,7 @@ inline constexpr char kPaymentsSubPage[] = "payments";
 inline constexpr char kIdentityDocsSubPage[] = "identityDocs";
 inline constexpr char kTravelSubPage[] = "travel";
 inline constexpr char kShoppingSubPage[] = "shopping";
-inline constexpr char kOffersAndLoyaltyCardsSubPage[] = "offersAndLoyaltyCards";
+inline constexpr char kOffersAndLoyaltyCardsSubPage[] = "dealsAndRewards";
 inline constexpr char kPeopleSubPage[] = "people";
 inline constexpr char kPerformanceSubPage[] = "performance";
 inline constexpr char kPrivacyGuideSubPage[] = "privacy/guide";

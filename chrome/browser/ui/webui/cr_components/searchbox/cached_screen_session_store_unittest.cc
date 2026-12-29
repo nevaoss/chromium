@@ -6,15 +6,24 @@
 
 #include <stdint.h>
 
+#include <memory>
+#include <utility>
+
+#include "base/functional/callback.h"
 #include "base/test/scoped_feature_list.h"
 #include "base/time/time.h"
 #include "chrome/browser/ui/omnibox/omnibox_next_features.h"
 #include "chrome/test/base/chrome_render_view_host_test_harness.h"
+#include "chrome/test/base/testing_profile.h"
+#include "components/contextual_search/pref_names.h"
+#include "components/prefs/pref_service.h"
 #include "content/public/browser/desktop_capture.h"
 #include "content/public/browser/desktop_media_id.h"
 #include "content/public/test/desktop_capture_test_utils.h"
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
+
+class SkBitmap;
 
 namespace {
 
@@ -46,6 +55,16 @@ class CachedScreenSessionStoreTest : public ChromeRenderViewHostTestHarness {
 
   CachedScreenSessionStore& store() {
     return *CachedScreenSessionStore::FromWebContents(web_contents());
+  }
+
+  void SetContentSharingEnabled(bool enabled) {
+    profile()->GetPrefs()->SetInteger(
+        contextual_search::kSearchContentSharingSettings,
+        static_cast<int>(
+            enabled
+                ? contextual_search::SearchContentSharingSettingsValue::kEnabled
+                : contextual_search::SearchContentSharingSettingsValue::
+                      kDisabled));
   }
 
   // Makes `RetainNativeScreenCaptureSession()` hand out fake sessions, and
@@ -158,6 +177,59 @@ TEST_F(CachedScreenSessionStoreTest, DestroyingWebContentsReleasesAllSessions) {
 
   EXPECT_THAT(session_factory_.released_session_ids(),
               UnorderedElementsAre(kSessionId, kOtherSessionId));
+}
+
+TEST_F(CachedScreenSessionStoreTest,
+       SetSessionForTestingReplacesExistingSession) {
+  ASSERT_TRUE(store().Retain(kDisplayId, NativePickerScreen(kSessionId)));
+
+  class DummySession : public RetainedNativeScreenCaptureSession {
+   public:
+    std::unique_ptr<content::desktop_capture::ScreenshotCaptureRequest>
+    CaptureScreenshot(
+        base::OnceCallback<void(const SkBitmap&)> callback) override {
+      return nullptr;
+    }
+  };
+  auto dummy = std::make_unique<DummySession>();
+  RetainedNativeScreenCaptureSession* dummy_ptr = dummy.get();
+
+  store().SetSessionForTesting(kDisplayId, std::move(dummy));
+
+  EXPECT_THAT(session_factory_.released_session_ids(), ElementsAre(kSessionId));
+  EXPECT_EQ(store().Get(kDisplayId), dummy_ptr);
+}
+
+TEST_F(CachedScreenSessionStoreTest,
+       RetainRefusedWhenContentSharingIsDisabled) {
+  SetContentSharingEnabled(false);
+
+  EXPECT_FALSE(store().Retain(kDisplayId, NativePickerScreen(kSessionId)));
+
+  EXPECT_THAT(session_factory_.retain_calls(), IsEmpty());
+  EXPECT_FALSE(store().Get(kDisplayId));
+  EXPECT_THAT(store().GetCachedDisplayIds(), IsEmpty());
+}
+
+TEST_F(CachedScreenSessionStoreTest,
+       DisablingContentSharingImmediatelyReleasesCachedSessions) {
+  ASSERT_TRUE(store().Retain(kDisplayId, NativePickerScreen(kSessionId)));
+  ASSERT_TRUE(
+      store().Retain(kOtherDisplayId, NativePickerScreen(kOtherSessionId)));
+
+  SetContentSharingEnabled(false);
+
+  EXPECT_THAT(session_factory_.released_session_ids(),
+              UnorderedElementsAre(kSessionId, kOtherSessionId));
+  EXPECT_FALSE(store().Get(kDisplayId));
+  EXPECT_FALSE(store().Get(kOtherDisplayId));
+  EXPECT_THAT(store().GetCachedDisplayIds(), IsEmpty());
+
+  // Re-enabling content sharing leaves the cleared store empty until a new
+  // session is retained.
+  SetContentSharingEnabled(true);
+  EXPECT_THAT(store().GetCachedDisplayIds(), IsEmpty());
+  EXPECT_TRUE(store().Retain(kDisplayId, NativePickerScreen(kSessionId)));
 }
 
 }  // namespace

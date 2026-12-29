@@ -22,7 +22,6 @@
 <translation id="1049743911850919806">Inkognito</translation>
 <translation id="1053651653201045802">Logget ud. Log ind igen for at bruge bogmærkerne, adgangskoderne m.m. på din konto.</translation>
 <translation id="1054745118061919935">Ved at fortsætte accepterer du <ph name="BEGIN_LINK" />servicevilkårene<ph name="END_LINK" />.</translation>
-<translation id="1056818261333183659">Hvilken skal jeg købe?</translation>
 <translation id="10614374240317010">Gemmes aldrig</translation>
 <translation id="1062138828266376352">Din pinkode blev ikke ændret. Tjek din internetforbindelse, og prøv igen</translation>
 <translation id="1063070031224282617">Vælg, hvor du vil gemme "<ph name="BEGIN_BOLD" /><ph name="FILENAME" /><ph name="END_BOLD" />" (<ph name="FILE_SIZE" />)</translation>
@@ -58,7 +57,6 @@
 <translation id="1147031633655575115">Logget ind som <ph name="USER" /></translation>
 <translation id="1149401351239820326">Udløbsmåned</translation>
 <translation id="1150989369772528668">Kalender</translation>
-<translation id="1158134713295836892">Gemini i Chrome</translation>
 <translation id="1159484622358475170">{count,plural, =1{Du har tjekket 1 adgangskode}one{Du har tjekket # adgangskode}other{Du har tjekket # adgangskoder}}</translation>
 <translation id="1161444134753003495">Log ind</translation>
 <translation id="1161663161838091892">Synkroniser faner og historik for at fortsætte</translation>
@@ -111,7 +109,6 @@
 <translation id="1312168552565502328">Cookies, websitedata</translation>
 <translation id="1312721752506309252">Forbedret beskyttelse er aktiveret</translation>
 <translation id="1321993286294231467">Billedet kunne ikke gemmes.</translation>
-<translation id="1322683976135389755">Prompt: Opsummer denne artikel, 1 af 3</translation>
 <translation id="1322735045095424339">Din organisation kræver inkognitotilstand</translation>
 <translation id="1323735185997015385">Slet</translation>
 <translation id="132683371494960526">Tryk to gange for at ændre den overordnede mappe.</translation>
@@ -186,7 +183,6 @@
 <translation id="1513858653616922153">Slet adgangskoden</translation>
 <translation id="1517166097004694782">Skjul "Fortsæt med denne fane"</translation>
 <translation id="1520027731907768768">Få notifikationer om prisfald på de produkter, du holder øje med.</translation>
-<translation id="1521366073263497277">Gå til dit fanegitter</translation>
 <translation id="1523567067736644845">Lås op for at få vist adgangskoden</translation>
 <translation id="1524563461097350801">Nej tak</translation>
 <translation id="1531038290222364269">Vis faner</translation>
@@ -775,7 +771,6 @@
 <translation id="3378214228000661758">Opret en adgangsnøgle til</translation>
 <translation id="3380352560400387991">Dette website forsøger at åbne en app. Dette fjerner dig fra inkognitotilstand.</translation>
 <translation id="3391765987934722383">Gå ikke glip af et prisfald</translation>
-<translation id="3392923070107623576">Bevar overblikket ved at oprette fanegrupper</translation>
 <translation id="3404232721752787413">Gem i Google Fotos</translation>
 <translation id="3406506285180498376">Del side…</translation>
 <translation id="340669334496430859">Senest ændret</translation>
@@ -790,7 +785,6 @@
 <translation id="3441673211568148613">Hold din browsing privat</translation>
 <translation id="3445288400492335833"><ph name="MINUTES" /> min.</translation>
 <translation id="344589138074534176">Få flere oplysninger om Google Lens</translation>
-<translation id="3449029510150690417">Opret din nye fanegruppe ved at give den et navn og en farve</translation>
 <translation id="345348365500626747">Adressen blev fundet</translation>
 <translation id="3453878468834191501">Den aktuelle fane deles med Gemini, når du starter en ny chat. <ph name="BEGIN_LINK" />Få flere oplysninger om AI og privatliv<ph name="END_LINK" /></translation>
 <translation id="3459644598174926977">Brug Live med Gemini til at spørge om en side, brainstorme højt og føre samtaler.</translation>
@@ -1008,7 +1002,6 @@
 <translation id="4154753961803534698">Søg med kameraet</translation>
 <translation id="4158491215857439601">Adgangskode­administrator</translation>
 <translation id="4159430626587776301">Se anmeldelser af produkter, du har kigget på for nylig</translation>
-<translation id="4161488339191275792">Opret fanegrupper for at organisere dine åbne faner</translation>
 <translation id="4163699139741158298">{count,plural, =1{Bogmærket er gemt i "{title}". Det gemmes kun på denne enhed.}one{{count} bogmærke er gemt i "{title}". Det gemmes kun på denne enhed.}other{{count} bogmærker er gemt i "{title}". De gemmes kun på denne enhed.}}</translation>
 <translation id="4164514562270305824">Automatisk sletning af downloads</translation>
 <translation id="4165986682804962316">Websiteindstillinger</translation>
@@ -1100,7 +1093,6 @@
 <translation id="4431928532022419942">Vil du fjerne dette fra Chrome?</translation>
 <translation id="4432122368769493392">Indstillinger…</translation>
 <translation id="443295142249850475">Sidetitlerne og webadresserne for dine åbne faner bruges til at give dig relevante forslag.</translation>
-<translation id="4439968635693513370">Planlæg din weekend med</translation>
 <translation id="4442550905108052454">Åbn <ph name="BEGIN_BOLD" />Indstillinger<ph name="END_BOLD" /></translation>
 <translation id="4445840280797509738">Flere valgmuligheder for <ph name="CELL_ACCESSIBILITY_LABEL" /></translation>
 <translation id="4455710003856931944">Du kan stryge fra kanten for at gå tilbage eller frem.</translation>
@@ -1173,7 +1165,6 @@
 <translation id="4668929960204016307">,</translation>
 <translation id="4669618761237477717">Din organisation kræver, at du bruger privat browsing. Fanegrupper synkroniseres ikke i inkognitotilstand.
 <ph name="BEGIN_LINK" />Få flere oplysninger<ph name="END_LINK" /></translation>
-<translation id="4670422040696550256">Shop trygt med</translation>
 <translation id="467189612236587057">Kom i kontakt med en virksomhed ved at foretage et telefonopkald</translation>
 <translation id="4673565891421389203">Når du logger ind med din administrerede konto, kan du adskille browserdata, der er relateret til din organisation (herunder faner, historik og adgangskoder), fra dine øvrige browserdata.
 
@@ -1284,7 +1275,6 @@
 <translation id="4985921635659180565">Når en fil er planlagt til at blive slettet, kan den ikke annulleres.</translation>
 <translation id="4985969760619279130">{COUNT,plural, =1{1 delt fane}one{{COUNT} delt fane}other{{COUNT} delte faner}}</translation>
 <translation id="498624032394115435">Alle med linket kan redigere alle faner.</translation>
-<translation id="4986428648020277392">Prompt: Hvilken skal jeg købe? 2 af 3</translation>
 <translation id="498768198683310172">Begynd at bruge Gemini</translation>
 <translation id="4989163558385430922">Se alle</translation>
 <translation id="499122600724363620"><ph name="NAME" />, <ph name="EMAIL" />, som administreres af din organisation.</translation>
@@ -1557,7 +1547,6 @@ Handoff skal være aktiveret i afsnittet Generelt i Indstillinger, og dine enhed
 <translation id="583281660410589416">Ukendt</translation>
 <translation id="5838430324585198889">Få adgang til flere iPad-funktioner med Google-apps</translation>
 <translation id="583923961930319521">Brug adgangskoder på alle dine enheder</translation>
-<translation id="5841763734702350465">Prompt: Føj dette til min kalender, 3 af 3</translation>
 <translation id="5843013299019689749">Sort baggrundsfarve</translation>
 <translation id="5844284118433003733">Når du er logget ind, knyttes disse data til din Google-konto for at beskytte dig i Google-tjenester, f.eks. ved at øge beskyttelsen i Gmail efter en sikkerhedshændelse.</translation>
 <translation id="5854790677617711513">Ældre end 30 dage</translation>
@@ -1565,7 +1554,6 @@ Handoff skal være aktiveret i afsnittet Generelt i Indstillinger, og dine enhed
 <translation id="5859715514067755465">Frem</translation>
 <translation id="5860491529813859533">Aktivér</translation>
 <translation id="5868644772996939262">Udfyld adgangskoder og adgangsnøgler automatisk</translation>
-<translation id="5873179562631407582">Hold fingeren på en åben fane</translation>
 <translation id="5887400589839399685">Kortet er gemt</translation>
 <translation id="5888889603768021126">Du er logget ind med</translation>
 <translation id="5889333064153755823">Slet browserdata</translation>
@@ -1574,7 +1562,6 @@ Handoff skal være aktiveret i afsnittet Generelt i Indstillinger, og dine enhed
 <translation id="5898848375214731122">Masse</translation>
 <translation id="5899314093904173337">Du kan dele med folk i nærheden ved at få dem til at scanne denne QR-kode med deres kamera eller app til scanning af QR-koder</translation>
 <translation id="5902752768726620872">{count,plural, =1{{count} ny fane}one{{count} ny fane}other{{count} nye faner}}</translation>
-<translation id="5906163261248594192">Dans fødselsdag</translation>
 <translation id="5911030830365207728">Google Oversæt</translation>
 <translation id="5912796581727968237">Åbn Google Wallet</translation>
 <translation id="5922999516621365983">Træk fanen hertil for at fastgøre den.</translation>
@@ -1668,7 +1655,6 @@ Handoff skal være aktiveret i afsnittet Generelt i Indstillinger, og dine enhed
 <translation id="6187302354554850004">Sidst synkroniseret: <ph name="LAST_USED_TIME" /></translation>
 <translation id="6188737759358894319">Oprettet <ph name="DATE" /></translation>
 <translation id="6189413832092199491">Ulæst</translation>
-<translation id="6192388920090306326">Rejse til Tokyo</translation>
 <translation id="6193448654517602979">Vælg faner</translation>
 <translation id="6196207969502475924">Talesøgning</translation>
 <translation id="6198252989419008588">Skift pinkode</translation>
@@ -1856,7 +1842,6 @@ Handoff skal være aktiveret i afsnittet Generelt i Indstillinger, og dine enhed
 <translation id="667999046851023355">Dokument</translation>
 <translation id="6681791404926413601">{count,plural, =1{{count} mulig betalingsmetode er tilgængelig over dit tastatur.}one{{count} mulig betalingsmetode er tilgængelig over dit tastatur.}other{{count} mulige betalingsmetode er tilgængelige over dit tastatur.}}</translation>
 <translation id="6682680306647339111">Påmindelsen er fjernet</translation>
-<translation id="6683022854667115063">Høretelefoner</translation>
 <translation id="6684262542644248484">Log ind på et website</translation>
 <translation id="668475086425500258">websiteindstillinger</translation>
 <translation id="6685259053455152195">Genveje til hurtigt at ændre indstillinger og bruge funktioner via adresselinjen.</translation>
@@ -1890,7 +1875,6 @@ Handoff skal være aktiveret i afsnittet Generelt i Indstillinger, og dine enhed
 <translation id="6782311720357312958">Spørg Google</translation>
 <translation id="6782531425936234573">Eksportér data</translation>
 <translation id="6789665473250283877">Fjern <ph name="TOOL_NAME" /></translation>
-<translation id="6791425686608802741">Tryk på "Føj fane til ny gruppe"</translation>
 <translation id="6794476726485507147">Vælg en dato og et tidspunkt for at få en notifikation med en påmindelse om at vende tilbage til denne side</translation>
 <translation id="6797543908718012274">Aktivér Læsetilstand</translation>
 <translation id="6806550742467879742">Sideværktøjer</translation>
@@ -2216,7 +2200,6 @@ Du kan til enhver tid genstarte.</translation>
 <translation id="7812377703891978671">Du kan få adgang til hele din browserhistorik ved at vælge <ph name="HISTORY_BUTTON_ACCESSIBILITY_LABEL" />.</translation>
 <translation id="78146569776629510">Downloads</translation>
 <translation id="7815852444315004084">Skjul indtil videre</translation>
-<translation id="7825973332242257878">Fanegrupper</translation>
 <translation id="7828344837949522075">Vis forslag?</translation>
 <translation id="7839994177130598711">Dine familiemedlemmer kan nu benytte dit brugernavn og din adgangskode, når de bruger Google Adgangs­kode­admin­istrator til at logge ind på <ph name="BEGIN_BOLD" /><ph name="WEBSITE" /><ph name="END_BOLD" />.</translation>
 <translation id="7841180087127694526">Søg efter kopieret tekst</translation>
@@ -2360,7 +2343,6 @@ Du kan til enhver tid genstarte.</translation>
 <translation id="8232956427053453090">Behold data</translation>
 <translation id="8233237502828137700">Luk bannerpromovering</translation>
 <translation id="823339794112333264">Aktivér mikrofon</translation>
-<translation id="8240217649914883113">Føj dette til min kalender</translation>
 <translation id="8244387390464017490">Tilpas siden Ny fane</translation>
 <translation id="8250920743982581267">Dokumenter</translation>
 <translation id="8258734532103758067">Jeg har eksporteret mine data</translation>
@@ -2630,7 +2612,6 @@ Du kan til enhver tid genstarte.</translation>
 <translation id="9029650858822697271">Du er blevet logget ud</translation>
 <translation id="9030785788945687215">Gmail</translation>
 <translation id="9032405509996909363">Bekræft sletning af browserdata</translation>
-<translation id="9038526468059454274">Opsummer med</translation>
 <translation id="9039373489628511875">Båndbredde</translation>
 <translation id="9042363670218758847">Skift til et layout, der er designet til hurtige søgninger</translation>
 <translation id="9042893549633094279">Privatliv og sikkerhed</translation>

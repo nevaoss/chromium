@@ -8,12 +8,12 @@
 #include <memory>
 #include <optional>
 #include <set>
-#include <string>
 #include <vector>
 
 #include "base/callback_list.h"
 #include "base/containers/span.h"
 #include "base/functional/callback.h"
+#include "base/functional/function_ref.h"
 #include "base/i18n/rtl.h"
 #include "base/memory/weak_ptr.h"
 #include "base/types/pass_key.h"
@@ -508,14 +508,6 @@ class BLINK_EXPORT WebLocalFrame : public WebFrame {
     AddInspectorIssueImpl(code);
   }
 
-  // Adds a user re-identification issue to DevTools, which is a specific type
-  // of `InspectorIssue` with required details.
-  void AddUserReidentificationIssue(
-      std::optional<std::string> devtools_request_id,
-      const WebURL& affected_request_url) {
-    AddUserReidentificationIssueImpl(devtools_request_id, affected_request_url);
-  }
-
   void AddGenericIssue(mojom::GenericIssueErrorType error_type,
                        int violating_node_id,
                        const WebString& violating_node_attribute) {
@@ -666,8 +658,16 @@ class BLINK_EXPORT WebLocalFrame : public WebFrame {
   virtual WebSpellCheckPanelHostClient* SpellCheckPanelHostClient() const = 0;
   virtual void ReplaceMisspelledRange(const WebString&) = 0;
   virtual void RemoveSpellingMarkers() = 0;
+  // Deprecated: use RemoveSpellingMarkersIf() instead.
+  // TODO(crbug.com/428005649): Move the remaining callers to
+  // RemoveSpellingMarkersIf() and remove this.
   virtual void RemoveSpellingMarkersUnderWords(
       const std::vector<WebString>& words) = 0;
+  // Removes the spelling markers whose text `matches` returns true for, e.g.
+  // the markers under any spelling of a word that normalizes to one of a set of
+  // words.
+  virtual void RemoveSpellingMarkersIf(
+      base::FunctionRef<bool(const WebString& marker_text)> matches) = 0;
 
   // Content Settings -------------------------------------------------------
 
@@ -1001,7 +1001,8 @@ class BLINK_EXPORT WebLocalFrame : public WebFrame {
   // This should only be used for extensions and the webview tag.
   virtual void SetAllowsCrossBrowsingInstanceFrameLookup() = 0;
 
-  virtual void SetTargetToCurrentHistoryItem(const WebString& target) = 0;
+  // Updates the current history item to the current document loader's item and
+  // sets its target name to this frame's `UniqueName()`.
   virtual void UpdateCurrentHistoryItem() = 0;
   virtual PageState CurrentHistoryItemToPageState() = 0;
   virtual WebHistoryItem GetCurrentHistoryItem() const = 0;
@@ -1058,9 +1059,6 @@ class BLINK_EXPORT WebLocalFrame : public WebFrame {
   virtual void AddMessageToConsoleImpl(const WebConsoleMessage&,
                                        bool discard_duplicates) = 0;
   virtual void AddInspectorIssueImpl(blink::mojom::InspectorIssueCode code) = 0;
-  virtual void AddUserReidentificationIssueImpl(
-      std::optional<std::string> devtools_request_id,
-      const WebURL& affected_request_url) = 0;
   virtual void AddGenericIssueImpl(
       blink::mojom::GenericIssueErrorType error_type,
       int violating_node_id) = 0;

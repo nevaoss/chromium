@@ -237,6 +237,7 @@ if (!is_android) {
       "//components/favicon_base",
       "//components/security_interstitials/content:security_interstitial_page",
       "//components/tabs:public",
+      "//components/url_formatter",
       "//content/public/common",
       "//ui/base",
       "//ui/gfx",
@@ -404,7 +405,10 @@ if (!is_android) {
       ]
     }
     if (is_win || is_mac || is_linux) {
-      deps += [ "//chrome/browser/ui/startup/default_browser_prompt" ]
+      deps += [
+        "//chrome/browser/default_browser",
+        "//chrome/browser/ui/startup/default_browser_prompt",
+      ]
     }
   }
 
@@ -698,6 +702,7 @@ if (!is_android) {
       "//chrome/browser/ui/side_panel",
       "//chrome/browser/ui/tabs:tab_enums",
       "//chrome/browser/ui/tabs:tab_strip",
+      "//chrome/browser/ui/tabs/organizer",
       "//chrome/browser/ui/toolbar",
       "//chrome/browser/ui/toolbar/chrome_labs",
       "//chrome/browser/ui/views/frame:browser_view_header",
@@ -835,6 +840,7 @@ if (!is_android) {
       "//chrome/browser/search",
       "//chrome/browser/search_engines",
       "//chrome/browser/sessions",
+      "//chrome/browser/sharing_hub",
       "//chrome/browser/signin",
       "//chrome/browser/ssl",
       "//chrome/browser/sync",

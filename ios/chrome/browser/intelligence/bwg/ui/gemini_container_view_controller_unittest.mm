@@ -9,6 +9,9 @@
 #import "ios/chrome/browser/intelligence/actor/ui/actuation_worklog_view_controller.h"
 #import "ios/chrome/browser/intelligence/actor/ui/actuation_worklog_view_data.h"
 #import "ios/chrome/browser/intelligence/bwg/ui/gemini_container_mutator.h"
+#import "ios/chrome/browser/intelligence/features/features.h"
+#import "ios/chrome/browser/intelligence/ui/intelligence_header_item.h"
+#import "ios/chrome/test/app/uikit_test_util.h"
 #import "ios/chrome/test/scoped_key_window.h"
 #import "testing/gtest/include/gtest/gtest.h"
 #import "testing/gtest_mac.h"
@@ -18,6 +21,7 @@
 @property(nonatomic, assign) BOOL keyboardDidShowCalled;
 @property(nonatomic, assign) CGFloat actuationHeight;
 @property(nonatomic, assign) BOOL keyboardDidHideCalled;
+@property(nonatomic, assign) BOOL actuationInterventionRequested;
 @end
 
 @implementation FakeGeminiContainerMutator
@@ -32,6 +36,10 @@
 
 - (void)containerDidChangeActuationHeight:(CGFloat)height {
   self.actuationHeight = height;
+}
+
+- (void)containerDidRequestActuationIntervention {
+  self.actuationInterventionRequested = YES;
 }
 @end
 
@@ -122,6 +130,19 @@ class GeminiContainerViewControllerTest : public PlatformTest {
   UITextField* external_text_field_;
   GeminiContainerViewController* container_view_controller_;
   FakeGeminiContainerMutator* mutator_;
+};
+
+// Fixture for the actuation layout, which only runs where the actor is
+// supported.
+class GeminiContainerViewControllerActuationTest
+    : public GeminiContainerViewControllerTest {
+ protected:
+  void SetUp() override {
+    GeminiContainerViewControllerTest::SetUp();
+    if (!IsGeminiActorFormFactorSupported()) {
+      GTEST_SKIP() << "The actor is unsupported on this form factor.";
+    }
+  }
 };
 
 // Tests that when an external view is first responder, keyboard notifications
@@ -254,7 +275,8 @@ TEST_F(GeminiContainerViewControllerTest, TestContentPadding) {
 // Tests that during actuation, the worklog replaces the Gemini content, except
 // at the expanded mode where the Gemini content is shown between the worklog
 // header and the intervention. The intervention is hidden while minimized.
-TEST_F(GeminiContainerViewControllerTest, TestActuationContentVisibility) {
+TEST_F(GeminiContainerViewControllerActuationTest,
+       TestActuationContentVisibility) {
   ActuationWorklogViewController* worklog_view_controller =
       [[ActuationWorklogViewController alloc] init];
   ActuationInterventionViewController* intervention_view_controller =
@@ -297,7 +319,8 @@ TEST_F(GeminiContainerViewControllerTest, TestActuationContentVisibility) {
 
 // Tests that the actuation state set before the view loads is applied once it
 // loads.
-TEST_F(GeminiContainerViewControllerTest, TestActuationStateBeforeViewLoad) {
+TEST_F(GeminiContainerViewControllerActuationTest,
+       TestActuationStateBeforeViewLoad) {
   ActuationWorklogViewController* worklog_view_controller =
       [[ActuationWorklogViewController alloc] init];
   ActuationInterventionViewController* intervention_view_controller =
@@ -318,7 +341,7 @@ TEST_F(GeminiContainerViewControllerTest, TestActuationStateBeforeViewLoad) {
 // Tests that the reported actuation height fits the compact worklog and the
 // intervention below it, and that it is reported again when the intervention
 // changes or actuation starts.
-TEST_F(GeminiContainerViewControllerTest, TestActuationHeight) {
+TEST_F(GeminiContainerViewControllerActuationTest, TestActuationHeight) {
   ActuationWorklogViewController* worklog_view_controller =
       [[ActuationWorklogViewController alloc] init];
   ActuationInterventionViewController* intervention_view_controller =
@@ -373,7 +396,8 @@ TEST_F(GeminiContainerViewControllerTest, TestActuationHeight) {
 // Tests that at the expanded mode, the worklog and the intervention keep their
 // measured heights, even when the Gemini content prefers another height, and
 // that the Gemini content fills the space between them.
-TEST_F(GeminiContainerViewControllerTest, TestExpandedActuationLayout) {
+TEST_F(GeminiContainerViewControllerActuationTest,
+       TestExpandedActuationLayout) {
   ActuationWorklogViewController* worklog_view_controller =
       [[ActuationWorklogViewController alloc] init];
   ActuationInterventionViewController* intervention_view_controller =
@@ -424,7 +448,8 @@ TEST_F(GeminiContainerViewControllerTest, TestExpandedActuationLayout) {
 // Tests that in a container shorter than the worklog and the intervention, the
 // intervention keeps its height right below the worklog, to be clipped rather
 // than squeezed.
-TEST_F(GeminiContainerViewControllerTest, TestShortContainerClipsIntervention) {
+TEST_F(GeminiContainerViewControllerActuationTest,
+       TestShortContainerClipsIntervention) {
   ActuationWorklogViewController* worklog_view_controller =
       [[ActuationWorklogViewController alloc] init];
   ActuationInterventionViewController* intervention_view_controller =
@@ -464,7 +489,7 @@ TEST_F(GeminiContainerViewControllerTest, TestShortContainerClipsIntervention) {
 // Tests that a width change, e.g. between detents, re-measures the intervention
 // in the layout pass seeing the new width, and that a layout at an unchanged
 // width doesn't measure it again.
-TEST_F(GeminiContainerViewControllerTest,
+TEST_F(GeminiContainerViewControllerActuationTest,
        TestWidthChangeRemeasuresIntervention) {
   ActuationWorklogViewController* worklog_view_controller =
       [[ActuationWorklogViewController alloc] init];
@@ -495,6 +520,47 @@ TEST_F(GeminiContainerViewControllerTest,
   [container.view setNeedsLayout];
   [container.view layoutIfNeeded];
   EXPECT_EQ(intervention_view_controller.measurementCount, measurement_count);
+
+  [container.view removeFromSuperview];
+}
+
+// Tests that tapping the worklog header's view button asks the mutator to
+// reveal the intervention.
+TEST_F(GeminiContainerViewControllerActuationTest,
+       TestHeaderViewButtonRequestsIntervention) {
+  ActuationWorklogViewController* worklog_view_controller =
+      [[ActuationWorklogViewController alloc] init];
+  GeminiContainerViewController* container =
+      [[GeminiContainerViewController alloc]
+          initWithWorklogViewController:worklog_view_controller
+             interventionViewController:[[ActuationInterventionViewController
+                                            alloc] init]];
+  container.mutator = mutator_;
+  [scoped_key_window_.Get() addSubview:container.view];
+  IntelligenceHeaderItem* view_item = [IntelligenceHeaderItem
+      callToActionWithIdentifier:kActuationHeaderViewItemIdentifier
+                           title:@"View"
+         accessibilityIdentifier:
+             kActuationHeaderViewButtonAccessibilityIdentifier];
+  ActuationHeaderContent* content =
+      [[ActuationHeaderContent alloc] initWithTitle:@"Task Title"
+                                           subtitle:nil
+                                        primaryItem:nil
+                                     secondaryItems:@[ view_item ]];
+  [worklog_view_controller
+      setHeaderContentVariants:[[ActuationHeaderContentVariants alloc]
+                                   initWithMinimizedContent:content
+                                             compactContent:content
+                                            expandedContent:content]];
+  [container setActuationActive:YES];
+  [container setWorklogDisplayMode:ActuationWorklogDisplayModeMinimized];
+
+  UIButton* view_button = chrome_test_util::FindViewById<UIButton>(
+      container.view, kActuationHeaderViewButtonAccessibilityIdentifier);
+  ASSERT_NE(view_button, nil);
+  [view_button
+      sendActionsForControlEvents:UIControlEventPrimaryActionTriggered];
+  EXPECT_TRUE(mutator_.actuationInterventionRequested);
 
   [container.view removeFromSuperview];
 }

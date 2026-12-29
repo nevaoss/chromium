@@ -31,6 +31,7 @@
 <translation id="1278833599417554002">‏إعادة تشغيل متصفِّح Chrome لتحديثه</translation>
 <translation id="1289911795790071537">‏فتح ميزة "البحث في Chrome"</translation>
 <translation id="1290883685122687410">حدث خطأ أثناء الإعداد: <ph name="METAINSTALLER_EXIT_CODE" />. <ph name="WINDOWS_ERROR" /></translation>
+<translation id="1294709357058979305">‏لاستخدام هذا الملف الشخصي مع ميزة "البحث في Chrome"، يجب فتح Chrome وتسجيل الدخول</translation>
 <translation id="1330562121671411446">رصد اللغة</translation>
 <translation id="1333654552732143316">‏بدء Chrome</translation>
 <translation id="1341711321000856656">‏يمكنك التبديل للاطّلاع على كلمات المرور من ملف شخصي آخر في Chrome.</translation>
@@ -227,6 +228,7 @@
 <translation id="3100998948628680988">‏تسمية ملفك الشخصى على Chrome</translation>
 <translation id="310459126943037700">تعذَّر إنهاء المهام.</translation>
 <translation id="3112458742631356345">‏حَظَر Chrome عملية التنزيل هذه لأن الملف لا يتم تنزيله عادةً، وقد يكون خطيرًا.</translation>
+<translation id="3119234755690025886">‏عرض اختصارات المواقع الإلكترونية في Chrome</translation>
 <translation id="3119573284443908657">‏حَظَر Chrome عملية التنزيل هذه لأنّ ملف الأرشيف يتضمّن ملفات أخرى قد تخفي برامج ضارة</translation>
 <translation id="3124332159330678621">‏يمكنك تخصيص Chrome لإضفاء مظهر جديد على المتصفِّح.</translation>
 <translation id="3125851611828811913">‏يمكنك البحث وطرح الأسئلة باستخدام Chrome من أي مكان، حتى إن كان مصغّرًا. ويسمح هذا الإعداد بتشغيل Chrome في الخلفية.</translation>
@@ -745,6 +747,7 @@
 <translation id="8221491193165283816">أنت تحظر الإشعارات عادةً. للسماح لهذا الموقع الإلكتروني بإرسال إشعارات لك، انقر هنا.</translation>
 <translation id="8227493674161801700">‏البحث باستخدام "الإصدار التجريبي من Chrome"</translation>
 <translation id="8233224921566021881">‏يحتاج Chrome إلى إذن بالوصول إلى شبكتك المحلية لرصد الأجهزة المجاورة واستخدامها</translation>
+<translation id="8244830263498179936">‏قد تفوتك الميزات الجديدة والإصلاحات المتعلقة بالأمان. لتحديث Chrome، يمكنك استخدام أداة إدارة الحِزم.</translation>
 <translation id="8253851811470049684">‏يمكنك فتح الروابط من أي تطبيق على Chrome والوصول إلى المتصفّح بسهولة من خلال شريط المهام</translation>
 <translation id="8255190535488645436">‏يستخدم Google Chrome الكاميرا والميكروفون.</translation>
 <translation id="8260086374035800939">‏إذا كان "Gemini في Chrome" مفتوحًا، ستبقى اللوحة الجانبية مفتوحة عند إنشاء علامات تبويب جديدة</translation>

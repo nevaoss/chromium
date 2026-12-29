@@ -52,20 +52,17 @@ class AsyncTabParamsManagerImpl internal constructor() : AsyncTabParamsManager {
   }
 
   @SuppressWarnings("UseKtx")
-  override fun destroyParamsForRecreation(recreationToken: Long): Int {
-    if (recreationToken == AsyncTabParams.NO_RECREATION_TOKEN) return 0
-    val orphaned = ArrayList<AsyncTabParams>()
+  override fun removeParamsForRecreation(recreationToken: Long): List<AsyncTabParams> {
+    if (recreationToken == AsyncTabParams.NO_RECREATION_TOKEN) return emptyList()
+    val removed = ArrayList<AsyncTabParams>()
     // Iterate in reverse because removeAt() shifts later indices.
     for (i in mAsyncTabParams.size() - 1 downTo 0) {
       val params = mAsyncTabParams.valueAt(i)
       if (params.recreationToken != recreationToken) continue
       mAsyncTabParams.removeAt(i)
-      orphaned.add(params)
+      removed.add(params)
     }
-    // Destroy after the loop so that a destroy that reaches back into this map cannot shift
-    // indices.
-    for (params in orphaned) params.destroy()
-    return orphaned.size
+    return removed
   }
 
   @SuppressWarnings("UseKtx")
@@ -126,8 +123,7 @@ private fun AsyncTabParams.matchesCloseTarget(
   otrProfileId: OtrProfileId?,
 ): Boolean {
   if (originalProfile == null) return true
-  val entryProfile: Profile? =
-    tabToReparent?.profile ?: webContents?.let { Profile.fromWebContents(it) }
+  val entryProfile: Profile? = tabToReparent?.profile
   if (entryProfile == null) return false
   if (otrProfileId != null && entryProfile.otrProfileId != otrProfileId) return false
   return entryProfile == originalProfile || entryProfile.originalProfile == originalProfile
@@ -135,15 +131,11 @@ private fun AsyncTabParams.matchesCloseTarget(
 
 private fun AsyncTabParams.matchesProfile(targetOtrProfile: Profile?): Boolean {
   if (targetOtrProfile == null) return true
-  val entryProfile: Profile? =
-    tabToReparent?.profile ?: webContents?.let { Profile.fromWebContents(it) }
-  return entryProfile == targetOtrProfile
+  return tabToReparent?.profile == targetOtrProfile
 }
 
 private val AsyncTabParams.isIncognito: Boolean
   get() {
     val tab = tabToReparent
-    val isIncognitoTab = (tab?.isIncognitoBranded ?: false) || (tab?.isOffTheRecord ?: false)
-    val isIncognitoWebContents = webContents?.isIncognito ?: false
-    return isIncognitoTab || isIncognitoWebContents
+    return (tab?.isIncognitoBranded ?: false) || (tab?.isOffTheRecord ?: false)
   }

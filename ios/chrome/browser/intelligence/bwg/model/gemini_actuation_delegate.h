@@ -7,10 +7,6 @@
 
 #import <Foundation/Foundation.h>
 
-#import "ios/chrome/browser/intelligence/actor/public/actor_types.h"
-
-@protocol ActorTaskUpdatesObserver;
-@protocol ActorTaskInterventionDelegate;
 @class GeminiActuationRequest;
 @class GeminiActuationResponse;
 @class GeminiCreateTaskRequest;
@@ -40,47 +36,23 @@ typedef void (^GeminiNavigationConfirmationBlock)(
 // `completionBlock`, if non-nil, with whether it succeeded. Fails if
 // `request.conversationID` is nil. A prior task for the same conversation is
 // stopped first, and the new task is created once it is torn down.
-// `completionBlock` may run synchronously.
-// TODO(crbug.com/593071081): Always invoke `completionBlock` asynchronously.
 - (void)dispatchCreateTaskRequest:(GeminiCreateTaskRequest*)request
                   completionBlock:(void (^)(GeminiCreateTaskResponse* response))
                                       completionBlock;
-
-// Deprecated: Use `-dispatchCreateTaskRequest:completionBlock:` instead.
-// TODO(crbug.com/567036810): Remove.
-// Creates a new task with the given title.
-- (actor::ActorTaskId)createTaskWithTitle:(NSString*)title;
 
 // Dispatches an actuation request, routing by `request.conversationID`.
 //
 // High-Level Flow:
 // - Downstream callers dispatch a `GeminiActuationRequest` (such as executing
 //   actions or yielding for user intervention).
-// - For long-lived or asynchronous operations, the `completionBlock` is held in
-//   memory per-task so that lifecycle events (such as external task stops, user
-//   cancellation, or session disconnect) can immediately respond to and unblock
+// - A pending request is answered with `kTaskWentAway` when its task stops
+//   (such as on external stop, user cancellation, or disconnect), unblocking
 //   the model.
 // - Responds with a `GeminiActuationResponse` containing execution results,
 //   user feedback, or appropriate error status codes.
 - (void)dispatchActuationRequest:(GeminiActuationRequest*)request
                  completionBlock:(void (^)(GeminiActuationResponse* response))
                                      completionBlock;
-
-// Deprecated: Use `-dispatchActuationRequest:completionBlock:` instead.
-// TODO(crbug.com/567036810): Remove.
-// Dispatches an actuation request for `taskID`.
-- (void)dispatchActuationRequest:(GeminiActuationRequest*)request
-                       forTaskID:(actor::ActorTaskId)taskID
-                 completionBlock:(void (^)(GeminiActuationResponse* response))
-                                     completionBlock;
-
-// Asynchronously register an updates observer (1-to-N).
-- (void)addTaskUpdatesObserver:(id<ActorTaskUpdatesObserver>)observer
-                     forTaskID:(actor::ActorTaskId)taskID;
-
-// Asynchronously register an intervention delegate (1-to-1).
-- (void)setTaskInterventionDelegate:(id<ActorTaskInterventionDelegate>)delegate
-                          forTaskID:(actor::ActorTaskId)taskID;
 
 // Registers `handler` to confirm the uncached cross-origin navigations of every
 // task created for a conversation, including tasks created later. Passing nil

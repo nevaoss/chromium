@@ -52,6 +52,14 @@ bool IsLocalNetworkAccessSettingEnabled();
 bool IsSmartCardReadersContentSettingEnabled(Profile* profile);
 #endif
 
+// Returns whether Settings shows the "Allow Chrome sign-in" toggle to
+// `profile`. Only available on DICE platforms.
+bool IsSigninAvailable(const Profile* profile);
+
+// Returns whether Settings shows the enterprise search aggregator suggestions
+// toggle to `profile`.
+bool ShouldShowSearchAggregatorSuggest(Profile* profile);
+
 // Invoke UI for network proxy settings.
 void ShowNetworkProxySettings(content::WebContents* web_contents);
 

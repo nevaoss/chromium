@@ -28,7 +28,9 @@ class ImageIndex {
  public:
   explicit ImageIndex(ConstBufferView image);
   ImageIndex(const ImageIndex&) = delete;
+  ImageIndex& operator=(const ImageIndex&) = delete;
   ImageIndex(ImageIndex&&);
+  ImageIndex& operator=(ImageIndex&&) = delete;
   ~ImageIndex();
 
   // Inserts all references read from |disasm|. This should be called exactly
@@ -94,13 +96,13 @@ class ImageIndex {
   size_t size() const { return image_.size(); }
 
  private:
-  // Inserts to |*this| index, all references described by |traits| read from
-  // |ref_reader|, which gets consumed. This should be called exactly once for
+  // Inserts to `*this` index, all references described by `traits` read from
+  // `ref_reader`, which gets consumed. This should be called exactly once for
   // each reference type. If overlap between any two references of any type is
   // encountered, returns false and leaves the object in an invalid state.
   // Otherwise, returns true.
   bool InsertReferences(const ReferenceTypeTraits& traits,
-                        ReferenceReader&& ref_reader);
+                        ReferenceReader& ref_reader);
 
   const ConstBufferView image_;
 

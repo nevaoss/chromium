@@ -301,7 +301,7 @@ String TextControlElement::StrippedPlaceholder() const {
     }
     stripped.Append(character);
   }
-  return stripped.ToString();
+  return stripped.ReleaseString();
 }
 
 bool TextControlElement::PlaceholderShouldBeVisible() const {
@@ -497,7 +497,7 @@ void TextControlElement::setRangeText(const String& replacement,
   // programmatic edit.
   {
     ScopedSkipValueAutoDiff skip_value_auto_diff(*this);
-    SetValue(text.ToString(), TextFieldEventBehavior::kDispatchNoEvent,
+    SetValue(text.ReleaseString(), TextFieldEventBehavior::kDispatchNoEvent,
              TextControlSetValueSelection::kDoNotSet);
     if (RuntimeEnabledFeatures::OpaqueRangeEnabled(GetExecutionContext())) {
       CommitProgrammaticOpaqueRangeEdit(original_text, start, end);
@@ -1369,6 +1369,16 @@ TextControlElement* EnclosingTextControl(const Node* container) {
                  container->ContainingShadowRoot()->IsUserAgent()
              ? ToTextControl(ancestor)
              : nullptr;
+}
+
+bool IsInTextControlInnerEditor(const Node& node) {
+  const TextControlElement* text_control = EnclosingTextControl(&node);
+  if (!text_control) {
+    return false;
+  }
+  const Element* inner_editor = text_control->InnerEditorElement();
+  return inner_editor &&
+         (&node == inner_editor || node.IsDescendantOf(inner_editor));
 }
 
 String TextControlElement::DirectionForFormData() const {

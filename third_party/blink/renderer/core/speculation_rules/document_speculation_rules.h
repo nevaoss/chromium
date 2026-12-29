@@ -145,8 +145,13 @@ class CORE_EXPORT DocumentSpeculationRules final
   void AddLinkBasedSpeculationCandidates(
       HeapVector<Member<SpeculationCandidate>>& candidates);
 
-  // Initializes |link_map_| with all links in the document by traversing
-  // through the document in shadow-including tree order.
+  // Records newly sent candidates (and immediate activations) for the
+  // SpeculationMeasurement API and renderer-driven heuristic enactment.
+  void RecordSentCandidates(
+      const HeapVector<Member<SpeculationCandidate>>& candidates);
+
+  // Initializes link tracking by adding all links in the document (in
+  // shadow-including tree order) to |pending_links_|.
   void InitializeIfNecessary();
 
   // Helper methods that are used to deal with link/document attribute changes
@@ -154,11 +159,19 @@ class CORE_EXPORT DocumentSpeculationRules final
   void LinkAttributeChanged(HTMLAnchorElementBase* link);
   void DocumentPropertyChanged();
 
-  // Helper methods to modify |link_map_|.
+  // Helper methods to modify |matched_links_|, |unmatched_links_|, and
+  // |pending_links_|.
   void AddLink(HTMLAnchorElementBase* link);
   void RemoveLink(HTMLAnchorElementBase* link);
   void InvalidateLink(HTMLAnchorElementBase* link);
   void InvalidateAllLinks();
+
+  // Updates whether display-locked |root| blocks child style recalc in
+  // |elements_blocking_child_style_recalc_| and traverses its flat-tree
+  // descendants (skipping nested elements already blocking child style recalc)
+  // to add or remove descendant links in |stale_links_|, invalidating changed
+  // links.
+  void SetChildStyleRecalcBlocked(Element* root, bool blocked);
 
   // Populates |selectors_| and notifies the StyleEngine.
   void UpdateSelectors();
@@ -171,7 +184,7 @@ class CORE_EXPORT DocumentSpeculationRules final
   enum class PendingUpdateState : uint8_t {
     kNoUpdate = 0,
 
-    // A microtask to run `UpdateSpeculationRulesMicrotask` is queued.
+    // A microtask to run `UpdateSpeculationCandidatesMicrotask` is queued.
     // It does not need a forced style update.
     kMicrotaskQueued,
 
@@ -179,7 +192,7 @@ class CORE_EXPORT DocumentSpeculationRules final
     // style.
     kOnNextStyleUpdate,
 
-    // A microtask to run `UpdateSpeculationRulesMicrotask` is queued.
+    // A microtask to run `UpdateSpeculationCandidatesMicrotask` is queued.
     // It must update style when it does so.
     kMicrotaskQueuedWithForcedStyleUpdate,
   };

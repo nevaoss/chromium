@@ -57,6 +57,14 @@ std::string UiEntrypointTypeToString(
     case DefaultBrowserEntrypointType::
         kStickyModalDialogWithoutSettingsIllustration:
       return "StickyModalDialogWithoutSettingsIllustration";
+    case DefaultBrowserEntrypointType::kAppMenu:
+      return "AppMenu";
+    case DefaultBrowserEntrypointType::kFirstRunDefaultBrowser:
+      return "FirstRunDefaultBrowser";
+    case DefaultBrowserEntrypointType::kFirstRunFeatureShowcase:
+      return "FirstRunFeatureShowcase";
+    case DefaultBrowserEntrypointType::kFirstRunWelcome:
+      return "FirstRunWelcome";
   }
   NOTREACHED();
 }

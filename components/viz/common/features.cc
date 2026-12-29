@@ -274,12 +274,6 @@ const base::FeatureParam<std::string> kADPFSocManufacturerAllowlist{
 // ADPF(Android Dynamic Performance Framework) hint session.
 BASE_FEATURE(kEnableADPFRendererMain, base::FEATURE_ENABLED_BY_DEFAULT);
 
-// If enabled, Chrome puts Renderer Main threads into a separate
-// ADPF(Android Dynamic Performance Framework) hint session, and does not
-// report any timing hints from this session.
-BASE_FEATURE(kEnableADPFSeparateRendererMainSession,
-             base::FEATURE_DISABLED_BY_DEFAULT);
-
 // If enabled, Chrome uses notifyWorkloadReset method on viz wakeup instead of
 // sending a timing report with a fake actual duration > target duration.
 // Supported only on Android >= 16.
@@ -295,6 +289,15 @@ BASE_FEATURE(kEnableADPFScrollNoRendererMain,
 // the critical path of each frame in that case.
 BASE_FEATURE_PARAM(bool,
                    kADPFScrollNoRendererMainUnlessScrollsOnMain,
+                   &kEnableADPFScrollNoRendererMain,
+                   false);
+
+// If true, Renderer main threads excluded during a scroll are restored to the
+// ADPF session on `WakeUp()` (touch start) before issuing the wake-up boost, so
+// post-scroll interactions (e.g. taps) don't run unboosted. Only takes effect
+// on Android U+ where `APerformanceHint_setThreads` is supported.
+BASE_FEATURE_PARAM(bool,
+                   kADPFScrollNoRendererMainRestoreOnWakeUp,
                    &kEnableADPFScrollNoRendererMain,
                    false);
 
@@ -382,9 +385,7 @@ BASE_FEATURE(kHdrVideoMetadataPassthrough, base::FEATURE_ENABLED_BY_DEFAULT);
 // On mac, when the RenderWidgetHostViewMac is hidden, also hide the
 // DelegatedFrameHost. Among other things, it unlocks the compositor frames,
 // which can saves hundreds of MiB of memory with bfcache entries.
-// TODO(crbug.com/538294830): Enable this in Finch to hide hidden but attached
-// frames on macOS.
-BASE_FEATURE(kHideDelegatedFrameHostMac, base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kHideDelegatedFrameHostMac, base::FEATURE_ENABLED_BY_DEFAULT);
 
 // When enabled, ClientResourceProvider will attempt to unlock and delete
 // TransferableResources that have been returned as a part of eviction.

@@ -241,6 +241,10 @@ class COMPONENT_EXPORT(INPUT) RenderWidgetHostViewInput
   // Sets the cursor for this view to the one specified.
   virtual void UpdateCursor(const ui::Cursor& cursor) = 0;
 
+  // Sets a browser-supplied cursor for this view that is exempt from web
+  // custom cursor viewport containment checks.
+  virtual void UpdateBrowserCursor(const ui::Cursor& cursor);
+
   // Changes the cursor that is displayed on screen. This may or may not match
   // the current cursor's view which was set by UpdateCursor.
   virtual void DisplayCursor(const ui::Cursor& cursor);
@@ -251,6 +255,15 @@ class COMPONENT_EXPORT(INPUT) RenderWidgetHostViewInput
   // represents the appropriate one for the window. Other views
   // return nullptr.
   virtual CursorManager* GetCursorManager();
+
+  // Returns the OS cursor accessibility scale factor applied to custom cursor
+  // images when displayed (1.0f when no OS cursor scaling applies).
+  virtual float GetCursorAccessibilityScaleFactor() const;
+
+  // Returns the target cursor height in DIPs if the platform rescales custom
+  // cursor bitmaps to a fixed height (e.g. ChromeOS large mouse cursor), or
+  // std::nullopt otherwise.
+  virtual std::optional<int> GetCustomCursorSizeInDip() const;
 
   // Calls UpdateTooltip if the view is under the cursor.
   virtual void UpdateTooltipUnderCursor(const std::u16string& tooltip_text) {}

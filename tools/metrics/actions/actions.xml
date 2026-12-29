@@ -604,6 +604,8 @@ should be able to be added at any place in this file.
       summary="For iOSDefaultBrowserSettingsBadge feature"/>
   <variant name="_iOSDefaultBrowserVideoPromoTrigger"
       summary="For iOSDefaultBrowserVideoPromoTrigger feature"/>
+  <variant name="_iOSDeferredFirstRunFeature"
+      summary="For iOSDeferredFirstRunFeature feature."/>
   <variant name="_iOSDockingPromoFeature"
       summary="For iOSDockingPromo feature"/>
   <variant name="_iOSDockingPromoRemindMeLaterFeature"
@@ -3520,6 +3522,25 @@ should be able to be added at any place in this file.
   </description>
 </action>
 
+<action name="Android.AppHistoryPage.CriticalActionsGoToGeminiChat">
+  <owner>lukaszgniecki@google.com</owner>
+  <owner>polonium@google.com</owner>
+  <description>
+    User clicked the header of a visit's critical actions on the Android in-app
+    history page to open the visit's Gemini conversation.
+  </description>
+</action>
+
+<action name="Android.AppHistoryPage.CriticalActionsReviewGeminiActivity">
+  <owner>lukaszgniecki@google.com</owner>
+  <owner>polonium@google.com</owner>
+  <description>
+    User clicked the header of a visit's critical actions on the Android in-app
+    history page to open Gemini Apps Activity, shown when critical action chat
+    linkouts are disabled.
+  </description>
+</action>
+
 <action name="Android.AppHistoryPage.LoadMoreOnScroll">
   <owner>jinsukkim@chromium.org</owner>
   <description>
@@ -3732,6 +3753,14 @@ should be able to be added at any place in this file.
   <description>
     User selected an item on the native Android bookmark page by clicking
     &quot;select&quot; from the &quot;more&quot; menu.
+  </description>
+</action>
+
+<action name="Android.BottomBar.NewTab">
+  <owner>ckitagawa@chromium.org</owner>
+  <owner>madhavpruthi@google.com</owner>
+  <description>
+    Recorded when the user taps the New Tab button in the Android bottom bar.
   </description>
 </action>
 
@@ -4084,6 +4113,25 @@ should be able to be added at any place in this file.
   <owner>twellington@chromium.org</owner>
   <description>
     User copied the URL for an item on the native Android history page.
+  </description>
+</action>
+
+<action name="Android.HistoryPage.CriticalActionsGoToGeminiChat">
+  <owner>lukaszgniecki@google.com</owner>
+  <owner>polonium@google.com</owner>
+  <description>
+    User clicked the header of a visit's critical actions on the Android history
+    page to open the visit's Gemini conversation.
+  </description>
+</action>
+
+<action name="Android.HistoryPage.CriticalActionsReviewGeminiActivity">
+  <owner>lukaszgniecki@google.com</owner>
+  <owner>polonium@google.com</owner>
+  <description>
+    User clicked the header of a visit's critical actions on the Android history
+    page to open Gemini Apps Activity, shown when critical action chat linkouts
+    are disabled.
   </description>
 </action>
 
@@ -11243,6 +11291,13 @@ should be able to be added at any place in this file.
   </description>
 </action>
 
+<action name="CustomTabs.ToolbarTabSwitcherClicked">
+  <owner>jinsukkim@google.com</owner>
+  <description>
+    User tapped the Tab Switcher button on the toolbar in custom tabs.
+  </description>
+</action>
+
 <action name="CustomTabsCustomActionButtonClick">
   <owner>Please list the metric's owners. Add more owner tags as needed.</owner>
   <description>
@@ -13592,6 +13647,23 @@ should be able to be added at any place in this file.
   <description>Please enter the description of this user action.</description>
 </action>
 
+<action name="Geic.Settings.WebActuation.Disabled">
+  <owner>alexwchen@chromium.org</owner>
+  <owner>austinzzr@google.com</owner>
+  <description>
+    Logged when the user disables actuation on web in Gemini Enterprise
+    settings.
+  </description>
+</action>
+
+<action name="Geic.Settings.WebActuation.Enabled">
+  <owner>alexwchen@chromium.org</owner>
+  <owner>austinzzr@google.com</owner>
+  <description>
+    Logged when the user enables actuation on web in Gemini Enterprise settings.
+  </description>
+</action>
+
 <action name="Gesture_Overview">
   <owner>Please list the metric's owners. Add more owner tags as needed.</owner>
   <description>Please enter the description of this user action.</description>
@@ -15530,7 +15602,9 @@ should be able to be added at any place in this file.
 
 <action name="HistoryPage_SideBarFooterGeminiAppsActivityClick">
   <owner>lamzin@google.com</owner>
-  <owner>rainhard@chromium.org</owner>
+  <owner>aisulu@google.com</owner>
+  <owner>azamatmz@google.com</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     User clicked the &quot;Gemini Apps Activity&quot; link in the footer of the
     history page sidebar.
@@ -15539,7 +15613,9 @@ should be able to be added at any place in this file.
 
 <action name="HistoryPage_SideBarFooterGoogleMyActivityClick">
   <owner>lamzin@google.com</owner>
-  <owner>rainhard@chromium.org</owner>
+  <owner>aisulu@google.com</owner>
+  <owner>azamatmz@google.com</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     User clicked the &quot;My Activity&quot; link in the footer of the history
     page sidebar.
@@ -31247,6 +31323,98 @@ should be able to be added at any place in this file.
   <description>Please enter the description of this user action.</description>
 </action>
 
+<action name="PrintPreview.Cancel">
+  <owner>sbirch@google.com</owner>
+  <owner>thestig@chromium.org</owner>
+  <description>
+    Recorded when the user cancels or closes the Print Preview dialog without
+    printing. Mirrors PrintPreview.UserAction kCancel.
+  </description>
+</action>
+
+<action name="PrintPreview.InitiatorClosed" not_user_triggered="true">
+  <owner>sbirch@google.com</owner>
+  <owner>thestig@chromium.org</owner>
+  <description>
+    Recorded when the initiator tab is closed while Print Preview is open.
+    Mirrors PrintPreview.UserAction kInitiatorClosed.
+  </description>
+</action>
+
+<action name="PrintPreview.OpenInMacPreview">
+  <owner>sbirch@google.com</owner>
+  <owner>thestig@chromium.org</owner>
+  <description>
+    Recorded on macOS when the user chooses to open the document in the macOS
+    Preview app from Print Preview. Mirrors PrintPreview.UserAction
+    kOpenInMacPreview.
+  </description>
+</action>
+
+<action name="PrintPreview.PreviewFailed" not_user_triggered="true">
+  <owner>sbirch@google.com</owner>
+  <owner>thestig@chromium.org</owner>
+  <description>
+    Recorded once per Print Preview session when preview generation fails.
+    Mirrors PrintPreview.UserAction kPreviewFailed.
+  </description>
+</action>
+
+<action name="PrintPreview.PreviewStarted">
+  <owner>sbirch@google.com</owner>
+  <owner>thestig@chromium.org</owner>
+  <description>
+    Recorded when the Print Preview dialog opens and initializes its handler.
+    Mirrors PrintPreview.UserAction kPreviewStarted.
+  </description>
+</action>
+
+<action name="PrintPreview.PrintToGoogleDriveCros">
+  <owner>sbirch@google.com</owner>
+  <owner>thestig@chromium.org</owner>
+  <description>
+    Recorded on ChromeOS when the user commits a print job to Save to Google
+    Drive from Print Preview. Mirrors PrintPreview.UserAction
+    kPrintToGoogleDriveCros.
+  </description>
+</action>
+
+<action name="PrintPreview.PrintToPdf">
+  <owner>sbirch@google.com</owner>
+  <owner>thestig@chromium.org</owner>
+  <description>
+    Recorded when the user commits a Save as PDF job from Print Preview. Mirrors
+    PrintPreview.UserAction kPrintToPdf.
+  </description>
+</action>
+
+<action name="PrintPreview.PrintToPrinter">
+  <owner>sbirch@google.com</owner>
+  <owner>thestig@chromium.org</owner>
+  <description>
+    Recorded when the user commits a print job to a local printer from Print
+    Preview. Mirrors PrintPreview.UserAction kPrintToPrinter.
+  </description>
+</action>
+
+<action name="PrintPreview.PrintWithExtension">
+  <owner>sbirch@google.com</owner>
+  <owner>thestig@chromium.org</owner>
+  <description>
+    Recorded when the user commits a print job to an extension printer from
+    Print Preview. Mirrors PrintPreview.UserAction kPrintWithExtension.
+  </description>
+</action>
+
+<action name="PrintPreview.SystemDialogOpened">
+  <owner>sbirch@google.com</owner>
+  <owner>thestig@chromium.org</owner>
+  <description>
+    Recorded when the user opens the OS system print dialog from Print Preview.
+    Mirrors PrintPreview.UserAction kFallbackToAdvancedSettingsDialog.
+  </description>
+</action>
+
 <action name="PrintView_PrintDialog">
   <owner>Please list the metric's owners. Add more owner tags as needed.</owner>
   <description>Please enter the description of this user action.</description>
@@ -33593,6 +33761,15 @@ should be able to be added at any place in this file.
   <description>
     Reported when user clicks on the Compose row in the chrome://settings/ai
     page.
+  </description>
+</action>
+
+<action name="Settings.AiPage.Geic.WebActuationToggleLearnMoreClicked">
+  <owner>alexwchen@chromium.org</owner>
+  <owner>austinzzr@google.com</owner>
+  <description>
+    Logged when the user clicks on the 'Learn more' link associated with the Web
+    Actuation setting in chrome://settings/ai/geminienterprise.
   </description>
 </action>
 
@@ -37448,6 +37625,15 @@ should be able to be added at any place in this file.
   <description>
     Recorded when a user taps in the sign-in promo in the Desktop First Run
     Experience
+  </description>
+</action>
+
+<action name="Signin_Signin_FromGeminiMagicStackTip">
+  <owner>erahmaoui@google.com</owner>
+  <owner>bling-squid-squad@google.com</owner>
+  <description>
+    Recorded when the user starts sign-in after tapping the Gemini tip card in
+    the New Tab Page Magic Stack. iOS only.
   </description>
 </action>
 

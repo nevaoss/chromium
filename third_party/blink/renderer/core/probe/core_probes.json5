@@ -163,6 +163,7 @@
         "ApplyUserAgentOverride",
         "ApplyUserAgentMetadataOverride",
         "PrepareRequest",
+        "ShouldUpgradeResourceRequestForLoader",
         "GetDisabledImageTypes",
         "WillCommitLoad",
         "WillCreateDocumentParser",
@@ -238,7 +239,6 @@
         "DirectUDPSocketChunkReceived",
         "DirectUDPSocketJoinedMulticastGroup",
         "DirectUDPSocketLeftMulticastGroup",
-        "WillCreateP2PSocketUdp",
         "WillCreateWebSocket",
         "WillDispatchEventSourceEvent",
         "WillLoadXHR",
@@ -249,6 +249,7 @@
         "WillSendWebSocketHandshakeRequest",
         "SetDevToolsIds",
         "IsCacheDisabled",
+        "ShouldUpgradeResourceRequestForLoader",
         "ShouldApplyDevtoolsCookieSettingOverrides",
       ]
     },

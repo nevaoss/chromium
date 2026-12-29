@@ -88,8 +88,12 @@ class AppInstallProgressForwarder : public AppInstallProgress {
 // `GOOPDATE_E_NO_UPDATE_RESPONSE` unless `is_app_installed`; other results
 // ignore `is_app_installed`. If `update_state.state` is `kUpdateError` or
 // `kNotStarted` and `update_state.error_code` is 0, the result reports
-// `kErrorNoErrorCode`. `update_state.state` must be `kUpdated`, `kNoUpdate`,
-// `kUpdateError`, or `kNotStarted`.
+// `kErrorNoErrorCode`. A `kUpdateError` state with category `kUpdateCheck` and
+// code `ProtocolError::OS_NOT_SUPPORTED` reports `GOOPDATE_E_OS_NOT_SUPPORTED`.
+// A `kUpdateError` state with category `kService` and code
+// `ServiceError::CANCELLED` sets the app's `is_canceled`, and the result's text
+// says that the install was canceled. `update_state.state` must be `kUpdated`,
+// `kNoUpdate`, `kUpdateError`, or `kNotStarted`.
 [[nodiscard]] ObserverCompletionInfo HandleInstallResult(
     const UpdateService::UpdateState& update_state,
     bool is_app_installed,
@@ -110,6 +114,24 @@ class AppInstallProgressForwarder : public AppInstallProgress {
 // else `kErrorNoErrorCode`.
 [[nodiscard]] int GetInstallExitCode(
     base::optional_ref<const ObserverCompletionInfo> info);
+
+// Returns the state of an install of `app_id` that completed with `result`
+// before the update service reported a final state. `initial_version` and
+// `installed_version` are the app's versions before and after the install (an
+// invalid version or `kNullVersion` means not installed). For `kSuccess`,
+// returns `kUpdated` if `is_offline_install`, if the app wasn't installed and
+// now is, or if its version increased, else `kUpdateError` with category
+// `kUnknown` and error code 0. For `kUpdateCanceled`, returns `kUpdateError`
+// with category `kService` and code `ServiceError::CANCELLED`. For other
+// results, returns `kUpdateError` with `result` as the error code, and with
+// category `kUpdateCheck` for `kUpdateCheckFailed`, `kInstall` for
+// `kInstallFailed`, or else `kUnknown`.
+[[nodiscard]] UpdateService::UpdateState MakeUpdateStateForResult(
+    const std::string& app_id,
+    UpdateService::Result result,
+    bool is_offline_install,
+    const base::Version& initial_version,
+    const base::Version& installed_version);
 
 }  // namespace updater
 

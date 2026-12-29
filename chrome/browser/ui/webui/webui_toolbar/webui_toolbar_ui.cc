@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "base/check.h"
+#include "base/feature_list.h"
 #include "base/functional/bind.h"
 #include "base/json/json_writer.h"
 #include "base/no_destructor.h"
@@ -266,11 +267,13 @@ WebUIToolbarUI::WebUIToolbarUI(content::WebUI* web_ui)
 
   static constexpr webui::LocalizedString kStrings[] = {
       // go/keep-sorted start
+      {"backButtonAccDescription", IDS_ACCDESCRIPTION_BACK},
       {"backButtonAccName", IDS_ACCNAME_BACK},
       {"backButtonTooltip", IDS_TOOLTIP_BACK},
       {"batterySaverButtonAccName", IDS_BATTERY_SAVER_BUTTON_ACCNAME},
       {"batterySaverButtonTooltip", IDS_BATTERY_SAVER_BUTTON_TOOLTIP},
       {"clearButtonTooltip", IDS_OMNIBOX_CLEAR_ALL},
+      {"forwardButtonAccDescription", IDS_ACCDESCRIPTION_FORWARD},
       {"forwardButtonAccName", IDS_ACCNAME_FORWARD},
       {"forwardButtonTooltip", IDS_TOOLTIP_FORWARD},
       {"glicButtonAccName", IDS_GLIC_BUTTON_ENTRYPOINT_LABEL},
@@ -420,6 +423,10 @@ bool WebUIToolbarConfig::ShouldKeepVisibleUntilFirstVisuallyNonEmptyPaint() {
 
 bool WebUIToolbarConfig::ShouldCrashOnJavascriptErrorInDevelopmentBuild()
     const {
+  return true;
+}
+
+bool WebUIToolbarConfig::IsInitialWebUI() const {
   return true;
 }
 
@@ -700,8 +707,17 @@ void WebUIToolbarUI::WebUIRenderFrameCreated(content::RenderFrameHost* rfh) {
   TopChromeWebUIController::WebUIRenderFrameCreated(rfh);
 
   // Set the custom timeout for WebUI toolbar renderer to restart on
-  // unresponsiveness.
-  if (features::kWebUIReloadButtonRestartUnresponsive.Get()) {
+  // unresponsiveness. Sanitizer builds keep the default delay: they are slow
+  // enough that a shorter one kills a toolbar renderer that is still busy
+  // handling input (e.g. key events sent to the WebUI omnibox).
+#if defined(ADDRESS_SANITIZER) || defined(MEMORY_SANITIZER) || \
+    defined(THREAD_SANITIZER)
+  constexpr bool kUseCustomHangDelay = false;
+#else
+  constexpr bool kUseCustomHangDelay = true;
+#endif
+  if (kUseCustomHangDelay &&
+      features::kWebUIReloadButtonRestartUnresponsive.Get()) {
     rfh->GetRenderWidgetHost()->SetHungRendererDelay(
         features::kWebUIReloadButtonRestartUnresponsiveRenderersTimeout.Get());
   }

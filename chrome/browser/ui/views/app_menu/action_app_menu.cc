@@ -28,6 +28,7 @@
 #include "chrome/browser/ui/views/app_menu/app_menu_action_item.h"
 #include "chrome/browser/ui/views/app_menu/app_menu_block_view.h"
 #include "chrome/browser/ui/views/app_menu/app_menu_chip_view.h"
+#include "chrome/browser/ui/views/app_menu/app_menu_context_menu_delegate.h"
 #include "chrome/browser/ui/views/app_menu/app_menu_focus_controller.h"
 #include "chrome/browser/ui/views/app_menu/app_menu_footer_view.h"
 #include "chrome/browser/ui/views/app_menu/app_menu_item_view.h"
@@ -481,6 +482,9 @@ void ActionAppMenu::ExecuteCommand(int id, int mouse_event_flags) {
       base::UmaHistogramExactLinear("WrenchMenu.Search.SelectedResultPosition",
                                     metadata->position,
                                     kMaxSelectedResultPositionExclusive);
+      base::UmaHistogramEnumeration(
+          "WrenchMenu.Search.SelectedResultMatchSource",
+          metadata->match_source);
       if (search_controller_) {
         search_controller_->OnSearchResultSelected(metadata->category);
       }
@@ -718,6 +722,22 @@ views::View::DropCallback ActionAppMenu::GetDropCallback(
   return base::DoNothing();
 }
 
+bool ActionAppMenu::ShowContextMenu(views::MenuItemView* source,
+                                    int id,
+                                    const gfx::Point& p,
+                                    ui::mojom::MenuSourceType source_type) {
+  auto it = command_to_action_map_.find(id);
+  if (it == command_to_action_map_.end()) {
+    return false;
+  }
+  actions::BaseAction* action = it->second;
+  if (AppMenuContextMenuDelegate* delegate = GetContextMenuDelegate(action)) {
+    return delegate->ShowContextMenu(action, owner_widget_.get(), p,
+                                     source_type);
+  }
+  return false;
+}
+
 bool ActionAppMenu::CanDrag(views::MenuItemView* menu) {
   actions::BaseAction* action = GetActionForMenuItem(menu);
   if (AppMenuDragAndDropDelegate* delegate = GetDragAndDropDelegate(action)) {
@@ -809,6 +829,27 @@ views::MenuItemView* ActionAppMenu::GetMenuItemForAction(
     if (mapped_action == action) {
       return root_->GetMenuItemByID(command_id);
     }
+  }
+  return nullptr;
+}
+
+AppMenuContextMenuDelegate* ActionAppMenu::GetContextMenuDelegate(
+    actions::BaseAction* action) {
+  auto find_delegate =
+      [](actions::BaseAction* start) -> AppMenuContextMenuDelegate* {
+    for (actions::BaseAction* curr = start; curr; curr = curr->GetParent()) {
+      if (AppMenuContextMenuDelegate* delegate =
+              curr->GetProperty(AppMenuActionItem::kContextMenuDelegateKey)) {
+        return delegate;
+      }
+    }
+    return nullptr;
+  };
+  if (AppMenuContextMenuDelegate* delegate = find_delegate(action)) {
+    return delegate;
+  }
+  if (action && action->GetActionItem() != action) {
+    return find_delegate(action->GetActionItem());
   }
   return nullptr;
 }

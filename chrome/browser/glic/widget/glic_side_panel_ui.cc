@@ -13,6 +13,7 @@
 #include "base/strings/string_number_conversions.h"
 #include "chrome/browser/glic/common/panel_focus_dependent_hotkey_manager.h"
 #include "chrome/browser/glic/common/panel_visibility_dependent_hotkey_manager.h"
+#include "chrome/browser/glic/host/host.h"
 #include "chrome/browser/glic/public/features.h"
 #include "chrome/browser/glic/public/glic_instance.h"
 #include "chrome/browser/glic/selection/selection_overlay_controller.h"
@@ -103,10 +104,12 @@ std::unique_ptr<views::View> GlicSidePanelUi::CreateView(Profile* profile) {
   glic_view->ConfigureLoadingPlaceholder(
       GlicLoadingPlaceholderView::Mode::kSidePanel,
       base::BindRepeating(&GlicSidePanelUi::ClosePanel,
-                          weak_ptr_factory_.GetWeakPtr()));
+                          weak_ptr_factory_.GetWeakPtr()),
+      base::BindRepeating(&Host::OnPanelUserInteraction,
+                          delegate_->host().GetWeakPtr()));
   glic_view->SetShowingLoadingPlaceholder(
       delegate_->host().IsShowingNativeLoading());
-  glic_view->SetWebContents(delegate_->host().webui_contents());
+  glic_view->SetWebContents(delegate_->host().active_web_contents());
   glic_view->UpdateBackgroundColor();
   glic_view_ = glic_view->GetWeakPtr();
   return glic_view;
@@ -165,7 +168,7 @@ void GlicSidePanelUi::Focus() {
 }
 
 void GlicSidePanelUi::SetFocusDelayed() {
-  if (auto* web_contents = delegate_->host().webui_contents();
+  if (auto* web_contents = delegate_->host().active_web_contents();
       web_contents && !delegate_->host().IsShowingNativeLoading()) {
     web_contents->Focus();
   } else if (glic_view_) {
@@ -264,7 +267,7 @@ void GlicSidePanelUi::ContentsCreated() {
   if (glic_view_) {
     glic_view_->SetShowingLoadingPlaceholder(
         delegate_->host().IsShowingNativeLoading());
-    glic_view_->SetWebContents(delegate_->host().webui_contents());
+    glic_view_->SetWebContents(delegate_->host().active_web_contents());
   }
   delegate_->host().AttachModalDialogManagerDelegate(
       scoped_modal_dialog_delegate_);

@@ -89,6 +89,7 @@
 #include "chrome/browser/preloading/prerender/prewarm_tab_helper.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/profiles/profile_key.h"
+#include "chrome/browser/reader_mode/reader_mode_eligibility_tab_helper.h"
 #include "chrome/browser/resource_coordinator/tab_helper.h"
 #include "chrome/browser/search_engines/template_url_service_factory.h"
 #include "chrome/browser/sessions/session_tab_helper_factory.h"
@@ -101,6 +102,7 @@
 #include "chrome/browser/storage_access_api/storage_access_api_service_impl.h"
 #include "chrome/browser/storage_access_api/storage_access_api_tab_helper.h"
 #include "chrome/browser/subresource_filter/chrome_content_subresource_filter_web_contents_helper_factory.h"
+#include "chrome/browser/supervised_user/supervised_user_google_search_observer.h"
 #include "chrome/browser/supervised_user/supervised_user_navigation_observer.h"
 #include "chrome/browser/sync/sessions/sync_sessions_router_tab_helper.h"
 #include "chrome/browser/sync/sessions/sync_sessions_web_contents_router_factory.h"
@@ -173,6 +175,7 @@
 #include "components/site_engagement/content/site_engagement_service.h"
 #include "components/tabs/public/tab_interface.h"
 #include "components/ukm/content/source_url_recorder.h"
+#include "components/web_distiller/core/web_distiller_features.h"
 #include "components/webapps/browser/android/app_banner_manager_android.h"
 #include "components/webapps/browser/installable/installable_manager.h"
 #include "components/webapps/browser/installable/ml_installability_promoter.h"
@@ -552,6 +555,16 @@ TabFeatures::TabFeatures(content::WebContents* web_contents, Profile* profile) {
     }
   }
 
+  if (base::FeatureList::IsEnabled(
+          web_distiller::kReaderModeEligibilityDecider)) {
+    reader_mode_eligibility_tab_helper_ =
+        std::make_unique<ReaderModeEligibilityTabHelper>(
+            web_contents,
+            web_distiller::kReaderModeEligibilityUseOptimizationGuide.Get()
+                ? OptimizationGuideKeyedServiceFactory::GetForProfile(profile)
+                : nullptr);
+  }
+
   recently_audible_helper_ =
       GetUserDataFactory().CreateInstance<RecentlyAudibleHelper>(*tab, *tab,
                                                                  web_contents);
@@ -610,6 +623,14 @@ TabFeatures::TabFeatures(content::WebContents* web_contents, Profile* profile) {
     supervised_user_navigation_observer_ =
         GetUserDataFactory().CreateInstance<SupervisedUserNavigationObserver>(
             *tab, *tab, web_contents);
+    // Reloads Google Search results when SafeSearch gets forced by Device
+    // Parental Controls. These controls are only implemented on Android, so
+    // the desktop TabFeatures don't create this observer.
+    supervised_user_google_search_observer_ =
+        GetUserDataFactory()
+            .CreateInstance<
+                supervised_user::SupervisedUserGoogleSearchObserver>(
+                *tab, *tab, web_contents);
   }
 
   sync_sessions_router_ =

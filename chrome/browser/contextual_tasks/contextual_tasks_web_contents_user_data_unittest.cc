@@ -9,6 +9,7 @@
 
 #include "base/functional/callback_helpers.h"
 #include "base/strings/string_number_conversions.h"
+#include "base/strings/string_util.h"
 #include "base/test/bind.h"
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/metrics/user_action_tester.h"
@@ -214,7 +215,24 @@ class FakeUiService : public ContextualTasksUiService {
 
   bool IsSignedInToBrowserWithValidCredentials() override { return true; }
   bool IsUrlForPrimaryAccount(const GURL& url) override { return true; }
+  bool IsAiUrl(const GURL& url) override {
+    return url.GetHost() == "www.google.com" && url.GetPath() == "/search" &&
+           url.GetQuery().find("udm=50") != std::string::npos;
+  }
 };
+
+namespace {
+
+void InstallFakeUiService(Profile* profile) {
+  ContextualTasksUiServiceFactory::GetInstance()->SetTestingFactory(
+      profile, base::BindRepeating([](content::BrowserContext* context)
+                                       -> std::unique_ptr<KeyedService> {
+        return std::make_unique<FakeUiService>(
+            Profile::FromBrowserContext(context));
+      }));
+}
+
+}  // namespace
 
 TEST_F(ContextualTasksWebContentsUserDataTest,
        GetOrCreateInputStateModel_UiServicePath) {
@@ -1260,39 +1278,47 @@ TEST_F(ContextualTasksWebContentsUserDataTest,
   dispatched_messages.clear();
 
   // Adding tab context directly to the session handle should notify user_data
-  // and dispatch InjectChromeInput(CONTEXT_LIBRARY, true).
+  // and dispatch InjectChromeInput(CONTEXT_LIBRARY, true) followed by
+  // OnContextLibraryStateChanged(1) and OnContextStateChanged(READY).
   base::UnguessableToken token = base::UnguessableToken::Create();
   session_handle->GetUploadedContextTokensForTesting().push_back(token);
   session_handle->AttachTabPendingUpload(
       token, /*tab_id=*/1, GURL("https://example.com"), "Example");
 
-  ASSERT_EQ(dispatched_messages.size(), 2u);
+  ASSERT_EQ(dispatched_messages.size(), 3u);
   ASSERT_TRUE(dispatched_messages[0].has_inject_chrome_input());
   EXPECT_EQ(dispatched_messages[0].inject_chrome_input().input_type(),
             lens::ClientToSearchMessage::InjectChromeInput::CONTEXT_LIBRARY);
   EXPECT_TRUE(dispatched_messages[0].inject_chrome_input().is_active());
-  ASSERT_TRUE(dispatched_messages[1].has_on_context_state_changed());
+  ASSERT_TRUE(dispatched_messages[1].has_on_context_library_state_changed());
   EXPECT_EQ(
-      dispatched_messages[1].on_context_state_changed().context_state(),
+      dispatched_messages[1].on_context_library_state_changed().tab_count(), 1);
+  ASSERT_TRUE(dispatched_messages[2].has_on_context_state_changed());
+  EXPECT_EQ(
+      dispatched_messages[2].on_context_state_changed().context_state(),
       lens::ClientToSearchMessage::OnContextStateChanged::CONTEXT_STATE_READY);
-  EXPECT_THAT(dispatched_messages[1].on_context_state_changed().input_types(),
+  EXPECT_THAT(dispatched_messages[2].on_context_state_changed().input_types(),
               testing::ElementsAre(omnibox::INPUT_TYPE_BROWSER_TAB));
 
   // Removing tab context from the session handle should dispatch
-  // InjectChromeInput(CONTEXT_LIBRARY, false).
+  // InjectChromeInput(CONTEXT_LIBRARY, false) followed by
+  // OnContextLibraryStateChanged(0).
   dispatched_messages.clear();
   session_handle->RemoveUploadedContextToken(token);
 
-  ASSERT_EQ(dispatched_messages.size(), 2u);
+  ASSERT_EQ(dispatched_messages.size(), 3u);
   ASSERT_TRUE(dispatched_messages[0].has_inject_chrome_input());
   EXPECT_EQ(dispatched_messages[0].inject_chrome_input().input_type(),
             lens::ClientToSearchMessage::InjectChromeInput::CONTEXT_LIBRARY);
   EXPECT_FALSE(dispatched_messages[0].inject_chrome_input().is_active());
-  ASSERT_TRUE(dispatched_messages[1].has_on_context_state_changed());
+  ASSERT_TRUE(dispatched_messages[1].has_on_context_library_state_changed());
   EXPECT_EQ(
-      dispatched_messages[1].on_context_state_changed().context_state(),
+      dispatched_messages[1].on_context_library_state_changed().tab_count(), 0);
+  ASSERT_TRUE(dispatched_messages[2].has_on_context_state_changed());
+  EXPECT_EQ(
+      dispatched_messages[2].on_context_state_changed().context_state(),
       lens::ClientToSearchMessage::OnContextStateChanged::CONTEXT_STATE_NONE);
-  EXPECT_THAT(dispatched_messages[1].on_context_state_changed().input_types(),
+  EXPECT_THAT(dispatched_messages[2].on_context_state_changed().input_types(),
               testing::IsEmpty());
 
   // Replacing the session with a new session that already has attached tab
@@ -1308,16 +1334,19 @@ TEST_F(ContextualTasksWebContentsUserDataTest,
   helper->SetTaskSession(std::nullopt, std::move(mock_handle2),
                          /*input_state_model=*/nullptr);
 
-  ASSERT_EQ(dispatched_messages.size(), 2u);
+  ASSERT_EQ(dispatched_messages.size(), 3u);
   ASSERT_TRUE(dispatched_messages[0].has_inject_chrome_input());
   EXPECT_EQ(dispatched_messages[0].inject_chrome_input().input_type(),
             lens::ClientToSearchMessage::InjectChromeInput::CONTEXT_LIBRARY);
   EXPECT_TRUE(dispatched_messages[0].inject_chrome_input().is_active());
-  ASSERT_TRUE(dispatched_messages[1].has_on_context_state_changed());
+  ASSERT_TRUE(dispatched_messages[1].has_on_context_library_state_changed());
   EXPECT_EQ(
-      dispatched_messages[1].on_context_state_changed().context_state(),
+      dispatched_messages[1].on_context_library_state_changed().tab_count(), 1);
+  ASSERT_TRUE(dispatched_messages[2].has_on_context_state_changed());
+  EXPECT_EQ(
+      dispatched_messages[2].on_context_state_changed().context_state(),
       lens::ClientToSearchMessage::OnContextStateChanged::CONTEXT_STATE_READY);
-  EXPECT_THAT(dispatched_messages[1].on_context_state_changed().input_types(),
+  EXPECT_THAT(dispatched_messages[2].on_context_state_changed().input_types(),
               testing::ElementsAre(omnibox::INPUT_TYPE_BROWSER_TAB));
 
   // Taking the session handle should notify OnSessionChanged(nullptr) and
@@ -1326,16 +1355,19 @@ TEST_F(ContextualTasksWebContentsUserDataTest,
   auto taken_handle = helper->TakeSessionHandle();
   ASSERT_TRUE(taken_handle);
 
-  ASSERT_EQ(dispatched_messages.size(), 2u);
+  ASSERT_EQ(dispatched_messages.size(), 3u);
   ASSERT_TRUE(dispatched_messages[0].has_inject_chrome_input());
   EXPECT_EQ(dispatched_messages[0].inject_chrome_input().input_type(),
             lens::ClientToSearchMessage::InjectChromeInput::CONTEXT_LIBRARY);
   EXPECT_FALSE(dispatched_messages[0].inject_chrome_input().is_active());
-  ASSERT_TRUE(dispatched_messages[1].has_on_context_state_changed());
+  ASSERT_TRUE(dispatched_messages[1].has_on_context_library_state_changed());
   EXPECT_EQ(
-      dispatched_messages[1].on_context_state_changed().context_state(),
+      dispatched_messages[1].on_context_library_state_changed().tab_count(), 0);
+  ASSERT_TRUE(dispatched_messages[2].has_on_context_state_changed());
+  EXPECT_EQ(
+      dispatched_messages[2].on_context_state_changed().context_state(),
       lens::ClientToSearchMessage::OnContextStateChanged::CONTEXT_STATE_NONE);
-  EXPECT_THAT(dispatched_messages[1].on_context_state_changed().input_types(),
+  EXPECT_THAT(dispatched_messages[2].on_context_state_changed().input_types(),
               testing::IsEmpty());
 }
 
@@ -5035,7 +5067,427 @@ TEST_F(
 
   webui::SetBrowserWindowInterface(web_contents_, nullptr);
 }
+
+TEST_F(
+    ContextualTasksWebContentsUserDataTest,
+    OnContextLibraryStateChanged_RestoredThreadsDeduplicateAndSkipClosedOrDeselected) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {kContextualTasksRearchitecture, kContextualTasksContextLibrary}, {});
+
+  ui::UnownedUserDataHost unowned_user_data_host;
+  testing::NiceMock<MockBrowserWindowInterface> mock_browser_window;
+  ON_CALL(mock_browser_window, GetUnownedUserDataHost())
+      .WillByDefault(testing::ReturnRef(unowned_user_data_host));
+  testing::NiceMock<MockTabListInterface> mock_tab_list;
+  ui::ScopedUnownedUserData<TabListInterface> tab_list_registration(
+      unowned_user_data_host, mock_tab_list);
+
+  auto make_open_tab = [&](const GURL& url, const std::u16string& title,
+                           tabs::MockTabInterface& mock_tab) -> SessionID {
+    content::WebContents* contents =
+        web_contents_factory_->CreateWebContents(profile_.get());
+    sessions::SessionTabHelper::CreateForWebContents(contents,
+                                                     base::NullCallback());
+    content::WebContentsTester::For(contents)->NavigateAndCommit(url);
+    content::WebContentsTester::For(contents)->SetTitle(title);
+    ON_CALL(mock_tab, GetContents()).WillByDefault(testing::Return(contents));
+    ON_CALL(mock_tab, GetURL()).WillByDefault(testing::Return(url));
+    ON_CALL(mock_tab, GetTitle()).WillByDefault(testing::Return(title));
+    ON_CALL(mock_tab, GetBrowserWindowInterface())
+        .WillByDefault(testing::Return(&mock_browser_window));
+    return sessions::SessionTabHelper::IdForTab(contents);
+  };
+
+  const GURL url_a("https://example.com/tab-a");
+  const GURL url_b("https://example.com/tab-b");
+  const GURL url_c("https://example.com/tab-c-deselected");
+  const GURL url_closed("https://example.com/closed-tab");
+
+  tabs::MockTabInterface mock_tab_a;
+  tabs::MockTabInterface mock_tab_b;
+  tabs::MockTabInterface mock_tab_c;
+  const SessionID session_a = make_open_tab(url_a, u"Tab A", mock_tab_a);
+  make_open_tab(url_b, u"Tab B", mock_tab_b);
+  const SessionID session_c = make_open_tab(url_c, u"Tab C", mock_tab_c);
+
+  std::vector<tabs::TabInterface*> all_tabs = {&mock_tab_a, &mock_tab_b,
+                                               &mock_tab_c};
+  ON_CALL(mock_tab_list, GetAllTabs())
+      .WillByDefault(testing::ReturnPointee(&all_tabs));
+  webui::SetBrowserWindowInterface(web_contents_, &mock_browser_window);
+
+  auto session_handle = std::make_unique<testing::NiceMock<
+      contextual_search::MockContextualSearchSessionHandle>>();
+  auto* mock_handle = session_handle.get();
+  mock_handle->AddDeselectedTab(session_c, url_c, "Tab C");
+  ContextualSearchWebContentsHelper::GetOrCreateForWebContents(web_contents_)
+      ->SetTaskSession(std::nullopt, std::move(session_handle), nullptr);
+
+  auto* user_data =
+      ContextualTasksWebContentsUserData::GetOrCreateForWebContents(
+          web_contents_);
+  ASSERT_NE(user_data, nullptr);
+  user_data->OnHandshakeComplete();
+
+  std::vector<int32_t> reported_tab_counts;
+  user_data->SetSearchMessageDispatcherForTesting(base::BindLambdaForTesting(
+      [&](const lens::ClientToSearchMessage& message) {
+        if (message.has_on_context_library_state_changed()) {
+          reported_tab_counts.push_back(
+              message.on_context_library_state_changed().tab_count());
+        }
+      }));
+
+  // Restoring a thread with 2 open non-deselected tabs, a duplicate of Tab B's
+  // URL, a closed tab, and a deselected tab reports `tab_count = 2`.
+  lens::SearchToClientMessage::UpdateThreadContextLibrary update;
+  auto add_webpage = [&](int64_t context_id, const GURL& url,
+                         const std::string& title) {
+    auto* ctx = update.add_contexts();
+    ctx->set_context_id(context_id);
+    ctx->set_has_chrome_tab_data(true);
+    ctx->mutable_webpage()->set_url(url.spec());
+    ctx->mutable_webpage()->set_title(title);
+  };
+  add_webpage(101, url_a, "Tab A");
+  add_webpage(102, url_b, "Tab B");
+  add_webpage(103, url_b, "Tab B Duplicate");
+  add_webpage(104, url_closed, "Closed Tab");
+  add_webpage(105, url_c, "Tab C");
+
+  user_data->HandleThreadContextLibraryUpdateFromAim(update);
+  EXPECT_THAT(reported_tab_counts, testing::ElementsAre(2));
+  EXPECT_EQ(user_data->GetContextLibraryTabCount(), 2);
+
+  // Also attaching `session_a` in the same session deduplicates against the
+  // restored entry for `session_a`, keeping `tab_count = 2`.
+  reported_tab_counts.clear();
+  mock_handle->AddPendingDelayedTab(session_a.id(), url_a, "Tab A");
+  EXPECT_TRUE(reported_tab_counts.empty());
+  EXPECT_EQ(user_data->GetContextLibraryTabCount(), 2);
+
+  // Deselecting Tab B reduces the displayed count from 2 to 1.
+  user_data->DeleteTabContext(mock_tab_b.GetHandle().raw_value());
+  EXPECT_THAT(reported_tab_counts, testing::ElementsAre(1));
+  EXPECT_EQ(user_data->GetContextLibraryTabCount(), 1);
+
+  // Verify `GetContextLibraryTabs()` skips missing `tab_id` and deselected
+  // restored entries even when present in `TabContextState`.
+  contextual_search::TabContextState synthetic_state;
+  contextual_search::TabInfo missing_id_tab;
+  missing_id_tab.url = GURL("https://example.com/missing-id");
+  synthetic_state.restored.push_back(std::move(missing_id_tab));
+  contextual_search::TabInfo deselected_restored_tab;
+  deselected_restored_tab.tab_id = session_c.id();
+  deselected_restored_tab.url = url_c;
+  deselected_restored_tab.title = "Tab C";
+  synthetic_state.restored.push_back(std::move(deselected_restored_tab));
+  synthetic_state.deselected[session_c] = {url_c, "Tab C"};
+  EXPECT_TRUE(
+      user_data->GetContextLibraryTabs(synthetic_state, /*uploaded_tokens=*/{})
+          .empty());
+
+  user_data->SetSearchMessageDispatcherForTesting(base::NullCallback());
+  webui::SetBrowserWindowInterface(web_contents_, nullptr);
+}
 #endif
+
+TEST_F(ContextualTasksWebContentsUserDataTest,
+       OnContextLibraryStateChanged_SelectionAndDeselectionTransitions) {
+  base::test::ScopedFeatureList feature_list{kContextualTasksRearchitecture};
+
+  auto mock_handle = std::make_unique<testing::NiceMock<
+      contextual_search::MockContextualSearchSessionHandle>>();
+  auto* session_handle = mock_handle.get();
+  ContextualSearchWebContentsHelper::GetOrCreateForWebContents(web_contents_)
+      ->SetTaskSession(std::nullopt, std::move(mock_handle), nullptr);
+
+  auto* user_data =
+      ContextualTasksWebContentsUserData::GetOrCreateForWebContents(
+          web_contents_);
+  ASSERT_NE(user_data, nullptr);
+  user_data->OnHandshakeComplete();
+
+  std::vector<int32_t> reported_tab_counts;
+  user_data->SetSearchMessageDispatcherForTesting(base::BindLambdaForTesting(
+      [&](const lens::ClientToSearchMessage& message) {
+        if (message.has_on_context_library_state_changed()) {
+          reported_tab_counts.push_back(
+              message.on_context_library_state_changed().tab_count());
+        }
+      }));
+
+  // 0 -> 1 -> 2.
+  const base::UnguessableToken token1 = base::UnguessableToken::Create();
+  session_handle->GetUploadedContextTokensForTesting().push_back(token1);
+  session_handle->AttachTabPendingUpload(
+      token1, /*tab_id=*/1, GURL("https://example.com/1"), "Tab 1");
+  user_data->RecordTabIdMapping(/*tab_handle_id=*/101, /*session_tab_id=*/1);
+
+  const base::UnguessableToken token2 = base::UnguessableToken::Create();
+  session_handle->GetUploadedContextTokensForTesting().push_back(token2);
+  session_handle->AttachTabPendingUpload(
+      token2, /*tab_id=*/2, GURL("https://example.com/2"), "Tab 2");
+  user_data->RecordTabIdMapping(/*tab_handle_id=*/102, /*session_tab_id=*/2);
+
+  // Repeating identical tab updates should not emit duplicate events.
+  session_handle->AttachTabPendingUpload(
+      token2, /*tab_id=*/2, GURL("https://example.com/2"), "Tab 2");
+
+  // 2 -> 1 -> 0 via deselection/removal.
+  user_data->DeleteTabContext(/*tab_id=*/102);
+  session_handle->RemoveUploadedContextToken(token1);
+
+  EXPECT_THAT(reported_tab_counts, testing::ElementsAre(1, 2, 1, 0));
+  EXPECT_EQ(user_data->GetContextLibraryTabCount(), 0);
+}
+
+TEST_F(ContextualTasksWebContentsUserDataTest,
+       OnContextLibraryStateChanged_PersistsAfterQuerySubmission) {
+  base::test::ScopedFeatureList feature_list{kContextualTasksRearchitecture};
+
+  std::vector<contextual_search::FileInfo> uploaded_files;
+  auto mock_handle = std::make_unique<testing::NiceMock<
+      contextual_search::MockContextualSearchSessionHandle>>();
+  auto* session_handle = mock_handle.get();
+  ON_CALL(*session_handle, search_session_id())
+      .WillByDefault(testing::Return("submit_persist_session"));
+  ON_CALL(*session_handle, GetUploadedContextFileInfos())
+      .WillByDefault(testing::ReturnPointee(&uploaded_files));
+
+  ContextualSearchWebContentsHelper::GetOrCreateForWebContents(web_contents_)
+      ->SetTaskSession(std::nullopt, std::move(mock_handle), nullptr);
+
+  auto* user_data =
+      ContextualTasksWebContentsUserData::GetOrCreateForWebContents(
+          web_contents_);
+  ASSERT_NE(user_data, nullptr);
+  user_data->OnHandshakeComplete();
+
+  std::vector<int32_t> reported_tab_counts;
+  bool saw_context_state_none = false;
+  user_data->SetSearchMessageDispatcherForTesting(base::BindLambdaForTesting(
+      [&](const lens::ClientToSearchMessage& message) {
+        if (message.has_on_context_library_state_changed()) {
+          reported_tab_counts.push_back(
+              message.on_context_library_state_changed().tab_count());
+        }
+        if (message.has_on_context_state_changed() &&
+            message.on_context_state_changed().context_state() ==
+                lens::ClientToSearchMessage::OnContextStateChanged::
+                    CONTEXT_STATE_NONE) {
+          saw_context_state_none = true;
+        }
+      }));
+
+  // Attach Tab 1 -> count is 1.
+  const base::UnguessableToken token1 = base::UnguessableToken::Create();
+  session_handle->GetUploadedContextTokensForTesting().push_back(token1);
+  session_handle->AttachTabPendingUpload(
+      token1, /*tab_id=*/1, GURL("https://example.com/1"), "Tab 1");
+  user_data->RecordTabIdMapping(/*tab_handle_id=*/101, /*session_tab_id=*/1);
+
+  contextual_search::FileInfo file1;
+  file1.file_token = token1;
+  lens::LensOverlayRequestId req1;
+  req1.set_context_id(101);
+  file1.request_id = req1;
+  file1.upload_status =
+      contextual_search::ContextUploadStatus::kUploadSuccessful;
+  uploaded_files.push_back(file1);
+
+  ASSERT_THAT(reported_tab_counts, testing::ElementsAre(1));
+  reported_tab_counts.clear();
+
+  // Submitting resets `OnContextStateChanged` to NONE, while keeping Tab 1
+  // persisted in the context library so count remains 1 (no `0` emitted).
+  content::WebContentsTester::For(web_contents_)
+      ->TestDidReceiveMouseDownEvent();
+  user_data->HandleOnSubmitQueryRequest("first query");
+  EXPECT_TRUE(saw_context_state_none);
+  EXPECT_TRUE(reported_tab_counts.empty());
+  EXPECT_EQ(user_data->GetContextLibraryTabCount(), 1);
+
+  // Attaching Tab 2 while Tab 1 is persisted increases count to 2.
+  const base::UnguessableToken token2 = base::UnguessableToken::Create();
+  session_handle->GetUploadedContextTokensForTesting().push_back(token2);
+  session_handle->AttachTabPendingUpload(
+      token2, /*tab_id=*/2, GURL("https://example.com/2"), "Tab 2");
+  EXPECT_THAT(reported_tab_counts, testing::ElementsAre(2));
+
+  // Deselecting persisted Tab 1 decreases count from 2 to 1.
+  user_data->DeleteTabContext(/*tab_id=*/101);
+  EXPECT_THAT(reported_tab_counts, testing::ElementsAre(2, 1));
+  EXPECT_EQ(user_data->GetContextLibraryTabCount(), 1);
+}
+
+TEST_F(
+    ContextualTasksWebContentsUserDataTest,
+    OnContextLibraryStateChanged_ResetsOnClearPageChangeTabCloseAndSmartTabSharing) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeaturesAndParameters(
+      {{kContextualTasksForceEntryPointEligibility, {}},
+       {kContextualTasksRearchitecture, {}},
+       {kContextualTasksContextLibrary, {}},
+       {kContextualTasksContext,
+        {{kContextualTasksContextSmartTabSharing.name, "true"},
+         {kContextualTasksContextSmartTabSharingRearchitecture.name, "true"}}}},
+      {});
+
+  auto mock_handle = std::make_unique<testing::NiceMock<
+      contextual_search::MockContextualSearchSessionHandle>>();
+  auto* session_handle = mock_handle.get();
+  ContextualSearchWebContentsHelper::GetOrCreateForWebContents(web_contents_)
+      ->SetTaskSession(std::nullopt, std::move(mock_handle), nullptr);
+
+  auto* user_data =
+      ContextualTasksWebContentsUserData::GetOrCreateForWebContents(
+          web_contents_);
+  ASSERT_NE(user_data, nullptr);
+  user_data->OnHandshakeComplete();
+
+  std::vector<int32_t> reported_tab_counts;
+  bool saw_context_library_unmount = false;
+  user_data->SetSearchMessageDispatcherForTesting(base::BindLambdaForTesting(
+      [&](const lens::ClientToSearchMessage& message) {
+        if (message.has_on_context_library_state_changed()) {
+          reported_tab_counts.push_back(
+              message.on_context_library_state_changed().tab_count());
+        }
+        if (message.has_inject_chrome_input() &&
+            message.inject_chrome_input().input_type() ==
+                lens::ClientToSearchMessage::InjectChromeInput::
+                    CONTEXT_LIBRARY &&
+            !message.inject_chrome_input().is_active()) {
+          saw_context_library_unmount = true;
+        }
+      }));
+
+  // 1. Attach 2 tabs and add 1 restored tab (`tab_count = 3`), then call
+  // `ClearInputPlateState()` -> emits a single `0` without intermediate steps.
+  session_handle->AddPendingDelayedTab(1, GURL("https://example.com/1"),
+                                       "Tab 1");
+  session_handle->AddPendingDelayedTab(2, GURL("https://example.com/2"),
+                                       "Tab 2");
+  contextual_search::TabInfo restored_tab;
+  restored_tab.tab_id = 3;
+  restored_tab.url = GURL("https://example.com/3");
+  restored_tab.title = "Tab 3";
+  session_handle->SetRestoredTabs({restored_tab});
+  ASSERT_THAT(reported_tab_counts, testing::ElementsAre(1, 2, 3));
+
+  reported_tab_counts.clear();
+  user_data->ClearInputPlateState();
+  EXPECT_THAT(reported_tab_counts, testing::ElementsAre(0));
+
+  // 2. Receiving `OnPageChanged(true)` clears input plate state and resets
+  // `tab_count` to `0`.
+  reported_tab_counts.clear();
+  session_handle->AddPendingDelayedTab(1, GURL("https://example.com/1"),
+                                       "Tab 1");
+  ASSERT_THAT(reported_tab_counts, testing::ElementsAre(1));
+
+  reported_tab_counts.clear();
+  lens::SearchToClientMessage page_changed_msg;
+  page_changed_msg.mutable_on_page_changed()->set_is_zero_state(true);
+  std::vector<uint8_t> serialized_page_changed(page_changed_msg.ByteSizeLong());
+  page_changed_msg.SerializeToArray(serialized_page_changed.data(),
+                                    serialized_page_changed.size());
+  EXPECT_TRUE(user_data->OnSearchMessageReceived(serialized_page_changed));
+  EXPECT_THAT(reported_tab_counts, testing::ElementsAre(0));
+
+  // 3. When `PreservePreStagedContext()` is set before `OnPageChanged(true)`,
+  // the pre-staged tab is retained and its count is re-emitted.
+  reported_tab_counts.clear();
+  session_handle->AddPendingDelayedTab(1, GURL("https://example.com/1"),
+                                       "Tab 1");
+  ASSERT_THAT(reported_tab_counts, testing::ElementsAre(1));
+
+  reported_tab_counts.clear();
+  user_data->PreservePreStagedContext();
+  EXPECT_TRUE(user_data->OnSearchMessageReceived(serialized_page_changed));
+  EXPECT_THAT(reported_tab_counts, testing::ElementsAre(1));
+
+  // 4. Closing the tab resets `tab_count` to `0`.
+  reported_tab_counts.clear();
+  EXPECT_TRUE(user_data->OnBrowserTabClosedOrNavigated(
+      SessionID::FromSerializedValue(1), std::nullopt, std::nullopt));
+  EXPECT_THAT(reported_tab_counts, testing::ElementsAre(0));
+
+  // 5. Activating Smart Tab Sharing with 2 manual tabs emits a single `0`
+  // while keeping `CONTEXT_LIBRARY` mounted.
+  session_handle->AddPendingDelayedTab(10, GURL("https://example.com/10"),
+                                       "Tab 10");
+  session_handle->AddPendingDelayedTab(20, GURL("https://example.com/20"),
+                                       "Tab 20");
+  reported_tab_counts.clear();
+  saw_context_library_unmount = false;
+  user_data->SetSmartTabSharingActive(true);
+  EXPECT_TRUE(user_data->IsSmartTabSharingActive());
+  EXPECT_FALSE(saw_context_library_unmount);
+  EXPECT_THAT(reported_tab_counts, testing::ElementsAre(0));
+  EXPECT_EQ(user_data->GetContextLibraryTabCount(), 0);
+
+  user_data->SetSmartTabSharingActive(false);
+
+  // 6. Disabling tab content sharing reports `0` and emits no count updates.
+  profile_->GetPrefs()->SetInteger(
+      contextual_search::kSearchContentSharingSettings,
+      static_cast<int>(
+          contextual_search::SearchContentSharingSettingsValue::kDisabled));
+  reported_tab_counts.clear();
+  session_handle->AddPendingDelayedTab(30, GURL("https://example.com/30"),
+                                       "Tab 30");
+  EXPECT_EQ(user_data->GetContextLibraryTabCount(), 0);
+  EXPECT_TRUE(reported_tab_counts.empty());
+}
+
+TEST_F(ContextualTasksWebContentsUserDataTest,
+       OnContextLibraryStateChanged_ReplaysOnHandshakeCompleteWhenTabsPresent) {
+  auto mock_handle = std::make_unique<testing::NiceMock<
+      contextual_search::MockContextualSearchSessionHandle>>();
+  auto* session_handle = mock_handle.get();
+  ContextualSearchWebContentsHelper::GetOrCreateForWebContents(web_contents_)
+      ->SetTaskSession(std::nullopt, std::move(mock_handle), nullptr);
+
+  auto* user_data =
+      ContextualTasksWebContentsUserData::GetOrCreateForWebContents(
+          web_contents_);
+  ASSERT_NE(user_data, nullptr);
+
+  std::vector<lens::ClientToSearchMessage> dispatched_messages;
+  user_data->SetSearchMessageDispatcherForTesting(base::BindLambdaForTesting(
+      [&](const lens::ClientToSearchMessage& message) {
+        dispatched_messages.push_back(message);
+      }));
+
+  // Completing handshake with 0 tabs does not emit
+  // `OnContextLibraryStateChanged`.
+  user_data->OnDocumentConnected(web_contents_->GetPrimaryMainFrame());
+  user_data->OnHandshakeComplete();
+  for (const auto& msg : dispatched_messages) {
+    EXPECT_FALSE(msg.has_on_context_library_state_changed());
+  }
+
+  // Attach a tab, then reconnect and complete handshake -> emits both
+  // `InjectChromeInput(CONTEXT_LIBRARY, true)` and
+  // `OnContextLibraryStateChanged(1)`.
+  session_handle->AddPendingDelayedTab(1, GURL("https://example.com/1"),
+                                       "Tab 1");
+  dispatched_messages.clear();
+  user_data->OnDocumentConnected(web_contents_->GetPrimaryMainFrame());
+  user_data->OnHandshakeComplete();
+
+  ASSERT_GE(dispatched_messages.size(), 2u);
+  ASSERT_TRUE(dispatched_messages[0].has_inject_chrome_input());
+  EXPECT_EQ(dispatched_messages[0].inject_chrome_input().input_type(),
+            lens::ClientToSearchMessage::InjectChromeInput::CONTEXT_LIBRARY);
+  EXPECT_TRUE(dispatched_messages[0].inject_chrome_input().is_active());
+  ASSERT_TRUE(dispatched_messages[1].has_on_context_library_state_changed());
+  EXPECT_EQ(
+      dispatched_messages[1].on_context_library_state_changed().tab_count(), 1);
+}
 
 class ContextualTasksWebContentsUserDataMockTimeTest
     : public ContextualTasksWebContentsUserDataTest {
@@ -5421,6 +5873,7 @@ TEST_F(
 
 TEST_F(ContextualTasksWebContentsUserDataTest,
        UpdateThreadTitle_ActiveAndBackgroundFiltering) {
+  InstallFakeUiService(profile_.get());
   const GURL active_url(
       "https://www.google.com/search?udm=50&q=initial&mtid=active-thread");
   content::NavigationSimulator::NavigateAndCommitFromBrowser(web_contents_,
@@ -5476,6 +5929,7 @@ TEST_F(ContextualTasksWebContentsUserDataTest,
 
 TEST_F(ContextualTasksWebContentsUserDataTest,
        UpdateThreadTitle_EmptyThreadIdAndPreMtidRaceAndOnPageChanged) {
+  InstallFakeUiService(profile_.get());
   const GURL zero_state_url("https://www.google.com/search?udm=50");
   content::NavigationSimulator::NavigateAndCommitFromBrowser(web_contents_,
                                                              zero_state_url);
@@ -5558,6 +6012,484 @@ TEST_F(ContextualTasksWebContentsUserDataTest,
   EXPECT_EQ(user_data->GetPageState(),
             ContextualTasksWebContentsUserData::PageState::kThread);
   EXPECT_EQ(user_data->GetSyncedThreadTitle(), std::nullopt);
+}
+
+#if !BUILDFLAG(IS_ANDROID)
+TEST_F(ContextualTasksWebContentsUserDataMockTimeTest,
+       CaptureAndUploadTabContext_CaptureTimeoutCancelsAndUnblocksSubmit) {
+  ui::UnownedUserDataHost unowned_user_data_host;
+  testing::NiceMock<MockBrowserWindowInterface> mock_browser_window;
+  ON_CALL(mock_browser_window, GetUnownedUserDataHost())
+      .WillByDefault(testing::ReturnRef(unowned_user_data_host));
+  testing::NiceMock<MockTabListInterface> mock_tab_list;
+  ui::ScopedUnownedUserData<TabListInterface> tab_list_registration(
+      unowned_user_data_host, mock_tab_list);
+  webui::SetBrowserWindowInterface(web_contents_, &mock_browser_window);
+
+  content::WebContents* tab_contents =
+      web_contents_factory_->CreateWebContents(profile_.get());
+  sessions::SessionTabHelper::CreateForWebContents(tab_contents,
+                                                   base::NullCallback());
+  const GURL tab_url("https://example.com/hung-context");
+  content::WebContentsTester::For(tab_contents)->NavigateAndCommit(tab_url);
+  const SessionID session_id =
+      sessions::SessionTabHelper::IdForTab(tab_contents);
+
+  tabs::MockTabInterface mock_tab;
+  ON_CALL(mock_tab, GetContents()).WillByDefault(testing::Return(tab_contents));
+  ON_CALL(mock_tab, GetBrowserWindowInterface())
+      .WillByDefault(testing::Return(&mock_browser_window));
+  std::vector<tabs::TabInterface*> all_tabs = {&mock_tab};
+  ON_CALL(mock_tab_list, GetAllTabs())
+      .WillByDefault(testing::ReturnPointee(&all_tabs));
+
+  lens::TabContextualizationController::GetPageContextCallback held_callback;
+  StubTabContextualizationController tab_controller(
+      &mock_tab,
+      base::BindLambdaForTesting(
+          [&](lens::TabContextualizationController::GetPageContextCallback
+                  callback) { held_callback = std::move(callback); }));
+
+  auto session_handle = std::make_unique<testing::NiceMock<
+      contextual_search::MockContextualSearchSessionHandle>>();
+  auto* mock_handle = session_handle.get();
+  ON_CALL(*mock_handle, CreateContextToken()).WillByDefault([mock_handle]() {
+    auto token = base::UnguessableToken::Create();
+    mock_handle->GetUploadedContextTokensForTesting().push_back(token);
+    return token;
+  });
+
+  ContextualSearchWebContentsHelper::GetOrCreateForWebContents(web_contents_)
+      ->SetTaskSession(std::nullopt, std::move(session_handle),
+                       /*input_state_model=*/nullptr);
+
+  auto* user_data =
+      ContextualTasksWebContentsUserData::GetOrCreateForWebContents(
+          web_contents_);
+  ASSERT_NE(user_data, nullptr);
+  user_data->OnHandshakeComplete();
+
+  // Attach one already-ready tab alongside the hung tab so `ContextState`
+  // transitions from `kUploading` -> `kReady` when the hung capture times out.
+  const base::UnguessableToken ready_token = mock_handle->CreateContextToken();
+  mock_handle->AttachTabPendingUpload(
+      ready_token, 777, GURL("https://example.com/ready"), "Ready Tab");
+
+  std::vector<lens::ClientToSearchMessage> submit_responses;
+  user_data->SetSearchMessageDispatcherForTesting(base::BindLambdaForTesting(
+      [&](const lens::ClientToSearchMessage& message) {
+        if (message.has_on_submit_query_response()) {
+          submit_responses.push_back(message);
+        }
+      }));
+
+  // 1. A hung capture removes the timed-out tab from the session after 10s,
+  // transitions `ContextState` from `kUploading` -> `kReady`, and does not
+  // re-queue the hung tab into `QueryContextualizer` on a subsequent submit.
+  auto hung_result = CaptureAndUploadTabContext(
+      mock_tab.GetHandle().raw_value(), mock_handle, base::DoNothing(),
+      &mock_browser_window, user_data);
+  ASSERT_TRUE(hung_result.has_value());
+  ASSERT_TRUE(held_callback);
+  user_data->RecordTabIdMapping(mock_tab.GetHandle().raw_value(),
+                                session_id.id());
+  mock_handle->AttachTabPendingUpload(*hung_result, session_id.id(), tab_url,
+                                      "Hung Tab");
+  EXPECT_EQ(user_data->GetPageSearchDebugState().last_sent_context_state,
+            ContextualTasksWebContentsUserData::ContextState::kUploading);
+  EXPECT_EQ(tab_controller.get_page_context_calls(), 1);
+
+  task_environment_.FastForwardBy(base::Seconds(10));
+  EXPECT_EQ(user_data->GetPageSearchDebugState().last_sent_context_state,
+            ContextualTasksWebContentsUserData::ContextState::kReady);
+  EXPECT_FALSE(user_data->pending_context_uploads().contains(*hung_result));
+  EXPECT_FALSE(user_data->failed_context_uploads().contains(*hung_result));
+  EXPECT_FALSE(mock_handle->GetTabContextState().ContainsTab(session_id));
+
+  content::WebContentsTester::For(web_contents_)
+      ->TestDidReceiveMouseDownEvent();
+  user_data->HandleOnSubmitQueryRequest("post-timeout query");
+  ASSERT_EQ(submit_responses.size(), 1u);
+  EXPECT_FALSE(user_data->submit_pending());
+  EXPECT_EQ(tab_controller.get_page_context_calls(), 1);
+
+  // 2. Submitting while a hung capture is in flight also unblocks once the 10s
+  // capture timeout fires.
+  submit_responses.clear();
+  held_callback.Reset();
+  const base::UnguessableToken ready_token_2 =
+      mock_handle->CreateContextToken();
+  mock_handle->AttachTabPendingUpload(
+      ready_token_2, 778, GURL("https://example.com/ready2"), "Ready Tab 2");
+
+  auto hung_submit_result = CaptureAndUploadTabContext(
+      mock_tab.GetHandle().raw_value(), mock_handle, base::DoNothing(),
+      &mock_browser_window, user_data);
+  ASSERT_TRUE(hung_submit_result.has_value());
+  ASSERT_TRUE(held_callback);
+  mock_handle->AttachTabPendingUpload(*hung_submit_result, session_id.id(),
+                                      tab_url, "Hung Tab 2");
+
+  task_environment_.FastForwardBy(base::Milliseconds(1));
+  content::WebContentsTester::For(web_contents_)
+      ->TestDidReceiveMouseDownEvent();
+  user_data->HandleOnSubmitQueryRequest("hung capture query");
+  EXPECT_TRUE(submit_responses.empty());
+  EXPECT_TRUE(user_data->submit_pending());
+
+  task_environment_.FastForwardBy(base::Seconds(10));
+  ASSERT_EQ(submit_responses.size(), 1u);
+  EXPECT_FALSE(user_data->submit_pending());
+  EXPECT_EQ(tab_controller.get_page_context_calls(), 2);
+
+  // 3. Destroying `ContextualTasksWebContentsUserData` cancels pending captures
+  // on `TabContextualizationController`.
+  content::WebContents* loading_tab_contents =
+      web_contents_factory_->CreateWebContents(profile_.get());
+  sessions::SessionTabHelper::CreateForWebContents(loading_tab_contents,
+                                                   base::NullCallback());
+  content::WebContentsTester::For(loading_tab_contents)
+      ->NavigateAndCommit(GURL("https://example.com/loading"));
+  content::WebContentsTester::For(loading_tab_contents)->TestSetIsLoading(true);
+
+  tabs::MockTabInterface loading_mock_tab;
+  ON_CALL(loading_mock_tab, GetContents())
+      .WillByDefault(testing::Return(loading_tab_contents));
+  lens::TabContextualizationController real_controller(&loading_mock_tab);
+
+  std::unique_ptr<content::WebContents> panel_contents(
+      content::WebContentsTester::CreateTestWebContents(profile_.get(),
+                                                        nullptr));
+  auto panel_session_handle = std::make_unique<testing::NiceMock<
+      contextual_search::MockContextualSearchSessionHandle>>();
+  auto* panel_mock_handle = panel_session_handle.get();
+  ON_CALL(*panel_mock_handle, CreateContextToken())
+      .WillByDefault([panel_mock_handle]() {
+        auto token = base::UnguessableToken::Create();
+        panel_mock_handle->GetUploadedContextTokensForTesting().push_back(
+            token);
+        return token;
+      });
+  ContextualSearchWebContentsHelper::GetOrCreateForWebContents(
+      panel_contents.get())
+      ->SetTaskSession(std::nullopt, std::move(panel_session_handle),
+                       /*input_state_model=*/nullptr);
+  auto* panel_user_data =
+      ContextualTasksWebContentsUserData::GetOrCreateForWebContents(
+          panel_contents.get());
+  auto teardown_token = CaptureAndUploadTabContext(
+      loading_mock_tab.GetHandle().raw_value(), panel_mock_handle,
+      base::DoNothing(), /*browser_window_interface=*/nullptr, panel_user_data);
+  ASSERT_TRUE(teardown_token.has_value());
+
+  panel_contents.reset();
+  EXPECT_FALSE(real_controller.CancelPageContextRequest(*teardown_token));
+
+  user_data->SetSearchMessageDispatcherForTesting(base::NullCallback());
+  webui::SetBrowserWindowInterface(web_contents_, nullptr);
+}
+#endif  // !BUILDFLAG(IS_ANDROID)
+
+TEST_F(ContextualTasksWebContentsUserDataTest,
+       UpdateThreadTitle_UpdatesMatchingTasksInContextualTasksService) {
+  InstallFakeUiService(profile_.get());
+  auto* mock_service =
+      static_cast<testing::NiceMock<MockContextualTasksService>*>(
+          ContextualTasksServiceFactory::GetInstance()->SetTestingFactoryAndUse(
+              profile_.get(),
+              base::BindRepeating([](content::BrowserContext*)
+                                      -> std::unique_ptr<KeyedService> {
+                return std::make_unique<
+                    testing::NiceMock<MockContextualTasksService>>();
+              })));
+  ASSERT_NE(mock_service, nullptr);
+
+  const GURL active_url(
+      "https://www.google.com/search?udm=50&q=initial&mtid=active-thread");
+  content::NavigationSimulator::NavigateAndCommitFromBrowser(web_contents_,
+                                                             active_url);
+
+  auto* user_data =
+      ContextualTasksWebContentsUserData::GetOrCreateForWebContents(
+          web_contents_);
+
+  auto send_update_thread_title = [&](const std::string& title,
+                                      std::optional<std::string> thread_id =
+                                          std::nullopt) {
+    lens::SearchToClientMessage message;
+    auto* update = message.mutable_update_thread_title();
+    update->set_title(title);
+    if (thread_id.has_value()) {
+      update->set_thread_id(*thread_id);
+    }
+    std::vector<uint8_t> bytes(message.ByteSizeLong());
+    message.SerializeToArray(bytes.data(), bytes.size());
+    return user_data->OnSearchMessageReceived(bytes);
+  };
+
+  // Active thread update writes the trimmed title to the matching task.
+  const base::Uuid active_task_id = base::Uuid::GenerateRandomV4();
+  ContextualTask active_task(active_task_id);
+  active_task.AddThread(
+      Thread(ThreadType::kAiMode, "active-thread", "initial", 0));
+  ON_CALL(*mock_service,
+          GetTaskFromServerId(ThreadType::kAiMode, "active-thread"))
+      .WillByDefault(testing::Return(active_task));
+  EXPECT_CALL(
+      *mock_service,
+      UpdateThreadForTask(active_task_id, ThreadType::kAiMode, "active-thread",
+                          testing::Eq(std::nullopt),
+                          testing::Optional(std::string("Generated Title"))));
+  EXPECT_TRUE(
+      send_update_thread_title("  Generated Title  ", " active-thread "));
+  testing::Mock::VerifyAndClearExpectations(mock_service);
+
+  // Background thread updates with a mismatched `thread_id` are ignored and do
+  // not mutate tasks in `ContextualTasksService` or overwrite the active title.
+  const base::Uuid bg_task_id = base::Uuid::GenerateRandomV4();
+  ContextualTask bg_task(bg_task_id);
+  bg_task.AddThread(Thread(ThreadType::kAiMode, "bg-thread", "old bg", 0));
+  ON_CALL(*mock_service, GetTaskFromServerId(ThreadType::kAiMode, "bg-thread"))
+      .WillByDefault(testing::Return(bg_task));
+  EXPECT_CALL(*mock_service, UpdateThreadForTask).Times(0);
+  EXPECT_TRUE(send_update_thread_title("Renamed BG", "bg-thread"));
+  EXPECT_EQ(user_data->GetSyncedThreadTitle(), "Generated Title");
+  testing::Mock::VerifyAndClearExpectations(mock_service);
+
+  // Pages without a committed `mtid` do not directly mutate tasks in
+  // `ContextualTasksService`, even when `thread_id` matches an existing task.
+  content::NavigationSimulator::NavigateAndCommitFromBrowser(
+      web_contents_, GURL("https://www.google.com/search?udm=50"));
+  EXPECT_CALL(*mock_service, UpdateThreadForTask).Times(0);
+  EXPECT_TRUE(send_update_thread_title("Pre-Mtid BG", "bg-thread"));
+  EXPECT_EQ(user_data->GetSyncedThreadTitleForThread("bg-thread"),
+            "Pre-Mtid BG");
+}
+
+TEST_F(ContextualTasksWebContentsUserDataTest,
+       UpdateThreadTitle_RejectsNonAiUrlsAndNormalizesTitle) {
+  InstallFakeUiService(profile_.get());
+  auto* mock_service =
+      static_cast<testing::NiceMock<MockContextualTasksService>*>(
+          ContextualTasksServiceFactory::GetInstance()->SetTestingFactoryAndUse(
+              profile_.get(),
+              base::BindRepeating([](content::BrowserContext*)
+                                      -> std::unique_ptr<KeyedService> {
+                return std::make_unique<
+                    testing::NiceMock<MockContextualTasksService>>();
+              })));
+  ASSERT_NE(mock_service, nullptr);
+
+  const base::Uuid task_id = base::Uuid::GenerateRandomV4();
+  ContextualTask task(task_id);
+  task.AddThread(Thread(ThreadType::kAiMode, "t1", "initial", 0));
+  ON_CALL(*mock_service, GetTaskFromServerId(ThreadType::kAiMode, "t1"))
+      .WillByDefault(testing::Return(task));
+
+  auto* user_data =
+      ContextualTasksWebContentsUserData::GetOrCreateForWebContents(
+          web_contents_);
+  int notify_count = 0;
+  base::CallbackListSubscription subscription =
+      user_data->RegisterThreadTitleChangedCallback(
+          base::BindLambdaForTesting([&]() { ++notify_count; }));
+
+  auto send_update_thread_title = [&](const std::string& title,
+                                      std::optional<std::string> thread_id =
+                                          std::nullopt) {
+    lens::SearchToClientMessage message;
+    auto* update = message.mutable_update_thread_title();
+    update->set_title(title);
+    if (thread_id.has_value()) {
+      update->set_thread_id(*thread_id);
+    }
+    std::vector<uint8_t> bytes(message.ByteSizeLong());
+    message.SerializeToArray(bytes.data(), bytes.size());
+    return user_data->OnSearchMessageReceived(bytes);
+  };
+
+  // Non-AI Google Search pages cannot mutate tasks or set a synced title.
+  content::NavigationSimulator::NavigateAndCommitFromBrowser(
+      web_contents_, GURL("https://www.google.com/search?q=normal&mtid=t1"));
+  EXPECT_CALL(*mock_service, UpdateThreadForTask).Times(0);
+  EXPECT_TRUE(send_update_thread_title("Spoofed Title", "t1"));
+  EXPECT_EQ(notify_count, 0);
+  EXPECT_EQ(user_data->GetSyncedThreadTitle(), std::nullopt);
+  testing::Mock::VerifyAndClearExpectations(mock_service);
+
+  // AI Mode pages collapse internal whitespace and newlines to single spaces.
+  content::NavigationSimulator::NavigateAndCommitFromBrowser(
+      web_contents_, GURL("https://www.google.com/search?udm=50&mtid=t1"));
+  EXPECT_CALL(*mock_service,
+              UpdateThreadForTask(
+                  task_id, ThreadType::kAiMode, "t1", testing::Eq(std::nullopt),
+                  testing::Optional(std::string("Line 1 Line 2 Line 3"))));
+  EXPECT_TRUE(
+      send_update_thread_title("  Line 1\r\n\tLine 2  \n  Line 3  ", "t1"));
+  EXPECT_EQ(notify_count, 1);
+  EXPECT_EQ(user_data->GetSyncedThreadTitle(), "Line 1 Line 2 Line 3");
+  testing::Mock::VerifyAndClearExpectations(mock_service);
+
+  // Overlong ASCII titles are bounded to 512 bytes without trailing spaces.
+  const std::string padded_long_title = std::string(511, 'a') + " bbb";
+  const std::string expected_trimmed_title(511, 'a');
+  EXPECT_CALL(*mock_service,
+              UpdateThreadForTask(task_id, ThreadType::kAiMode, "t1",
+                                  testing::Eq(std::nullopt),
+                                  testing::Optional(expected_trimmed_title)));
+  EXPECT_TRUE(send_update_thread_title(padded_long_title, "t1"));
+  EXPECT_EQ(user_data->GetSyncedThreadTitle(), expected_trimmed_title);
+  testing::Mock::VerifyAndClearExpectations(mock_service);
+
+  // Overlong multi-byte UTF-8 titles are truncated on UTF-8 character
+  // boundaries.
+  std::string long_utf8_title;
+  for (int i = 0; i < 200; ++i) {
+    long_utf8_title += "\xE3\x81\x82";  // U+3042 (3 UTF-8 bytes)
+  }
+  std::string expected_utf8_title;
+  for (int i = 0; i < 170; ++i) {
+    expected_utf8_title += "\xE3\x81\x82";  // 510 UTF-8 bytes
+  }
+  EXPECT_CALL(*mock_service,
+              UpdateThreadForTask(task_id, ThreadType::kAiMode, "t1",
+                                  testing::Eq(std::nullopt),
+                                  testing::Optional(expected_utf8_title)));
+  EXPECT_TRUE(send_update_thread_title(long_utf8_title, "t1"));
+  ASSERT_TRUE(user_data->GetSyncedThreadTitle().has_value());
+  EXPECT_LE(user_data->GetSyncedThreadTitle()->size(), 512u);
+  EXPECT_TRUE(base::IsStringUTF8(*user_data->GetSyncedThreadTitle()));
+  EXPECT_EQ(user_data->GetSyncedThreadTitle(), expected_utf8_title);
+}
+
+TEST_F(ContextualTasksWebContentsUserDataTest,
+       OnTaskUpdated_RefreshesCachedSyncedThreadTitle) {
+  InstallFakeUiService(profile_.get());
+  content::NavigationSimulator::NavigateAndCommitFromBrowser(
+      web_contents_, GURL("https://www.google.com/search?udm=50&mtid=t1"));
+
+  auto* user_data =
+      ContextualTasksWebContentsUserData::GetOrCreateForWebContents(
+          web_contents_);
+  int notify_count = 0;
+  base::CallbackListSubscription subscription =
+      user_data->RegisterThreadTitleChangedCallback(
+          base::BindLambdaForTesting([&]() { ++notify_count; }));
+
+  auto make_task = [](const std::string& server_id, const std::string& title) {
+    ContextualTask task(base::Uuid::GenerateRandomV4());
+    task.AddThread(Thread(ThreadType::kAiMode, server_id, title, 0));
+    return task;
+  };
+
+  // Without a cached synced title, `OnTaskUpdated()` does not synthesize one.
+  user_data->OnTaskUpdated(make_task("t1", "Stored Title"),
+                           ContextualTasksService::TriggerSource::kRemote);
+  EXPECT_EQ(notify_count, 0);
+  EXPECT_EQ(user_data->GetSyncedThreadTitle(), std::nullopt);
+
+  // Seed a tagged cached title for `t1`.
+  lens::SearchToClientMessage message;
+  message.mutable_update_thread_title()->set_title("Old Title");
+  message.mutable_update_thread_title()->set_thread_id("t1");
+  std::vector<uint8_t> bytes(message.ByteSizeLong());
+  message.SerializeToArray(bytes.data(), bytes.size());
+  EXPECT_TRUE(user_data->OnSearchMessageReceived(bytes));
+  EXPECT_EQ(notify_count, 1);
+  EXPECT_EQ(user_data->GetSyncedThreadTitle(), "Old Title");
+
+  // Unrelated threads, empty titles, and unchanged titles do not modify state.
+  user_data->OnTaskUpdated(make_task("t2", "Other Thread Title"),
+                           ContextualTasksService::TriggerSource::kLocal);
+  user_data->OnTaskUpdated(make_task("t1", ""),
+                           ContextualTasksService::TriggerSource::kLocal);
+  user_data->OnTaskUpdated(make_task("t1", "Old Title"),
+                           ContextualTasksService::TriggerSource::kLocal);
+  EXPECT_EQ(notify_count, 1);
+  EXPECT_EQ(user_data->GetSyncedThreadTitle(), "Old Title");
+
+  // Local and remote updates for `t1` refresh the cached title and notify.
+  user_data->OnTaskUpdated(make_task("t1", "Local Rename"),
+                           ContextualTasksService::TriggerSource::kLocal);
+  EXPECT_EQ(notify_count, 2);
+  EXPECT_EQ(user_data->GetSyncedThreadTitle(), "Local Rename");
+  EXPECT_EQ(user_data->GetSyncedThreadTitleForThread("t1"), "Local Rename");
+
+  user_data->OnTaskUpdated(make_task("t1", "  Remote\nRename  "),
+                           ContextualTasksService::TriggerSource::kRemote);
+  EXPECT_EQ(notify_count, 3);
+  EXPECT_EQ(user_data->GetSyncedThreadTitle(), "Remote Rename");
+  EXPECT_EQ(user_data->GetSyncedThreadTitleForThread("t1"), "Remote Rename");
+
+  // Untagged cached titles on an `mtid=t1` page are also refreshed and tagged.
+  content::NavigationSimulator::NavigateAndCommitFromBrowser(
+      web_contents_, GURL("https://www.google.com/search?udm=50&vsrid=abc"));
+  lens::SearchToClientMessage untagged_message;
+  untagged_message.mutable_update_thread_title()->set_title("Initial Fallback");
+  std::vector<uint8_t> untagged_bytes(untagged_message.ByteSizeLong());
+  untagged_message.SerializeToArray(untagged_bytes.data(),
+                                    untagged_bytes.size());
+  EXPECT_TRUE(user_data->OnSearchMessageReceived(untagged_bytes));
+  EXPECT_EQ(notify_count, 4);
+  content::NavigationSimulator::CreateRendererInitiated(
+      GURL("https://www.google.com/search?udm=50&vsrid=abc&mtid=t1"),
+      web_contents_->GetPrimaryMainFrame())
+      ->CommitSameDocument();
+  user_data->OnTaskUpdated(make_task("t1", "Synced Rename"),
+                           ContextualTasksService::TriggerSource::kRemote);
+  EXPECT_EQ(notify_count, 5);
+  EXPECT_EQ(user_data->GetSyncedThreadTitleForThread("t1"), "Synced Rename");
+}
+
+TEST_F(ContextualTasksWebContentsUserDataTest,
+       GetSyncedThreadTitleForThread_DistinguishesTaggedAndUntaggedTitles) {
+  InstallFakeUiService(profile_.get());
+  content::NavigationSimulator::NavigateAndCommitFromBrowser(
+      web_contents_, GURL("https://www.google.com/search?udm=50&vsrid=abc"));
+
+  auto* user_data =
+      ContextualTasksWebContentsUserData::GetOrCreateForWebContents(
+          web_contents_);
+
+  auto send_update_thread_title = [&](const std::string& title,
+                                      std::optional<std::string> thread_id =
+                                          std::nullopt) {
+    lens::SearchToClientMessage message;
+    auto* update = message.mutable_update_thread_title();
+    update->set_title(title);
+    if (thread_id.has_value()) {
+      update->set_thread_id(*thread_id);
+    }
+    std::vector<uint8_t> bytes(message.ByteSizeLong());
+    message.SerializeToArray(bytes.data(), bytes.size());
+    return user_data->OnSearchMessageReceived(bytes);
+  };
+
+  // Untagged title is only returned when `allow_untagged` is true.
+  EXPECT_TRUE(send_update_thread_title("Untagged Title"));
+  EXPECT_EQ(user_data->GetSyncedThreadTitleForThread("t1"), std::nullopt);
+  EXPECT_EQ(
+      user_data->GetSyncedThreadTitleForThread("t1", /*allow_untagged=*/true),
+      "Untagged Title");
+
+  // Tagged title matches only its own thread ID regardless of `allow_untagged`.
+  EXPECT_TRUE(send_update_thread_title("Tagged Title", "t1"));
+  EXPECT_EQ(user_data->GetSyncedThreadTitleForThread("t1"), "Tagged Title");
+  EXPECT_EQ(user_data->GetSyncedThreadTitleForThread("t2"), std::nullopt);
+  EXPECT_EQ(
+      user_data->GetSyncedThreadTitleForThread("t2", /*allow_untagged=*/true),
+      std::nullopt);
+
+  // Zero state clears synced titles for all threads.
+  lens::SearchToClientMessage zero_state_message;
+  zero_state_message.mutable_on_page_changed()->set_is_zero_state(true);
+  std::vector<uint8_t> zero_state_bytes(zero_state_message.ByteSizeLong());
+  zero_state_message.SerializeToArray(zero_state_bytes.data(),
+                                      zero_state_bytes.size());
+  EXPECT_TRUE(user_data->OnSearchMessageReceived(zero_state_bytes));
+  EXPECT_EQ(
+      user_data->GetSyncedThreadTitleForThread("t1", /*allow_untagged=*/true),
+      std::nullopt);
 }
 
 }  // namespace contextual_tasks

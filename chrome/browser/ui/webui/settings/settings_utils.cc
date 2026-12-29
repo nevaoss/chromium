@@ -9,6 +9,7 @@
 #include "chrome/browser/extensions/extension_tab_util.h"
 #include "chrome/browser/metrics/critical_user_journeys/features.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/search_engines/template_url_service_factory.h"
 #include "chrome/browser/ui/browser_element_identifiers.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_features.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
@@ -16,6 +17,8 @@
 #include "chrome/browser/ui/webui/webui_embedding_context.h"
 #include "chrome/browser/universal_optout/universal_optout_service_factory.h"
 #include "components/prefs/pref_service.h"
+#include "components/search_engines/template_url_service.h"
+#include "components/signin/public/base/signin_buildflags.h"
 #include "components/universal_optout/features.h"
 #include "components/universal_optout/prefs.h"
 #include "components/universal_optout/universal_optout_service.h"
@@ -28,6 +31,13 @@
 #include "third_party/blink/public/common/features.h"
 #include "ui/base/interaction/element_tracker.h"
 #include "url/gurl.h"
+
+#if BUILDFLAG(ENABLE_DICE_SUPPORT)
+#include "chrome/browser/browser_process.h"
+#include "chrome/browser/profiles/profile_attributes_storage.h"
+#include "chrome/browser/profiles/profile_manager.h"
+#include "chrome/browser/signin/account_consistency_mode_manager.h"
+#endif
 
 #if BUILDFLAG(IS_CHROMEOS)
 #include "components/user_manager/user_manager.h"
@@ -105,6 +115,29 @@ bool IsSmartCardReadersContentSettingEnabled(Profile* profile) {
          content::AreIsolatedWebAppsEnabled(profile);
 }
 #endif
+
+bool IsSigninAvailable(const Profile* profile) {
+  CHECK(profile);
+#if BUILDFLAG(ENABLE_DICE_SUPPORT)
+  ProfileAttributesEntry* profile_entry =
+      g_browser_process->profile_manager()
+          ? g_browser_process->profile_manager()
+                ->GetProfileAttributesStorage()
+                .GetProfileAttributesWithPath(profile->GetPath())
+          : nullptr;
+  return AccountConsistencyModeManager::IsDiceSignInAllowed(profile_entry);
+#else
+  return false;
+#endif
+}
+
+bool ShouldShowSearchAggregatorSuggest(Profile* profile) {
+  CHECK(profile);
+  const TemplateURLService* template_url_service =
+      TemplateURLServiceFactory::GetForProfile(profile);
+  return template_url_service &&
+         template_url_service->GetEnterpriseSearchAggregatorEngine();
+}
 
 bool FixupAndValidateStartupPage(const std::string& url_string,
                                  GURL* fixed_url) {

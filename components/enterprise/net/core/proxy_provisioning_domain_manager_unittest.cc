@@ -5,6 +5,7 @@
 #include "components/enterprise/net/core/proxy_provisioning_domain_manager.h"
 
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include "base/strings/stringprintf.h"
@@ -16,6 +17,7 @@
 #include "components/enterprise/browser/identifiers/profile_id_service.h"
 #include "components/enterprise/net/core/auth_scope_metadata.h"
 #include "components/enterprise/net/core/enterprise_network_auth_service.h"
+#include "components/enterprise/net/core/features.h"
 #include "components/enterprise/net/core/provisioning_domain_fetcher.h"
 #include "components/enterprise/net/core/scoped_extra_allowed_domains_for_testing.h"
 #include "components/enterprise/net/core/timer_utils.h"
@@ -211,6 +213,35 @@ class ProxyProvisioningDomainManagerTest : public testing::Test {
     EXPECT_EQ(expected_delay, manager->GetCurrentExpirationDelayForTesting());
   }
 
+  void WaitForFetchingState(ProxyProvisioningDomainManager* manager) {
+    MockDomainObserver observer;
+    manager->AddObserver(&observer);
+    base::RunLoop fetching_loop;
+    EXPECT_CALL(observer, OnProvisioningDomainStateChanged(manager))
+        .WillOnce([&](ProxyProvisioningDomainManager* m) {
+          EXPECT_EQ(ProvisioningDomainProxyConfig::State::kFetching,
+                    m->state());
+          fetching_loop.Quit();
+        });
+    fetching_loop.Run();
+    manager->RemoveObserver(&observer);
+    ASSERT_EQ(ProvisioningDomainProxyConfig::State::kFetching,
+              manager->state());
+  }
+
+  void ExpectFailedTransientWithInitialRetry(
+      const ProxyProvisioningDomainManager& manager,
+      ProvisioningDomainFetchResultStatus expected_status) {
+    EXPECT_EQ(ProvisioningDomainProxyConfig::State::kFailedTransient,
+              manager.state());
+    ASSERT_TRUE(manager.last_failure().has_value());
+    ASSERT_TRUE(manager.last_failure()->fetch_error.has_value());
+    EXPECT_EQ(expected_status, manager.last_failure()->fetch_error->status);
+    EXPECT_TRUE(manager.IsExpirationTimerRunningForTesting());
+    EXPECT_EQ(kTransientInitialRetryDelay,
+              manager.GetCurrentExpirationDelayForTesting());
+  }
+
   base::test::TaskEnvironment task_environment_{
       base::test::TaskEnvironment::TimeSource::MOCK_TIME};
   signin::IdentityTestEnvironment identity_test_env_;
@@ -302,20 +333,15 @@ TEST_F(ProxyProvisioningDomainManagerTest, CancelRefreshAbortsInFlightRequest) {
   auto auth_service = CreateAuthService();
   auto manager = CreateManager(CreateTestPolicyConfig(), auth_service.get());
 
-  MockDomainObserver observer;
-  manager->AddObserver(&observer);
-
-  ExpectStateTransitions(
-      observer, manager.get(),
-      {ProvisioningDomainProxyConfig::State::kFetching,
-       ProvisioningDomainProxyConfig::State::kRefreshNeeded});
-
-  // Wait for initial task to start the fetch.
-  ASSERT_TRUE(base::test::RunUntil([&]() {
-    return manager->state() == ProvisioningDomainProxyConfig::State::kFetching;
-  }));
+  WaitForFetchingState(manager.get());
   EXPECT_TRUE(manager->is_refresh_in_progress());
   EXPECT_EQ(1, test_url_loader_factory_.NumPending());
+
+  MockDomainObserver observer;
+  manager->AddObserver(&observer);
+  ExpectStateTransitions(
+      observer, manager.get(),
+      {ProvisioningDomainProxyConfig::State::kRefreshNeeded});
 
   manager->CancelRefresh();
   EXPECT_FALSE(manager->is_refresh_in_progress());
@@ -368,10 +394,10 @@ TEST_F(ProxyProvisioningDomainManagerTest, ToDictContainsDetailedContent) {
   base::DictValue debug_info_initial = manager->ToDict();
   const base::DictValue* policy_dict = debug_info_initial.FindDict("policy");
   ASSERT_NE(nullptr, policy_dict);
-  EXPECT_EQ(kTestDomain, *policy_dict->FindString("pvd_id"));
+  EXPECT_EQ(kTestDomain, policy_dict->FindStr("pvd_id"));
   ASSERT_NE(nullptr, policy_dict->FindDict("auth_config"));
   EXPECT_EQ("profile_bearer_token",
-            *policy_dict->FindDict("auth_config")->FindString("type"));
+            policy_dict->FindDict("auth_config")->FindStr("type"));
 
   const base::ListValue* extra_headers_list =
       policy_dict->FindList("extra_headers");
@@ -396,7 +422,7 @@ TEST_F(ProxyProvisioningDomainManagerTest, ToDictContainsDetailedContent) {
   const base::DictValue* initial_config_dict =
       debug_info_initial.FindDict("fetched_config");
   ASSERT_NE(nullptr, initial_config_dict);
-  EXPECT_EQ("RefreshNeeded", *initial_config_dict->FindString("state"));
+  EXPECT_EQ("RefreshNeeded", initial_config_dict->FindStr("state"));
 
   // Start refresh and complete successfully.
   auto manager_http =
@@ -417,8 +443,8 @@ TEST_F(ProxyProvisioningDomainManagerTest, ToDictContainsDetailedContent) {
   const base::DictValue* fetched_config_dict =
       debug_info.FindDict("fetched_config");
   ASSERT_NE(nullptr, fetched_config_dict);
-  EXPECT_EQ(kTestDomain, *fetched_config_dict->FindString("identifier"));
-  EXPECT_EQ("Valid", *fetched_config_dict->FindString("state"));
+  EXPECT_EQ(kTestDomain, fetched_config_dict->FindStr("identifier"));
+  EXPECT_EQ("Valid", fetched_config_dict->FindStr("state"));
 
   const base::ListValue* proxies = fetched_config_dict->FindList("proxies");
   ASSERT_NE(nullptr, proxies);
@@ -452,12 +478,10 @@ TEST_F(ProxyProvisioningDomainManagerTest,
     EXPECT_EQ(net::OK, manager->last_failure()->fetch_error->net_error);
     EXPECT_EQ(status_code, manager->last_failure()->fetch_error->response_code);
     base::DictValue dict_info = manager->ToDict();
-    const std::string* reason_str =
-        dict_info.FindStringByDottedPath("last_failure.failure_reason");
-    ASSERT_NE(nullptr, reason_str);
-    EXPECT_EQ("HttpError", *reason_str);
-    EXPECT_EQ(nullptr,
-              dict_info.FindStringByDottedPath("last_failure.net_error"));
+    EXPECT_EQ("HttpError",
+              dict_info.FindStrByDottedPath("last_failure.failure_reason"));
+    EXPECT_EQ(dict_info.FindStrByDottedPath("last_failure.net_error"),
+              std::nullopt);
     EXPECT_EQ(status_code,
               dict_info.FindIntByDottedPath("last_failure.http_response_code"));
   }
@@ -481,10 +505,8 @@ TEST_F(ProxyProvisioningDomainManagerTest,
     EXPECT_FALSE(
         manager->last_failure()->fetch_error->response_code.has_value());
     base::DictValue dict_info = manager->ToDict();
-    const std::string* net_error_str =
-        dict_info.FindStringByDottedPath("last_failure.net_error");
-    ASSERT_NE(nullptr, net_error_str);
-    EXPECT_EQ("ERR_INTERNET_DISCONNECTED", *net_error_str);
+    EXPECT_EQ("ERR_INTERNET_DISCONNECTED",
+              dict_info.FindStrByDottedPath("last_failure.net_error"));
   }
 
   // Test blocked transient error case with auth token fetch without primary
@@ -506,16 +528,12 @@ TEST_F(ProxyProvisioningDomainManagerTest,
               manager->last_failure()->fetch_error->token_fetch_error);
     EXPECT_EQ(net::OK, manager->last_failure()->fetch_error->net_error);
     base::DictValue dict_info = manager->ToDict();
-    const std::string* reason_str =
-        dict_info.FindStringByDottedPath("last_failure.failure_reason");
-    ASSERT_NE(nullptr, reason_str);
-    EXPECT_EQ("TokenFetchError", *reason_str);
-    const std::string* token_error_str =
-        dict_info.FindStringByDottedPath("last_failure.token_fetch_error");
-    ASSERT_NE(nullptr, token_error_str);
-    EXPECT_EQ("no_primary_account", *token_error_str);
-    EXPECT_EQ(nullptr,
-              dict_info.FindStringByDottedPath("last_failure.net_error"));
+    EXPECT_EQ("TokenFetchError",
+              dict_info.FindStrByDottedPath("last_failure.failure_reason"));
+    EXPECT_EQ("no_primary_account",
+              dict_info.FindStrByDottedPath("last_failure.token_fetch_error"));
+    EXPECT_EQ(dict_info.FindStrByDottedPath("last_failure.net_error"),
+              std::nullopt);
   }
 
   // Test blocked error case with certificate error.
@@ -537,10 +555,8 @@ TEST_F(ProxyProvisioningDomainManagerTest,
     EXPECT_FALSE(
         manager->last_failure()->fetch_error->response_code.has_value());
     base::DictValue dict_info = manager->ToDict();
-    const std::string* net_error_str =
-        dict_info.FindStringByDottedPath("last_failure.net_error");
-    ASSERT_NE(nullptr, net_error_str);
-    EXPECT_EQ("ERR_CERT_COMMON_NAME_INVALID", *net_error_str);
+    EXPECT_EQ("ERR_CERT_COMMON_NAME_INVALID",
+              dict_info.FindStrByDottedPath("last_failure.net_error"));
   }
 
   // Test permanent error case with invalid URL net error.
@@ -562,10 +578,8 @@ TEST_F(ProxyProvisioningDomainManagerTest,
     EXPECT_FALSE(
         manager->last_failure()->fetch_error->response_code.has_value());
     base::DictValue dict_info = manager->ToDict();
-    const std::string* net_error_str =
-        dict_info.FindStringByDottedPath("last_failure.net_error");
-    ASSERT_NE(nullptr, net_error_str);
-    EXPECT_EQ("ERR_INVALID_URL", *net_error_str);
+    EXPECT_EQ("ERR_INVALID_URL",
+              dict_info.FindStrByDottedPath("last_failure.net_error"));
   }
 
   // Test transient error case with HTTP 429 Too Many Requests.
@@ -650,10 +664,8 @@ TEST_F(ProxyProvisioningDomainManagerTest,
     EXPECT_FALSE(
         manager->last_failure()->fetch_error->response_code.has_value());
     base::DictValue dict_info = manager->ToDict();
-    const std::string* reason_str =
-        dict_info.FindStringByDottedPath("last_failure.failure_reason");
-    ASSERT_NE(nullptr, reason_str);
-    EXPECT_EQ("ParseError", *reason_str);
+    EXPECT_EQ("ParseError",
+              dict_info.FindStrByDottedPath("last_failure.failure_reason"));
   }
 }
 
@@ -784,14 +796,10 @@ TEST_F(ProxyProvisioningDomainManagerTest, HandlesMalformedPolicyDict) {
   EXPECT_EQ(0u, manager->fetched_config().routing_rules.size());
 
   base::DictValue dict_info = manager->ToDict();
-  const std::string* state_str =
-      dict_info.FindStringByDottedPath("fetched_config.state");
-  ASSERT_NE(nullptr, state_str);
-  EXPECT_EQ("FailedPermanent", *state_str);
-  const std::string* reason_str =
-      dict_info.FindStringByDottedPath("last_failure.failure_reason");
-  ASSERT_NE(nullptr, reason_str);
-  EXPECT_EQ("InvalidPolicy", *reason_str);
+  EXPECT_EQ("FailedPermanent",
+            dict_info.FindStrByDottedPath("fetched_config.state"));
+  EXPECT_EQ("InvalidPolicy",
+            dict_info.FindStrByDottedPath("last_failure.failure_reason"));
 }
 
 TEST_F(ProxyProvisioningDomainManagerTest, HandlesNonDictPolicyValue) {
@@ -817,14 +825,10 @@ TEST_F(ProxyProvisioningDomainManagerTest, HandlesNonDictPolicyValue) {
   EXPECT_EQ(0, test_url_loader_factory_.NumPending());
 
   base::DictValue dict_info = manager->ToDict();
-  const std::string* state_str =
-      dict_info.FindStringByDottedPath("fetched_config.state");
-  ASSERT_NE(nullptr, state_str);
-  EXPECT_EQ("FailedPermanent", *state_str);
-  const std::string* reason_str =
-      dict_info.FindStringByDottedPath("last_failure.failure_reason");
-  ASSERT_NE(nullptr, reason_str);
-  EXPECT_EQ("InvalidPolicy", *reason_str);
+  EXPECT_EQ("FailedPermanent",
+            dict_info.FindStrByDottedPath("fetched_config.state"));
+  EXPECT_EQ("InvalidPolicy",
+            dict_info.FindStrByDottedPath("last_failure.failure_reason"));
 }
 
 TEST_F(ProxyProvisioningDomainManagerTest,
@@ -1101,8 +1105,10 @@ TEST_F(ProxyProvisioningDomainManagerTest,
        TransientFailureOnExpiredConfigPreservesRoutesAndRetries) {
   auto auth_service = CreateAuthService();
 
-  // Create response with an expiration timestamp 10 minutes in the future.
-  base::Time expires = base::Time::Now() + base::Minutes(10);
+  // Create response with an expiration timestamp just past `kMinRefreshDelay`
+  // (60s) so proactive refresh fires before expiration and advancing a few
+  // seconds crosses expiration without hitting `GetPvdFetchTimeout()`.
+  base::Time expires = base::Time::Now() + base::Seconds(62);
   std::string pvd_json = base::StringPrintf(
       R"({
     "identifier": "api.example.com",
@@ -1130,17 +1136,17 @@ TEST_F(ProxyProvisioningDomainManagerTest,
   EXPECT_EQ(ProvisioningDomainProxyConfig::State::kValid, manager->state());
   EXPECT_GT(manager->fetched_config().proxy_endpoints.size(), 0u);
 
-  // Proactive refresh delay is ~80% of 10 min (480s, rounded to whole seconds).
   base::TimeDelta delay = manager->GetCurrentExpirationDelayForTesting();
-  EXPECT_GE(delay, base::Minutes(7));
-  EXPECT_LE(delay, base::Minutes(8));
+  EXPECT_EQ(kMinRefreshDelay, delay);
   task_environment_.FastForwardBy(delay);
 
   // A proactive refresh is now in flight.
   ASSERT_EQ(1, test_url_loader_factory_.NumPending());
 
-  // Advance virtual clock past the 10-minute expiration before server responds.
-  task_environment_.AdvanceClock(base::Minutes(5));
+  // Advance virtual clock past expiration before server responds, staying below
+  // `GetPvdFetchTimeout()`.
+  task_environment_.AdvanceClock(base::Seconds(5));
+  ASSERT_GT(base::Time::Now(), manager->fetched_config().expires);
 
   SimulateHttpError(500);
 
@@ -1203,8 +1209,8 @@ TEST_F(ProxyProvisioningDomainManagerTest, EmitsPolicyLogsForErrors) {
   std::vector<std::string> messages;
   for (const auto& entry : logs) {
     ASSERT_TRUE(entry.is_dict());
-    EXPECT_EQ("Enterprise Proxy", *entry.GetDict().FindString("logSource"));
-    messages.push_back(*entry.GetDict().FindString("message"));
+    EXPECT_EQ("Enterprise Proxy", entry.GetDict().FindStr("logSource"));
+    messages.emplace_back(*entry.GetDict().FindStr("message"));
   }
 
   EXPECT_THAT(
@@ -1225,6 +1231,41 @@ TEST_F(ProxyProvisioningDomainManagerTest, EmitsPolicyLogsForErrors) {
               "Failed to fetch configuration for PvD 'api.example.com': "
               "ParseError. Transitioning to FailedBlocked."),
       }));
+}
+
+TEST_F(ProxyProvisioningDomainManagerTest,
+       HttpFetchTimeoutTransitionsToFailedTransientAndRetries) {
+  auto auth_service = CreateAuthService();
+  auto manager = CreateManager(CreateTestPolicyConfig(), auth_service.get());
+
+  WaitForFetchingState(manager.get());
+  ASSERT_EQ(1, test_url_loader_factory_.NumPending());
+
+  task_environment_.FastForwardBy(GetPvdFetchTimeout());
+
+  ExpectFailedTransientWithInitialRetry(
+      *manager, ProvisioningDomainFetchResultStatus::kHttpError);
+  EXPECT_EQ(net::ERR_TIMED_OUT,
+            manager->last_failure()->fetch_error->net_error);
+}
+
+TEST_F(ProxyProvisioningDomainManagerTest,
+       AccountManagedStatusTimeoutTransitionsToFailedTransientAndRetries) {
+  identity_test_env_.MakePrimaryAccountAvailable("user@custom-domain.com",
+                                                 signin::ConsentLevel::kSignin);
+  auto auth_service = CreateAuthService();
+  auto manager = CreateManager(CreateTestPolicyConfigWithAuthAndHeaders(),
+                               auth_service.get());
+
+  WaitForFetchingState(manager.get());
+  EXPECT_EQ(0, test_url_loader_factory_.NumPending());
+
+  task_environment_.FastForwardBy(GetAccountManagedStatusTimeout());
+
+  ExpectFailedTransientWithInitialRetry(
+      *manager, ProvisioningDomainFetchResultStatus::kTokenFetchError);
+  EXPECT_EQ(TokenFetchError::kTransientError,
+            manager->last_failure()->fetch_error->token_fetch_error);
 }
 
 }  // namespace

@@ -93,23 +93,65 @@ chromium-metrics-reviews@google.com.
   </token>
 </histogram>
 
+<histogram name="History.BrowsingHistory.CombineDuration" units="microseconds"
+    expires_after="2027-11-01">
+  <owner>kutylbeky@google.com</owner>
+  <owner>polonium@google.com</owner>
+  <component>1456716</component>
+  <summary>
+    Records the time BrowsingHistoryService takes to combine the fetched local
+    and remote results of a browsing history query pass into History entries, by
+    merging or grouping same-day visits to the same or similar pages. Recorded
+    once per page of results returned to the BrowsingHistoryDriver (initial
+    load, search, or continuation). Not recorded for passes that end in a Web
+    History retry, or that are superseded by a new query before they return.
+    Logged across Desktop, Android, and iOS. Only recorded on clients with
+    high-resolution clocks.
+  </summary>
+</histogram>
+
+<histogram name="History.BrowsingHistory.FetchDuration" units="ms"
+    expires_after="2027-11-01">
+  <owner>kutylbeky@google.com</owner>
+  <owner>polonium@google.com</owner>
+  <component>1456716</component>
+  <summary>
+    Records the time a browsing history query pass in BrowsingHistoryService
+    (initial load, search, or continuation) spends fetching results, until the
+    queried history sources (the local history database and Web History) have
+    replied or timed out. When a pass uses up local history, the timer restarts
+    before Web History is queried, so the local query time isn't included for
+    that pass (if Web History isn't queried, the recorded time is close to 0).
+    Recorded once per page of results returned to the BrowsingHistoryDriver. Not
+    recorded for passes that end in a Web History retry, or that are superseded
+    by a new query before they return. Logged across Desktop, Android, and iOS.
+  </summary>
+</histogram>
+
 <histogram name="History.BrowsingHistory.QueryDuration" units="ms"
     expires_after="2027-09-01">
   <owner>wylieb@chromium.org</owner>
   <owner>chrome-collections@google.com</owner>
   <summary>
-    Records the roundtrip duration (in milliseconds) from initiating a browsing
-    history query pass in BrowsingHistoryService (on initial load, search, or
-    continuation pagination) to delivering the assembled results to the
-    BrowsingHistoryDriver. Logged across Desktop, Android, and iOS.
+    Records the time (in milliseconds) a browsing history query pass in
+    BrowsingHistoryService (on initial load, search, or continuation pagination)
+    spends fetching results plus the time it spends combining them into History
+    entries, i.e. History.BrowsingHistory.FetchDuration +
+    History.BrowsingHistory.CombineDuration. The critical actions lookup, which
+    runs between the two, is not included (it's recorded separately in
+    HistoryPage.CriticalActionsQueryTime). Recorded once per page of results
+    returned to the BrowsingHistoryDriver. Not recorded for passes that end in a
+    Web History retry, or that are superseded by a new query before they return.
+    Before M161, it was also recorded for passes superseded during the critical
+    actions lookup. Logged across Desktop, Android, and iOS.
   </summary>
 </histogram>
 
 <histogram name="History.BrowsingHistoryResult.DuplicateVisitsCount"
-    units="visits" expires_after="2027-04-04">
-  <owner>zalmashni@google.com</owner>
-  <owner>rainhard@chromium.org</owner>
+    units="visits" expires_after="2027-06-06">
+  <owner>aisulu@google.com</owner>
   <owner>azamatmz@google.com</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <component>1456716</component>
   <summary>
     Recorded whenever history data is queried for display on chrome://history
@@ -122,25 +164,28 @@ chromium-metrics-reviews@google.com.
     are not merged together (except on iOS). Unlike
     History.BrowsingHistoryResult.DuplicateVisitsCount2, the query removes some
     duplicates in the database (QueryOptions::REMOVE_*), and those are not
-    counted. Recorded on Android and iOS only since M159; see
-    History.BrowsingHistoryResult.DuplicateVisitsCount2 for Desktop.
+    counted. Recorded on Android and iOS only from M159, and on iOS only since
+    M161; see History.BrowsingHistoryResult.DuplicateVisitsCount2 for Desktop
+    and Android.
   </summary>
 </histogram>
 
 <histogram name="History.BrowsingHistoryResult.DuplicateVisitsCount2"
-    units="visits" expires_after="2027-04-04">
-  <owner>zalmashni@google.com</owner>
-  <owner>rainhard@chromium.org</owner>
+    units="visits" expires_after="2027-06-06">
+  <owner>aisulu@google.com</owner>
   <owner>azamatmz@google.com</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <component>1456716</component>
   <summary>
-    Recorded on Desktop each time BrowsingHistoryService returns a batch of
-    results to chrome://history (on open, when scrolling to the end of the list
-    or when the list doesn't fill the window, or on a new search). Records the
-    number of visits merged into other entries, counted in C++ after the
-    database query. Visits are merged if they have the same URL on the same day,
-    or the same host and title if kBrowsingHistorySimilarVisitsGrouping is
-    enabled. Actor and user visits are not merged together.
+    Recorded on Desktop, and on Android since M161, each time
+    BrowsingHistoryService returns a batch of results to chrome://history (on
+    open, when scrolling to the end of the list or when the list doesn't fill
+    the window, or on a new search). Records the number of visits merged into
+    other entries, counted in C++ after the database query. Visits are merged if
+    they have the same URL (and app, on Android) on the same day, or the same
+    host and title (and app, on Android) if
+    kBrowsingHistorySimilarVisitsGrouping is enabled. Actor and user visits are
+    not merged together.
   </summary>
 </histogram>
 
@@ -155,10 +200,10 @@ chromium-metrics-reviews@google.com.
     available list, and when the user changes the search terms). Records the
     number of {LocalOrRemote} visits from {VisitAge}.
 
-    Counts entries after BrowsingHistoryService merges visits. Since M159,
-    chrome://history queries with QueryOptions::KEEP_ALL_DUPLICATES, so a batch
-    holds a fixed number of visits rather than entries, and Desktop values
-    decrease from M159.
+    Counts entries after BrowsingHistoryService merges visits. Since M159 on
+    Desktop and M161 on Android, chrome://history queries with
+    QueryOptions::KEEP_ALL_DUPLICATES, so a batch holds a fixed number of visits
+    rather than entries, and values decrease from those milestones.
   </summary>
   <token key="LocalOrRemote">
     <variant name="Combined" summary="combined (local and remote)"/>
@@ -766,18 +811,6 @@ chromium-metrics-reviews@google.com.
   </token>
 </histogram>
 
-<histogram name="History.Clusters.UIActions.ToggledVisibility"
-    enum="BooleanVisible" expires_after="2024-04-28">
-  <owner>mahmadi@chromium.org</owner>
-  <owner>chrome-journeys@google.com</owner>
-  <component>1457319</component>
-  <summary>
-    Recorded every time the user toggles the visibility of the history clusters
-    Web UI shown at chrome://history/journeys from the history Web UI sidebar.
-    The value represents the visibility of the history clusters Web UI.
-  </summary>
-</histogram>
-
 <histogram name="History.Clusters.UIActions.{VisitType}Visit.{VisitAction}"
     units="index" expires_after="2025-06-22">
   <owner>mahmadi@chromium.org</owner>
@@ -844,7 +877,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="History.DatabaseTooOld" enum="HistoryDatabaseVersion"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>jpgravel@chromium.org</owner>
   <owner>etienneb@chromium.org</owner>
   <component>1456716</component>
@@ -1638,9 +1671,10 @@ chromium-metrics-reviews@google.com.
     HistoryBackend::QueryHistoryBasic to scan visits, look up URL rows, and
     attach visit content annotations.
 
-    Since M159, chrome://history queries with QueryOptions::KEEP_ALL_DUPLICATES,
-    so the database no longer skips earlier same-day visits to a URL for that
-    query, and Desktop values may change from M159.
+    Since M159 on Desktop and M161 on Android, chrome://history queries with
+    QueryOptions::KEEP_ALL_DUPLICATES, so the database no longer skips earlier
+    same-day visits to a URL for that query, and values may change from those
+    milestones.
   </summary>
 </histogram>
 
@@ -1652,9 +1686,9 @@ chromium-metrics-reviews@google.com.
     Records the number of URLResult items assembled and returned by
     HistoryBackend::QueryHistoryBasic.
 
-    Since M159, chrome://history queries with QueryOptions::KEEP_ALL_DUPLICATES,
-    so results include earlier same-day visits to a URL, and Desktop values
-    increase from M159.
+    Since M159 on Desktop and M161 on Android, chrome://history queries with
+    QueryOptions::KEEP_ALL_DUPLICATES, so results include earlier same-day
+    visits to a URL, and values increase from those milestones.
   </summary>
 </histogram>
 
@@ -1802,19 +1836,6 @@ chromium-metrics-reviews@google.com.
     deletion or expiry, or before another device's visits have synced; Missing
     URL indicates an inconsistent History database and should stay close to
     zero.
-  </summary>
-</histogram>
-
-<histogram name="History.TopSites.QueryFromHistoryTime" units="ms"
-    expires_after="2025-06-08">
-  <owner>mahmadi@chromium.org</owner>
-  <owner>chrome-omnibox-team@google.com</owner>
-  <summary>
-    The amount of time it takes to asynchronously query the most visited URLs
-    and the most repeated queries, if applicable, from the history service.
-    Excludes the case where local HistoryDatabase db_ is unavailable, i.e. where
-    the query doesn't really happen. Emitted on NTP load and on omnibox popup
-    shown on Android where the Most Visited tiles are shown.
   </summary>
 </histogram>
 
@@ -2011,7 +2032,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="HistoryPage.ActorContextMenuActions"
-    enum="VisitContextMenuAction" expires_after="2027-04-04">
+    enum="VisitContextMenuAction" expires_after="2027-06-06">
   <owner>zalmashni@google.com</owner>
   <owner>chrome-browser-privacy-team@google.com</owner>
   <summary>
@@ -2021,7 +2042,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="HistoryPage.ActorItemsShown" enum="BooleanVisible"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>zalmashni@google.com</owner>
   <owner>chrome-browser-privacy-team@google.com</owner>
   <summary>
@@ -2063,13 +2084,15 @@ chromium-metrics-reviews@google.com.
   <summary>
     Records the time (in milliseconds) taken to query and retrieve critical
     actions from the local database for history visits. Recorded each time
-    BrowsingHistoryService assembles a batch of history results with local visit
-    IDs and completes fetching their corresponding critical actions.
+    BrowsingHistoryService fetches a batch of history results with local visit
+    IDs and completes fetching their corresponding critical actions. The lookup
+    runs on the batch's local visits before they're combined into History
+    entries.
   </summary>
 </histogram>
 
 <histogram name="HistoryPage.NonActorContextMenuActions"
-    enum="VisitContextMenuAction" expires_after="2027-04-04">
+    enum="VisitContextMenuAction" expires_after="2027-06-06">
   <owner>zalmashni@google.com</owner>
   <owner>chrome-browser-privacy-team@google.com</owner>
   <summary>
@@ -2112,8 +2135,8 @@ chromium-metrics-reviews@google.com.
 
 <histogram name="HistoryPage.TimePeriodFilterSelected"
     enum="HistoryTimePeriodOptionId" expires_after="2027-05-06">
-  <owner>zalmashni@google.com</owner>
-  <owner>rainhard@chromium.org</owner>
+  <owner>aisulu@google.com</owner>
+  <owner>azamatmz@google.com</owner>
   <owner>chrome-browser-privacy-team@google.com</owner>
   <summary>
     Records the time period option the user selected in the time period filter

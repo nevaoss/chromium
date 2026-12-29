@@ -564,6 +564,12 @@ BASE_FEATURE(kAutofillAtMemorySearchStatefulness,
 BASE_FEATURE(kAutofillBetterLocalHeuristicPlaceholderSupport,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
+// When enabled, randomized field metadata is seeded with each upload's own form
+// signature and each upload in a submission is throttled independently.
+// TODO(crbug.com/569882071): Remove once rolled out.
+BASE_FEATURE(kAutofillBetterMetadataRandomizationAndThrottling,
+             base::FEATURE_DISABLED_BY_DEFAULT);
+
 // Check that between the time a filling flow is triggered and the popup being
 // displayed, the field id to anchor the popup on did not change.
 // TODO(crbug.com/8233280): This is a kill-switch feature, remove once we are
@@ -747,11 +753,6 @@ BASE_FEATURE(kAutofillEnableImportWhenMultiplePhoneNumbers,
 // available.
 BASE_FEATURE(kAutofillEnableKeyboardAccessoryOnSearchFields,
              base::FEATURE_DISABLED_BY_DEFAULT);
-
-// When enabled, Autofill will help users fill in non-affiliated loyalty cards
-// on loyalty card only fields.
-BASE_FEATURE(kAutofillEnableNonAffiliatedLoyaltyCardsFilling,
-             base::FEATURE_ENABLED_BY_DEFAULT);
 
 // When enabled, Autofill will use heuristics to identify OTP fields.
 BASE_FEATURE(kAutofillEnableOneTimeCodeHeuristics,
@@ -1043,6 +1044,14 @@ BASE_FEATURE(kAutofillPopupDisallowSimultaneousHtmlFormPopup,
 // emitting of "Autofill.AcceptedSuggestionDesktopRowViewVisibleEnough".
 BASE_FEATURE(kAutofillPopupDontAcceptNonVisibleEnoughSuggestion,
              base::FEATURE_DISABLED_BY_DEFAULT);
+
+// Kill switch: When enabled, `PopupBaseView::DoHide()` pauses Aura's
+// `WindowOcclusionTracker` until the next task, preventing synchronous
+// occlusion recomputation that potentially destroys callers up the stack.
+// TODO(crbug.com/592511776): Remove once visibility-triggered reloads are
+// fully asynchronous (including for initial navigations).
+BASE_FEATURE(kAutofillPopupPauseOcclusionOnHide,
+             base::FEATURE_ENABLED_BY_DEFAULT);
 
 // If enabled, `PopupBaseView` uses `DeleteSoon` instead of synchronous
 // `delete this` during `DoHide()` when no widget has been created, and

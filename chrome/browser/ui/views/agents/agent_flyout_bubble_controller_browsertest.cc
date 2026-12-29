@@ -1,0 +1,169 @@
+// Copyright 2026 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+#include "chrome/browser/ui/views/agents/agent_flyout_bubble_controller.h"
+
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "base/scoped_observation.h"
+#include "base/test/run_until.h"
+#include "base/test/scoped_feature_list.h"
+#include "chrome/browser/agents/agent.h"
+#include "chrome/browser/agents/agent_service.h"
+#include "chrome/browser/agents/agent_service_factory.h"
+#include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/views/bubble/webui_bubble_manager.h"
+#include "chrome/browser/ui/views/frame/browser_view.h"
+#include "chrome/browser/ui/webui/top_chrome/webui_contents_wrapper.h"
+#include "chrome/common/chrome_features.h"
+#include "chrome/test/base/in_process_browser_test.h"
+#include "components/sessions/content/session_tab_helper.h"
+#include "components/sessions/core/session_id.h"
+#include "components/tabs/public/tab_interface.h"
+#include "content/public/browser/web_contents.h"
+#include "content/public/test/browser_test.h"
+#include "content/public/test/browser_test_utils.h"
+#include "extensions/common/extension_id.h"
+#include "net/base/url_util.h"
+#include "testing/gtest/include/gtest/gtest.h"
+#include "ui/views/widget/widget.h"
+#include "url/gurl.h"
+
+namespace agents {
+namespace {
+
+constexpr char kExtensionIdA[] = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+constexpr char kExtensionIdB[] = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+
+class AgentFlyoutBubbleControllerBrowserTest : public InProcessBrowserTest {
+ protected:
+  views::View* anchor() {
+    return BrowserView::GetBrowserViewForBrowser(browser());
+  }
+
+  // Waits until the page has rendered and asked to be shown.
+  [[nodiscard]] bool WaitForVisible(AgentFlyoutBubbleController& controller) {
+    return base::test::RunUntil([&] {
+      views::Widget* widget =
+          controller.bubble_manager_for_testing()->GetBubbleWidget();
+      return widget && widget->IsVisible();
+    });
+  }
+
+  std::string GetLoadedExtensionId(AgentFlyoutBubbleController& controller) {
+    GURL url = controller.bubble_manager_for_testing()
+                   ->GetContentsWrapper()
+                   ->web_contents()
+                   ->GetLastCommittedURL();
+    std::string extension_id;
+    net::GetValueForKeyInQuery(url, "extension_id", &extension_id);
+    return extension_id;
+  }
+
+ private:
+  base::test::ScopedFeatureList feature_list_{features::kAgents};
+};
+
+IN_PROC_BROWSER_TEST_F(AgentFlyoutBubbleControllerBrowserTest, ShowAndClose) {
+  AgentFlyoutBubbleController controller(browser());
+  EXPECT_FALSE(controller.IsShowing());
+
+  controller.Show(anchor(), kExtensionIdA);
+  EXPECT_TRUE(controller.IsShowing());
+  EXPECT_EQ(kExtensionIdA, controller.extension_id());
+  ASSERT_TRUE(WaitForVisible(controller));
+  EXPECT_EQ(kExtensionIdA, GetLoadedExtensionId(controller));
+
+  controller.Close();
+  EXPECT_FALSE(controller.IsShowing());
+}
+
+// The bubble manager caches the WebUI for a while after the bubble closes.
+// Reshowing it must not leave the bubble hidden.
+IN_PROC_BROWSER_TEST_F(AgentFlyoutBubbleControllerBrowserTest,
+                       ReshowWithCachedContents) {
+  AgentFlyoutBubbleController controller(browser());
+  controller.Show(anchor(), kExtensionIdA);
+  ASSERT_TRUE(WaitForVisible(controller));
+
+  controller.Close();
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return !controller.bubble_manager_for_testing()->GetBubbleWidget();
+  }));
+
+  controller.Show(anchor(), kExtensionIdA);
+  EXPECT_TRUE(controller.bubble_manager_for_testing()
+                  ->bubble_using_cached_web_contents());
+  EXPECT_TRUE(WaitForVisible(controller));
+}
+
+IN_PROC_BROWSER_TEST_F(AgentFlyoutBubbleControllerBrowserTest,
+                       ShowingAnotherAgentReplacesFlyout) {
+  AgentFlyoutBubbleController controller(browser());
+  controller.Show(anchor(), kExtensionIdA);
+  ASSERT_TRUE(WaitForVisible(controller));
+
+  controller.Show(anchor(), kExtensionIdB);
+  EXPECT_EQ(kExtensionIdB, controller.extension_id());
+  ASSERT_TRUE(WaitForVisible(controller));
+  EXPECT_EQ(kExtensionIdB, GetLoadedExtensionId(controller));
+}
+
+// Records the flyout actions that AgentService reports.
+class FlyoutActionRecorder : public AgentService::Observer {
+ public:
+  // AgentService::Observer:
+  void OnAgentsChanged() override {}
+  void OnFlyoutAction(const extensions::ExtensionId& extension_id,
+                      const AgentService::FlyoutAction& action) override {
+    extension_ids.push_back(extension_id);
+    actions.push_back(action);
+  }
+
+  std::vector<extensions::ExtensionId> extension_ids;
+  std::vector<AgentService::FlyoutAction> actions;
+};
+
+// Clicking "Chat about tab" in the flyout reports the active tab of the
+// flyout's window to the agent, and closes the flyout through its embedder.
+IN_PROC_BROWSER_TEST_F(AgentFlyoutBubbleControllerBrowserTest,
+                       ChatAboutTabReportsActiveTabAndClosesFlyout) {
+  AgentService* service =
+      AgentServiceFactory::GetForProfile(browser()->GetProfile());
+  std::vector<Agent> agents;
+  agents.emplace_back(kExtensionIdA);
+  service->SetAgentsForTesting(std::move(agents));
+  FlyoutActionRecorder recorder;
+  base::ScopedObservation<AgentService, AgentService::Observer> observation(
+      &recorder);
+  observation.Observe(service);
+
+  AgentFlyoutBubbleController controller(browser());
+  controller.Show(anchor(), kExtensionIdA);
+  ASSERT_TRUE(WaitForVisible(controller));
+
+  ASSERT_TRUE(
+      content::ExecJs(controller.bubble_manager_for_testing()
+                          ->GetContentsWrapper()
+                          ->web_contents(),
+                      "document.querySelector('agents-flyout-app').shadowRoot"
+                      ".querySelector('#chatAboutTab').click();"));
+  ASSERT_TRUE(base::test::RunUntil([&] { return !recorder.actions.empty(); }));
+  ASSERT_EQ(1u, recorder.actions.size());
+  EXPECT_EQ(kExtensionIdA, recorder.extension_ids[0]);
+  EXPECT_EQ(AgentService::FlyoutAction::Type::kChatAboutTab,
+            recorder.actions[0].type);
+  EXPECT_TRUE(recorder.actions[0].id.empty());
+  const SessionID active_tab_id = sessions::SessionTabHelper::IdForTab(
+      browser()->GetActiveTabInterface()->GetContents());
+  ASSERT_TRUE(active_tab_id.is_valid());
+  EXPECT_EQ(active_tab_id.id(), recorder.actions[0].tab_id);
+
+  EXPECT_TRUE(base::test::RunUntil([&] { return !controller.IsShowing(); }));
+}
+
+}  // namespace
+}  // namespace agents

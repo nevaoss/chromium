@@ -8,10 +8,9 @@ import {WebUiListenerMixinLit} from '//resources/cr_elements/web_ui_listener_mix
 import {loadTimeData} from '//resources/js/load_time_data.js';
 import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
 
-import type {VisualBrowserProxy} from '../app/visual_browser_proxy.js';
-import {VisualBrowserProxyImpl} from '../app/visual_browser_proxy.js';
 import {ToolbarEvent} from '../content/read_anything_types.js';
 import type {ShowAtConfigPrefs} from '../content/read_anything_types.js';
+import {ReadAnythingWebUiOwner} from '../read_anything_webui_enums.mojom-webui.js';
 
 import type {MenuStateItem, ToolbarMenu} from './menu_util.js';
 import {getHtml} from './presentation_menu.html.js';
@@ -43,20 +42,17 @@ export class PresentationMenuElement extends PresentationMenuElementBase
       options_: {type: Array},
     };
   }
-  accessor presentationState: number = 0;
+  accessor presentationState: ReadAnythingWebUiOwner|null = null;
   accessor nonModal: boolean = true;
 
-  private visualBrowserProxy_: VisualBrowserProxy =
-      VisualBrowserProxyImpl.getInstance();
-
-  protected accessor options_: Array<MenuStateItem<number>> = [
+  protected accessor options_: Array<MenuStateItem<ReadAnythingWebUiOwner>> = [
     {
       title: loadTimeData.getString('sidePanelLabel'),
-      data: this.visualBrowserProxy_.getInSidePanelPresentationState(),
+      data: ReadAnythingWebUiOwner.kSidePanel,
     },
     {
       title: loadTimeData.getString('fullPageLabel'),
-      data: this.visualBrowserProxy_.getInImmersiveOverlayPresentationState(),
+      data: ReadAnythingWebUiOwner.kImmersiveOverlay,
     },
   ];
 

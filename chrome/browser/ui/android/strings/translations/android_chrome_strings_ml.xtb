@@ -146,6 +146,7 @@
 <translation id="1515901671075971249">ടാബ് നാവിഗേഷനുള്ള കുറുക്കുവഴികൾ</translation>
 <translation id="1516966594427080024">അദൃശ്യ മോഡിൽ പുതിയൊരു വിൻഡോ തുറക്കുക</translation>
 <translation id="152204906462707884">നിങ്ങളുടെ ബ്രൗസിംഗ് ചരിത്രം വേഗത്തിൽ ഇല്ലാതാക്കി സ്വകാര്യതയിൽ കൂടുതൽ നിയന്ത്രണം നേടൂ</translation>
+<translation id="1531038290222364269">ടാബുകൾ കാണിക്കുക</translation>
 <translation id="153446405401665083">Chrome-ന്റെ പുതിയ പതിപ്പ് ലഭ്യമാണ്</translation>
 <translation id="1537160738459068682">ഡെവലപ്പർ ടൂൾസ് എലമെന്റുകൾ തുറക്കുക</translation>
 <translation id="1540012742443808215">വിലാസ ബാർ നിലവിൽ മുകളിലാണ്</translation>
@@ -168,6 +169,7 @@
 <translation id="1600756129506222718"><ph name="TAB_TITLE" />, ഉള്ളടക്കം പങ്കിടുന്ന ടാബ്</translation>
 <translation id="1601378265092360672">നിങ്ങളുടെ ബ്രൗസിംഗ് ചരിത്രം, കുക്കികളും മറ്റ് സൈറ്റ് ഡാറ്റയും, കാഷെ ചെയ്ത ചിത്രങ്ങളും ഫയലുകളും, തുറന്നിരിക്കുന്ന ടാബുകൾ എന്നിവ ബ്രൗസിംഗ് ഡാറ്റയിൽ ഉൾപ്പെടുന്നു</translation>
 <translation id="160275202205869636">ഓണായിരിക്കുമ്പോൾ, നിങ്ങളുടെ Google Account-ലെ ഡാറ്റ ഉപയോഗിക്കുകയും സംരക്ഷിക്കുകയും ചെയ്യുക. ഓഫായിരിക്കുമ്പോൾ, ഡാറ്റ ഈ ഉപകരണത്തിൽ മാത്രമേ സംരക്ഷിക്കൂ.</translation>
+<translation id="1620510694547887537">ക്യാമറ</translation>
 <translation id="1628019612362412531">{NUM_SELECTED,plural, =1{തിരഞ്ഞെടുത്ത ഒരു ഇനം നീക്കംചെയ്യുക}other{തിരഞ്ഞെടുത്ത # ഇനങ്ങൾ നീക്കംചെയ്യുക}}</translation>
 <translation id="1639239467298939599">ലോഡുചെയ്യുന്നു</translation>
 <translation id="1641113438599504367">സുരക്ഷിത ബ്രൗസിംഗ്</translation>
@@ -496,6 +498,7 @@
 <translation id="2909615210195135082">Google അറിയിപ്പുകൾ പ്ലാറ്റ്‌ഫോം</translation>
 <translation id="2912247081180973411">വിൻഡോകൾ അടയ്ക്കുക</translation>
 <translation id="2912345083818861431">തുറന്നിരിക്കുന്ന അദൃശ്യ ടാബുകൾ കാണാൻ സ്ക്രീൻ ലോക്ക് ഉപയോഗിക്കുക</translation>
+<translation id="2916900049900975670"><ph name="FIRST_PART" />, <ph name="SECOND_PART" /></translation>
 <translation id="2918484639460781603">ക്രമീകരണത്തിലേക്ക് പോകുക</translation>
 <translation id="2920713489113095380"><ph name="TAB_TITLE" />, മ്യൂട്ട് ചെയ്ത ടാബ്</translation>
 <translation id="2923908459366352541">പേര് അസാധുവാണ്</translation>
@@ -579,6 +582,7 @@
 <translation id="3232754137068452469">വെബ് ആപ്പ്</translation>
 <translation id="3236059992281584593">ഒരു മിനിറ്റ് ശേഷിക്കുന്നു</translation>
 <translation id="3237087289225714896">സാധാരണ മുൻകൂട്ടി ലോഡ് ചെയ്യൽ:</translation>
+<translation id="3242123554343253302">Chrome പ്രൊഫൈൽ ചേർക്കുക</translation>
 <translation id="3243650379537999343">വരയ്‌ക്കുക</translation>
 <translation id="3244271242291266297">MM</translation>
 <translation id="3245429137663807393">നിങ്ങൾ Chrome ഉപയോഗ റിപ്പോർട്ടുകളും പങ്കിടുന്നുവെങ്കിൽ ആ റിപ്പോർട്ടുകളിൽ നിങ്ങൾ സന്ദർശിക്കുന്ന URL-കളും ഉൾപ്പെടും</translation>
@@ -769,6 +773,7 @@
 <translation id="4024768890073681126">നിങ്ങളുടെ ബ്രൗസർ മാനേജ് ചെയ്യുന്നത് നിങ്ങളുടെ രക്ഷിതാവാണ്</translation>
 <translation id="4027569221211770437"><ph name="FOLDER_TITLE" /> എന്ന ഫോൾഡർ</translation>
 <translation id="4034817413553209278">{HOURS,plural, =1{# മണിക്കൂർ}other{# മണിക്കൂർ}}</translation>
+<translation id="4035877632587724847">അനുവദിക്കരുത്</translation>
 <translation id="4042941173059740150"><ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" /> എന്ന അക്കൗണ്ട് നൽകി <ph name="SITE_ETLD_PLUS_ONE" /> ഉപയോഗിക്കുന്നത് തുടരുക</translation>
 <translation id="4044708993631234325">ബോട്ടം ഷീറ്റ്</translation>
 <translation id="4045441967987592849">വീണ്ടും തുറക്കുക</translation>
@@ -1428,6 +1433,7 @@
 <translation id="6481963882741794338">വ്യക്തിപരമാക്കലിനും മറ്റ് ആവശ്യങ്ങൾക്കുമായി Chrome-ഉം മറ്റ് Google സേവനങ്ങളും ലിങ്ക് ചെയ്യുക</translation>
 <translation id="6482749332252372425">സ്‌റ്റോറേജ് ഇടമില്ലാത്തതിനാൽ <ph name="FILE_NAME" /> ഡൗൺലോഡ് ചെയ്യാനായില്ല.</translation>
 <translation id="6486420406192123355">ഈ PDF ഫയൽ, സുരക്ഷിതമല്ലാത്ത കണക്ഷൻ ഉപയോഗിക്കുന്ന സൈറ്റിൽ നിന്നാണ്</translation>
+<translation id="6492860247065516547">Gemini-യിൽ ഫോട്ടോകൾ എടുക്കാനും പങ്കിടാനും നിങ്ങളുടെ ക്യാമറ ഉപയോഗിക്കുക. നിങ്ങൾ Gemini ഉപയോഗിച്ച് ഫോട്ടോകൾ എടുക്കുമ്പോൾ, ഫോട്ടോകൾ Gemini ചരിത്രത്തിൽ സംഭരിക്കുന്നു (അത് ഓണാണെങ്കിൽ). ജനറേറ്റീവ് AI മോഡലുകൾ മെച്ചപ്പെടുത്താൻ നിങ്ങളുടെ ഡാറ്റ ഉപയോഗിക്കില്ല.</translation>
 <translation id="650224091954855786">{FILE_COUNT,plural, =1{ഫയൽ ഡൗൺലോഡ് ചെയ്‌തു}other{# ഡൗൺലോഡുകൾ പൂർത്തിയായി}}</translation>
 <translation id="6502991525169604759">നിങ്ങൾ വരുത്തിയ മാറ്റങ്ങൾ ഇല്ലാതെ</translation>
 <translation id="6508722015517270189">Chrome റീസ്‌റ്റാർട്ടുചെയ്യുക</translation>
@@ -2135,6 +2141,7 @@
 <translation id="9027728231343310283"><ph name="SITE" /> പഴയപടിയാക്കുക</translation>
 <translation id="9035378196785279980">\u2026 എന്നതിലേക്ക് നീക്കുക</translation>
 <translation id="9038316201889095704">സംരക്ഷിക്കാത്ത മാറ്റങ്ങൾ ഉള്ളപ്പോൾ പേജിൽ കണ്ടെത്തുക പ്രവർത്തനരഹിതമാക്കി.</translation>
+<translation id="9038940927403120310">ഫുൾ സ്‌ക്രീനിൽ പ്രവേശിക്കുക അല്ലെങ്കിൽ പുറത്തുകടക്കുക</translation>
 <translation id="904146253922032365">ടാബുകൾ വെർട്ടിക്കലായി കാണിക്കാൻ സ്‌പർശിച്ച് പിടിക്കുക</translation>
 <translation id="9042893549633094279">സ്വകാര്യതയും സുരക്ഷയും</translation>
 <translation id="9047347135558855162">Chrome-ൽ വേഗത്തിൽ തിരയൽ ആരംഭിക്കുക</translation>

@@ -62,8 +62,7 @@ BASE_FEATURE(kApiGlicAccessFromGoogleWebpage,
 
 BASE_FEATURE(kApiGlicAccessFromPromotionPage, base::FEATURE_ENABLED_BY_DEFAULT);
 
-BASE_FEATURE(kApiGlicAccessFromWebContinuity,
-             base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kApiGlicAccessFromWebContinuity, base::FEATURE_ENABLED_BY_DEFAULT);
 
 const base::FeatureParam<std::string> kProdPromptEndpointUrlParam(
     &kApiGlicAccessFromGoogleWebpage,
@@ -108,9 +107,6 @@ BASE_FEATURE(kApiRuntimeGetDocumentId, base::FEATURE_DISABLED_BY_DEFAULT);
 
 BASE_FEATURE(kWebRequestSecurityInfo, base::FEATURE_DISABLED_BY_DEFAULT);
 
-BASE_FEATURE(kWebRequestPerContextEventDispatch,
-             base::FEATURE_ENABLED_BY_DEFAULT);
-
 BASE_FEATURE(kApiDesktopAndroidNativeMessaging,
              base::FEATURE_ENABLED_BY_DEFAULT);
 
@@ -118,6 +114,8 @@ BASE_FEATURE(kApiDesktopAndroidNativeMessagingBypassExtensionAllowlist,
              base::FEATURE_ENABLED_BY_DEFAULT);
 
 BASE_FEATURE(kApiSidebar, base::FEATURE_DISABLED_BY_DEFAULT);
+
+BASE_FEATURE(kApiAgent, base::FEATURE_DISABLED_BY_DEFAULT);
 
 ///////////////////////////////////////////////////////////////////////////////
 // Other Features

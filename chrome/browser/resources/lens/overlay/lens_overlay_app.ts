@@ -16,7 +16,6 @@ import '//resources/cr_elements/icons.html.js';
 
 import type {CrIconButtonElement} from '//resources/cr_elements/cr_icon_button/cr_icon_button.js';
 import type {CrToastElement} from '//resources/cr_elements/cr_toast/cr_toast.js';
-import {I18nMixin} from '//resources/cr_elements/i18n_mixin.js';
 import {assert} from '//resources/js/assert.js';
 import {EventTracker} from '//resources/js/event_tracker.js';
 import {loadTimeData} from '//resources/js/load_time_data.js';
@@ -28,6 +27,7 @@ import {BrowserProxyImpl} from './browser_proxy.js';
 import type {CursorTooltipData, CursorTooltipElement} from './cursor_tooltip.js';
 import {CursorTooltipType} from './cursor_tooltip.js';
 import {HelpBubbleMixin} from './help_bubble_mixin.js';
+import {I18nMixin} from './i18n_mixin.js';
 import type {InitialGradientElement} from './initial_gradient.js';
 import type {BrowserProxy} from './lens.mojom-webui.js';
 import {UserAction} from './lens.mojom-webui.js';
@@ -201,7 +201,7 @@ export class LensOverlayAppElement extends LensOverlayAppElementBase {
       },
       placeholderText: {
         type: String,
-        computed: `computePlaceholderText(pageContentType)`,
+        computed: 'computePlaceholderText(pageContentType)',
       },
       showErrorState: {
         type: Boolean,
@@ -936,9 +936,9 @@ export class LensOverlayAppElement extends LensOverlayAppElementBase {
     if (widthBasedHeight <= newContainerHeight) {
       privacyNotice.style.insetBlockStart =
           `${(newContainerHeight - widthBasedHeight) / 2 + 12}px`;
-      privacyNotice.style.insetInlineEnd = `62px`;
+      privacyNotice.style.insetInlineEnd = '62px';
     } else {
-      privacyNotice.style.insetBlockStart = `12px`;
+      privacyNotice.style.insetBlockStart = '12px';
       privacyNotice.style.insetInlineEnd =
           `${(newContainerWidth - heightBasedWidth) / 2 + 62}px`;
     }

@@ -104,7 +104,7 @@ static void AppendMailtoPostFormDataToURL(KURL& url,
   if (!query.empty())
     query.Append('&');
   query.Append(body);
-  url.SetQuery(query.ToString());
+  url.SetQuery(query.ReleaseString());
 }
 
 void FormSubmission::Attributes::ParseAction(const StringView& action) {
@@ -318,6 +318,11 @@ FormSubmission* FormSubmission::Create(HTMLFormElement* form,
   }
   LocalFrame* form_local_frame = form->GetDocument().GetFrame();
   if (!form_local_frame) {
+    return nullptr;
+  }
+
+  // A 'formdata' handler may have adopted the form into a sandboxed document.
+  if (form->CheckAndReportErrorIfSubmissionBlockedBySandbox()) {
     return nullptr;
   }
 

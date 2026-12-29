@@ -6,6 +6,7 @@
 
 #include <memory>
 
+#include "base/check_deref.h"
 #include "third_party/blink/renderer/core/css/style_engine.h"
 #include "third_party/blink/renderer/core/dom/column_pseudo_element.h"
 #include "third_party/blink/renderer/core/dom/scroll_button_pseudo_element.h"
@@ -407,6 +408,9 @@ void AttachScrollMarkers(LayoutObject& parent,
 const LayoutResult* BlockNode::Layout(
     const ConstraintSpace& constraint_space,
     const FragmentationLayoutInput& fragmentation) const {
+  // Guard against re-entrant layout.
+  LayoutObject::InLayoutScope in_layout(box_);
+
   const BlockBreakToken* break_token = fragmentation.break_token;
 
   // The exclusion space internally is a pointer to a shared vector, and
@@ -562,7 +566,8 @@ const LayoutResult* BlockNode::Layout(
   // block-start edge or the inline-start edge, it produces a negative
   // MaximumScrollOffset(), and can cause a wrong clamping. So we delay
   // clamping the offset.
-  PaintLayerScrollableArea::DelayScrollOffsetClampScope delay_clamp_scope;
+  PaintLayerScrollableArea::DelayScrollOffsetClampScope delay_clamp_scope(
+      CHECK_DEREF(box_->GetFrameView()));
 
   std::optional<PhysicalSize> optional_old_box_size;
   if (layout_result->Status() == LayoutResult::kSuccess &&
@@ -762,6 +767,21 @@ const LayoutResult* BlockNode::LayoutRepeatableRoot(
   if (!constraint_space.ShouldRepeat()) {
     FinishRepeatableRoot();
   }
+
+  return result;
+}
+
+const LayoutResult* BlockNode::LayoutReentrant(
+    const ConstraintSpace& space) const {
+  // Temporarily set this object as not being laid out, so that the inner
+  // Layout() may set and clear the flag on its own.
+  box_->SetBeingLaidOut(false);
+
+  const LayoutResult* result = Layout(space);
+
+  // Set it as being laid out again, so that the outer Layout() may clear the
+  // flag.
+  box_->SetBeingLaidOut(true);
 
   return result;
 }

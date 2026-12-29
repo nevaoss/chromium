@@ -31,6 +31,7 @@ class Manifest;
 }  // namespace blink
 
 namespace content {
+class Page;
 class WebContents;
 }
 
@@ -61,10 +62,13 @@ class WebAppDataRetriever : content::WebContentsObserver {
   // first specific error encountered.
   // If |error_code| is |webapps::InstallableStatusCode::NO_ERROR_DETECTED| then
   // |valid_manifest_for_web_app| must be true.
+  // The optional manifest request result is absent if unavailable or cancelled.
   using CheckInstallabilityCallback =
       base::OnceCallback<void(std::optional<blink::Manifest> opt_manifest,
                               bool valid_manifest_for_web_app,
-                              webapps::InstallableStatusCode)>;
+                              webapps::InstallableStatusCode,
+                              std::optional<blink::mojom::ManifestRequestResult>
+                                  manifest_request_result)>;
 
   using GetIconsCallback = WebAppIconDownloader::WebAppIconDownloaderCallback;
 
@@ -105,14 +109,13 @@ class WebAppDataRetriever : content::WebContentsObserver {
       content::WebContents& web_contents,
       ManifestCallbackList::CallbackType callback);
 
-  // Downloads icons specified in `icon_urls` and, if `download_page_favicons`
-  // is true, the page's favicons. Runs `callback` with the icon data,
-  // which includes the url for each icon and http results for each url
-  // fetched.
-  virtual void GetIcons(content::WebContents* web_contents,
+  // Downloads icons specified in `icon_urls` and, if
+  // `options.download_page_favicons` is true, the page's favicons. Runs
+  // `callback` with the icon data, which includes the url for each icon and
+  // http results for each url fetched.
+  virtual void GetIcons(base::WeakPtr<content::Page> page,
                         const IconUrlSizeSet& icon_urls,
-                        bool download_page_favicons,
-                        bool fail_all_if_any_fail,
+                        IconDownloaderOptions options,
                         GetIconsCallback callback);
 
   // WebContentsObserver:

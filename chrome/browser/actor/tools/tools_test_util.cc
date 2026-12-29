@@ -4,6 +4,8 @@
 
 #include "chrome/browser/actor/tools/tools_test_util.h"
 
+#include "base/check.h"
+#include "base/containers/to_vector.h"
 #include "base/run_loop.h"
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
@@ -43,14 +45,21 @@
 #if !BUILDFLAG(IS_ANDROID)
 #include "chrome/browser/actor/ui/actor_task_unload_handler.h"
 #else
+#include "base/android/application_status_listener.h"
+#include "base/android/jni_android.h"
+// Must come after all headers that specialize `FromJniType()` / `ToJniType()`.
+#include "chrome/browser/actor/android/jni_headers/ActorUtils_jni.h"
 #include "chrome/browser/actor/android/ui/actor_ui_tab_controller_android.h"
+#include "chrome/browser/android/tab_android.h"
 #include "chrome/test/base/android/android_ui_test_utils.h"
 #include "content/public/common/content_switches.h"
 #endif
 
 namespace actor {
 
-MockToolDelegate::MockToolDelegate() = default;
+MockToolDelegate::MockToolDelegate() {
+  ON_CALL(*this, CanInterruptForFocus()).WillByDefault(testing::Return(true));
+}
 MockToolDelegate::~MockToolDelegate() = default;
 
 actor_login::Credential MakeTestCredential(
@@ -123,7 +132,15 @@ void MockActorLoginService::AttemptLogin(
 
   last_credential_used_ = credential;
   last_permission_was_permanent_ = should_store_permission;
-  last_frame_filling_started_cb_ = std::move(frame_filling_started_cb);
+  if (frames_reported_as_filled_) {
+    std::move(frame_filling_started_cb)
+        .Run(base::ToVector(*frames_reported_as_filled_,
+                            [](content::FrameTreeNodeId frame_id) {
+                              return frame_id.value();
+                            }));
+  } else {
+    last_frame_filling_started_cb_ = std::move(frame_filling_started_cb);
+  }
 
   if (credential.type == actor_login::CredentialType::kFederated &&
       on_federated_login_delay_) {
@@ -175,6 +192,11 @@ void MockActorLoginService::SetCredential(
 void MockActorLoginService::SetLoginStatus(
     actor_login::LoginStatusResultOrError login_status) {
   login_status_ = login_status;
+}
+
+void MockActorLoginService::SetFramesReportedAsFilled(
+    std::vector<content::FrameTreeNodeId> frame_ids) {
+  frames_reported_as_filled_ = std::move(frame_ids);
 }
 
 void MockActorLoginService::SetFederatedLoginDelay(
@@ -442,5 +464,26 @@ void ActorToolsTest::StubNavigationConfirmationRequest(
                     permission_granted)));
       });
 }
+
+#if BUILDFLAG(IS_ANDROID)
+ScopedAndroidBackgroundStateForTesting::
+    ScopedAndroidBackgroundStateForTesting() {
+  Java_ActorUtils_setActivitiesStoppedForTesting(
+      base::android::AttachCurrentThread(), true);
+  CHECK(!base::android::ApplicationStatusListener::HasVisibleActivities());
+}
+
+ScopedAndroidBackgroundStateForTesting::
+    ~ScopedAndroidBackgroundStateForTesting() {
+  Java_ActorUtils_setActivitiesStoppedForTesting(
+      base::android::AttachCurrentThread(), false);
+  CHECK(base::android::ApplicationStatusListener::HasVisibleActivities());
+}
+
+bool IsAndroidOffscreenTab(const tabs::TabInterface* tab) {
+  const TabAndroid* tab_android = TabAndroid::FromTabInterface(tab);
+  return tab_android && tab_android->IsOffscreenRendering();
+}
+#endif
 
 }  // namespace actor

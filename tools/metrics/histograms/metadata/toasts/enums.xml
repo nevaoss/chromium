@@ -88,7 +88,7 @@ chromium-metrics-reviews@google.com.
   <int value="28"
       label="Showed Autofill AI Wallet error message (update or migrate
              failed)"/>
-  <int value="29" label="Showed Record / Replay progress"/>
+  <int value="29" label="(Deprecated) Showed Record / Replay progress"/>
   <int value="30" label="Auto Sign-in Toast"/>
   <int value="31" label="(Deprecated) Filter Suggestion"/>
   <int value="32" label="(Deprecated) Filter Suggestion Recent"/>
@@ -134,7 +134,10 @@ chromium-metrics-reviews@google.com.
   <int value="71" label="Contextual tasks citation not found"/>
   <int value="72" label="TTC safety blocked error"/>
   <int value="73" label="Indigo Web &amp; App Activity off"/>
-  <int value="74" label="TTC page restricted"/>
+  <int value="74"
+      label="Enterprise network request monitored disclaimer toast"/>
+  <int value="75" label="TTC page restricted"/>
+  <int value="76" label="Reading Mode AI Playback feedback submitted"/>
 </enum>
 
 <!-- LINT.ThenChange(/chrome/browser/ui/toasts/api/toast_id.h:ToastId) -->

@@ -2076,7 +2076,7 @@ public class CompositorViewHolderUnitTest {
         mTabModelSelector
                 .getModel(false)
                 .setIndex(TabModel.INVALID_TAB_INDEX, TabSelectionType.FROM_USER);
-        mCompositorViewHolder.mForegroundTabHolder = null;
+        mCompositorViewHolder.mForegroundTabHolder.setTab(null);
 
         clearInvocations(mSideUiStateProvider);
 
@@ -2103,7 +2103,7 @@ public class CompositorViewHolderUnitTest {
         mTabModelSelector
                 .getModel(false)
                 .setIndex(TabModel.INVALID_TAB_INDEX, TabSelectionType.FROM_USER);
-        mCompositorViewHolder.mForegroundTabHolder = null;
+        mCompositorViewHolder.mForegroundTabHolder.setTab(null);
 
         // Clear invocations from initial provider availability.
         clearInvocations(mSideUiStateProvider);
@@ -2632,9 +2632,70 @@ public class CompositorViewHolderUnitTest {
     }
 
     @Test
-    public void testOverrideTabNull_keepsUpdatingCurrentTab() {
-        // Arrange: show the current tab, then hide it the way Actor PiP does. The tab stays the
-        // selector's current tab.
+    public void testSwitchTab_movesTabObserverToIncomingTab() {
+        // Arrange: show the current tab, then add a second tab with its own ContentView.
+        when(mWindowAndroid.getActivity()).thenReturn(new WeakReference<>(mActivity));
+        mCompositorViewHolder.onNativeLibraryReady(
+                mWindowAndroid, /* tabContentManager= */ null, mPrefService);
+        mCompositorViewHolder.onContentChanged();
+        verify(mTab, atLeast(1)).addObserver(mTabObserverCaptor.capture());
+        TabObserver tabObserver = mTabObserverCaptor.getValue();
+        Tab newTab = mTabModelSelector.addMockTab();
+        ContentView newContentView =
+                ContentView.createContentView(mActivity, /* webContents= */ null);
+        when(newTab.getWebContents()).thenReturn(mock(WebContents.class));
+        when(newTab.getContentView()).thenReturn(newContentView);
+        when(newTab.getView()).thenReturn(newContentView);
+
+        // Act: switch to the second tab.
+        mTabModelSelector.getModel(false).setIndex(1, TabSelectionType.FROM_USER);
+        mCompositorViewHolder.onContentChanged();
+
+        // Assert: the tab observer is removed from the outgoing tab and added to the incoming tab.
+        verify(mTab).removeObserver(tabObserver);
+        verify(newTab).addObserver(tabObserver);
+    }
+
+    @Test
+    public void testOverrideTabNull_removesTabObserver() {
+        // Arrange: show the current tab.
+        when(mWindowAndroid.getActivity()).thenReturn(new WeakReference<>(mActivity));
+        mCompositorViewHolder.onNativeLibraryReady(
+                mWindowAndroid, /* tabContentManager= */ null, mPrefService);
+        mCompositorViewHolder.onContentChanged();
+        verify(mTab, atLeast(1)).addObserver(mTabObserverCaptor.capture());
+        TabObserver tabObserver = mTabObserverCaptor.getValue();
+
+        // Act: detach the tab the way Actor PiP does.
+        mCompositorViewHolder.overrideTab(null);
+
+        // Assert: the tab observer is removed from the tab.
+        verify(mTab).removeObserver(tabObserver);
+    }
+
+    @Test
+    public void testOverrideTab_afterNull_addsTabObserverAgain() {
+        // Arrange: show the current tab, then detach it the way Actor PiP does.
+        when(mWindowAndroid.getActivity()).thenReturn(new WeakReference<>(mActivity));
+        mCompositorViewHolder.onNativeLibraryReady(
+                mWindowAndroid, /* tabContentManager= */ null, mPrefService);
+        mCompositorViewHolder.onContentChanged();
+        verify(mTab, atLeast(1)).addObserver(mTabObserverCaptor.capture());
+        TabObserver tabObserver = mTabObserverCaptor.getValue();
+        mCompositorViewHolder.overrideTab(null);
+        clearInvocations(mTab);
+
+        // Act: show the tab again the way leaving Actor PiP does.
+        mCompositorViewHolder.overrideTab(mTab);
+
+        // Assert: the tab observer is added to the tab again.
+        verify(mTab).addObserver(tabObserver);
+    }
+
+    @Test
+    public void testOverrideTabNull_stopsUpdatingCurrentTab() {
+        // Arrange: show the current tab, then detach it the way Actor PiP does. The tab stays the
+        // selector's current tab. It is not being captured.
         when(mWindowAndroid.getActivity()).thenReturn(new WeakReference<>(mActivity));
         mCompositorViewHolder.onNativeLibraryReady(
                 mWindowAndroid, /* tabContentManager= */ null, mPrefService);
@@ -2651,16 +2712,61 @@ public class CompositorViewHolderUnitTest {
         clearInvocations(mWebContents, mCompositorViewJni);
 
         // Act: change an inset and resize the surface.
-        int bottomSheetInset = 420;
-        bottomSheetInsetSupplier.set(bottomSheetInset);
+        bottomSheetInsetSupplier.set(420);
         mCompositorViewHolder.onSurfaceResized(800, 600);
 
-        // Assert: both still reach the hidden current tab.
-        verify(mWebContents)
-                .setSize(VIEWPORT_WIDTH, VIEWPORT_HEIGHT - bottomSheetInset - TOOLBAR_HEIGHT);
+        // Assert: neither reaches the detached current tab.
+        verify(mWebContents, never()).setSize(anyInt(), anyInt());
+        verify(mCompositorViewJni, never())
+                .onPhysicalBackingSizeChanged(any(), any(), anyInt(), anyInt(), anyBoolean());
+    }
+
+    @Test
+    public void testOverrideTabNull_stillSyncsCapturedTabSurfaceSize() {
+        // Arrange: show the current tab, then detach it the way Actor PiP does. The tab is being
+        // captured, as a tab under Actor control is.
+        when(mWindowAndroid.getActivity()).thenReturn(new WeakReference<>(mActivity));
+        mCompositorViewHolder.onNativeLibraryReady(
+                mWindowAndroid, /* tabContentManager= */ null, mPrefService);
+        mCompositorViewHolder.onContentChanged();
+        mCompositorViewHolder.overrideTab(null);
+        when(mWebContents.isBeingCaptured()).thenReturn(true);
+        clearInvocations(mCompositorViewJni);
+
+        // Act: resize the surface.
+        mCompositorViewHolder.onSurfaceResized(800, 600);
+
+        // Assert: the captured tab gets the surface size although no tab is shown.
         verify(mCompositorViewJni)
                 .onPhysicalBackingSizeChanged(
                         any(), eq(mWebContents), eq(800), eq(600), anyBoolean());
+    }
+
+    @Test
+    public void testOverrideTab_afterNull_appliesSizeChangedWhileDetached() {
+        // Arrange: show the current tab, detach it the way Actor PiP does, then change an inset.
+        // The detached tab does not get the new size.
+        when(mWindowAndroid.getActivity()).thenReturn(new WeakReference<>(mActivity));
+        mCompositorViewHolder.onNativeLibraryReady(
+                mWindowAndroid, /* tabContentManager= */ null, mPrefService);
+        SettableMonotonicObservableSupplier<Integer> bottomSheetInsetSupplier =
+                ObservableSuppliers.createMonotonic();
+        mViewportInsets.setBottomSheetInsetSupplier(bottomSheetInsetSupplier);
+        mCompositorViewHolder.setWidthForTesting(VIEWPORT_WIDTH);
+        mCompositorViewHolder.setHeightForTesting(VIEWPORT_HEIGHT);
+        mCompositorViewHolder.onContentChanged();
+        mCompositorViewHolder.overrideTab(null);
+        int bottomSheetInset = 420;
+        bottomSheetInsetSupplier.set(bottomSheetInset);
+        clearInvocations(mWebContents);
+
+        // Act: show the tab again the way leaving Actor PiP does.
+        mCompositorViewHolder.overrideTab(mTab);
+
+        // Assert: the tab is attached again and gets the size for the new inset.
+        assertEquals(mCompositorViewHolder, mContentView.getParent());
+        verify(mWebContents, atLeastOnce())
+                .setSize(VIEWPORT_WIDTH, VIEWPORT_HEIGHT - bottomSheetInset - TOOLBAR_HEIGHT);
     }
 
     @Test

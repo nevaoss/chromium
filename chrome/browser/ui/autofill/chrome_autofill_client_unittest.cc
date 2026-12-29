@@ -6,6 +6,7 @@
 
 #include <memory>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -124,8 +125,6 @@
 #include "chrome/browser/actor/actor_keyed_service.h"
 #include "chrome/browser/actor/actor_keyed_service_factory.h"
 #include "chrome/browser/actor/actor_keyed_service_fake.h"
-#include "chrome/browser/actor/actor_surface.h"
-#include "chrome/browser/actor/actor_surface_handle.h"
 #include "chrome/browser/actor/actor_surface_registry.h"
 #include "chrome/browser/actor/actor_task.h"
 #include "chrome/browser/actor/actor_task_options.h"
@@ -149,6 +148,8 @@
 #include "chrome/browser/ui/hats/mock_hats_service.h"
 #include "chrome/test/base/testing_browser_process.h"
 #include "chrome/test/base/testing_profile_manager.h"
+#include "components/actor/core/actor_surface.h"
+#include "components/actor/core/actor_surface_handle.h"
 #include "components/actor/core/task_source_info.h"
 #include "components/tabs/public/mock_tab_interface.h"
 #include "components/tabs/public/tab_interface.h"
@@ -890,12 +891,13 @@ TEST_F(ChromeAutofillClientTestWithMockWindow,
   EXPECT_TRUE(client()->IsTabInActorMode());
 }
 
-class ChromeAutofillClientActorTaskSourceTest
+class ChromeAutofillClientActorCriticalActionLoggingTest
     : public ChromeAutofillClientTestWithMockWindow {
  protected:
-  // Starts a task created by `source_info`, adds it to the tab and notifies
-  // the client about the task state.
-  void StartTaskOnTab(const actor::TaskSourceInfo& source_info) {
+  // Starts a task with `source_info` and `options`, adds it to the tab, and
+  // notifies the client about the task state.
+  void StartTaskOnTab(const actor::TaskSourceInfo& source_info,
+                      actor::ActorTaskOptions options = {}) {
     auto* actor_service = static_cast<actor::ActorKeyedServiceFake*>(
         actor::ActorKeyedService::Get(profile()));
     ASSERT_TRUE(actor_service);
@@ -907,7 +909,7 @@ class ChromeAutofillClientActorTaskSourceTest
         .Times(::testing::AnyNumber());
 
     actor::TaskId task_id =
-        actor_service->CreateTaskWithSourceInfoForTesting(source_info);
+        actor_service->CreateTaskForTesting(source_info, std::move(options));
     actor::ActorTask* task = actor_service->GetTask(task_id);
     ASSERT_TRUE(task);
     actor_service->GetSurfaceRegistry().OnTabCreated(mock_tab_interface());
@@ -922,29 +924,43 @@ class ChromeAutofillClientActorTaskSourceTest
   }
 };
 
-// Tests that `OnActorTaskStateChange()` marks a Glic task's source as
-// supported, so that its fills are logged as critical actions.
-TEST_F(ChromeAutofillClientActorTaskSourceTest,
-       OnActorTaskStateChange_GlicTaskSourceIsSupported) {
+// Tests that `OnActorTaskStateChange()` marks a Glic task as one whose fills
+// are logged as critical actions.
+TEST_F(ChromeAutofillClientActorCriticalActionLoggingTest,
+       OnActorTaskStateChange_GlicTaskLogsCriticalActions) {
   StartTaskOnTab(actor::TaskSourceInfo(actor::TaskSourceInfo::Client::kGlic,
                                        "conversation-123"));
 
   ASSERT_TRUE(active_actor_task());
-  EXPECT_TRUE(active_actor_task()->critical_action_logger_supports_task_source);
+  EXPECT_TRUE(active_actor_task()->should_log_critical_actions);
 }
 
-// Tests that `OnActorTaskStateChange()` marks a non-Glic task's source as
-// unsupported, so that its fills are not logged as critical actions, while the
-// tab stays in actor mode.
-TEST_F(ChromeAutofillClientActorTaskSourceTest,
-       OnActorTaskStateChange_NonGlicTaskSourceIsNotSupported) {
+// Tests that `OnActorTaskStateChange()` marks a task from an unsupported
+// source (e.g. a non-Glic task) as one whose fills are not logged as critical
+// actions, while the tab stays in actor mode.
+TEST_F(ChromeAutofillClientActorCriticalActionLoggingTest,
+       OnActorTaskStateChange_UnsupportedTaskSourceDoesNotLogCriticalActions) {
   StartTaskOnTab(actor::TaskSourceInfo(
       actor::TaskSourceInfo::Client::kExperimentalActor, std::nullopt));
 
   ASSERT_TRUE(active_actor_task());
-  EXPECT_FALSE(
-      active_actor_task()->critical_action_logger_supports_task_source);
+  EXPECT_FALSE(active_actor_task()->should_log_critical_actions);
   EXPECT_TRUE(client()->IsTabInActorMode());
+}
+
+// Tests that `OnActorTaskStateChange()` marks a Glic task that skips history
+// recording as one whose fills are not logged as critical actions.
+TEST_F(
+    ChromeAutofillClientActorCriticalActionLoggingTest,
+    OnActorTaskStateChange_SkipHistoryRecordingDisablesCriticalActionLogging) {
+  actor::ActorTaskOptions options;
+  options.skip_history_recording = true;
+  StartTaskOnTab(actor::TaskSourceInfo(actor::TaskSourceInfo::Client::kGlic,
+                                       "conversation-123"),
+                 std::move(options));
+
+  ASSERT_TRUE(active_actor_task());
+  EXPECT_FALSE(active_actor_task()->should_log_critical_actions);
 }
 
 // Tests that `OnActorTaskStateChange()` on a page without a tab (a headless
@@ -993,42 +1009,6 @@ TEST_F(ChromeAutofillClientTestWithMockWindow,
       headless_task_id);
   EXPECT_EQ(client()->GetActorAutofillManager()->active_actor_task()->task_id,
             tab_task_id);
-}
-
-// Test that `actor::ActorTaskOptions::skip_history_recording` is forwarded to
-// `ActorAutofillManager::ActorTaskInfo::skip_history_recording`.
-TEST_F(ChromeAutofillClientTestWithMockWindow,
-       OnActorTaskStateChange_PropagatesSkipHistoryRecording) {
-  actor::ActorKeyedServiceFake* actor_service =
-      static_cast<actor::ActorKeyedServiceFake*>(
-          actor::ActorKeyedService::Get(profile()));
-  ASSERT_TRUE(actor_service);
-
-  MockContentAutofillDriver* mock_driver = (*driver_injector_)[web_contents()];
-  ASSERT_TRUE(mock_driver);
-  EXPECT_CALL(*mock_driver, TriggerFormExtractionInAllFrames)
-      .Times(::testing::AnyNumber());
-
-  actor::ActorTaskOptions options;
-  options.skip_history_recording = true;
-  actor::TaskId task_id = actor_service->CreateTaskForTesting(
-      actor::TestTaskSourceInfo(), std::move(options));
-  actor::ActorTask* task = actor_service->GetTask(task_id);
-  ASSERT_TRUE(task);
-
-  actor_service->GetSurfaceRegistry().OnTabCreated(mock_tab_interface());
-  task->AddTab(mock_tab_interface().GetHandle(),
-               /*stop_task_on_detach=*/true, base::DoNothing());
-
-  actor_service->NotifyTaskStateChanged(*task);
-  EXPECT_TRUE(client()->IsTabInActorMode());
-  ASSERT_TRUE(client()->GetActorAutofillManager());
-  ASSERT_TRUE(
-      client()->GetActorAutofillManager()->active_actor_task().has_value());
-  EXPECT_TRUE(client()
-                  ->GetActorAutofillManager()
-                  ->active_actor_task()
-                  ->skip_history_recording);
 }
 
 #endif  //  !BUILDFLAG(IS_ANDROID)
@@ -1329,7 +1309,10 @@ class MockEmailVerificationBottomSheetBridge
 
   MOCK_METHOD(void,
               ShowJavaBottomSheet,
-              (const std::u16string& title, const std::u16string& description),
+              (const std::u16string& title,
+               const std::u16string& description,
+               int link_start,
+               int link_end),
               (override));
   MOCK_METHOD(void, HideJavaBottomSheet, (), (override));
 };
@@ -1364,7 +1347,8 @@ class MockAutofillAiAttributionVerificationSheetBridge
 
   MOCK_METHOD(void,
               RequestShowContent,
-              (const std::vector<EntityAttributeUpdateDetails>&,
+              (const std::u16string&,
+               const std::vector<EntityAttributeUpdateDetails>&,
                AutofillClient::AutofillAiVerificationDecisionCallback),
               (override));
 };
@@ -1381,13 +1365,17 @@ TEST_F(ChromeAutofillClientTest,
 
   const EntityInstance entity = test::GetPassportEntityInstance(
       {.record_type = EntityInstance::RecordType::kPersonalContext});
+  const std::u16string expected_title = l10n_util::GetStringFUTF16(
+      IDS_AUTOFILL_AI_ATTRIBUTION_VERIFICATION_SHEET_TITLE,
+      entity.type().GetNameForI18n());
   const std::vector<EntityAttributeUpdateDetails> expected_attributes =
       EntityAttributeUpdateDetails::GetUpdatedAttributesDetails(
           entity, /*old_entity=*/std::nullopt, client()->GetAppLocale());
   ASSERT_FALSE(expected_attributes.empty());
 
-  EXPECT_CALL(*bridge_ptr, RequestShowContent(expected_attributes, _))
-      .WillOnce(base::test::RunOnceCallback<1>(
+  EXPECT_CALL(*bridge_ptr,
+              RequestShowContent(expected_title, expected_attributes, _))
+      .WillOnce(base::test::RunOnceCallback<2>(
           AutofillClient::AutofillAiVerificationDecision::kConfirm));
 
   base::MockCallback<AutofillClient::AutofillAiVerificationDecisionCallback>

@@ -37,7 +37,13 @@ struct Agent {
     Conversation& operator=(Conversation&&);
     ~Conversation();
 
-    base::Time date;
+    friend bool operator==(const Conversation&, const Conversation&) = default;
+
+    // Identifies the conversation among its agent's conversations. Chosen by
+    // the agent.
+    std::string id;
+    // When the conversation last had activity, such as a new message.
+    base::Time last_activity_time;
     std::u16string title;
     std::u16string subtitle;
     Status status = Status::kOngoing;
@@ -52,11 +58,16 @@ struct Agent {
     Shortcut& operator=(Shortcut&&);
     ~Shortcut();
 
+    friend bool operator==(const Shortcut&, const Shortcut&) = default;
+
+    // Identifies the shortcut among its agent's shortcuts. Chosen by the agent.
+    std::string id;
     ui::ImageModel icon;
     std::u16string title;
   };
 
-  // Returns the placeholder icon used until agents provide their own.
+  // Returns the placeholder icon used while an agent's extension icon is
+  // loading, or when the extension declares none.
   static ui::ImageModel GetPlaceholderIcon();
 
   explicit Agent(extensions::ExtensionId extension_id);

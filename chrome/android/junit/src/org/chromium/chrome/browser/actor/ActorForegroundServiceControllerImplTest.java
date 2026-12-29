@@ -11,6 +11,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -39,10 +40,12 @@ import org.robolectric.shadows.ShadowApplication;
 
 import org.chromium.base.ActivityState;
 import org.chromium.base.ApplicationStatus;
+import org.chromium.base.Callback;
 import org.chromium.base.FeatureOverrides;
 import org.chromium.base.test.BaseRobolectricTestRunner;
 import org.chromium.base.test.util.CallbackHelper;
 import org.chromium.chrome.browser.IntentHandler;
+import org.chromium.chrome.browser.actor.background_tabs.OffscreenRenderingManager;
 import org.chromium.chrome.browser.actor.foreground_service.ActorForegroundServiceController;
 import org.chromium.chrome.browser.actor.notifications.ActorNotificationFactory;
 import org.chromium.chrome.browser.flags.ChromeFeatureList;
@@ -53,10 +56,13 @@ import org.chromium.chrome.browser.profiles.Profile;
 import org.chromium.chrome.browser.profiles.ProfileManager;
 import org.chromium.chrome.browser.settings.SettingsActivity;
 import org.chromium.chrome.browser.tab.Tab;
+import org.chromium.chrome.browser.tab.TabBuilder;
 import org.chromium.chrome.browser.tabmodel.TabModelSelector;
 import org.chromium.chrome.browser.tabmodel.TabModelSelectorSupplier;
 import org.chromium.chrome.browser.tabwindow.TabWindowManager;
+import org.chromium.components.browser_ui.notifications.NotificationProxyUtils;
 import org.chromium.components.embedder_support.util.UrlConstants;
+import org.chromium.ui.base.ActivityWindowAndroid;
 import org.chromium.url.GURL;
 
 import java.util.Collections;
@@ -72,7 +78,6 @@ public class ActorForegroundServiceControllerImplTest {
     @Mock private Notification mNotification;
     @Mock private TabModelSelector mTabModelSelector;
     @Mock private Tab mTab;
-    @Mock private ActorTask.Natives mActorTaskJni;
     @Mock private Profile mProfile;
 
     private ActorForegroundServiceControllerImpl mController;
@@ -592,37 +597,67 @@ public class ActorForegroundServiceControllerImplTest {
         ActorKeyedServiceFactory.setForTesting(null);
     }
 
-    // TODO(crbug.com/585092074): Move this test to a dedicated ActorTaskTest.
     @Test
-    public void testActorTask_getTargetTabId() {
-        long nativeTaskPtr = 123L;
-        ActorTaskJni.setInstanceForTesting(mActorTaskJni);
-        ActorTask task =
-                new ActorTask(
-                        nativeTaskPtr,
-                        1,
-                        "Task",
-                        mProfile,
-                        /* glicConversationId= */ null,
-                        /* isExperimentalTriggering= */ false);
+    public void testProvisionBackgroundTabForTask_DelegatesToManager() {
+        NotificationProxyUtils.setNotificationEnabledForTest(true);
+        mController.setBackgroundManagerForTesting(mMockBackgroundManager);
+        @SuppressWarnings("unchecked")
+        Callback<Tab> callback = mock(Callback.class);
 
-        when(mActorTaskJni.getLastActuatedTabId(nativeTaskPtr)).thenReturn(789);
-        when(mActorTaskJni.getTabs(nativeTaskPtr)).thenReturn(new int[] {456});
-        assertEquals(789, task.getTargetTabId());
+        mController.provisionBackgroundTabForTask(mProfile, 123, callback);
 
-        // Fall back to any associated tab when last actuated tab ID is invalid.
-        when(mActorTaskJni.getLastActuatedTabId(nativeTaskPtr)).thenReturn(Tab.INVALID_TAB_ID);
-        assertEquals(456, task.getTargetTabId());
+        verify(mMockBackgroundManager).provisionBackgroundTabForTask(mProfile, 123, callback);
+    }
 
-        when(mActorTaskJni.getTabs(nativeTaskPtr)).thenReturn(new int[0]);
-        assertEquals(Tab.INVALID_TAB_ID, task.getTargetTabId());
+    @Test
+    public void testDiscardBackgroundTabForTask_DelegatesToManager() {
+        mController.setBackgroundManagerForTesting(mMockBackgroundManager);
 
-        // Fallback tab ID is preserved after native destruction while getLastActuatedTabId()
-        // still returns Tab.INVALID_TAB_ID.
-        when(mActorTaskJni.getTabs(nativeTaskPtr)).thenReturn(new int[] {456});
-        task.clearNativePtr();
-        assertEquals(Tab.INVALID_TAB_ID, task.getLastActuatedTabId());
-        assertEquals(456, task.getTargetTabId());
+        mController.discardBackgroundTabForTask(mProfile, 123, mTab);
+
+        verify(mMockBackgroundManager).discardBackgroundTabForTask(mProfile, 123, mTab);
+    }
+
+    @Test
+    public void testProvisionBackgroundTabForTask_BackgroundActuationDisabled_ReturnsNull() {
+        NotificationProxyUtils.setNotificationEnabledForTest(false);
+        mController.setBackgroundManagerForTesting(null);
+        @SuppressWarnings("unchecked")
+        Callback<Tab> callback = mock(Callback.class);
+
+        mController.provisionBackgroundTabForTask(mProfile, 123, callback);
+
+        assertNull(
+                "Should not create manager when background actuation is disabled.",
+                mController.getBackgroundActuationManager());
+        verify(callback).onResult(null);
+    }
+
+    @Test
+    public void testProvisionBackgroundTabForTask_NullBackgroundManager_CreatesManager() {
+        NotificationProxyUtils.setNotificationEnabledForTest(true);
+        mController.setBackgroundManagerForTesting(null);
+        assertNull(mController.getBackgroundActuationManager());
+
+        OffscreenRenderingManager mockOffscreenManager = mock(OffscreenRenderingManager.class);
+        ActivityWindowAndroid mockWindowAndroid = mock(ActivityWindowAndroid.class);
+        when(mockOffscreenManager.getOffscreenWindow()).thenReturn(mockWindowAndroid);
+        OffscreenRenderingManager.setInstanceForTesting(mockOffscreenManager);
+        TabBuilder.setTabForTesting(mTab);
+
+        try {
+            @SuppressWarnings("unchecked")
+            Callback<Tab> callback = mock(Callback.class);
+            mController.provisionBackgroundTabForTask(mProfile, 123, callback);
+
+            assertNotNull(
+                    "provisionBackgroundTabForTask should lazily initialize the manager.",
+                    mController.getBackgroundActuationManager());
+            verify(mockOffscreenManager).startOffscreenRendering(eq(mTab), anyInt(), anyInt());
+        } finally {
+            TabBuilder.setTabForTesting(null);
+            OffscreenRenderingManager.setInstanceForTesting(null);
+        }
     }
 
     @Test

@@ -51,6 +51,12 @@ h1 {
   margin: 0 8px 0 0;
 }
 
+h2 {
+  font-size: 14px;
+  line-height: 20px;
+  margin: 0 0 8px;
+}
+
 /* Controls share one height and center their contents, so they line up with
  * each other and with the text next to them. */
 button {
@@ -79,8 +85,62 @@ button:disabled:hover {
   background: white;
 }
 
+/* A checkbox and its text, centered on each other. */
+label:has(> input[type=checkbox]) {
+  align-items: center;
+  cursor: pointer;
+  display: inline-flex;
+  gap: 8px;
+  line-height: 20px;
+  min-height: var(--control-height);
+  user-select: none;
+}
+
+input[type=checkbox] {
+  accent-color: #1a73e8;
+  flex: none;
+  height: 16px;
+  margin: 0;
+  width: 16px;
+}
+
 button:hover {
   background: var(--idle-bg);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.mono {
+  font-family: 'Roboto Mono', monospace;
+}
+
+.chip {
+  border-radius: 12px;
+  font-size: 12px;
+  line-height: 18px;
+  padding: 3px 10px;
+}
+
+.chip.ok {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.chip.warning {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.chip.error {
+  background: var(--err-bg);
+  color: var(--err);
+}
+
+.chip.idle {
+  background: var(--idle-bg);
+  color: var(--idle);
 }
 
 .empty {
@@ -88,3 +148,51 @@ button:hover {
   margin-top: 16px;
 }
 
+.card {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin-top: 16px;
+  min-width: 0;
+  padding: 14px 16px;
+  position: relative;
+}
+
+.card-header {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+  min-height: var(--control-height);
+}
+
+.empty-message {
+  color: var(--idle);
+  padding: 8px 0 4px;
+}
+
+.card-header h2 {
+  margin: 0;
+}
+
+#session-id {
+  overflow-wrap: anywhere;
+}
+
+.events {
+  font-size: 12px;
+  max-height: 220px;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+  white-space: pre-wrap;
+}
+
+.events .error {
+  color: var(--err);
+}
+
+@container page (max-width: 720px) {
+  .card {
+    padding: 12px;
+  }
+}

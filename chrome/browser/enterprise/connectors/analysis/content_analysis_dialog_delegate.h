@@ -5,14 +5,19 @@
 #ifndef CHROME_BROWSER_ENTERPRISE_CONNECTORS_ANALYSIS_CONTENT_ANALYSIS_DIALOG_DELEGATE_H_
 #define CHROME_BROWSER_ENTERPRISE_CONNECTORS_ANALYSIS_CONTENT_ANALYSIS_DIALOG_DELEGATE_H_
 
-#include "base/functional/callback_forward.h"
+#include <memory>
+#include <optional>
+#include <string>
+
 #include "base/memory/raw_ptr.h"
+#include "base/memory/weak_ptr.h"
+#include "chrome/browser/enterprise/connectors/analysis/content_analysis_dialog_delegate_base.h"
 #include "chrome/browser/enterprise/connectors/analysis/content_analysis_views.h"
-#include "chrome/browser/safe_browsing/cloud_content_scanning/deep_scanning_utils.h"
 #include "components/enterprise/connectors/core/common.h"
 #include "components/enterprise/connectors/core/content_analysis_delegate_base.h"
 #include "content/public/browser/web_contents.h"
 #include "ui/views/controls/textfield/textfield_controller.h"
+#include "ui/views/widget/widget.h"
 #include "ui/views/window/dialog_delegate.h"
 
 namespace views {
@@ -20,6 +25,7 @@ class BoundsAnimator;
 class BoxLayoutView;
 class Label;
 class Link;
+class ScrollView;
 class StyledLabel;
 class TableLayoutView;
 class Textarea;
@@ -27,38 +33,13 @@ class Textarea;
 
 namespace enterprise_connectors {
 
-// Implementation of `views::DialogDelegate` used to show a user the state of
-// content analysis triggered by one of their action.
-class ContentAnalysisDialogDelegate : public views::DialogDelegate,
+// Views implementation of `ContentAnalysisDialogDelegateBase`, used to show a
+// user the state of content analysis triggered by one of their action.
+class ContentAnalysisDialogDelegate : public ContentAnalysisDialogDelegateBase,
+                                      public views::DialogDelegate,
                                       public views::TextfieldController,
                                       public ContentAnalysisBaseView::Delegate {
  public:
-  // Enum used to represent what the dialog is currently showing.
-  enum class State {
-    // The dialog is shown with an explanation that the scan is being performed
-    // and that the result is pending.
-    PENDING,
-
-    // The dialog is shown with a short message indicating that the scan was a
-    // success and that the user may proceed with their upload, drag-and-drop or
-    // paste.
-    SUCCESS,
-
-    // The dialog is shown with a message indicating that the scan was a failure
-    // and that the user may not proceed with their upload, drag-and-drop or
-    // paste.
-    FAILURE,
-
-    // The dialog is shown with a message indicating that the scan was a
-    // failure, but that the user may proceed with their upload, drag-and-drop
-    // or paste if they want to.
-    WARNING,
-
-    // The dialog is shown with a message indicating that the user has the
-    // option to force save the file to cloud storage.
-    FORCE_SAVE_TO_CLOUD,
-  };
-
   ContentAnalysisDialogDelegate(
       ContentAnalysisDelegateBase* delegate,
       content::WebContents::Getter web_contents_getter,
@@ -67,6 +48,17 @@ class ContentAnalysisDialogDelegate : public views::DialogDelegate,
       int files_count,
       FinalContentAnalysisResult final_result);
   ~ContentAnalysisDialogDelegate() override;
+
+  // ContentAnalysisDialogDelegateBase:
+  bool CanShowDialog() override;
+  void ShowDialog(CloseCallback on_closed) override;
+  bool IsDialogShowing() const override;
+  void UpdateDialogAppearance() override;
+  void Shutdown() override;
+  void CancelDialogForTesting() override;
+  void AcceptDialogForTesting() override;
+  void SetJustificationForTesting(const std::u16string& text) override;
+  std::optional<std::u16string> GetJustification() override;
 
   // views::DialogDelegate:
   std::u16string GetWindowTitle() const override;
@@ -84,69 +76,30 @@ class ContentAnalysisDialogDelegate : public views::DialogDelegate,
   void ContentsChanged(views::Textfield* sender,
                        const std::u16string& new_contents) override;
 
-  // Accessors to simplify `dialog_state_` checking.
-  inline bool is_success() const { return dialog_state_ == State::SUCCESS; }
-  inline bool is_failure() const { return dialog_state_ == State::FAILURE; }
-  inline bool is_warning() const { return dialog_state_ == State::WARNING; }
-  inline bool is_pending() const { return dialog_state_ == State::PENDING; }
-  inline bool is_force_save_to_cloud() const {
-    return dialog_state_ == State::FORCE_SAVE_TO_CLOUD;
-  }
-
-  // Updates `final_result_` and `dialog_state_`.
-  void UpdateStateFromFinalResult(FinalContentAnalysisResult final_result);
-
-  // Update the appearance of the dialog. This will not do anything unless the
-  // dialog's state was changed by `UpdateStateFromFinalResult()` since the last
-  // `UpdateDialogAppearance()` call.
-  void UpdateDialogAppearance();
-
-  // Resets internal members to avoid dangling pointers. Only call this when the
-  // owning widget is about to be destroyed.
-  void Shutdown();
-
-  // Returns the text entered by the user to justify bypassing a warning, or
-  // null if no bypass justification text field was shown.
-  std::optional<std::u16string> GetJustification();
-
-  bool has_learn_more_url() const;
-  bool bypass_requires_justification() const;
-  bool is_cloud() const;
-  FinalContentAnalysisResult final_result() const;
-
-  base::WeakPtr<ContentAnalysisDialogDelegate> GetWeakPtr();
-
   // Accessors used to validate the views in tests.
   views::ImageView* GetTopImageForTesting() const;
   views::Throbber* GetSideIconSpinnerForTesting() const;
   views::StyledLabel* GetMessageForTesting() const;
+  views::ScrollView* GetMessageScrollViewForTesting() const;
   views::Link* GetLearnMoreLinkForTesting() const;
   views::Label* GetBypassJustificationLabelForTesting() const;
   views::Textarea* GetBypassJustificationTextareaForTesting() const;
   views::Label* GetJustificationTextLengthForTesting() const;
 
  private:
-  // Helper functions to set/get various parts of the dialog depending on the
-  // values of `dialog_state_` and `delegate_base_`.
+  // Helper function to set the buttons depending on the values of
+  // `dialog_state()` and `delegate_base()`.
   void SetupButtons();
-  std::u16string GetCancelButtonText() const;
-  std::u16string GetDialogMessage() const;
-  std::u16string GetPendingMessage() const;
-  std::u16string GetFailureMessage() const;
-  std::u16string GetWarningMessage() const;
-  std::u16string GetSuccessMessage() const;
-  std::u16string GetCustomMessage() const;
-  std::u16string GetForceSaveToCloudMessage() const;
-
-  bool is_print_scan() const;
-  bool has_custom_message() const;
-  bool has_custom_message_ranges() const;
 
   // Updates the views in the dialog to put them in the correct state for
-  // `dialog_state_`. This doesn't trigger the same events/resizes as
+  // `dialog_state()`. This doesn't trigger the same events/resizes as
   // UpdateDialog(), and doesn't require the presence of a widget. This is safe
   // to use in the first GetContentsView() call, before the dialog is shown.
   void UpdateViews();
+
+  // Translates the Views close reason and forwards it to `on_closed`.
+  void OnWidgetClosed(CloseCallback on_closed,
+                      views::Widget::ClosedReason reason);
 
   // Resizes the already shown dialog to accommodate changes in its content.
   void Resize(int height_to_add);
@@ -154,6 +107,17 @@ class ContentAnalysisDialogDelegate : public views::DialogDelegate,
   // Helper methods to get the admin message shown in dialog.
   void AddLinksToDialogMessage();
   void UpdateDialogMessage(std::u16string new_message);
+
+  // Returns the width of the message column at the dialog's current width.
+  int GetMessageWidth() const;
+
+  // Returns whether `message_` is in `message_scroll_view_` and is taller than
+  // its max height at the current width.
+  bool MessageOverflows() const;
+
+  // Makes `message_scroll_view_`, if there is one, focusable and named after
+  // the message when the message overflows, and unfocusable otherwise.
+  void UpdateMessageScrollViewFocus();
 
   // Helper methods to add views to `contents_view_` and `contents_layout_` that
   // are not used for every state of the dialog.
@@ -175,6 +139,11 @@ class ContentAnalysisDialogDelegate : public views::DialogDelegate,
   raw_ptr<ContentAnalysisSideIconSpinnerView> side_icon_spinner_ = nullptr;
   raw_ptr<views::StyledLabel> message_ = nullptr;
 
+  // Scroll view that contains `message_`, so a long message scrolls instead of
+  // pushing the dialog buttons off screen. Only created when
+  // `kEnterpriseCustomMessageImprovements` is enabled, nullptr otherwise.
+  raw_ptr<views::ScrollView> message_scroll_view_ = nullptr;
+
   // The following views are also owned by `contents_view_`, but remain nullptr
   // if they aren't required to be initialized.
   raw_ptr<views::Link> learn_more_link_ = nullptr;
@@ -188,29 +157,9 @@ class ContentAnalysisDialogDelegate : public views::DialogDelegate,
   // Used to animate dialog height changes.
   std::unique_ptr<views::BoundsAnimator> bounds_animator_;
 
-  // Used to show the appropriate message.
-  FinalContentAnalysisResult final_result_;
-
-  // Used to show the appropriate dialog depending on the scan's status.
-  State dialog_state_ = State::PENDING;
-
-  // Should be owned by the parent of this class.
-  raw_ptr<ContentAnalysisDelegateBase> delegate_base_;
-
-  content::WebContents::Getter web_contents_getter_;
-
-  // True when performing a cloud-based content analysis, false when performing
-  // a locally based content analysis.
-  bool is_cloud_ = true;
-
-  // The access point that caused this dialog to open. This changes what text
-  // and top image are shown to the user.
-  DeepScanAccessPoint access_point_;
-
-  // Indicates whether the scan being done is for files (files_count_>0) or for
-  // text (files_count_==0). This changes what text and top image are shown to
-  // the user.
-  int files_count_;
+  // The widget hosting this dialog. Created by `ShowDialog()` and owned by
+  // this class (CLIENT_OWNS_WIDGET).
+  std::unique_ptr<views::Widget> widget_;
 
   base::WeakPtrFactory<ContentAnalysisDialogDelegate> weak_ptr_factory_{this};
 };

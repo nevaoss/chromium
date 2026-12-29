@@ -7,11 +7,13 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "base/functional/bind.h"
+#include "base/functional/callback.h"
 #include "base/logging.h"
 #include "base/memory/raw_ref.h"
 #include "base/numerics/safe_conversions.h"
@@ -34,7 +36,7 @@ std::optional<std::vector<Element>> FindEmbeddedElements(
     ConstBufferView image,
     const std::string& name,
     offset_t start_scan_at,
-    ElementDetector&& detector) {
+    ElementDetector detector) {
   // Maximum number of Elements in a file. This is enforced because our matching
   // algorithm is O(n^2), which suffices for regular archive files that should
   // have up to 10's of executable files. An archive containing 100's of
@@ -88,10 +90,10 @@ std::ostream& operator<<(std::ostream& stream, const Element& elt) {
 class MatchingInfoOut {
  protected:
   MatchingInfoOut() = default;
-  MatchingInfoOut(const MatchingInfoOut&) = delete;
-  const MatchingInfoOut& operator=(const MatchingInfoOut&) = delete;
 
  public:
+  MatchingInfoOut(const MatchingInfoOut&) = delete;
+  MatchingInfoOut& operator=(const MatchingInfoOut&) = delete;
   virtual ~MatchingInfoOut() = default;
   virtual void InitSizes(size_t old_size, size_t new_size) {}
   virtual void DeclareTypeMismatch(int iold, int inew) {}
@@ -124,7 +126,7 @@ class MatchingInfoOutTerse : public MatchingInfoOut {
  public:
   MatchingInfoOutTerse() = default;
   MatchingInfoOutTerse(const MatchingInfoOutTerse&) = delete;
-  const MatchingInfoOutTerse& operator=(const MatchingInfoOutTerse&) = delete;
+  MatchingInfoOutTerse& operator=(const MatchingInfoOutTerse&) = delete;
   ~MatchingInfoOutTerse() override = default;
 
   void OutputScores(const std::string& stats) override {
@@ -141,8 +143,7 @@ class MatchingInfoOutVerbose : public MatchingInfoOut {
  public:
   explicit MatchingInfoOutVerbose(std::ostream& out) : out_(out) {}
   MatchingInfoOutVerbose(const MatchingInfoOutVerbose&) = delete;
-  const MatchingInfoOutVerbose& operator=(const MatchingInfoOutVerbose&) =
-      delete;
+  MatchingInfoOutVerbose& operator=(const MatchingInfoOutVerbose&) = delete;
   ~MatchingInfoOutVerbose() override = default;
 
   // Outputs sizes and initializes |text_grid_|.

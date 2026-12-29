@@ -14,6 +14,7 @@
 #include "base/auto_reset.h"
 #include "base/check_deref.h"
 #include "base/command_line.h"
+#include "base/feature_list.h"
 #include "base/functional/callback_helpers.h"
 #include "base/logging.h"
 #include "base/metrics/histogram_functions.h"
@@ -22,6 +23,7 @@
 #include "base/time/time.h"
 #include "build/build_config.h"
 #include "components/metrics/profile_metrics_service.h"
+#include "components/pref_registry/pref_registry_syncable.h"
 #include "components/prefs/pref_registry_simple.h"
 #include "components/prefs/pref_service.h"
 #include "components/signin/internal/identity_manager/account_tracker_service.h"
@@ -56,6 +58,7 @@ enum class InitializePrefState {
 
 void LogPrimaryAccountChangeMetrics(
     PrimaryAccountChangeEvent event_details,
+    bool is_account_switch,
     metrics::ProfileMetricsService* profile_metrics_service) {
   switch (event_details.GetEventTypeFor(signin::ConsentLevel::kSignin)) {
     case PrimaryAccountChangeEvent::Type::kNone:
@@ -73,12 +76,20 @@ void LogPrimaryAccountChangeMetrics(
       profile_metrics_service->UmaHistogramEnumeration(
           "Signin.SignIn.Completed",
           event_details.GetSetPrimaryAccountAccessPoint().value());
+      profile_metrics_service->UmaHistogramEnumeration(
+          is_account_switch ? "Signin.SignIn.AccountSwitch"
+                            : "Signin.SignIn.Completed2",
+          event_details.GetSetPrimaryAccountAccessPoint().value());
       break;
 
     case PrimaryAccountChangeEvent::Type::kCleared:
       DCHECK(event_details.GetClearPrimaryAccountSource().has_value());
       profile_metrics_service->UmaHistogramEnumeration(
           "Signin.SignOut.Completed",
+          event_details.GetClearPrimaryAccountSource().value());
+      profile_metrics_service->UmaHistogramEnumeration(
+          is_account_switch ? "Signin.SignOut.AccountSwitch"
+                            : "Signin.SignOut.Completed2",
           event_details.GetClearPrimaryAccountSource().value());
       break;
   }
@@ -117,6 +128,16 @@ void LogPrimaryAccountPrefsOnInitialize(const std::string& pref_account_id,
         pref_consented_to_sync
             ? InitializePrefState::kWithPrimaryAccountId_ConsentedForSync
             : InitializePrefState::kWithPrimaryAccountId_NotConsentedForSync);
+  }
+}
+
+// Clears the prefs registered with
+// `user_prefs::PrefRegistrySyncable::CLEAR_ON_SIGNOUT`, which belong to the
+// primary account that was removed or replaced.
+void ClearPrefsMarkedForSignout(PrefService& prefs) {
+  if (base::FeatureList::IsEnabled(switches::kClearPrefsOnSignout)) {
+    prefs.ClearPrefsWithRegistrationFlag(
+        user_prefs::PrefRegistrySyncable::CLEAR_ON_SIGNOUT);
   }
 }
 
@@ -215,6 +236,11 @@ PrimaryAccountManager::PrimaryAccountManager(
   scoped_pref_commit.ClearPref(prefs::kExplicitBrowserSignin);
 #endif
 
+  // Read before `PrepareToLoadPrefs()`, which empties the stored account ID
+  // when the token service is cleared from the command line.
+  const bool had_stored_account =
+      !client_->GetPrefs()->GetString(prefs::kGoogleServicesAccountId).empty();
+
   // Prepare prefs before loading them.
   PrepareToLoadPrefs();
 
@@ -257,6 +283,12 @@ PrimaryAccountManager::PrimaryAccountManager(
   // PrimaryAccountManager is initialized once the primary account and consent
   // level are loaded.
   CHECK(primary_account_.has_value());
+
+  // A stored account that isn't restored is dropped without notifying anyone,
+  // so the prefs that belong to it are cleared here.
+  if (had_stored_account && !HasPrimaryAccount(signin::ConsentLevel::kSignin)) {
+    ClearPrefsMarkedForSignout(*prefs);
+  }
 
 #if BUILDFLAG(ENABLE_DICE_SUPPORT)
   if (!prefs->GetBoolean(prefs::kExplicitBrowserSignin) &&
@@ -842,7 +874,11 @@ void PrimaryAccountManager::FirePrimaryAccountChanged(
              PrimaryAccountChangeEvent::Type::kNone)
       << "PrimaryAccountChangeEvent with no change: " << event_details;
 
-  LogPrimaryAccountChangeMetrics(event_details,
+  bool is_account_switch = false;
+#if BUILDFLAG(IS_IOS)
+  is_account_switch = IsBatchOfPrimaryAccountChangesInProgress();
+#endif  // BUILDFLAG(IS_IOS)
+  LogPrimaryAccountChangeMetrics(event_details, is_account_switch,
                                  &profile_metrics_service_.get());
 
   SetExplicitBrowserSigninPrefs(event_details, scoped_pref_commit);
@@ -869,6 +905,24 @@ void PrimaryAccountManager::FirePrimaryAccountChanged(
   {
     base::AutoReset<bool> calling_primary_account_observers(
         &is_calling_primary_account_observers_, true);
+
+    // Clear the prefs that belong to the previous primary account before
+    // anyone is notified, so observers don't see its values. Clearing runs pref
+    // observers, which this scope also prevents from changing the primary
+    // account.
+    switch (event_details.GetEventTypeFor(signin::ConsentLevel::kSignin)) {
+      case PrimaryAccountChangeEvent::Type::kNone:
+        break;
+      case PrimaryAccountChangeEvent::Type::kSet:
+        // A switch from another account is also reported as `kSet`.
+        if (!previous_state.primary_account.IsEmpty()) {
+          ClearPrefsMarkedForSignout(*client_->GetPrefs());
+        }
+        break;
+      case PrimaryAccountChangeEvent::Type::kCleared:
+        ClearPrefsMarkedForSignout(*client_->GetPrefs());
+        break;
+    }
 
     client_->OnPrimaryAccountChanged(event_details);
 

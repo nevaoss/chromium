@@ -7,11 +7,12 @@
 
 #include <stdint.h>
 
+#include <deque>
 #include <optional>
-#include <queue>
 
 #include "base/component_export.h"
 #include "base/memory/raw_ptr.h"
+#include "base/memory/weak_auto_reset.h"
 #include "base/memory/weak_ptr.h"
 #include "base/time/time.h"
 #include "base/timer/timer.h"
@@ -46,7 +47,7 @@ struct COMPONENT_EXPORT(INPUT) RenderWidgetTargetResult {
   std::optional<gfx::PointF> target_location = std::nullopt;
 };
 
-class RenderWidgetTargeter {
+class RenderWidgetTargeter final {
  public:
   using RenderWidgetHostAtPointCallback =
       base::OnceCallback<void(base::WeakPtr<RenderWidgetHostViewInput>,
@@ -134,6 +135,9 @@ class RenderWidgetTargeter {
   AutoscrollStatus SetIsAutoScrollInProgress(RenderWidgetHostViewInput* view,
                                              bool is_autoscroll_in_progress);
 
+  std::optional<gfx::PointF> GetMiddleClickTargetLocation(
+      RenderWidgetHostViewInput* view) const;
+
   bool is_auto_scroll_in_progress() const { return is_autoscroll_in_progress_; }
 
  private:
@@ -160,6 +164,7 @@ class RenderWidgetTargeter {
     bool IsWebInputEventRequest() const;
     blink::WebInputEvent* GetEvent();
     RenderWidgetHostViewInput* GetRootView() const;
+    void ResetRootView();
     gfx::PointF GetLocation() const;
     const ui::LatencyInfo& GetLatency() const;
 
@@ -176,10 +181,29 @@ class RenderWidgetTargeter {
     ui::LatencyInfo latency;
   };
 
+  bool IsRegisteredTargetView(RenderWidgetHostViewInput* view) const;
+
+  // Returns an active WeakAutoReset setting `is_flushing_` to true when nested
+  // queue flushes should be prevented, or an empty guard otherwise.
+  base::WeakAutoReset<RenderWidgetTargeter, bool> MaybePreventNestedFlush();
+
+  // Resolves or cancels `pending_autoscroll_view_` against `resolved_view`
+  // (pass nullptr to reject). Returns false if `this` was destroyed during
+  // re-entrant callbacks.
+  bool ResolvePendingAutoscroll(RenderWidgetHostViewInput* resolved_view);
+
+  // Calls FoundTarget with `candidate` and `location` if `candidate` is still a
+  // registered target view, or `(nullptr, std::nullopt)` otherwise.
+  void FoundRegisteredTarget(RenderWidgetHostViewInput* candidate,
+                             const gfx::PointF& location,
+                             TargetingRequest* request);
+
   void ResolveTargetingRequest(TargetingRequest);
 
   // Attempts to target and dispatch all events in the queue. It stops if it has
-  // to query a client, or if the queue becomes empty.
+  // to query a client, or if the queue becomes empty. Re-entrant calls while a
+  // flush is already in progress return immediately so the outer loop drains
+  // queued events in causal order.
   void FlushEventQueue();
 
   // Queries |target| to find the correct target for |request|.
@@ -200,17 +224,25 @@ class RenderWidgetTargeter {
   // |frame_sink_id| is returned from the InputTargetClient to indicate where
   // the event should be routed, and |transformed_location| is the point in
   // that new target's coordinate space.
-  void FoundFrameSinkId(base::WeakPtr<RenderWidgetHostViewInput> target,
-                        uint32_t request_id,
-                        const gfx::PointF& target_location,
-                        const viz::FrameSinkId& frame_sink_id,
-                        const gfx::PointF& transformed_location);
+  void FoundFrameSinkId(
+      base::WeakPtr<RenderWidgetHostViewInput> target,
+      uint32_t request_id,
+      const gfx::PointF& target_location,
+      base::WeakPtr<RenderWidgetHostViewInput> last_request_target,
+      const gfx::PointF& last_target_location,
+      const viz::FrameSinkId& frame_sink_id,
+      const gfx::PointF& transformed_location);
 
-  // |target_location|, if
-  // set, is the location in |target|'s coordinate space.
-  void FoundTarget(RenderWidgetHostViewInput* target,
-                   const std::optional<gfx::PointF>& target_location,
-                   TargetingRequest* request);
+  // |target_location|, if set, is the location in |target|'s coordinate space.
+  // Dispatches |request| if its root view is still valid, and drains any queued
+  // requests in |requests_|. `ended_autoscroll_view` is the view whose
+  // autoscroll was ended by |request|. Its widget is told after |request| is
+  // dispatched.
+  void FoundTarget(
+      RenderWidgetHostViewInput* target,
+      const std::optional<gfx::PointF>& target_location,
+      TargetingRequest* request,
+      base::WeakPtr<RenderWidgetHostViewInput> ended_autoscroll_view = nullptr);
 
   // Callback when the hit testing timer fires, to resume event processing
   // without further waiting for a response to the last targeting request.
@@ -220,12 +252,22 @@ class RenderWidgetTargeter {
       base::WeakPtr<RenderWidgetHostViewInput> last_request_target,
       const gfx::PointF& last_target_location);
 
-  void OnInputTargetDisconnect(base::WeakPtr<RenderWidgetHostViewInput> target,
-                               const gfx::PointF& location);
+  void OnInputTargetDisconnect(
+      base::WeakPtr<RenderWidgetHostViewInput> target,
+      uint32_t request_id,
+      const gfx::PointF& location,
+      base::WeakPtr<RenderWidgetHostViewInput> last_request_target,
+      const gfx::PointF& last_target_location);
 
   HitTestResultsMatch GetHitTestResultsMatchBucket(
       RenderWidgetHostViewInput* target,
       TargetingRequest* request) const;
+
+  // Tells the delegate to cancel the autoscroll of `ended_autoscroll_view`, if
+  // it is still alive. Called once the event that ended the autoscroll has been
+  // dispatched.
+  void CancelEndedAutoscroll(
+      base::WeakPtr<RenderWidgetHostViewInput> ended_autoscroll_view);
 
   base::TimeDelta async_hit_test_timeout_delay() {
     return async_hit_test_timeout_delay_;
@@ -233,14 +275,20 @@ class RenderWidgetTargeter {
 
   std::optional<TargetingRequest> request_in_flight_;
   uint32_t last_request_id_ = 0;
-  std::queue<TargetingRequest> requests_;
+  std::deque<TargetingRequest> requests_;
+  bool is_flushing_ = false;
 
   std::unordered_set<raw_ptr<RenderWidgetHostViewInput>> unresponsive_views_;
 
-  // Target to send events to if autoscroll is in progress
+  // The target of the most recent middle click. This view can start
+  // autoscroll until the next mouse press. While autoscroll is in progress,
+  // this is the target that events are sent to.
   RenderWidgetTargetResult middle_click_result_;
 
-  // True when the user middle click's mouse for autoscroll
+  // True while middle click autoscroll is in progress. It ends when the view
+  // that started it says so, when that view is destroyed, or at the next mouse
+  // press, whichever is first. This is only true while
+  // `middle_click_result_` has a view to send events to.
   bool is_autoscroll_in_progress_ = false;
 
   // View that speculatively started autoscroll, pending async target
@@ -249,6 +297,9 @@ class RenderWidgetTargeter {
 
   // True when a middle click event is pending async target resolution.
   bool middle_click_targeting_pending_ = false;
+
+  // Cached value of `features::kFlushTargeterQueueOnDroppedRequest`.
+  const bool flush_queue_on_dropped_request_;
 
   // This value limits how long to wait for a response from the renderer
   // process before giving up and resuming event processing.

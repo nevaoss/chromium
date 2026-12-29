@@ -423,12 +423,6 @@ void ToastService::RegisterToasts() {
           .Build());
 
   toast_registry_->RegisterToast(
-      ToastId::kRecordReplay,
-      ToastSpecification::Builder(
-          features::IsRoundedIconsEnabled() ? kInfoIcon : kInfoOldIcon)
-          .Build());
-
-  toast_registry_->RegisterToast(
       ToastId::kAutoSignIn,
       ToastSpecification::Builder(features::IsRoundedIconsEnabled()
                                       ? vector_icons::kPasswordManagerIcon
@@ -463,21 +457,23 @@ void ToastService::RegisterToasts() {
             .AddCloseButton()
             .AddActionButton(
                 IDS_AUTOFILL_AI_ENTITY_SUPPRESSION_UNDO_TOAST_ACTION_BUTTON,
-                base::BindRepeating([](BrowserWindowInterface* window,
-                                       const base::Value& entity_id) {
-                  Profile* profile = window->GetProfile();
-                  if (!profile || !entity_id.is_string()) {
-                    return;
-                  }
-                  using autofill::PersonalContextEntityMetadataManagerFactory;
-                  if (auto* entity_metadata_manager =
-                          PersonalContextEntityMetadataManagerFactory::
-                              GetForProfile(profile)) {
-                    entity_metadata_manager->UndoInSessionSuppressedEntity(
-                        autofill::EntityInstance::EntityId(
-                            entity_id.GetString()));
-                  }
-                }))
+                base::BindRepeating(
+                    [](BrowserWindowInterface* window,
+                       const base::Value& entity_id) {
+                      Profile* profile = window->GetProfile();
+                      if (!profile || !entity_id.is_string()) {
+                        return;
+                      }
+                      using autofill::
+                          PersonalContextEntityMetadataManagerFactory;
+                      if (auto* entity_metadata_manager =
+                              PersonalContextEntityMetadataManagerFactory::
+                                  GetForProfile(profile)) {
+                        entity_metadata_manager->UndoInSessionSuppressedEntity(
+                            autofill::EntityInstance::EntityId(
+                                entity_id.GetString()));
+                      }
+                    }))
             .AddGlobalScoped()
             .Build());
   }
@@ -596,6 +592,13 @@ void ToastService::RegisterToasts() {
       ToastSpecification::Builder(
           features::IsRoundedIconsEnabled() ? kCheckSmallIcon : kCheckOldIcon,
           IDS_REPORT_UNSAFE_SITE_CONFIRMATION_TOAST)
+          .Build());
+
+  toast_registry_->RegisterToast(
+      ToastId::kReadAnythingAiPlaybackFeedback,
+      ToastSpecification::Builder(
+          features::IsRoundedIconsEnabled() ? kCheckSmallIcon : kCheckOldIcon,
+          IDS_READING_MODE_AI_PLAYBACK_FEEDBACK_TOAST)
           .Build());
 
 #if !BUILDFLAG(IS_CHROMEOS)
@@ -757,6 +760,12 @@ void ToastService::RegisterToasts() {
       ToastSpecification::Builder(
           vector_icons::kDomainIcon,
           IDS_DEEP_SCANNING_DIALOG_UPLOAD_FAIL_CLOSED_MESSAGE)
+          .Build());
+  toast_registry_->RegisterToast(
+      ToastId::kEnterpriseNetworkRequestMonitoringDisclaimer,
+      ToastSpecification::Builder(
+          vector_icons::kDomainIcon,
+          IDS_ENTERPRISE_NETWORK_REQUEST_MONITORED_TOAST_BODY)
           .Build());
 #endif
   if (base::FeatureList::IsEnabled(dictation::kDictation)) {

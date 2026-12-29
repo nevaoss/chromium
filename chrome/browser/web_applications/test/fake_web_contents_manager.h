@@ -76,16 +76,19 @@ class FakeWebContentsManager : public WebContentsManager {
     // `WebAppDataRetriever::CheckInstallabilityAndRetrieveManifest`:
     // Called when this call is executed.
     base::OnceClosure on_manifest_fetch;
+    bool return_null_manifest = false;
     bool has_service_worker = false;
     // An empty url is considered an absent url.
     GURL manifest_url;
     bool valid_manifest_for_web_app = false;
     std::optional<blink::Manifest> opt_manifest;
+    std::optional<blink::mojom::ManifestRequestResult> manifest_request_result;
 
     webapps::InstallableStatusCode error_code =
         webapps::InstallableStatusCode::NO_ERROR_DETECTED;
     GURL favicon_url;
     std::vector<SkBitmap> favicon;
+    bool trigger_primary_page_changed_on_favicon_fetch = false;
   };
 
   // State used to represent an icon at a url, which is retrieved through
@@ -153,6 +156,16 @@ class FakeWebContentsManager : public WebContentsManager {
   // `WebAppUrlLoader`s created by this class.
   void TrackLoadUrlCalls(LoadUrlTracker load_url_tracker);
 
+  using PrepareForLoadCallback =
+      base::RepeatingCallback<webapps::WebAppUrlLoaderResult(
+          content::WebContents* web_contents)>;
+
+  // Specify a `base::RepeatingCallback` that is invoked when
+  // `WebAppUrlLoader::PrepareForLoad` is called on a loader created by this
+  // class. Its return value is posted asynchronously to the caller's callback.
+  void SetPrepareForLoadCallback(
+      PrepareForLoadCallback prepare_for_load_callback);
+
   base::WeakPtr<FakeWebContentsManager> GetWeakPtr();
 
  private:
@@ -161,6 +174,7 @@ class FakeWebContentsManager : public WebContentsManager {
   class FakeWebAppDataRetriever;
 
   LoadUrlTracker load_url_tracker_ = base::DoNothing();
+  PrepareForLoadCallback prepare_for_load_callback_;
 
   std::map<GURL, FakeIconState> icon_state_;
   std::map<GURL, FakePageState> page_state_;

@@ -236,7 +236,7 @@ public class LinkToTextCoordinator implements TabObserver {
             return;
         }
         if (mChromeShareExtras.isReshareHighlightedText()) {
-            reshareHighlightedText();
+            startReshareHighlightedText();
         } else {
             startRequestSelector();
         }
@@ -285,8 +285,12 @@ public class LinkToTextCoordinator implements TabObserver {
             return;
         }
 
-        if (assumeNonNull(mTab.getWebContents()).getMainFrame()
-                != mTab.getWebContents().getFocusedFrame()) {
+        WebContents webContents = assumeNonNull(mTab.getWebContents());
+        RenderFrameHost targetFrame =
+                mChromeShareExtras.getRenderFrameHost() != null
+                        ? mChromeShareExtras.getRenderFrameHost()
+                        : webContents.getFocusedFrame();
+        if (!LinkToTextHelper.isOutermostMainFrame(webContents, targetFrame)) {
             if (!LinkToTextBridge.supportsLinkGenerationInIframe(new GURL(mShareUrl))) {
                 completeRequestWithFailure(LinkGenerationError.I_FRAME);
                 return;
@@ -295,6 +299,19 @@ public class LinkToTextCoordinator implements TabObserver {
 
         PostTask.postDelayedTask(TaskTraits.UI_DEFAULT, () -> timeout(), TIMEOUT_MS);
         requestSelector();
+    }
+
+    private void startReshareHighlightedText() {
+        RenderFrameHost rfh = mChromeShareExtras.getRenderFrameHost();
+        // Mirror startRequestSelector()'s blocklist and main-frame checks; skip
+        // supportsLinkGenerationInIframe() since AMP iframe link generation is no longer active.
+        if ((rfh != null && !LinkToTextHelper.isOutermostMainFrame(mTab.getWebContents(), rfh))
+                || !LinkToTextBridge.shouldOfferLinkToText(new GURL(mShareUrl))) {
+            cleanup();
+            return;
+        }
+
+        reshareHighlightedText();
     }
 
     @VisibleForTesting
@@ -311,7 +328,7 @@ public class LinkToTextCoordinator implements TabObserver {
                 mProducer,
                 (matches) -> {
                     mSelectedText = String.join(",", matches);
-                    LinkToTextHelper.getExistingSelectorsAllFrames(
+                    LinkToTextHelper.getExistingSelectorsForMainFrame(
                             mTab, this::onReshareSelectorsRemoteRequestCompleted);
                 });
     }

@@ -5,26 +5,135 @@
 #ifndef CHROME_BROWSER_AGENTS_AGENT_SERVICE_H_
 #define CHROME_BROWSER_AGENTS_AGENT_SERVICE_H_
 
+#include <optional>
+#include <string>
 #include <vector>
 
+#include "base/memory/raw_ptr.h"
+#include "base/memory/scoped_refptr.h"
+#include "base/memory/weak_ptr.h"
+#include "base/observer_list.h"
+#include "base/observer_list_types.h"
+#include "base/scoped_observation.h"
 #include "chrome/browser/agents/agent.h"
 #include "components/keyed_service/core/keyed_service.h"
+#include "extensions/browser/extension_registry.h"
+#include "extensions/browser/extension_registry_observer.h"
+#include "extensions/common/extension_id.h"
+
+namespace content {
+class BrowserContext;
+}  // namespace content
+
+namespace gfx {
+class Image;
+}  // namespace gfx
 
 namespace agents {
 
-// Profile-scoped service that owns the list of agents.
-class AgentService : public KeyedService {
+// Profile-scoped service that tracks enabled extensions declaring the `agent`
+// manifest key, exposing one `Agent` per extension and notifying observers when
+// agents are added, removed, or updated. Disabled, blocked, and uninstalled
+// extensions are omitted.
+class AgentService : public KeyedService,
+                     public extensions::ExtensionRegistryObserver {
  public:
-  AgentService();
+  // An action the user took in an agent's flyout.
+  struct FlyoutAction {
+    enum class Type {
+      kNewConversation,
+      kChatAboutTab,
+      kOpenConversation,
+      kOpenShortcut,
+    };
+
+    Type type = Type::kNewConversation;
+    // The agent-provided ID of the conversation or shortcut, for
+    // kOpenConversation and kOpenShortcut. Must be empty for other types.
+    std::string id;
+    // The extension API ID of the tab to chat about, for kChatAboutTab. Unset
+    // if there is no such tab. Must be unset for other types.
+    std::optional<int> tab_id;
+  };
+
+  class Observer : public base::CheckedObserver {
+   public:
+    // Called when an agent is added, removed, or updated.
+    virtual void OnAgentsChanged() = 0;
+
+    // Called when the user takes `action` in the flyout of the agent backed by
+    // `extension_id`.
+    virtual void OnFlyoutAction(const extensions::ExtensionId& extension_id,
+                                const FlyoutAction& action) {}
+  };
+
+  explicit AgentService(content::BrowserContext* context);
   AgentService(const AgentService&) = delete;
   AgentService& operator=(const AgentService&) = delete;
   ~AgentService() override;
 
+  // Returns the agents, sorted by extension ID.
   const std::vector<Agent>& agents() const { return agents_; }
-  void SetAgents(std::vector<Agent> agents);
+
+  // Returns the agent backed by `extension_id`, or nullptr if there is none.
+  // The returned pointer is invalidated when an agent is added or removed.
+  const Agent* GetAgent(const extensions::ExtensionId& extension_id) const;
+
+  // Replaces the conversations for the agent backed by `extension_id`, and
+  // notifies observers if they changed. Returns false if there is no such
+  // agent.
+  bool SetConversations(const extensions::ExtensionId& extension_id,
+                        std::vector<Agent::Conversation> conversations);
+
+  // Replaces the shortcuts for the agent backed by `extension_id`, and notifies
+  // observers if they changed. Returns false if there is no such agent.
+  bool SetShortcuts(const extensions::ExtensionId& extension_id,
+                    std::vector<Agent::Shortcut> shortcuts);
+
+  // Notifies observers that the user took `action` in the flyout of the agent
+  // backed by `extension_id`. Returns false without notifying if there is no
+  // such agent, if `action` names a conversation or shortcut the agent doesn't
+  // have, or if `action` sets a field that its type doesn't use.
+  bool NotifyFlyoutAction(const extensions::ExtensionId& extension_id,
+                          const FlyoutAction& action);
+
+  // Replaces the agents and notifies observers. Extensions loaded or unloaded
+  // afterwards still add and remove agents.
+  void SetAgentsForTesting(std::vector<Agent> agents);
+
+  void AddObserver(Observer* observer);
+  void RemoveObserver(Observer* observer);
 
  private:
+  // Adds an agent for `extension`, keeping `agents_` sorted, and starts loading
+  // its icon.
+  void AddAgent(const extensions::Extension& extension);
+  // Updates the agent's icon and notifies observers if `image` is non-empty and
+  // `extension` is still the enabled extension for its ID.
+  void OnIconLoaded(scoped_refptr<const extensions::Extension> extension,
+                    const gfx::Image& image);
+  // Like GetAgent(), but mutable. Private so that agents can't be changed
+  // without notifying observers.
+  Agent* GetMutableAgent(const extensions::ExtensionId& extension_id);
+
+  // KeyedService:
+  void Shutdown() override;
+
+  // extensions::ExtensionRegistryObserver:
+  void OnExtensionLoaded(content::BrowserContext* browser_context,
+                         const extensions::Extension* extension) override;
+  void OnExtensionUnloaded(content::BrowserContext* browser_context,
+                           const extensions::Extension* extension,
+                           extensions::UnloadedExtensionReason reason) override;
+
+  const raw_ptr<content::BrowserContext> context_;
+  // Sorted by extension ID.
   std::vector<Agent> agents_;
+  base::ObserverList<Observer> observers_;
+  base::ScopedObservation<extensions::ExtensionRegistry,
+                          extensions::ExtensionRegistryObserver>
+      registry_observation_{this};
+  base::WeakPtrFactory<AgentService> weak_ptr_factory_{this};
 };
 
 }  // namespace agents

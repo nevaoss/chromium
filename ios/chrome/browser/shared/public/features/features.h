@@ -842,12 +842,6 @@ BASE_DECLARE_FEATURE(kIOSPhishGuardPasteShortcutDetection);
 // Returns true if kIOSPhishGuardPasteShortcutDetection is enabled.
 bool IsIOSPhishGuardPasteShortcutDetectionEnabled();
 
-// Enables Google One deep link support on startup.
-BASE_DECLARE_FEATURE(kSupportGoogleOneDeepLink);
-
-// Returns true if SupportGoogleOneDeepLink is enabled.
-bool IsGoogleOneDeepLinkEnabled();
-
 // Feature to enable Discover feed background refresh.
 BASE_DECLARE_FEATURE(kEnableDiscoverBackgroundRefresh);
 
@@ -946,6 +940,13 @@ BASE_DECLARE_FEATURE(kVoiceSearchEvolutionPhase1);
 // Returns true if the `kVoiceSearchEvolutionPhase1` feature is enabled.
 bool IsVoiceSearchEvolutionPhase1Enabled();
 
+// Removes the voice search Text-To-Speech (spoken answers) setting and
+// playback.
+BASE_DECLARE_FEATURE(kVoiceSearchRemoveTextToSpeech);
+
+// Returns true if the `kVoiceSearchRemoveTextToSpeech` feature is enabled.
+bool IsVoiceSearchTextToSpeechRemoved();
+
 // Enables the FiveButtonAppBarLayout feature.
 BASE_DECLARE_FEATURE(kFiveButtonAppBarLayout);
 
@@ -1039,5 +1040,11 @@ BASE_DECLARE_FEATURE_PARAM(double, kMagicStackNTPAccelerateBoost);
 
 // Returns true if `kMagicStackSurfaceAwareRanking` is enabled.
 bool IsMagicStackSurfaceAwareRankingEnabled();
+
+// Enables the BackToOpener feature.
+BASE_DECLARE_FEATURE(kBackToOpener);
+
+// Returns true if the BackToOpener feature is enabled.
+bool IsBackToOpenerEnabled();
 
 #endif  // IOS_CHROME_BROWSER_SHARED_PUBLIC_FEATURES_FEATURES_H_

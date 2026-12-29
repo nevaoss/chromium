@@ -1832,9 +1832,12 @@ source_set("chrome_extensions_browser_client") {
   sources = [
     "chrome_extensions_browser_client.cc",
     "chrome_extensions_browser_client.h",
+    "service_worker_startup_deferral.cc",
+    "service_worker_startup_deferral.h",
   ]
 
   deps = [
+    "//base",
     "//chrome/browser:browser_process",
     "//chrome/browser/app_mode",
     "//chrome/browser/content_settings:content_settings_factory",
@@ -1868,6 +1871,8 @@ source_set("chrome_extensions_browser_client") {
     "//components/safe_browsing/core/browser:safe_browsing_metrics_collector",
     "//components/sessions",
     "//components/update_client",
+    "//content/public/browser",
+    "//extensions/browser",
     "//extensions/browser:crx_installer",
     "//extensions/browser:keepalive",
     "//extensions/browser/api/content_settings",
@@ -1884,7 +1889,6 @@ source_set("chrome_extensions_browser_client") {
       "//chrome/common",
       "//components/signin/core/browser",
       "//components/version_info",
-      "//extensions/browser",
       "//extensions/browser/kiosk",
     ]
   } else {
@@ -2055,6 +2059,7 @@ source_set("unit_tests") {
     "permissions_based_management_policy_provider_unittest.cc",
     "policy_handlers_unittest.cc",
     "profile_util_unittest.cc",
+    "service_worker_startup_deferral_unittest.cc",
     "shared_module_service_unittest.cc",
     "standard_management_policy_provider_unittest.cc",
     "sync/account_extension_tracker_unittest.cc",
@@ -2073,6 +2078,7 @@ source_set("unit_tests") {
   ]
 
   deps = [
+    ":chrome_extensions_browser_client",
     ":extensions",
     ":test_support",
     "//base",
@@ -2387,6 +2393,7 @@ source_set("browser_tests") {
   sources = [
     "alert_apitest.cc",
     "all_urls_apitest.cc",
+    "api/agent/agent_apitest.cc",
     "api/alarms/alarms_apitest.cc",
     "api/bookmarks/bookmarks_apitest.cc",
     "api/browsing_data/browsing_data_test.cc",
@@ -2481,6 +2488,7 @@ source_set("browser_tests") {
     "content_capabilities_browsertest.cc",
     "content_script_apitest.cc",
     "content_script_matching_browsertest.cc",
+    "content_script_reload_browsertest.cc",
     "content_security_policy_apitest.cc",
     "content_verifier_browsertest.cc",
     "content_verifier_hash_fetch_behavior_browsertest.cc",
@@ -2581,10 +2589,12 @@ source_set("browser_tests") {
     "//chrome/browser:chrome_content_browser_client",
     "//chrome/browser:platform_util_internal",
     "//chrome/browser/actor:test_support",
+    "//chrome/browser/agents",
     "//chrome/browser/autocomplete:aim_eligibility_service",
     "//chrome/browser/bookmarks",
     "//chrome/browser/content_settings",
     "//chrome/browser/content_settings:content_settings_factory",
+    "//chrome/browser/contextual_tasks",
     "//chrome/browser/devtools",
     "//chrome/browser/devtools:test_support",
     "//chrome/browser/download:test_support",
@@ -2593,6 +2603,7 @@ source_set("browser_tests") {
     "//chrome/browser/feedback",
     "//chrome/browser/gcm",
     "//chrome/browser/glic",
+    "//chrome/browser/glic:glic_metrics",
     "//chrome/browser/glic/test_support",
     "//chrome/browser/infobars",
     "//chrome/browser/lifetime:termination_notification",
@@ -2644,6 +2655,7 @@ source_set("browser_tests") {
     "//chrome/browser/ui/tabs/alert:tab_alert",
     "//chrome/browser/ui/toolbar",
     "//chrome/browser/ui/webui:theme_source",
+    "//chrome/browser/ui/webui:webui_util",
     "//chrome/browser/ui/webui/extensions:browser_tests",
     "//chrome/browser/ui/zoom",
     "//chrome/browser/web_applications/proto",
@@ -2695,7 +2707,6 @@ source_set("browser_tests") {
     "//components/embedder_support",
     "//components/enterprise:test_support",
     "//components/enterprise/browser/promotion",
-    "//components/enterprise/device_trust/core:device_trust_service",
     "//components/enterprise/isolated_mode:test_support",
     "//components/infobars/content",
     "//components/infobars/core",
@@ -3165,31 +3176,14 @@ source_set("browser_tests") {
       deps += [
         "//chrome/browser/enterprise/connectors/test:test_support",
         "//chrome/browser/ui/webui:chrome_web_contents_handler",
+        "//components/device_signals/test:test_support",
         "//components/enterprise/buildflags",
         "//components/enterprise/connectors/core",
       ]
     }
-    if (is_win || is_linux || is_mac || is_chromeos) {
-      sources += [ "//chrome/browser/enterprise/connectors/device_trust/device_trust_browsertest.cc" ]
-
-      deps += [
-        "//chrome/browser/enterprise/connectors/device_trust:features",
-        "//chrome/browser/enterprise/connectors/device_trust/test:test_support",
-        "//components/device_signals/core/common",
-        "//components/device_signals/core/common:features",
-        "//components/device_signals/test:test_support",
-        "//components/enterprise/connectors/core",
-        "//components/enterprise/device_trust/core:metrics",
-      ]
-    }
 
     if (is_win || is_linux || is_mac) {
-      deps += [
-        "//chrome/browser/enterprise/connectors/device_trust/key_management/browser/commands:test_support",
-        "//chrome/browser/enterprise/connectors/device_trust/key_management/core/persistence:test_support",
-        "//chrome/browser/ui/webui/app_home:mojo_bindings",
-        "//components/device_signals/core/browser",
-      ]
+      deps += [ "//chrome/browser/ui/webui/app_home:mojo_bindings" ]
     }
 
     deps += [
@@ -3331,7 +3325,7 @@ source_set("browser_tests") {
       "//extensions/test/data/",
       "//third_party/blink/web_tests/external/wpt/resources/testharness.js",
       "//third_party/blink/web_tests/http/tests/wasm/resources/large.wasm",
-      "//third_party/wpt_tools/wpt/resources/testdriver.js",
+      "//third_party/wpt_tools/src/resources/testdriver.js",
     ]
   }  # enable_extensions
 

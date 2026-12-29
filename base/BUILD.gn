@@ -709,7 +709,6 @@ component("base") {
     "strings/abseil_string_number_conversions.cc",
     "strings/abseil_string_number_conversions.h",
     "strings/cstring_view.h",
-    "strings/durable_string_view.h",
     "strings/escape.cc",
     "strings/escape.h",
     "strings/join_string_internal.h",
@@ -1365,8 +1364,6 @@ component("base") {
       "memory_coordinator/memory_consumer_android.h",
       "message_loop/message_pump_android.cc",
       "message_loop/message_pump_android.h",
-      "os_compat_android.cc",
-      "os_compat_android.h",
       "power_monitor/energy_monitor_android.h",
       "process/process_android.cc",
       "process/process_info_android.cc",
@@ -4231,6 +4228,7 @@ test("base_unittests") {
     "test/gmock_expected_support_unittest.cc",
     "test/gmock_move_support_unittest.cc",
     "test/gtest_links_unittest.cc",
+    "test/gtest_spi_stack_trace_unittest.cc",
     "test/gtest_sub_test_results_unittest.cc",
     "test/gtest_tags_unittest.cc",
     "test/gtest_xml_unittest_result_printer_unittest.cc",
@@ -5147,6 +5145,9 @@ if (enable_nocompile_tests) {
       ":base",
       "//base/i18n:language_tag",
     ]
+    if (is_android) {
+      sources += [ "android/scoped_java_ref_nocompile.nc" ]
+    }
   }
 }
 
@@ -6623,7 +6624,6 @@ if (is_android) {
       "test/android/junit/src/org/chromium/base/test/util/DisableIfTest.java",
       "test/android/junit/src/org/chromium/base/test/util/DisabledTestForClassRobolectricTest.java",
       "test/android/junit/src/org/chromium/base/test/util/DisabledTestRobolectricTest.java",
-      "test/android/junit/src/org/chromium/base/test/util/ForgivingClickActionUnitTest.java",
       "test/android/junit/src/org/chromium/base/test/util/LeakCanaryCheckerTest.java",
       "test/android/junit/src/org/chromium/base/test/util/RestrictionSkipCheckTest.java",
       "test/android/junit/src/org/chromium/base/test/util/SkipCheckTest.java",
@@ -6648,7 +6648,6 @@ if (is_android) {
       "//base/test:public_transit_robolectric_tests_java",
       "//base/test:test_support_java",
       "//testing/android/instrumentation:test_runner_java",
-      "//third_party/android_deps:espresso_java",
       "//third_party/android_deps:guava_android_java",
       "//third_party/androidx:androidx_annotation_annotation_java",
       "//third_party/androidx:androidx_test_core_java",

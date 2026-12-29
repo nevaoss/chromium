@@ -8,6 +8,7 @@
 
 #include "base/callback_list.h"
 #include "base/memory/weak_ptr.h"
+#include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/test/gmock_expected_support.h"
 #include "base/test/metrics/histogram_tester.h"
@@ -29,6 +30,7 @@
 #include "chrome/common/actor_webui.mojom.h"
 #include "chrome/common/chrome_features.h"
 #include "components/actor/core/task_id.h"
+#include "components/actor/core/task_source_info.h"
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/test/browser_test.h"
 #include "content/public/test/browser_test_utils.h"
@@ -104,6 +106,15 @@ class GlicActivityManagerBrowserTest : public GlicBrowserTest {
               window.client.browser.getMetrics().onTurnCompleted(0, 100);
             )js",
                                client_stop_cause));
+  }
+
+  [[nodiscard]] testing::AssertionResult UpdateConversationStatusInClient(
+      GlicInstanceImpl* instance,
+      std::string_view status_js) {
+    return content::ExecJs(
+        instance->host().web_client_contents(),
+        base::StrCat({"window.client.browser.updateConversationStatus(",
+                      status_js, ");"}));
   }
 
  private:
@@ -440,6 +451,90 @@ IN_PROC_BROWSER_TEST_F(
   }
 }
 
+IN_PROC_BROWSER_TEST_F(GlicActivityManagerBrowserTest,
+                       DeduplicatesActuationTasksPerConversation) {
+  tabs::TabInterface* tab1 = GetTabListInterface()->GetActiveTab();
+  ASSERT_OK_AND_ASSIGN(GlicInstanceImpl * instance1, OpenGlicForActiveTab());
+  ASSERT_OK(WaitForGlicClient(instance1));
+  ASSERT_TRUE(
+      RegisterConversationInClient(instance1, "conv_actuate", "Book Flight"));
+  ASSERT_TRUE(NotifyUserInputSubmittedInClient(instance1));
+  ToggleGlicForActiveTab();
+  ASSERT_OK(WaitForGlicClose(instance1));
+
+  tabs::TabInterface* tab2 = CreateAndActivateTab(GURL("about:blank"));
+
+  auto create_glic_task = [&](std::string_view title) {
+    actor::ActorTaskOptions options;
+    options.webui_task_options = actor::webui::mojom::TaskOptions::New();
+    options.webui_task_options->title = std::string(title);
+    options.webui_task_options->duration =
+        actor::webui::mojom::TaskDuration::kDefault;
+    actor::ActorKeyedService* actor_service =
+        actor::ActorKeyedService::Get(GetProfile());
+    return actor_service->CreateTaskWithOptions(
+        actor::TaskSourceInfo(actor::TaskSourceInfo::Client::kGlic,
+                              "conv_actuate"),
+        actor::NoEnterprisePolicyChecker(),
+        actor::ui::ActorUiStateManager::Get(GetProfile()), std::move(options));
+  };
+
+  actor::ActorKeyedService* actor_service =
+      actor::ActorKeyedService::Get(GetProfile());
+  actor::TaskId task_1 = create_glic_task("Search flights");
+  actor::AddTabToTask(*tab1, *actor_service->GetTask(task_1));
+  actor_service->GetTask(task_1)->Pause(/*from_actor=*/true);
+
+  ASSERT_OK(RunUntilEqual(
+      [&]() {
+        const GlicActivityItem* item =
+            activity_manager().GetActivityForTask(task_1);
+        return item && item->task_id == task_1;
+      },
+      true));
+
+  // Only one unified activity entry exists for conv_actuate with task_1
+  // attached.
+  EXPECT_EQ(activity_manager().activities().size(), 1u);
+  for (tabs::TabInterface* tab : {tab1, tab2}) {
+    std::vector<const GlicActivityItem*> items =
+        activity_manager().GetSortedActivities(tab);
+    ASSERT_EQ(items.size(), 1u);
+    EXPECT_EQ(items[0]->type(), GlicActivityType::kConversationResponse);
+    EXPECT_EQ(items[0]->key.id, "conv_actuate");
+    EXPECT_TRUE(items[0]->has_actor_task());
+    EXPECT_EQ(items[0]->task_id, task_1);
+  }
+
+  // Completing task_1 and starting a second actuation in the same conversation
+  // updates the same unified conversation entry to task_2.
+  actor_service->StopTask(task_1,
+                          actor::ActorTask::StoppedReason::kTaskComplete);
+  actor::TaskId task_2 = create_glic_task("Checkout flight");
+  actor::AddTabToTask(*tab1, *actor_service->GetTask(task_2));
+  actor_service->GetTask(task_2)->Pause(/*from_actor=*/true);
+
+  ASSERT_OK(RunUntilEqual(
+      [&]() {
+        const GlicActivityItem* item =
+            activity_manager().GetActivityForTask(task_2);
+        return item && item->task_id == task_2;
+      },
+      true));
+
+  EXPECT_EQ(activity_manager().activities().size(), 1u);
+  for (tabs::TabInterface* tab : {tab1, tab2}) {
+    std::vector<const GlicActivityItem*> items =
+        activity_manager().GetSortedActivities(tab);
+    ASSERT_EQ(items.size(), 1u);
+    EXPECT_EQ(items[0]->type(), GlicActivityType::kConversationResponse);
+    EXPECT_EQ(items[0]->key.id, "conv_actuate");
+    EXPECT_TRUE(items[0]->has_actor_task());
+    EXPECT_EQ(items[0]->task_id, task_2);
+    EXPECT_EQ(items[0]->title, u"Checkout flight");
+  }
+}
+
 // Glic floaty is not supported on Android.
 #if !BUILDFLAG(IS_ANDROID)
 IN_PROC_BROWSER_TEST_F(GlicActivityManagerBrowserTest,
@@ -480,6 +575,139 @@ IN_PROC_BROWSER_TEST_F(GlicActivityManagerBrowserTest,
   EXPECT_EQ(unbound_items[0]->key.id, "conv_floaty");
 }
 #endif  // !BUILDFLAG(IS_ANDROID)
+
+IN_PROC_BROWSER_TEST_F(
+    GlicActivityManagerBrowserTest,
+    UpdateConversationStatusDrivesNeedsAttentionAndIdleFromWebClient) {
+  ASSERT_OK_AND_ASSIGN(GlicInstanceImpl * instance, OpenGlicForActiveTab());
+  ASSERT_OK(WaitForGlicClient(instance));
+  ASSERT_TRUE(
+      RegisterConversationInClient(instance, "conv_plan", "Book Tickets"));
+  ToggleGlicForActiveTab();
+  ASSERT_OK(WaitForGlicClose(instance));
+
+  const GlicActivityKey key{GlicActivityType::kConversationResponse,
+                            "conv_plan"};
+
+  // Start responding, then transition to needsAttention (CONFIRMATION = 1).
+  ASSERT_TRUE(UpdateConversationStatusInClient(instance, "{responding: {}}"));
+  ASSERT_OK(RunUntilEqual(
+      [&]() {
+        auto it = activity_manager().activities().find(key);
+        return it != activity_manager().activities().end() &&
+               it->second.state == GlicActivityState::kInProgress;
+      },
+      true));
+
+  ASSERT_TRUE(UpdateConversationStatusInClient(
+      instance, "{needsAttention: {reason: 1}}"));
+  ASSERT_OK(RunUntilEqual(
+      [&]() {
+        auto it = activity_manager().activities().find(key);
+        return it != activity_manager().activities().end() &&
+               it->second.state == GlicActivityState::kNeedsAttention;
+      },
+      true));
+  EXPECT_EQ(activity_manager().GetCurrentActivityNudgeState().text,
+            GlicActivityNudgeState::Text::kNeedsAttention);
+
+  // Legacy onResponseStopped() from metrics must not clobber needsAttention.
+  // Flush the Mojo pipe via onTurnCompleted() so OnInstanceResponseStopped()
+  // has been processed on the UI thread before asserting.
+  base::HistogramTester histogram_tester;
+  ASSERT_TRUE(NotifyUserInputSubmittedInClient(instance));
+  ASSERT_TRUE(NotifyResponseStoppedInClient(instance));
+  ASSERT_TRUE(content::ExecJs(
+      instance->host().web_client_contents(),
+      "window.client.browser.getMetrics().onTurnCompleted(0, 100);"));
+  ASSERT_OK(RunUntilEqual(
+      [&]() {
+        return histogram_tester.GetBucketCount("Glic.Turn.Duration.Default",
+                                               100);
+      },
+      1));
+  EXPECT_EQ(activity_manager().activities().at(key).state,
+            GlicActivityState::kNeedsAttention);
+  EXPECT_EQ(activity_manager().GetCurrentActivityNudgeState().text,
+            GlicActivityNudgeState::Text::kNeedsAttention);
+
+  // Transitioning to idle (e.g., local card dismissal) clears attention.
+  ASSERT_TRUE(UpdateConversationStatusInClient(instance, "{idle: {}}"));
+  ASSERT_OK(RunUntilEqual(
+      [&]() {
+        auto it = activity_manager().activities().find(key);
+        return it != activity_manager().activities().end() &&
+               it->second.state == GlicActivityState::kIdle;
+      },
+      true));
+  EXPECT_EQ(activity_manager().GetCurrentActivityNudgeState().text,
+            GlicActivityNudgeState::Text::kDefault);
+}
+
+IN_PROC_BROWSER_TEST_F(GlicActivityManagerBrowserTest,
+                       HibernateClearsInProgressAndPreservesUnseenCompletion) {
+  ASSERT_OK_AND_ASSIGN(GlicInstanceImpl * instance, OpenGlicForActiveTab());
+  ASSERT_OK(WaitForGlicClient(instance));
+  ASSERT_TRUE(
+      RegisterConversationInClient(instance, "conv_hibernate", "Hibernated"));
+  ToggleGlicForActiveTab();
+  ASSERT_OK(WaitForGlicClose(instance));
+
+  const GlicActivityKey key{GlicActivityType::kConversationResponse,
+                            "conv_hibernate"};
+
+  // Hibernating while a response is in progress clears kInProgress back to
+  // kIdle so Activity Hub is not stuck on "Working...".
+  ASSERT_TRUE(UpdateConversationStatusInClient(instance, "{responding: {}}"));
+  ASSERT_OK(RunUntilEqual(
+      [&]() {
+        auto it = activity_manager().activities().find(key);
+        return it != activity_manager().activities().end() &&
+               it->second.state == GlicActivityState::kInProgress;
+      },
+      true));
+
+  instance->Hibernate();
+  ASSERT_TRUE(instance->IsHibernated());
+  ASSERT_TRUE(activity_manager().activities().contains(key));
+  EXPECT_EQ(activity_manager().activities().at(key).state,
+            GlicActivityState::kIdle);
+  EXPECT_FALSE(activity_manager().HasUnseenOrInProgressActivities());
+
+  // Re-opening wakes the hibernated instance so a reloaded web client can
+  // report live state again.
+  ToggleGlicForActiveTab();
+  ASSERT_OK(WaitForGlicClient(instance));
+  ToggleGlicForActiveTab();
+  ASSERT_OK(WaitForGlicClose(instance));
+
+  // Hibernating after a background response has already finished preserves the
+  // unseen "Response ready" state until the user opens the conversation again.
+  ASSERT_TRUE(
+      UpdateConversationStatusInClient(instance, "{responseReady: {}}"));
+  ASSERT_OK(RunUntilEqual(
+      [&]() { return activity_manager().GetNumUnseenActivities(); }, 1u));
+  EXPECT_EQ(activity_manager().activities().at(key).state,
+            GlicActivityState::kCompleted);
+
+  instance->Hibernate();
+  ASSERT_TRUE(instance->IsHibernated());
+  EXPECT_EQ(activity_manager().activities().at(key).state,
+            GlicActivityState::kCompleted);
+  EXPECT_EQ(activity_manager().GetNumUnseenActivities(), 1u);
+
+  // Re-opening wakes the instance and marks the preserved completion as seen,
+  // and the reloaded client's IDLE status settles it back to kIdle.
+  ToggleGlicForActiveTab();
+  ASSERT_OK(WaitForGlicClient(instance));
+  EXPECT_EQ(activity_manager().GetNumUnseenActivities(), 0u);
+  EXPECT_TRUE(activity_manager().activities().at(key).has_been_seen);
+
+  ASSERT_TRUE(UpdateConversationStatusInClient(instance, "{idle: {}}"));
+  ASSERT_OK(RunUntilEqual(
+      [&]() { return activity_manager().activities().at(key).state; },
+      GlicActivityState::kIdle));
+}
 
 }  // namespace
 }  // namespace glic

@@ -1894,17 +1894,19 @@ TEST_F(PaymentsFormDataImporterTest,
       .set_credit_card_import_type(
           PaymentsFormDataImporter::CreditCardImportType::kLocalCard);
 
-  EXPECT_FALSE(
-      test_api(payments_form_data_importer())
-          .ProcessExtractedCreditCard(*form_structure, extracted_credit_card,
-                                      /*is_credit_card_upstream_enabled=*/true,
-                                      ukm_source_id()));
+  EXPECT_EQ(test_api(payments_form_data_importer())
+                .ProcessExtractedCreditCard(
+                    *form_structure, extracted_credit_card,
+                    /*is_credit_card_upstream_enabled=*/true, ukm_source_id()),
+            PaymentsFormDataImporter::CreditCardImportOutcome::kNoPrompt);
   personal_data_manager().SetSyncServiceForTest(nullptr);
 }
 
 #if !BUILDFLAG(IS_IOS)
 TEST_F(PaymentsFormDataImporterTest,
        ProcessExtractedCreditCard_VirtualCardEligible) {
+  base::test::ScopedFeatureList feature_list(
+      features::kAutofillEnableWalletReminderNotice);
   CreditCard extracted_credit_card = test::GetMaskedServerCard();
   extracted_credit_card.SetNetworkForMaskedCard(kAmericanExpressCard);
   extracted_credit_card.set_instrument_id(1111);
@@ -1925,11 +1927,12 @@ TEST_F(PaymentsFormDataImporterTest,
                                     _, _, _, _))
       .Times(0);
 
-  EXPECT_FALSE(
-      test_api(payments_form_data_importer())
-          .ProcessExtractedCreditCard(*form_structure, extracted_credit_card,
-                                      /*is_credit_card_upstream_enabled=*/true,
-                                      ukm_source_id()));
+  EXPECT_EQ(test_api(payments_form_data_importer())
+                .ProcessExtractedCreditCard(
+                    *form_structure, extracted_credit_card,
+                    /*is_credit_card_upstream_enabled=*/true, ukm_source_id()),
+            PaymentsFormDataImporter::CreditCardImportOutcome::
+                kWalletReminderNoticeEligible);
 
   payments_form_data_importer()
       .fetched_payments_data_context()
@@ -1938,11 +1941,12 @@ TEST_F(PaymentsFormDataImporterTest,
               InitVirtualCardEnroll(_, VirtualCardEnrollmentSource::kDownstream,
                                     _, _, _, _));
 
-  EXPECT_TRUE(
-      test_api(payments_form_data_importer())
-          .ProcessExtractedCreditCard(*form_structure, extracted_credit_card,
-                                      /*is_credit_card_upstream_enabled=*/true,
-                                      ukm_source_id()));
+  EXPECT_EQ(test_api(payments_form_data_importer())
+                .ProcessExtractedCreditCard(
+                    *form_structure, extracted_credit_card,
+                    /*is_credit_card_upstream_enabled=*/true, ukm_source_id()),
+            PaymentsFormDataImporter::CreditCardImportOutcome::
+                kPromptPotentiallyShown);
 
   personal_data_manager().SetSyncServiceForTest(nullptr);
 }
@@ -2050,7 +2054,7 @@ TEST_F(
 }
 
 // Test that when a virtual card is extracted and mandatory re-auth is offered,
-// mandatory re-auth starts and the Wallet reminder notice is not shown.
+// mandatory re-auth starts and the Wallet reminder notice is not eligible.
 TEST_F(
     PaymentsFormDataImporterTest,
     ProcessExtractedCreditCard_VirtualCard_MandatoryReauthOffered_DoesNotShowWalletReminderNotice) {
@@ -2069,15 +2073,14 @@ TEST_F(
 
   EXPECT_CALL(reauth_manager(), ShouldOfferOptin).WillOnce(Return(true));
   EXPECT_CALL(reauth_manager(), StartOptInFlow).Times(1);
-  EXPECT_CALL(wallet_reminder_notice_manager(), ShowWalletReminderNotice)
-      .Times(0);
 
   base::HistogramTester histogram_tester;
-  EXPECT_TRUE(
-      test_api(payments_form_data_importer())
-          .ProcessExtractedCreditCard(*form_structure, card,
-                                      /*is_credit_card_upstream_enabled=*/true,
-                                      ukm_source_id()));
+  EXPECT_EQ(test_api(payments_form_data_importer())
+                .ProcessExtractedCreditCard(
+                    *form_structure, card,
+                    /*is_credit_card_upstream_enabled=*/true, ukm_source_id()),
+            PaymentsFormDataImporter::CreditCardImportOutcome::
+                kPromptPotentiallyShown);
   histogram_tester.ExpectUniqueSample(
       "Autofill.WalletReminderNotice.ShowResult",
       autofill_metrics::WalletReminderNoticeShowResult::
@@ -2086,10 +2089,11 @@ TEST_F(
 }
 
 // Test that when a virtual card is extracted and mandatory re-auth is not
-// offered, the Wallet reminder notice is shown if eligible.
+// offered, `ProcessExtractedCreditCard()` reports Wallet reminder notice
+// eligibility.
 TEST_F(
     PaymentsFormDataImporterTest,
-    ProcessExtractedCreditCard_VirtualCard_MandatoryReauthNotOffered_ShowsWalletReminderNotice) {
+    ProcessExtractedCreditCard_VirtualCard_MandatoryReauthNotOffered_WalletReminderNoticeEligible) {
   base::test::ScopedFeatureList feature_list(
       features::kAutofillEnableWalletReminderNotice);
 
@@ -2102,20 +2106,17 @@ TEST_F(
 
   EXPECT_CALL(reauth_manager(), ShouldOfferOptin).WillOnce(Return(false));
   EXPECT_CALL(reauth_manager(), StartOptInFlow).Times(0);
-  EXPECT_CALL(wallet_reminder_notice_manager(),
-              ShowWalletReminderNotice(
-                  WalletReminderNoticeManager::FlowType::kChromeDownstream))
-      .Times(1);
 
-  EXPECT_FALSE(
-      test_api(payments_form_data_importer())
-          .ProcessExtractedCreditCard(*form_structure, card,
-                                      /*is_credit_card_upstream_enabled=*/true,
-                                      ukm_source_id()));
+  EXPECT_EQ(test_api(payments_form_data_importer())
+                .ProcessExtractedCreditCard(
+                    *form_structure, card,
+                    /*is_credit_card_upstream_enabled=*/true, ukm_source_id()),
+            PaymentsFormDataImporter::CreditCardImportOutcome::
+                kWalletReminderNoticeEligible);
 }
 
 // Test that when a virtual card is extracted and mandatory re-auth is not
-// offered, the Wallet reminder notice is not shown if the flag is off.
+// offered, the Wallet reminder notice is not eligible if the flag is off.
 TEST_F(
     PaymentsFormDataImporterTest,
     ProcessExtractedCreditCard_VirtualCard_MandatoryReauthNotOffered_FlagOff_DoesNotShowWalletReminderNotice) {
@@ -2130,195 +2131,12 @@ TEST_F(
       .set_credit_card_import_type(
           PaymentsFormDataImporter::CreditCardImportType::kVirtualCard);
 
-  EXPECT_CALL(wallet_reminder_notice_manager(), ShowWalletReminderNotice)
-      .Times(0);
-
   base::HistogramTester histogram_tester;
-  EXPECT_FALSE(
-      test_api(payments_form_data_importer())
-          .ProcessExtractedCreditCard(*form_structure, card,
-                                      /*is_credit_card_upstream_enabled=*/true,
-                                      ukm_source_id()));
-  histogram_tester.ExpectTotalCount("Autofill.WalletReminderNotice.ShowResult",
-                                    0);
-}
-
-// Test that the Wallet reminder notice is shown on Google domains if eligible.
-TEST_F(PaymentsFormDataImporterTest,
-       ProcessExtractedCreditCard_GoogleDomain_ShowsWalletReminderNotice) {
-  base::test::ScopedFeatureList feature_list(
-      features::kAutofillEnableWalletReminderNotice);
-
-  CreditCard card = test::GetMaskedServerCard();
-  FormData form;
-  form.set_url(GURL("https://www.google.com"));
-  std::unique_ptr<FormStructure> form_structure =
-      ConstructFormStructureFromFormData(form);
-
-  EXPECT_CALL(wallet_reminder_notice_manager(),
-              ShowWalletReminderNotice(
-                  WalletReminderNoticeManager::FlowType::kChromeDownstream))
-      .Times(1);
-
-  EXPECT_FALSE(
-      test_api(payments_form_data_importer())
-          .ProcessExtractedCreditCard(*form_structure, card,
-                                      /*is_credit_card_upstream_enabled=*/true,
-                                      ukm_source_id()));
-}
-
-// Test that the Wallet reminder notice is not shown on Google domains if the
-// flag is off.
-TEST_F(
-    PaymentsFormDataImporterTest,
-    ProcessExtractedCreditCard_GoogleDomain_FlagOff_DoesNotShowWalletReminderNotice) {
-  base::test::ScopedFeatureList feature_list;
-  feature_list.InitAndDisableFeature(
-      features::kAutofillEnableWalletReminderNotice);
-
-  CreditCard card = test::GetMaskedServerCard();
-  FormData form;
-  form.set_url(GURL("https://www.google.com"));
-  std::unique_ptr<FormStructure> form_structure =
-      ConstructFormStructureFromFormData(form);
-
-  EXPECT_CALL(wallet_reminder_notice_manager(), ShowWalletReminderNotice)
-      .Times(0);
-
-  base::HistogramTester histogram_tester;
-  EXPECT_FALSE(
-      test_api(payments_form_data_importer())
-          .ProcessExtractedCreditCard(*form_structure, card,
-                                      /*is_credit_card_upstream_enabled=*/true,
-                                      ukm_source_id()));
-  histogram_tester.ExpectTotalCount("Autofill.WalletReminderNotice.ShowResult",
-                                    0);
-}
-
-// Test that if virtual card enrollment is offered, the Wallet reminder notice
-// is not shown.
-TEST_F(
-    PaymentsFormDataImporterTest,
-    ProcessExtractedCreditCard_VcnEnrollment_DoesNotShowWalletReminderNotice) {
-  base::test::ScopedFeatureList feature_list(
-      features::kAutofillEnableWalletReminderNotice);
-
-  CreditCard card = test::GetMaskedServerCard();
-  card.SetNetworkForMaskedCard(kAmericanExpressCard);
-  card.set_instrument_id(1111);
-  card.set_virtual_card_enrollment_state(
-      CreditCard::VirtualCardEnrollmentState::kUnenrolledAndEligible);
-  std::unique_ptr<FormStructure> form_structure =
-      ConstructDefaultCreditCardFormStructure();
-
-  test_api(payments_form_data_importer())
-      .set_credit_card_import_type(
-          PaymentsFormDataImporter::CreditCardImportType::kServerCard);
-  payments_form_data_importer()
-      .fetched_payments_data_context()
-      .fetched_card_instrument_id = 1111;
-
-  EXPECT_CALL(virtual_card_enrollment_manager(),
-              InitVirtualCardEnroll(_, VirtualCardEnrollmentSource::kDownstream,
-                                    _, _, _, _));
-  EXPECT_CALL(wallet_reminder_notice_manager(), ShowWalletReminderNotice)
-      .Times(0);
-
-  base::HistogramTester histogram_tester;
-  EXPECT_TRUE(
-      test_api(payments_form_data_importer())
-          .ProcessExtractedCreditCard(*form_structure, card,
-                                      /*is_credit_card_upstream_enabled=*/true,
-                                      ukm_source_id()));
-  histogram_tester.ExpectUniqueSample(
-      "Autofill.WalletReminderNotice.ShowResult",
-      autofill_metrics::WalletReminderNoticeShowResult::
-          kNotShownDueToVcnEnrollment,
-      1);
-}
-
-// Test that if card or CVC save is offered, the Wallet reminder notice is not
-// shown.
-TEST_F(
-    PaymentsFormDataImporterTest,
-    ProcessExtractedCreditCard_CardOrCvcSave_DoesNotShowWalletReminderNotice) {
-  base::test::ScopedFeatureList feature_list(
-      features::kAutofillEnableWalletReminderNotice);
-
-  CreditCard card = test::GetMaskedServerCard();
-  std::unique_ptr<FormStructure> form_structure =
-      ConstructDefaultCreditCardFormStructure();
-  test_api(payments_form_data_importer())
-      .set_credit_card_import_type(
-          PaymentsFormDataImporter::CreditCardImportType::kServerCard);
-
-  EXPECT_CALL(credit_card_save_manager(), ProceedWithSavingIfApplicable)
-      .WillOnce(Return(true));
-  EXPECT_CALL(wallet_reminder_notice_manager(), ShowWalletReminderNotice)
-      .Times(0);
-
-  base::HistogramTester histogram_tester;
-  EXPECT_TRUE(
-      test_api(payments_form_data_importer())
-          .ProcessExtractedCreditCard(*form_structure, card,
-                                      /*is_credit_card_upstream_enabled=*/false,
-                                      ukm_source_id()));
-  histogram_tester.ExpectUniqueSample(
-      "Autofill.WalletReminderNotice.ShowResult",
-      autofill_metrics::WalletReminderNoticeShowResult::
-          kNotShownDueToCardOrCvcSave,
-      1);
-}
-
-// Test that the Wallet reminder notice is shown as the last step when eligible.
-TEST_F(PaymentsFormDataImporterTest,
-       ProcessExtractedCreditCard_ShowsWalletReminderNotice) {
-  base::test::ScopedFeatureList feature_list(
-      features::kAutofillEnableWalletReminderNotice);
-
-  CreditCard card = test::GetMaskedServerCard();
-  std::unique_ptr<FormStructure> form_structure =
-      ConstructDefaultCreditCardFormStructure();
-
-  EXPECT_CALL(credit_card_save_manager(), ProceedWithSavingIfApplicable)
-      .WillOnce(Return(false));
-  EXPECT_CALL(wallet_reminder_notice_manager(),
-              ShowWalletReminderNotice(
-                  WalletReminderNoticeManager::FlowType::kChromeDownstream))
-      .Times(1);
-
-  EXPECT_FALSE(
-      test_api(payments_form_data_importer())
-          .ProcessExtractedCreditCard(*form_structure, card,
-                                      /*is_credit_card_upstream_enabled=*/false,
-                                      ukm_source_id()));
-}
-
-// Test that the Wallet reminder notice is not shown when the flag is off.
-TEST_F(PaymentsFormDataImporterTest,
-       ProcessExtractedCreditCard_FlagOff_DoesNotShowWalletReminderNotice) {
-  base::test::ScopedFeatureList feature_list;
-  feature_list.InitAndDisableFeature(
-      features::kAutofillEnableWalletReminderNotice);
-
-  CreditCard card = test::GetMaskedServerCard();
-  std::unique_ptr<FormStructure> form_structure =
-      ConstructDefaultCreditCardFormStructure();
-  test_api(payments_form_data_importer())
-      .set_credit_card_import_type(
-          PaymentsFormDataImporter::CreditCardImportType::kServerCard);
-
-  EXPECT_CALL(credit_card_save_manager(), ProceedWithSavingIfApplicable)
-      .WillOnce(Return(false));
-  EXPECT_CALL(wallet_reminder_notice_manager(), ShowWalletReminderNotice)
-      .Times(0);
-
-  base::HistogramTester histogram_tester;
-  EXPECT_FALSE(
-      test_api(payments_form_data_importer())
-          .ProcessExtractedCreditCard(*form_structure, card,
-                                      /*is_credit_card_upstream_enabled=*/false,
-                                      ukm_source_id()));
+  EXPECT_EQ(test_api(payments_form_data_importer())
+                .ProcessExtractedCreditCard(
+                    *form_structure, card,
+                    /*is_credit_card_upstream_enabled=*/true, ukm_source_id()),
+            PaymentsFormDataImporter::CreditCardImportOutcome::kNoPrompt);
   histogram_tester.ExpectTotalCount("Autofill.WalletReminderNotice.ShowResult",
                                     0);
 }
@@ -2368,6 +2186,186 @@ TEST_F(PaymentsFormDataImporterTest,
           .has_value());
 }
 #endif  // BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN) || BUILDFLAG(IS_ANDROID)
+
+// Test that the Wallet reminder notice is eligible on Google domains.
+TEST_F(PaymentsFormDataImporterTest,
+       ProcessExtractedCreditCard_GoogleDomain_WalletReminderNoticeEligible) {
+  base::test::ScopedFeatureList feature_list(
+      features::kAutofillEnableWalletReminderNotice);
+
+  CreditCard card = test::GetMaskedServerCard();
+  FormData form;
+  form.set_url(GURL("https://www.google.com"));
+  std::unique_ptr<FormStructure> form_structure =
+      ConstructFormStructureFromFormData(form);
+
+  EXPECT_EQ(test_api(payments_form_data_importer())
+                .ProcessExtractedCreditCard(
+                    *form_structure, card,
+                    /*is_credit_card_upstream_enabled=*/true, ukm_source_id()),
+            PaymentsFormDataImporter::CreditCardImportOutcome::
+                kWalletReminderNoticeEligible);
+}
+
+// Test that the Wallet reminder notice is not eligible on Google domains if the
+// flag is off.
+TEST_F(
+    PaymentsFormDataImporterTest,
+    ProcessExtractedCreditCard_GoogleDomain_FlagOff_DoesNotShowWalletReminderNotice) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitAndDisableFeature(
+      features::kAutofillEnableWalletReminderNotice);
+
+  CreditCard card = test::GetMaskedServerCard();
+  FormData form;
+  form.set_url(GURL("https://www.google.com"));
+  std::unique_ptr<FormStructure> form_structure =
+      ConstructFormStructureFromFormData(form);
+
+  base::HistogramTester histogram_tester;
+  EXPECT_EQ(test_api(payments_form_data_importer())
+                .ProcessExtractedCreditCard(
+                    *form_structure, card,
+                    /*is_credit_card_upstream_enabled=*/true, ukm_source_id()),
+            PaymentsFormDataImporter::CreditCardImportOutcome::kNoPrompt);
+  histogram_tester.ExpectTotalCount("Autofill.WalletReminderNotice.ShowResult",
+                                    0);
+}
+
+// Test that if virtual card enrollment is offered, the Wallet reminder notice
+// is not shown.
+TEST_F(
+    PaymentsFormDataImporterTest,
+    ProcessExtractedCreditCard_VcnEnrollment_DoesNotShowWalletReminderNotice) {
+  base::test::ScopedFeatureList feature_list(
+      features::kAutofillEnableWalletReminderNotice);
+
+  CreditCard card = test::GetMaskedServerCard();
+  card.SetNetworkForMaskedCard(kAmericanExpressCard);
+  card.set_instrument_id(1111);
+  card.set_virtual_card_enrollment_state(
+      CreditCard::VirtualCardEnrollmentState::kUnenrolledAndEligible);
+  std::unique_ptr<FormStructure> form_structure =
+      ConstructDefaultCreditCardFormStructure();
+
+  test_api(payments_form_data_importer())
+      .set_credit_card_import_type(
+          PaymentsFormDataImporter::CreditCardImportType::kServerCard);
+  payments_form_data_importer()
+      .fetched_payments_data_context()
+      .fetched_card_instrument_id = 1111;
+
+  EXPECT_CALL(virtual_card_enrollment_manager(),
+              InitVirtualCardEnroll(_, VirtualCardEnrollmentSource::kDownstream,
+                                    _, _, _, _));
+
+  base::HistogramTester histogram_tester;
+  EXPECT_EQ(test_api(payments_form_data_importer())
+                .ProcessExtractedCreditCard(
+                    *form_structure, card,
+                    /*is_credit_card_upstream_enabled=*/true, ukm_source_id()),
+            PaymentsFormDataImporter::CreditCardImportOutcome::
+                kPromptPotentiallyShown);
+  histogram_tester.ExpectUniqueSample(
+      "Autofill.WalletReminderNotice.ShowResult",
+      autofill_metrics::WalletReminderNoticeShowResult::
+          kNotShownDueToVcnEnrollment,
+      1);
+}
+
+// Test that if card or CVC save is offered, the Wallet reminder notice is not
+// shown.
+TEST_F(
+    PaymentsFormDataImporterTest,
+    ProcessExtractedCreditCard_CardOrCvcSave_DoesNotShowWalletReminderNotice) {
+  base::test::ScopedFeatureList feature_list(
+      features::kAutofillEnableWalletReminderNotice);
+
+  CreditCard card = test::GetMaskedServerCard();
+  std::unique_ptr<FormStructure> form_structure =
+      ConstructDefaultCreditCardFormStructure();
+  test_api(payments_form_data_importer())
+      .set_credit_card_import_type(
+          PaymentsFormDataImporter::CreditCardImportType::kServerCard);
+
+  EXPECT_CALL(credit_card_save_manager(), ProceedWithSavingIfApplicable)
+      .WillOnce(Return(true));
+
+  base::HistogramTester histogram_tester;
+  EXPECT_EQ(test_api(payments_form_data_importer())
+                .ProcessExtractedCreditCard(
+                    *form_structure, card,
+                    /*is_credit_card_upstream_enabled=*/false, ukm_source_id()),
+            PaymentsFormDataImporter::CreditCardImportOutcome::
+                kPromptPotentiallyShown);
+  histogram_tester.ExpectUniqueSample(
+      "Autofill.WalletReminderNotice.ShowResult",
+      autofill_metrics::WalletReminderNoticeShowResult::
+          kNotShownDueToCardOrCvcSave,
+      1);
+}
+
+// Tests that when no higher-priority credit card prompt applies in
+// `ProcessExtractedCreditCard()`, an eligible server card returns
+// `kWalletReminderNoticeEligible`.
+TEST_F(PaymentsFormDataImporterTest,
+       ProcessExtractedCreditCard_WalletReminderNoticeEligible) {
+  base::test::ScopedFeatureList feature_list(
+      features::kAutofillEnableWalletReminderNotice);
+
+  CreditCard card = test::GetMaskedServerCard();
+  std::unique_ptr<FormStructure> form_structure =
+      ConstructDefaultCreditCardFormStructure();
+  test_api(payments_form_data_importer())
+      .set_credit_card_import_type(
+          PaymentsFormDataImporter::CreditCardImportType::kServerCard);
+
+  EXPECT_CALL(credit_card_save_manager(), ProceedWithSavingIfApplicable)
+      .WillOnce(Return(false));
+
+  EXPECT_EQ(test_api(payments_form_data_importer())
+                .ProcessExtractedCreditCard(
+                    *form_structure, card,
+                    /*is_credit_card_upstream_enabled=*/false, ukm_source_id()),
+            PaymentsFormDataImporter::CreditCardImportOutcome::
+                kWalletReminderNoticeEligible);
+}
+
+// Test that `ShowWalletReminderNotice()` triggers the `kChromeDownstream` flow.
+TEST_F(PaymentsFormDataImporterTest, ShowWalletReminderNotice_CallsManager) {
+  EXPECT_CALL(wallet_reminder_notice_manager(),
+              ShowWalletReminderNotice(
+                  WalletReminderNoticeManager::FlowType::kChromeDownstream));
+
+  payments_form_data_importer().ShowWalletReminderNotice();
+}
+
+// Test that the Wallet reminder notice is not eligible when the flag is off.
+TEST_F(PaymentsFormDataImporterTest,
+       ProcessExtractedCreditCard_FlagOff_DoesNotShowWalletReminderNotice) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitAndDisableFeature(
+      features::kAutofillEnableWalletReminderNotice);
+
+  CreditCard card = test::GetMaskedServerCard();
+  std::unique_ptr<FormStructure> form_structure =
+      ConstructDefaultCreditCardFormStructure();
+  test_api(payments_form_data_importer())
+      .set_credit_card_import_type(
+          PaymentsFormDataImporter::CreditCardImportType::kServerCard);
+
+  EXPECT_CALL(credit_card_save_manager(), ProceedWithSavingIfApplicable)
+      .WillOnce(Return(false));
+
+  base::HistogramTester histogram_tester;
+  EXPECT_EQ(test_api(payments_form_data_importer())
+                .ProcessExtractedCreditCard(
+                    *form_structure, card,
+                    /*is_credit_card_upstream_enabled=*/false, ukm_source_id()),
+            PaymentsFormDataImporter::CreditCardImportOutcome::kNoPrompt);
+  histogram_tester.ExpectTotalCount("Autofill.WalletReminderNotice.ShowResult",
+                                    0);
+}
 
 // Test that ProceedWithSavingIfApplicable gets called for server cards with the
 // correct pre-requisites set.
@@ -2456,7 +2454,8 @@ class PaymentsFormDataImporterCardholderNameUpdateTest
             PaymentsFormDataImporter::CreditCardImportType::kServerCard);
   }
 
-  bool ProcessExtractedCreditCard(bool is_credit_card_upstream_enabled = true) {
+  PaymentsFormDataImporter::CreditCardImportOutcome ProcessExtractedCreditCard(
+      bool is_credit_card_upstream_enabled = true) {
     return test_api(payments_form_data_importer())
         .ProcessExtractedCreditCard(*form_structure_, extracted_card_,
                                     is_credit_card_upstream_enabled,
@@ -2514,7 +2513,9 @@ TEST_F(PaymentsFormDataImporterCardholderNameUpdateTest, Offered) {
   EXPECT_CALL(credit_card_save_manager(), ProceedWithSavingIfApplicable)
       .Times(0);
 
-  EXPECT_TRUE(ProcessExtractedCreditCard());
+  EXPECT_EQ(ProcessExtractedCreditCard(),
+            PaymentsFormDataImporter::CreditCardImportOutcome::
+                kPromptPotentiallyShown);
 }
 
 // Tests that card or CVC save is attempted if the cardholder name update can't
@@ -2638,7 +2639,9 @@ TEST_F(PaymentsFormDataImporterCardholderNameUpdateTest,
   EXPECT_CALL(credit_card_save_manager(), AttemptToOfferCardholderNameUpdate)
       .Times(0);
 
-  EXPECT_TRUE(ProcessExtractedCreditCard());
+  EXPECT_EQ(ProcessExtractedCreditCard(),
+            PaymentsFormDataImporter::CreditCardImportOutcome::
+                kPromptPotentiallyShown);
 }
 
 // Tests that the cardholder name update is offered for a duplicate local and
@@ -2664,11 +2667,12 @@ TEST_F(PaymentsFormDataImporterCardholderNameUpdateTest,
   EXPECT_CALL(credit_card_save_manager(), ProceedWithSavingIfApplicable)
       .Times(0);
 
-  EXPECT_TRUE(
-      test_api(payments_form_data_importer())
-          .ProcessExtractedCreditCard(*form_structure, extracted_card,
-                                      /*is_credit_card_upstream_enabled=*/true,
-                                      ukm_source_id()));
+  EXPECT_EQ(test_api(payments_form_data_importer())
+                .ProcessExtractedCreditCard(
+                    *form_structure, extracted_card,
+                    /*is_credit_card_upstream_enabled=*/true, ukm_source_id()),
+            PaymentsFormDataImporter::CreditCardImportOutcome::
+                kPromptPotentiallyShown);
 }
 
 // Tests that the cardholder name update is not offered when the submitted form

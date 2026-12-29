@@ -146,6 +146,7 @@
 <translation id="1515901671075971249">टॅब नेव्हिगेशन शॉर्टकट</translation>
 <translation id="1516966594427080024">गुप्त मोडमध्ये नवीन विंडो उघडा</translation>
 <translation id="152204906462707884">तुमचा ब्राउझिंग इतिहास झटपट हटवा आणि तुमच्या गोपनीयतेवर अधिक नियंत्रण मिळवा</translation>
+<translation id="1531038290222364269">टॅब दाखवा</translation>
 <translation id="153446405401665083">Chrome ची नवीन आवृत्ती उपलब्ध आहे</translation>
 <translation id="1537160738459068682">डेव्हलपर टूल घटक उघडा</translation>
 <translation id="1540012742443808215">अ‍ॅड्रेस बार सध्या सर्वात वरती आहे</translation>
@@ -168,6 +169,7 @@
 <translation id="1600756129506222718"><ph name="TAB_TITLE" />, शेअर करत असलेला टॅब</translation>
 <translation id="1601378265092360672">ब्राउझिंग डेटामध्ये तुमचा ब्राउझिंग इतिहास, कुकी आणि इतर साइट डेटा, कॅशे केलेल्या इमेज व फाइल आणि उघडलेले टॅब यांचा समावेश असतो</translation>
 <translation id="160275202205869636">सुरू असेल, तेव्हा Google खाते मधील डेटा वापरा आणि सेव्ह करा. बंद असेल, तेव्हा डेटा फक्त या डिव्हाइसमध्ये सेव्ह केला जातो.</translation>
+<translation id="1620510694547887537">कॅमेरा</translation>
 <translation id="1628019612362412531">{NUM_SELECTED,plural, =1{1 निवडलेला आयटम काढून टाका}other{# निवडलेले आयटम काढून टाका}}</translation>
 <translation id="1639239467298939599">लोड करत आहे</translation>
 <translation id="1641113438599504367">सुरक्षित ब्राउझिंग</translation>
@@ -496,6 +498,7 @@
 <translation id="2909615210195135082">Google सूचना प्लॅटफॉर्म</translation>
 <translation id="2912247081180973411">विंडो बंद करा</translation>
 <translation id="2912345083818861431">उघडे असलेले गुप्त टॅब पाहण्यासाठी स्क्रीन लॉक वापरा</translation>
+<translation id="2916900049900975670"><ph name="FIRST_PART" />, <ph name="SECOND_PART" /></translation>
 <translation id="2918484639460781603">सेटिंग्ज वर जा</translation>
 <translation id="2920713489113095380"><ph name="TAB_TITLE" />, म्यूट केलेला टॅब</translation>
 <translation id="2923908459366352541">नाव अवैध आहे</translation>
@@ -579,6 +582,7 @@
 <translation id="3232754137068452469">वेब अ‍ॅप</translation>
 <translation id="3236059992281584593">1 मिनिट शिल्लक</translation>
 <translation id="3237087289225714896">साधारण प्रीलोडिंग:</translation>
+<translation id="3242123554343253302">Chrome प्रोफाइल जोडा</translation>
 <translation id="3243650379537999343">ड्रॉ करा</translation>
 <translation id="3244271242291266297">MM</translation>
 <translation id="3245429137663807393">तुम्ही Chrome वापर अहवालदेखील शेअर केल्यास, त्या अहवालांमध्ये तुम्ही भेट दिलेल्या URLs चा समावेश होतो</translation>
@@ -769,6 +773,7 @@
 <translation id="4024768890073681126">तुमचा ब्राउझर तुमच्या पालकाद्वारे व्यवस्थापित केला जातो</translation>
 <translation id="4027569221211770437"><ph name="FOLDER_TITLE" /> फोल्डर</translation>
 <translation id="4034817413553209278">{HOURS,plural, =1{# तास}other{# तास}}</translation>
+<translation id="4035877632587724847">अनुमती देऊ नका</translation>
 <translation id="4042941173059740150"><ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" /> सह <ph name="SITE_ETLD_PLUS_ONE" /> वर पुढे सुरू ठेवा</translation>
 <translation id="4044708993631234325">तळाशी असलेली शीट</translation>
 <translation id="4045441967987592849">पुन्हा उघडा</translation>
@@ -1562,6 +1567,7 @@
 <translation id="6944854424004126054">विंडो पुनर्संचयित करा</translation>
 <translation id="6945221475159498467">निवडा</translation>
 <translation id="6955535239952325894">व्यवस्थापित केलेल्या ब्राउझरवर हे सेटिंग बंद केलेले आहे</translation>
+<translation id="6958021969402497717">तुमची संस्था अतिरिक्त खात्यांना अनुमती देत नाही</translation>
 <translation id="6963766334940102469">बुकमार्क हटवा</translation>
 <translation id="6964300328304469089">सध्या <ph name="NAME" />, <ph name="EMAIL" /> ला निवडले आहे. खाते निवडा.</translation>
 <translation id="696447261358045621">गुप्त मोडमधून बाहेर पडा</translation>
@@ -2135,6 +2141,7 @@
 <translation id="9027728231343310283"><ph name="SITE" /> पहिल्यासारखे करा</translation>
 <translation id="9035378196785279980">यावर हलवा\u2026</translation>
 <translation id="9038316201889095704">सेव्ह न केलेले बदल असताना पेजमध्ये शोधा बंद केले आहे.</translation>
+<translation id="9038940927403120310">फुल स्क्रीनमध्ये एंटर करा किंवा बाहेर पडा</translation>
 <translation id="904146253922032365">टॅब उभ्या पद्धतीने दाखवण्यासाठी स्‍पर्श करून धरून ठेवा</translation>
 <translation id="9042893549633094279">गोपनीयता आणि सुरक्षा</translation>
 <translation id="9047347135558855162">Chrome मध्ये झटपट शोध सुरू करा</translation>

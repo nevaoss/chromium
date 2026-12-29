@@ -17,6 +17,7 @@
 #include "chrome/browser/glic/public/glic_enabling.h"
 #include "chrome/browser/glic/public/glic_keyed_service.h"
 #include "chrome/browser/glic/public/service/glic_instance_coordinator.h"
+#include "chrome/browser/glic/service/glic_onboarding_tracker.h"
 #include "chrome/common/chrome_features.h"
 #include "components/content_settings/core/browser/host_content_settings_map.h"
 #include "components/content_settings/core/common/content_settings.h"
@@ -39,7 +40,10 @@ bool CheckFreStatus(GlicEnabling* enabling, prefs::FreStatus status) {
 }  // namespace
 
 GlicMetrics::GlicMetrics(Profile* profile, GlicEnabling* enabling)
-    : profile_(profile), enabling_(enabling) {
+    : profile_(profile),
+      enabling_(enabling),
+      onboarding_tracker_(
+          std::make_unique<GlicOnboardingTracker>(profile, enabling)) {
   impression_timer_.Start(
       FROM_HERE, base::Minutes(15),
       base::BindRepeating(&GlicMetrics::OnImpressionTimerFired,
@@ -68,10 +72,17 @@ GlicMetrics::GlicMetrics(Profile* profile, GlicEnabling* enabling)
 
 GlicMetrics::~GlicMetrics() = default;
 
+void GlicMetrics::Shutdown() {
+  impression_timer_.Stop();
+  subscriptions_.clear();
+  pref_registrar_.RemoveAll();
+}
+
 void GlicMetrics::RecordGlicProfilePreferences() {
   PrefService* profile_prefs = profile_->GetPrefs();
   PrefService* local_state = g_browser_process->local_state();
 
+  // LINT.IfChange(GlicProfilePreferences)
   base::UmaHistogramBoolean(
       "Glic.Preferences.PinnedToTabstrip",
       profile_prefs->GetBoolean(prefs::kGlicPinnedToTabstrip));
@@ -95,6 +106,7 @@ void GlicMetrics::RecordGlicProfilePreferences() {
       profile_prefs->GetBoolean(prefs::kGlicShakeTriggerEnabled));
   base::UmaHistogramBoolean("Glic.Preferences.ActuationOnWeb",
                             enabling_->GetUserEnabledActuationOnWeb());
+  // LINT.ThenChange(//tools/metrics/histograms/metadata/glic/histograms.xml:GlicProfilePreferences)
 
 #if !BUILDFLAG(IS_ANDROID)
   HostContentSettingsMap* settings_map =
@@ -137,7 +149,9 @@ void GlicMetrics::OnFreAccepted() {
   onboarding_invocation_source_ = invocation_source_;
 }
 
-void GlicMetrics::OnUserInputSubmitted() {
+void GlicMetrics::OnUserInputSubmitted(ukm::SourceId source_id) {
+  onboarding_tracker_->OnPrompt(source_id);
+
   // A new input before the first post-FRE query reported a response
   // supersedes it: whatever answers now is not the first response.
   first_query_after_fre_time_ = base::TimeTicks();
@@ -152,6 +166,16 @@ void GlicMetrics::OnUserInputSubmitted() {
     fre_accepted_time_ = base::TimeTicks();
     first_query_after_fre_time_ = base::TimeTicks::Now();
   }
+}
+
+void GlicMetrics::OnInvoke(mojom::InvocationSource source,
+                           ukm::SourceId source_id) {
+  invocation_source_ = source;
+  onboarding_tracker_->OnInvoke(source, source_id);
+}
+
+void GlicMetrics::OnFreOptInShown(ukm::SourceId source_id) {
+  onboarding_tracker_->OnFreOptInShown(source_id);
 }
 
 void GlicMetrics::OnResponseStopped(mojom::ResponseStopCause cause) {
@@ -171,8 +195,6 @@ void GlicMetrics::OnResponseStopped(mojom::ResponseStopCause cause) {
 
 void GlicMetrics::OnGlicWindowStartedOpening(bool attached,
                                              mojom::InvocationSource source) {
-  invocation_source_ = source;
-
   // TODO(b/452120577): No tab context is known at this point, so no page
   // source ID is attached.
   ukm::builders::Glic_WindowOpen(ukm::NoURLSourceId())

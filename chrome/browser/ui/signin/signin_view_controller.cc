@@ -15,8 +15,10 @@
 #include "base/functional/callback.h"
 #include "base/functional/callback_helpers.h"
 #include "base/logging.h"
+#include "base/memory/weak_ptr.h"
 #include "base/metrics/histogram_functions.h"
 #include "base/scoped_observation.h"
+#include "base/task/bind_post_task.h"
 #include "base/task/single_thread_task_runner.h"
 #include "build/build_config.h"
 #include "chrome/browser/browser_process.h"
@@ -52,8 +54,6 @@
 #include "components/signin/public/identity_manager/tribool.h"
 #include "components/supervised_user/core/common/features.h"
 #include "components/sync/base/data_type_histogram.h"
-#include "content/public/browser/navigation_controller.h"
-#include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/web_contents.h"
 #include "extensions/buildflags/buildflags.h"
 #include "google_apis/gaia/core_account_id.h"
@@ -153,10 +153,14 @@ class NewTabWebContentsObserver : public content::WebContentsObserver {
   base::OnceCallback<void(content::WebContents*)> callback_;
 };
 
-// Opens a new tab on |url| or reuses the current tab if it is the NTP.
-void ShowTabOverwritingNTP(BrowserWindowInterface* browser,
-                           TabStripModel* tab_strip_model,
-                           const GURL& url) {
+// Opens a new tab on `url` (which `Navigate()` may redirect to another tabbed
+// browser if `browser` cannot host tabs) or reuses the current tab if it is the
+// NTP. Returns the started navigation handle, or null if the navigation could
+// not be started.
+[[nodiscard]] base::WeakPtr<content::NavigationHandle> ShowTabOverwritingNTP(
+    BrowserWindowInterface* browser,
+    TabStripModel* tab_strip_model,
+    const GURL& url) {
   NavigateParams params(browser, url, ui::PAGE_TRANSITION_AUTO_BOOKMARK);
   params.disposition = ui::mojom::WindowOpenDisposition::kNewForegroundTab;
   params.window_action = NavigateParams::WindowAction::kShowWindow;
@@ -172,7 +176,7 @@ void ShowTabOverwritingNTP(BrowserWindowInterface* browser,
     }
   }
 
-  Navigate(&params);
+  return Navigate(&params);
 }
 
 // Returns the index of an existing re-usable Dice signin tab, or -1.
@@ -599,11 +603,23 @@ bool SigninViewController::HasDiceSigninTabForExtensions(
 
 void SigninViewController::ShowModalInterceptFirstRunExperienceDialog(
     const CoreAccountId& account_id,
-    bool is_forced_intercept) {
+    signin_metrics::AccessPoint access_point,
+    const SigninInterceptFirstRunExperienceOptions& options,
+    base::OnceClosure on_close_callback) {
   CloseModalSignin();
+  base::OnceClosure modal_closed_callback = GetOnModalDialogClosedCallback();
+  if (on_close_callback) {
+    // Post `on_close_callback` asynchronously so it does not run synchronously
+    // inside `Show()` (when `raw_dialog->Show()` closes immediately) or midway
+    // through `CloseModalSignin()` before observers are notified and
+    // `CHECK(!dialog_)` runs.
+    modal_closed_callback = std::move(modal_closed_callback)
+                                .Then(base::BindPostTaskToCurrentDefault(
+                                    std::move(on_close_callback)));
+  }
   auto fre_dialog = std::make_unique<SigninInterceptFirstRunExperienceDialog>(
-      &browser_.get(), account_id, is_forced_intercept,
-      GetOnModalDialogClosedCallback());
+      &browser_.get(), account_id, access_point, options,
+      std::move(modal_closed_callback));
   SigninInterceptFirstRunExperienceDialog* raw_dialog = fre_dialog.get();
   // Casts pointer to a base class.
   dialog_ = std::move(fre_dialog);
@@ -707,12 +723,13 @@ void SigninViewController::MaybeShowChromeSigninDialogForExtensions(
 void SigninViewController::ShowModalProfileCustomizationDialog(
     ProfileCustomizationStyle style) {
   CloseModalSignin();
-  // The supervised user IPH is about newly signed-in or created profiles, and
-  // is not shown when editing an existing profile.
+  // The supervised user and profile switch IPHs are about newly signed-in or
+  // created profiles, and are not shown when editing an existing profile.
   dialog_ = std::make_unique<SigninModalDialogImpl>(
       SigninViewControllerDelegate::CreateProfileCustomizationDelegate(
           &browser_.get(), style,
-          /*show_supervised_user_iph=*/IsProfileCreationStyle(style)),
+          /*show_supervised_user_iph=*/IsProfileCreationStyle(style),
+          /*show_profile_switch_iph=*/IsProfileCreationStyle(style)),
       GetOnModalDialogClosedCallback());
 }
 
@@ -1274,27 +1291,25 @@ void SigninViewController::ShowDiceSigninTab(
     return;
   }
 
-  // Record metrics only when opening a new signin tab, not when reusing one.
+  base::WeakPtr<content::NavigationHandle> navigation_handle =
+      ShowTabOverwritingNTP(&browser_.get(), GetTabStripModel(), signin_url);
+  if (!navigation_handle) {
+    return;
+  }
+  content::WebContents* signin_tab_contents =
+      navigation_handle->GetWebContents();
+  CHECK(signin_tab_contents);
+
+  // Record metrics only when a new signin navigation starts (not when reusing
+  // an existing tab or when navigation fails to start).
   if (signin_url_info.reauth_proceed_to_challenge_result) {
     signin::RecordReauthProceedToChallengeResult(
         *signin_url_info.reauth_proceed_to_challenge_result);
   }
 
-  ShowTabOverwritingNTP(&browser_.get(), GetTabStripModel(), signin_url);
-  content::WebContents* active_contents =
-      tab_strip_model_->GetActiveWebContents();
-
-  // Checks that we have right contents, in which the signin page is being
-  // loaded. Note that we need to check the original URL, being mindful of
-  // possible redirects, but also the navigation hasn't happened yet.
-  CHECK(active_contents, base::NotFatalUntil::M162);
-  // TODO(crbug.com/591983579): CHECK-exclusion: Convert to a CHECK once we are
-  // confident it won't be triggered.
-  DCHECK_EQ(
-      signin_url,
-      active_contents->GetController().GetVisibleEntry()->GetUserTypedURL());
-  DiceTabHelper::CreateForWebContents(active_contents);
-  DiceTabHelper* tab_helper = DiceTabHelper::FromWebContents(active_contents);
+  DiceTabHelper::CreateForWebContents(signin_tab_contents);
+  DiceTabHelper* tab_helper =
+      DiceTabHelper::FromWebContents(signin_tab_contents);
 
   // Use `redirect_url` and not `continue_url`, so that the `DiceTabHelper` can
   // redirect to chrome:// URLs such as the NTP.
@@ -1344,13 +1359,17 @@ void SigninViewController::ShowGaiaLogoutTab(
 
   // Do not use a singleton tab. A new tab should be opened even if there is
   // already a logout tab.
-  ShowTabOverwritingNTP(&browser_.get(), GetTabStripModel(), logout_url);
+  base::WeakPtr<content::NavigationHandle> navigation_handle =
+      ShowTabOverwritingNTP(&browser_.get(), GetTabStripModel(), logout_url);
+  if (!navigation_handle) {
+    return;
+  }
 
   // Monitor the logout and fallback to local signout if it fails. The
   // LogoutTabHelper deletes itself.
   content::WebContents* logout_tab_contents =
-      tab_strip_model_->GetActiveWebContents();
-  CHECK(logout_tab_contents, base::NotFatalUntil::M162);
+      navigation_handle->GetWebContents();
+  CHECK(logout_tab_contents);
   LogoutTabHelper::CreateForWebContents(logout_tab_contents);
 }
 

@@ -146,6 +146,7 @@
 <translation id="1515901671075971249">பக்க வழிசெலுத்தலுக்கான ஷார்ட்கட்கள்</translation>
 <translation id="1516966594427080024">புதிய மறைநிலைச் சாளரத்தைத் திறக்கும்</translation>
 <translation id="152204906462707884">பிரவுசிங் பதிவுகளை விரைவாக நீக்கி உங்கள் தனியுரிமை மீது கூடுதல் கட்டுப்பாட்டைப் பெறலாம்</translation>
+<translation id="1531038290222364269">பக்கங்களைக் காட்டும்</translation>
 <translation id="153446405401665083">Chromeமின் புதிய பதிப்பு கிடைக்கிறது</translation>
 <translation id="1537160738459068682">டெவெலப்பர் கருவிகள் எலிமெண்ட்டுகளைத் திறக்க</translation>
 <translation id="1540012742443808215">முகவரிப் பட்டி தற்போது மேற்பகுதியில் உள்ளது</translation>
@@ -168,6 +169,7 @@
 <translation id="1600756129506222718"><ph name="TAB_TITLE" />, பகிரப்படுகின்ற பக்கம்</translation>
 <translation id="1601378265092360672">உங்கள் பிரவுசிங் பதிவுகள், குக்கீகள் மற்றும் பிற தளத் தரவு, தற்காலிக நினைவகத்தில் சேமிக்கப்பட்ட படங்களும் ஃபைல்களும், திறந்திருக்கும் பக்கங்கள் ஆகியவை பிரவுசிங் தரவில் அடங்கும்</translation>
 <translation id="160275202205869636">இயக்கப்பட்டிருந்தால் உங்கள் Google கணக்கில் தரவைப் பயன்படுத்தலாம் சேமிக்கலாம். முடக்கப்பட்டிருந்தால் இந்தச் சாதனத்தில் மட்டும் தரவு சேமிக்கப்படும்.</translation>
+<translation id="1620510694547887537">கேமரா</translation>
 <translation id="1628019612362412531">{NUM_SELECTED,plural, =1{தேர்ந்தெடுத்த 1 உருப்படியை அகற்றும்}other{தேர்ந்தெடுத்த # உருப்படிகளை அகற்றும்}}</translation>
 <translation id="1639239467298939599">ஏற்றுகிறது</translation>
 <translation id="1641113438599504367">பாதுகாப்பாக உலாவுதல்</translation>
@@ -496,6 +498,7 @@
 <translation id="2909615210195135082">Google அறிவிப்புகள் பிளாட்ஃபார்ம்</translation>
 <translation id="2912247081180973411">சாளரங்களை மூடுக</translation>
 <translation id="2912345083818861431">திறந்துள்ள மறைநிலைப் பக்கங்களைப் பார்க்க, திரைப் பூட்டு அம்சத்தைப் பயன்படுத்தவும்</translation>
+<translation id="2916900049900975670"><ph name="FIRST_PART" />, <ph name="SECOND_PART" /></translation>
 <translation id="2918484639460781603">அமைப்புகளுக்குச் செல்க</translation>
 <translation id="2920713489113095380"><ph name="TAB_TITLE" />, ஒலியடக்கப்பட்டுள்ள பக்கம்</translation>
 <translation id="2923908459366352541">தவறான பெயர்</translation>
@@ -579,6 +582,7 @@
 <translation id="3232754137068452469">இணைய ஆப்ஸ்</translation>
 <translation id="3236059992281584593">1 நிமிடம் மீதமுள்ளது</translation>
 <translation id="3237087289225714896">இயல்பான முன்கூட்டிய ஏற்றுதல்:</translation>
+<translation id="3242123554343253302">Chrome சுயவிவரத்தைச் சேர்</translation>
 <translation id="3243650379537999343">வரை</translation>
 <translation id="3244271242291266297">MM</translation>
 <translation id="3245429137663807393">Chrome உபயோக அறிக்கைகளைப் பகிர்ந்தாலும் நீங்கள் பார்வையிட்ட URLகள் அவற்றில் இருக்கும்</translation>
@@ -769,6 +773,7 @@
 <translation id="4024768890073681126">இந்த உலாவியை உங்கள் பெற்றோர் நிர்வகிக்கின்றனர்</translation>
 <translation id="4027569221211770437"><ph name="FOLDER_TITLE" /> ஃபோல்டர்</translation>
 <translation id="4034817413553209278">{HOURS,plural, =1{# மணிநேரம்}other{# மணிநேரம்}}</translation>
+<translation id="4035877632587724847">வேண்டாம்</translation>
 <translation id="4042941173059740150"><ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" /> மூலம் <ph name="SITE_ETLD_PLUS_ONE" /> இணையதளத்தில் தொடருங்கள்</translation>
 <translation id="4044708993631234325">அடிப்புறத் தாள்</translation>
 <translation id="4045441967987592849">மீண்டும் திற</translation>
@@ -1404,6 +1409,7 @@
 <translation id="6411219469806822692">இதற்கும் மேல் செல்ல முடியாது. பக்கத்தின் மேற்பகுதியில் இருந்து எடுக்கவும்.</translation>
 <translation id="6412215853589222273"><ph name="TAB_TITLE" />, பலமுறை தேர்ந்தெடுக்கப்பட்ட பக்கம்</translation>
 <translation id="641643625718530986">அச்சிடு...</translation>
+<translation id="6421842534761702437">ஒரு தளம் உங்கள் தரவை எப்படி அணுகலாம் என்பதை மாற்ற, இந்த மெனுவில் <ph name="EXTENSION_NAME" /> என்பதன் கீழ் “நீங்கள் கிளிக் செய்யும்போது மட்டும்” என்பதைத் தேர்ந்தெடுங்கள்.</translation>
 <translation id="6433501201775827830">தேடல் இன்ஜினைத் தேர்வுசெய்யவும்</translation>
 <translation id="6434309073475700221">நிராகரி</translation>
 <translation id="6435307030888827407">வெளியேறிய நிலையிலேயே இரு</translation>
@@ -2134,6 +2140,7 @@
 <translation id="9027728231343310283"><ph name="SITE" />க்குச் செயல்தவிர்க்கும்</translation>
 <translation id="9035378196785279980">இதற்கு நகர்த்து\u2026</translation>
 <translation id="9038316201889095704">மாற்றங்கள் சேமிக்கப்படாமல் இருப்பதால் ‘பக்கத்தில் தேடும்’ வசதி முடக்கப்பட்டுள்ளது.</translation>
+<translation id="9038940927403120310">முழுத்திரையைத் தொடங்க/அதிலிருந்து வெளியேற</translation>
 <translation id="904146253922032365">பக்கங்களைச் செங்குத்தாகக் காட்ட தொட்டுப் பிடித்திருங்கள்</translation>
 <translation id="9042893549633094279">தனியுரிமை மற்றும் பாதுகாப்பு</translation>
 <translation id="9047347135558855162">Chromeமில் விரைவாகத் தேடலாம்</translation>

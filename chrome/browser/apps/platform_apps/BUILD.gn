@@ -185,6 +185,9 @@ source_set("browser_tests") {
     "//testing/gmock",
     "//testing/gtest",
   ]
+  if (is_win || is_mac || is_linux) {
+    sources += [ "chrome_app_deprecation_browsertest.cc" ]
+  }
   if (is_chromeos) {
     sources += [
       "api/arc_apps_private/arc_apps_private_apitest.cc",
@@ -197,6 +200,7 @@ source_set("browser_tests") {
     deps += [
       "//ash/app_list",
       "//ash/app_list/model:app_list_model",
+      "//base/test:test_support",
       "//chrome/browser/ash/app_list",
       "//chrome/browser/ash/app_list/arc:test_support",
       "//chrome/browser/ash/arc:arc_util",
@@ -205,12 +209,15 @@ source_set("browser_tests") {
       "//chrome/browser/ash/remote_apps",
       "//chrome/browser/ash/test:test_support",
       "//chrome/browser/media_galleries",
+      "//chrome/browser/policy",
       "//chrome/browser/ui/ash/cast_config",
       "//chrome/browser/ui/ash/shelf",
       "//chromeos/ash/components/system",
       "//chromeos/ash/experiences/arc:arc_test_support",
       "//chromeos/ash/experiences/arc:notification_test_support",
       "//components/embedder_support",
+      "//components/policy/core/browser",
+      "//components/prefs",
       "//media:test_support",
     ]
   }

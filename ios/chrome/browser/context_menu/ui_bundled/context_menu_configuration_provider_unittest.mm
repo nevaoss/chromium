@@ -57,6 +57,7 @@
 #import "ios/chrome/browser/web/model/image_fetch/image_fetch_java_script_feature.h"
 #import "ios/chrome/browser/web/model/image_fetch/image_fetch_tab_helper.h"
 #import "ios/chrome/grit/ios_strings.h"
+#import "ios/chrome/test/app/uikit_test_util.h"
 #import "ios/chrome/test/ios_chrome_scoped_testing_local_state.h"
 #import "ios/chrome/test/providers/intelligence/proto_wrappers/test_page_context_wrapper_api.h"
 #import "ios/web/public/test/fakes/fake_web_frame.h"
@@ -182,23 +183,6 @@ class DeferredCopyWebStateDelegate : public web::WebStateDelegate {
  private:
   base::OnceCallback<void(bool)> pending_callback_;
 };
-
-// Recursively locates a `UIAction` with `title` inside `menu`.
-UIAction* FindActionWithTitle(UIMenu* menu, NSString* title) {
-  for (UIMenuElement* element in menu.children) {
-    if (UIAction* action = base::apple::ObjCCast<UIAction>(element)) {
-      if ([action.title isEqualToString:title]) {
-        return action;
-      }
-    } else if (UIMenu* submenu = base::apple::ObjCCast<UIMenu>(element)) {
-      UIAction* found = FindActionWithTitle(submenu, title);
-      if (found) {
-        return found;
-      }
-    }
-  }
-  return nil;
-}
 
 // Fake `ImageFetchTabHelper` that records `GetImageData` calls and optionally
 // defers completion callbacks without executing JavaScript or network requests.
@@ -449,10 +433,10 @@ class ContextMenuConfigurationProviderTest : public PlatformTest {
   void ExtractImageSearchActions(ImageSearchActions* actions) {
     UIMenu* menu =
         GetContextMenuForParams(GetContextMenuParamsWithImageUrl(kImageUrl));
-    actions->search = FindActionWithTitle(
+    actions->search = chrome_test_util::FindActionWithTitle(
         menu, l10n_util::GetNSStringF(IDS_IOS_CONTEXT_MENU_SEARCHWEBFORIMAGE,
                                       kTestSearchEngineName));
-    actions->gemini = FindActionWithTitle(
+    actions->gemini = chrome_test_util::FindActionWithTitle(
         menu,
         l10n_util::GetNSString(IDS_IOS_GEMINI_IMAGE_CONTEXT_MENU_ENTRY_POINT));
     ASSERT_NE(actions->search, nil);
@@ -1104,7 +1088,7 @@ TEST_F(ContextMenuConfigurationProviderTest,
 
   // Tab switch while the policy check is pending: the copy still targets the
   // originating tab.
-  UIAction* copy_image = FindActionWithTitle(
+  UIAction* copy_image = chrome_test_util::FindActionWithTitle(
       GetContextMenuForParams(GetContextMenuParamsWithImageUrl(kImageUrl)),
       copy_image_title);
   ASSERT_NE(copy_image, nil);
@@ -1124,7 +1108,7 @@ TEST_F(ContextMenuConfigurationProviderTest,
   const int index = browser_->GetWebStateList()->GetIndexOfWebState(web_state);
   ASSERT_NE(WebStateList::kInvalidIndex, index);
   browser_->GetWebStateList()->ActivateWebStateAt(index);
-  copy_image = FindActionWithTitle(
+  copy_image = chrome_test_util::FindActionWithTitle(
       GetContextMenuForParams(GetContextMenuParamsWithImageUrl(kImageUrl)),
       copy_image_title);
   ASSERT_NE(copy_image, nil);
@@ -1135,4 +1119,127 @@ TEST_F(ContextMenuConfigurationProviderTest,
       index, WebStateList::ClosingReason::kDefault);
   copy_delegate.ResolvePendingCallback(true);
   EXPECT_EQ(0, other_image_fetch_helper->get_image_data_call_count());
+}
+
+// Tests that `URLToLoad` ignores the `chrome:` browser crash URL for link
+// previews while still populating normal web link URLs.
+TEST_F(ContextMenuConfigurationProviderTest,
+       URLToLoadIgnoresChromeBrowserCrashURL) {
+  web::ContextMenuParams crash_params;
+  crash_params.link_url = GURL("chrome://inducebrowsercrashforrealz/");
+  GetContextMenuForParams(crash_params);
+  EXPECT_EQ(GURL(), [configuration_provider_ URLToLoad]);
+
+  web::ContextMenuParams web_params;
+  web_params.link_url = GURL(kLinkUrl);
+  GetContextMenuForParams(web_params);
+  EXPECT_EQ(GURL(kLinkUrl), [configuration_provider_ URLToLoad]);
+}
+
+// Tests that the "Open Image" action is omitted for the `chrome:` browser
+// crash URL while still present for normal image URLs.
+TEST_F(ContextMenuConfigurationProviderTest,
+       OpenImageOmittedForChromeBrowserCrashURL) {
+  NSString* open_image_title =
+      l10n_util::GetNSString(IDS_IOS_CONTENT_CONTEXT_OPENIMAGE);
+
+  UIMenu* crash_menu = GetContextMenuForParams(
+      GetContextMenuParamsWithImageUrl("chrome://inducebrowsercrashforrealz/"));
+  EXPECT_EQ(
+      nil, chrome_test_util::FindActionWithTitle(crash_menu, open_image_title));
+
+  UIMenu* image_menu =
+      GetContextMenuForParams(GetContextMenuParamsWithImageUrl(kImageUrl));
+  EXPECT_NE(
+      nil, chrome_test_util::FindActionWithTitle(image_menu, open_image_title));
+}
+
+// Tests that `URLToLoad` is only populated for valid link URLs with web
+// schemes (`http:`, `https:`, `data:`).
+TEST_F(ContextMenuConfigurationProviderTest, LinkURLToLoadRequiresWebScheme) {
+  web::WebState* web_state = GetActiveWebState();
+
+  const GURL allowed_urls[] = {
+      GURL("http://example.com/"),
+      GURL("https://example.com/"),
+      GURL("data:text/plain,hello"),
+  };
+  for (const GURL& url : allowed_urls) {
+    web::ContextMenuParams params;
+    params.location = CGPointZero;
+    params.link_url = url;
+    [configuration_provider_
+        contextMenuForWebState:web_state
+                        params:params
+                      scenario:kMenuScenarioHistogramContextMenuLink];
+    EXPECT_EQ(url, configuration_provider_.URLToLoad) << url.spec();
+  }
+
+  const GURL disallowed_urls[] = {
+      GURL("view-source:javascript:alert(1)"), GURL("javascript:alert(1)"),
+      GURL("blob:https://example.com/1234"),   GURL("chrome://settings/"),
+      GURL("mailto:someone@example.com"),      GURL("tel:+15555550100"),
+  };
+  for (const GURL& url : disallowed_urls) {
+    web::ContextMenuParams params;
+    params.location = CGPointZero;
+    params.link_url = url;
+    [configuration_provider_
+        contextMenuForWebState:web_state
+                        params:params
+                      scenario:kMenuScenarioHistogramContextMenuLink];
+    EXPECT_FALSE(configuration_provider_.URLToLoad.is_valid()) << url.spec();
+  }
+}
+
+// Tests that image-opening context menu actions are only offered for image URLs
+// with web schemes (`http:`, `https:`, `data:`) or the `blob:` scheme.
+TEST_F(ContextMenuConfigurationProviderTest,
+       ImageOpeningActionsRequireWebOrBlobScheme) {
+  web::WebState* web_state = GetActiveWebState();
+  NSString* open_image_title =
+      l10n_util::GetNSString(IDS_IOS_CONTENT_CONTEXT_OPENIMAGE);
+  NSString* open_image_in_new_tab_title =
+      l10n_util::GetNSString(IDS_IOS_CONTENT_CONTEXT_OPENIMAGENEWTAB);
+
+  const char* allowed_urls[] = {
+      "http://example.com/image.png",
+      "https://example.com/image.png",
+      "data:image/png;base64,iVBORw0KGgo=",
+      "blob:https://example.com/1234",
+  };
+  for (const char* raw_url : allowed_urls) {
+    web::ContextMenuParams params = GetContextMenuParamsWithImageUrl(raw_url);
+    UIMenu* menu = [configuration_provider_
+        contextMenuForWebState:web_state
+                        params:params
+                      scenario:kMenuScenarioHistogramContextMenuImage];
+    ASSERT_TRUE(menu) << raw_url;
+    EXPECT_NE(nil,
+              chrome_test_util::FindActionWithTitle(menu, open_image_title))
+        << raw_url;
+    EXPECT_NE(nil, chrome_test_util::FindActionWithTitle(
+                       menu, open_image_in_new_tab_title))
+        << raw_url;
+  }
+
+  const char* disallowed_urls[] = {
+      "view-source:javascript:alert(1)",
+      "javascript:alert(1)",
+      "chrome://settings/",
+  };
+  for (const char* raw_url : disallowed_urls) {
+    web::ContextMenuParams params = GetContextMenuParamsWithImageUrl(raw_url);
+    UIMenu* menu = [configuration_provider_
+        contextMenuForWebState:web_state
+                        params:params
+                      scenario:kMenuScenarioHistogramContextMenuImage];
+    ASSERT_TRUE(menu) << raw_url;
+    EXPECT_EQ(nil,
+              chrome_test_util::FindActionWithTitle(menu, open_image_title))
+        << raw_url;
+    EXPECT_EQ(nil, chrome_test_util::FindActionWithTitle(
+                       menu, open_image_in_new_tab_title))
+        << raw_url;
+  }
 }

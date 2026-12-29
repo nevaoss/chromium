@@ -412,11 +412,6 @@ chromium-metrics-reviews@google.com.
   <int value="1" label="New opt-in"/>
 </enum>
 
-<enum name="BooleanSignoutFromManagedAccount">
-  <int value="0" label="Cancel sign-out"/>
-  <int value="1" label="Continue with sign-out"/>
-</enum>
-
 <enum name="BoundSessionCredentialsCookieRotationGenerateAssertionResult">
   <int value="0" label="Success"/>
   <int value="1" label="Failed to load the key"/>
@@ -1163,6 +1158,7 @@ chromium-metrics-reviews@google.com.
   <int value="109" label="Device Authorization Request"/>
   <int value="110" label="CMTG Device Key Provider"/>
   <int value="111" label="User Cloud Management Status Fetcher"/>
+  <int value="112" label="Glic Web Context Upload"/>
 </enum>
 
 <!-- LINT.ThenChange(//components/signin/public/base/oauth_consumer_id.h:OAuthConsumerId) -->
@@ -1429,6 +1425,7 @@ chromium-metrics-reviews@google.com.
   <int value="116" label="Other device tabs menu (Desktop only)"/>
   <int value="117" label="Account switching promo"/>
   <int value="118" label="Profile menu switch account (Desktop only)"/>
+  <int value="119" label="Gemini Magic Stack tip (iOS only)"/>
 </enum>
 
 <enum name="SigninAccountReconcilorState">

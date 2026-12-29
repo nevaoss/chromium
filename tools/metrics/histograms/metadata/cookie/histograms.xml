@@ -204,7 +204,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Cookie.DeleteAllMatchingInfoAsync.HasSingleMatchingDomain"
-    enum="Boolean" expires_after="2027-04-04">
+    enum="Boolean" expires_after="2027-06-06">
   <owner>sisidovski@chromium.org</owner>
   <owner>src/net/cookies/OWNERS</owner>
   <summary>
@@ -216,7 +216,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Cookie.DeleteCanonicalCookie.Duration" units="microseconds"
-    expires_after="2027-04-04">
+    expires_after="2027-06-06">
   <owner>sisidovski@chromium.org</owner>
   <owner>src/net/cookies/OWNERS</owner>
   <summary>
@@ -541,6 +541,17 @@ chromium-metrics-reviews@google.com.
     <variant name=".Http" summary="HTTP response headers"/>
     <variant name=".Script" summary="document.cookie in JavaScript"/>
   </token>
+</histogram>
+
+<histogram name="Cookie.Parse.MaxAgeHasLeadingPlus" enum="Boolean"
+    expires_after="2027-06-01">
+  <owner>dylancutler@google.com</owner>
+  <owner>src/net/cookies/OWNERS</owner>
+  <summary>
+    Whether a cookie's Max-Age attribute value starts with a leading '+' sign
+    (which violates RFC 6265bis section 5.6.2). Recorded whenever a cookie with
+    a Max-Age attribute has its expiration parsed.
+  </summary>
 </histogram>
 
 <histogram name="Cookie.PartitionCount" units="partitions"

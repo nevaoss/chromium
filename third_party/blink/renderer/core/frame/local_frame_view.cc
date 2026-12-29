@@ -414,6 +414,7 @@ void LocalFrameView::Trace(Visitor* visitor) const {
   visitor->Trace(animating_scrollable_areas_);
   visitor->Trace(scrollable_areas_);
   visitor->Trace(scrollable_areas_with_scroll_node_);
+  visitor->Trace(needs_scroll_offset_clamp_list_);
   visitor->Trace(background_attachment_fixed_objects_);
   visitor->Trace(auto_size_info_);
   visitor->Trace(pagination_state_);
@@ -816,17 +817,24 @@ void LocalFrameView::PerformLayout() {
 
   base::AutoReset<bool> change_scheduling_enabled(&layout_scheduling_enabled_,
                                                   false);
+  Document* document = GetFrame().GetDocument();
   // If the layout view was marked as needing layout after we added items in
   // the subtree roots we need to clear the roots and do the layout from the
-  // layoutView.
-  if (GetLayoutView()->NeedsLayout())
+  // LayoutView. Also clear when style recalc was skipped for a size container
+  // and there are multiple subtree roots, because a root may have been added
+  // inside a skipped container subtree (e.g. by UpdateCounters(), quote
+  // updates, or SVG resource invalidation) and deepest-first layout would lay
+  // it out before its ancestor container resumes style recalc.
+  if (GetLayoutView()->NeedsLayout() ||
+      (layout_subtree_root_list_.size() > 1 &&
+       document->GetStyleEngine().SkippedContainerRecalc())) {
     ClearLayoutSubtreeRootsAndMarkContainingBlocks();
+  }
   GetLayoutView()->ClearHitTestCache();
 
   const bool has_subtree_layout_roots = HasSubtreeLayoutRoots();
 
-  Document* document = GetFrame().GetDocument();
-  SlotAssignmentRecalcForbiddenScope forbid_slot_recalc(*document);
+  SlotAssignmentRecalcForbiddenScope forbid_slot_recalc;
   if (!has_subtree_layout_roots) {
     Node* body = document->body();
     if (IsA<HTMLFrameSetElement>(body) && body->GetLayoutObject()) {
@@ -1120,6 +1128,13 @@ bool LocalFrameView::InvalidationDisallowed() const {
   return GetFrame().LocalFrameRoot().View()->invalidation_disallowed_;
 }
 
+bool LocalFrameView::IsComputingIntersections() const {
+  if (LocalFrameView* root_view = GetFrame().LocalFrameRoot().View()) {
+    return root_view->computing_intersections_;
+  }
+  return false;
+}
+
 void LocalFrameView::WillCommit() {
   bool needs_post_lifecycle_steps_before_commit = false;
   if (RuntimeEnabledFeatures::CanvasDrawElementEnabled(
@@ -1152,12 +1167,12 @@ void LocalFrameView::DidBeginMainFrame() {
 }
 
 void LocalFrameView::RunPostLifecycleSteps() {
+  CHECK(!IsComputingIntersections());
   {
     InvalidationDisallowedScope invalidation_disallowed(*this);
     AllowThrottlingScope allow_throttling(*this);
     {
-      SlotAssignmentRecalcForbiddenScope forbid_slot_recalc(
-          *frame_->GetDocument());
+      SlotAssignmentRecalcForbiddenScope forbid_slot_recalc;
       RunAccessibilitySteps();
       RunIntersectionObserverSteps();
       if (mobile_friendliness_checker_) {
@@ -1295,9 +1310,11 @@ void LocalFrameView::RunIntersectionObserverSteps() {
       GetMetricsAggregator(),
       LocalFrameMetricsAggregator::kIntersectionObservation);
 
-  ComputeIntersectionsContext context;
-  UpdateViewportIntersectionsForSubtree(
-      {IntersectionObservation::kUpdateTracking}, context);
+  {
+    ComputeIntersectionsContext context(*this);
+    UpdateViewportIntersectionsForSubtree(
+        {IntersectionObservation::kUpdateTracking}, context);
+  }
 
 #if DCHECK_IS_ON()
   DCHECK(was_dirty || !NeedsLayout());
@@ -1312,7 +1329,10 @@ void LocalFrameView::ForceUpdateViewportIntersections() {
   DisallowThrottlingScope disallow_throttling(*this);
   UpdateAllLifecyclePhasesExceptPaint(
       DocumentUpdateReason::kIntersectionObservation);
-  ComputeIntersectionsContext context;
+  if (!GetFrame().GetDocument()->IsActive()) {
+    return;
+  }
+  ComputeIntersectionsContext context(*this);
   UpdateViewportIntersectionsForSubtree(
       {IntersectionObservation::kImplicitRootObserversNeedUpdate,
        IntersectionObservation::kIgnoreDelay},
@@ -1691,7 +1711,7 @@ void LocalFrameView::ViewportSizeChanged() {
         if (auto_size_info_ &&
             RuntimeEnabledFeatures::
                 AutoSizeUsesScrollWidthForOverflowEnabled() &&
-            ClampScope::ClampingIsDelayed()) {
+            ClampScope::ClampingIsDelayed(*scrollable_area)) {
           ClampScope::SetNeedsClamp(scrollable_area);
         } else {
           scrollable_area->ClampScrollOffsetAfterOverflowChange();
@@ -1880,8 +1900,10 @@ bool LocalFrameView::RunPostLayoutIntersectionObserverSteps() {
   DCHECK(frame_->IsLocalRoot());
   DCHECK(Lifecycle().GetState() >= DocumentLifecycle::kPrePaintClean);
 
-  ComputeIntersectionsContext context;
-  ComputePostLayoutIntersections({}, context);
+  {
+    ComputeIntersectionsContext context(*this);
+    ComputePostLayoutIntersections({}, context);
+  }
 
   bool needs_more_lifecycle_steps = false;
   ForAllNonThrottledLocalFrameViews(
@@ -1889,14 +1911,9 @@ bool LocalFrameView::RunPostLayoutIntersectionObserverSteps() {
         if (auto* controller = frame_view.GetFrame()
                                    .GetDocument()
                                    ->GetIntersectionObserverController()) {
-          controller->DeliverNotifications(
+          needs_more_lifecycle_steps |= controller->DeliverNotifications(
               IntersectionObserver::kDeliverDuringPostLayoutSteps);
         }
-        // If the lifecycle state changed as a result of the notifications, we
-        // should run the lifecycle again.
-        needs_more_lifecycle_steps |= frame_view.Lifecycle().GetState() <
-                                          DocumentLifecycle::kPrePaintClean ||
-                                      frame_view.NeedsLayout();
       });
 
   return needs_more_lifecycle_steps;
@@ -1993,7 +2010,6 @@ void LocalFrameView::ScheduleRelayoutOfSubtree(LayoutObject& relayout_root) {
 }
 
 bool LocalFrameView::LayoutPending() const {
-  // FIXME: This should check Document::lifecycle instead.
   return has_pending_layout_;
 }
 
@@ -2259,7 +2275,7 @@ void LocalFrameView::UpdateDocumentDraggableRegions() const {
 
   Vector<DraggableRegionValue> new_regions;
   {
-    SlotAssignmentRecalcForbiddenScope forbid_slot_recalc(*document);
+    SlotAssignmentRecalcForbiddenScope forbid_slot_recalc;
     CollectDraggableRegions(*layout_view, new_regions);
   }
   if (new_regions == document->DraggableRegions()) {
@@ -2440,9 +2456,16 @@ bool LocalFrameView::UpdateAllLifecyclePhases(DocumentUpdateReason reason) {
                 DocumentLifecycle::kPaintClean);
     });
 
-    // A required intersection observation should run throttled frames through
-    // kPrePaintClean.
     ForAllThrottledLocalFrameViews([](LocalFrameView& frame_view) {
+      // A display-lock-throttled frame skips lifecycle updates, so its child
+      // frames can't be updated either and must be display-lock throttled too.
+      if (frame_view.IsDisplayLockThrottled()) {
+        frame_view.ForAllChildLocalFrameViews([](LocalFrameView& child_view) {
+          DCHECK(child_view.IsDisplayLockThrottled());
+        });
+      }
+      // A required intersection observation should run throttled frames
+      // through kPrePaintClean.
       DCHECK(frame_view.intersection_observation_state_ != kRequired ||
              frame_view.IsDisplayLockThrottled() ||
              frame_view.Lifecycle().GetState() >=
@@ -2647,6 +2670,7 @@ void LocalFrameView::PrepareForLifecycleUpdateRecursive() {
 bool LocalFrameView::UpdateLifecyclePhases(
     DocumentLifecycle::LifecycleState target_state,
     DocumentUpdateReason reason) {
+  CHECK(!IsComputingIntersections());
   // If the lifecycle is postponed, which can happen if the inspector requests
   // it, then we shouldn't update any lifecycle phases.
   if (frame_->GetDocument() &&
@@ -2900,9 +2924,9 @@ void LocalFrameView::UpdateLifecyclePhasesInternal(
     // error event was dispatched (requiring another pass to update any dirtied
     // state, gather deeper observations, or check for skipped observations), or
     // if anchor position fallback updates invalidated layout;
-    // RunPostLayoutIntersectionObserverSteps will return true if any
-    // observations led to content-visibility intersection changing visibility
-    // state synchronously (which happens on the first intersection
+    // RunPostLayoutIntersectionObserverSteps returns true if any post-layout
+    // intersection notifications were delivered (e.g., content-visibility
+    // intersection changing visibility state synchronously on the first
     // observation of a context).
     //
     // Note that we run the content-visibility intersection observation first.
@@ -2967,8 +2991,8 @@ void LocalFrameView::UpdateLifecyclePhasesInternal(
     }
 
     // ViewTransition mutates the tree and mirrors post layout transform for
-    // transitioning elements to UA created elements. This may dirty
-    // style/layout requiring another lifecycle update.
+    // transitioning elements to UA created elements. This may dirty style,
+    // layout, or paint properties requiring another lifecycle update.
     needs_to_repeat_lifecycle = RunViewTransitionSteps(target_state);
     if (!needs_to_repeat_lifecycle)
       break;
@@ -3079,31 +3103,32 @@ bool LocalFrameView::RunViewTransitionSteps(
   bool re_run_lifecycle = false;
   ForAllNonThrottledLocalFrameViews(
       [&re_run_lifecycle, target_state](LocalFrameView& frame_view) {
-        const auto* document = frame_view.GetFrame().GetDocument();
-        if (!document)
+        if (re_run_lifecycle) {
+          // If a view transition invalidated style/layout (possibly in another
+          // frame), rerun the lifecycle before processing any more frames or
+          // transitions.
           return;
+        }
+        const auto* document = frame_view.GetFrame().GetDocument();
+        if (!document) {
+          return;
+        }
 
         DCHECK_GE(document->Lifecycle().GetState(),
                   DocumentLifecycle::kPrePaintClean);
-        bool frame_is_dirty = false;
         ViewTransitionUtils::ForEachTransition(
             *document, [&](ViewTransition& transition) {
-              if (frame_is_dirty) {
-                // If a view transition invalidated style/layout, we need to
-                // rerun the lifecycle before processing any more transitions
-                // in this document.
+              if (re_run_lifecycle) {
                 return;
               }
               if (target_state == DocumentLifecycle::kPaintClean) {
-                transition.RunViewTransitionStepsDuringMainFrame();
+                re_run_lifecycle =
+                    transition.RunViewTransitionStepsDuringMainFrame();
               } else {
-                transition.RunViewTransitionStepsOutsideMainFrame();
+                re_run_lifecycle =
+                    transition.RunViewTransitionStepsOutsideMainFrame();
               }
-              frame_is_dirty = document->Lifecycle().GetState() <
-                                   DocumentLifecycle::kPrePaintClean ||
-                               frame_view.NeedsLayout();
             });
-        re_run_lifecycle |= frame_is_dirty;
       });
 
   return re_run_lifecycle;
@@ -3198,17 +3223,14 @@ bool LocalFrameView::RunStyleAndLayoutLifecyclePhases(
     return false;
 
   // Now we can run post layout steps in preparation for further phases.
-  ForAllNonThrottledLocalFrameViews([](LocalFrameView& frame_view) {
-    frame_view.PerformScrollAnchoringAdjustments();
-  });
-
   {
-    SlotAssignmentRecalcForbiddenScope forbid_slot_recalc(
-        *frame_->GetDocument());
+    SlotAssignmentRecalcForbiddenScope forbid_slot_recalc;
+    ForAllNonThrottledLocalFrameViews([](LocalFrameView& frame_view) {
+      frame_view.PerformScrollAnchoringAdjustments();
+    });
     ExecutePendingSnapUpdates();
+    ExecutePendingScrollMarkerSelectionUpdates();
   }
-
-  ExecutePendingScrollMarkerSelectionUpdates();
 
   ProcessDeferredScrollEvents();
 
@@ -3243,6 +3265,7 @@ bool LocalFrameView::RunCompositingInputsLifecyclePhase(
   // TODO(pdr): This descendant dependent treewalk should be integrated into
   // the prepaint tree walk.
   {
+    SlotAssignmentRecalcForbiddenScope forbid_slot_recalc;
 #if DCHECK_IS_ON()
     SetIsUpdatingDescendantDependentFlags(true);
 #endif
@@ -3297,10 +3320,9 @@ bool LocalFrameView::RunPrePaintLifecyclePhase(
             if (layout_view->ShouldCheckForPaintInvalidation()) {
               owner->SetShouldCheckForPaintInvalidation();
             }
-            PrePaintSubtreeWalkReasons reasons =
-                CrossFramePrePaintSubtreeWalkReasons(base::Union(
-                    layout_view->GetPrePaintSubtreeWalkReasons(),
-                    layout_view->GetDescendantPrePaintSubtreeWalkReasons()));
+            PrePaintSubtreeWalkReasons reasons = base::Union(
+                layout_view->GetPrePaintSubtreeWalkReasons(),
+                layout_view->GetDescendantPrePaintSubtreeWalkReasons());
             if (!reasons.empty()) {
               owner->SetDescendantNeedsPrePaintSubtreeWalk(reasons);
             }
@@ -3311,6 +3333,7 @@ bool LocalFrameView::RunPrePaintLifecyclePhase(
       kPostOrder);
 
   {
+    SlotAssignmentRecalcForbiddenScope forbid_slot_recalc;
     SCOPED_UMA_AND_UKM_TIMER(GetMetricsAggregator(),
                              LocalFrameMetricsAggregator::kPrePaint);
 
@@ -3345,6 +3368,7 @@ bool LocalFrameView::AnyFrameIsPrintingOrPaintingPreview() {
 }
 
 void LocalFrameView::RunPaintLifecyclePhase(PaintBenchmarkMode benchmark_mode) {
+  CHECK(!IsComputingIntersections());
   DCHECK(ScriptForbiddenScope::WillBeScriptForbidden());
   DCHECK(LocalFrameTreeAllowsThrottling());
   TRACE_EVENT0("blink,benchmark", "LocalFrameView::RunPaintLifecyclePhase");
@@ -3356,6 +3380,7 @@ void LocalFrameView::RunPaintLifecyclePhase(PaintBenchmarkMode benchmark_mode) {
 
   bool needed_full_update = false;
   {
+    SlotAssignmentRecalcForbiddenScope forbid_slot_recalc;
     // paint_controller will be constructed when PaintTree repaints, and will
     // be destructed after PushPaintArtifactToCompositor.
     std::optional<PaintController> paint_controller;
@@ -3867,7 +3892,7 @@ void LocalFrameView::UpdateStyleAndLayout() {
       delay_scroll_offset_clamp_scope;
   if (auto_size_info_ &&
       RuntimeEnabledFeatures::AutoSizeUsesScrollWidthForOverflowEnabled()) {
-    delay_scroll_offset_clamp_scope.emplace();
+    delay_scroll_offset_clamp_scope.emplace(*this);
   }
 
   gfx::Size visual_viewport_size =
@@ -4401,6 +4426,30 @@ void LocalFrameView::RemoveScrollableAreaWithScrollNode(
   scrollable_areas_with_scroll_node_.erase(&scrollable_area);
 }
 
+void LocalFrameView::BeginDelayScrollOffsetClamp() {
+  CHECK(delay_scroll_offset_clamp_count_ > 0 ||
+        needs_scroll_offset_clamp_list_.empty())
+      << "Scrollable areas are waiting to be clamped while no "
+         "DelayScrollOffsetClampScope is alive, so nothing will clamp them";
+  ++delay_scroll_offset_clamp_count_;
+}
+
+HeapVector<Member<PaintLayerScrollableArea>>
+LocalFrameView::EndDelayScrollOffsetClamp() {
+  CHECK_GT(delay_scroll_offset_clamp_count_, 0);
+  HeapVector<Member<PaintLayerScrollableArea>> areas_to_clamp;
+  --delay_scroll_offset_clamp_count_;
+  if (delay_scroll_offset_clamp_count_ == 0) {
+    areas_to_clamp.swap(needs_scroll_offset_clamp_list_);
+  }
+  return areas_to_clamp;
+}
+
+void LocalFrameView::AddNeedsScrollOffsetClamp(
+    PaintLayerScrollableArea& scrollable_area) {
+  needs_scroll_offset_clamp_list_.push_back(&scrollable_area);
+}
+
 void LocalFrameView::AttachToLayout() {
   CHECK(!IsAttached());
 #if DCHECK_IS_ON()
@@ -4559,7 +4608,7 @@ void LocalFrameView::PropagateFrameRectsInternal() {
 
 void LocalFrameView::PropagateFrameRectsRecursively() {
   CHECK(RuntimeEnabledFeatures::AvoidEmbeddedContentViewLocationEnabled());
-  SlotAssignmentRecalcForbiddenScope forbid_slot_recalc(*frame_->GetDocument());
+  SlotAssignmentRecalcForbiddenScope forbid_slot_recalc;
   if (NeedsFrameRectPropagation()) {
     PropagateFrameRects();
   }
@@ -5685,10 +5734,6 @@ void LocalFrameView::ResetMetricsAggregatorForTesting() {
 }
 
 void LocalFrameView::MaybeStopDeferringCommitsWithoutContentfulPaint() {
-  if (!RuntimeEnabledFeatures::
-          ReleasePaintHoldingWithoutContentfulPaintEnabled()) {
-    return;
-  }
   if (!frame_->IsMainFrame()) {
     return;
   }

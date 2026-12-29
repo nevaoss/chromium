@@ -1673,7 +1673,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="PasswordManager.FillingAssistanceForSingleUsername"
-    enum="SingleUsernameFillingAssistance" expires_after="2027-04-04">
+    enum="SingleUsernameFillingAssistance" expires_after="2027-06-06">
   <owner>vincb@google.com</owner>
   <owner>eic@google.com</owner>
   <owner>bling-transactions@google.com</owner>
@@ -2149,7 +2149,7 @@ useful for Chirp alerts (go/crca-alerts). -->
 </histogram>
 
 <histogram name="PasswordManager.LeakDetection.LeakedCredentialsUrlType"
-    enum="PasswordLeakDetectionUrlType" expires_after="2027-04-04">
+    enum="PasswordLeakDetectionUrlType" expires_after="2027-06-06">
   <owner>vsemeniuk@google.com</owner>
   <owner>chrome-password-manager-metrics-alerts@google.com</owner>
   <summary>
@@ -2345,7 +2345,7 @@ useful for Chirp alerts (go/crca-alerts). -->
 </histogram>
 
 <histogram name="PasswordManager.MergeSyncData.AddLoginSyncError"
-    enum="PasswordAddLoginSyncError" expires_after="2027-01-24">
+    enum="PasswordAddLoginSyncError" expires_after="2027-06-06">
   <owner>mamir@chromium.org</owner>
   <owner>mastiz@chromium.org</owner>
   <summary>
@@ -2380,7 +2380,7 @@ useful for Chirp alerts (go/crca-alerts). -->
 
 <histogram
     name="PasswordManager.NewlySavedPasswordHasEmptyUsername.{PasswordType}"
-    enum="Boolean" expires_after="2027-04-04">
+    enum="Boolean" expires_after="2027-06-06">
   <owner>kazinova@google.com</owner>
   <owner>chrome-password-manager-metrics-alerts@google.com</owner>
   <summary>
@@ -2940,7 +2940,7 @@ useful for Chirp alerts (go/crca-alerts). -->
 </histogram>
 
 <histogram name="PasswordManager.PasswordDropdownItemSelected"
-    enum="PasswordDropdownSelectedOption" expires_after="2026-12-27">
+    enum="PasswordDropdownSelectedOption" expires_after="2027-09-30">
   <owner>kazinova@google.com</owner>
   <owner>chrome-password-manager-metrics-alerts@google.com</owner>
   <summary>
@@ -3054,6 +3054,22 @@ useful for Chirp alerts (go/crca-alerts). -->
   <summary>
     Logs whether the reauth promo is shown as part of password filling
     suggestions. Recorded when some suggestions are shown.
+  </summary>
+</histogram>
+
+<histogram name="PasswordManager.PasswordFilling.TrustedVaultPromo"
+    enum="PasswordFillingReauthPromoShown" expires_after="2027-09-30">
+  <owner>izuzic@google.com</owner>
+  <owner>chrome-password-manager-metrics-alerts@google.com</owner>
+  <summary>
+    Records whether the Trusted Vault unlock suggestion was shown alone,
+    alongside other suggestions, or not shown on desktop when
+    PasswordSignInInContextErrorResolution is enabled. Recorded when non-empty
+    password filling suggestions are generated, and when an Autofill dropdown
+    containing a merged Trusted Vault unlock suggestion is shown on a sign-in
+    username field. Note that &quot;Not shown&quot; is only recorded on the
+    password-filling path, not for Autofill dropdowns without the unlock
+    suggestion.
   </summary>
 </histogram>
 
@@ -3430,7 +3446,7 @@ useful for Chirp alerts (go/crca-alerts). -->
 
 <histogram
     name="PasswordManager.PasswordStoreAndroidBackend.{Type}.{Function}.APIError"
-    enum="PasswordStoreAndroidBackendAPIError" expires_after="2027-04-04">
+    enum="PasswordStoreAndroidBackendAPIError" expires_after="2027-06-06">
   <owner>izuzic@google.com</owner>
   <owner>ioanap@chromium.org</owner>
   <summary>
@@ -3599,7 +3615,7 @@ useful for Chirp alerts (go/crca-alerts). -->
 </histogram>
 
 <histogram name="PasswordManager.PasswordStore{Backend}.{Function}"
-    enum="PasswordStoreAndroidBackendRequestStatus" expires_after="2027-04-04">
+    enum="PasswordStoreAndroidBackendRequestStatus" expires_after="2027-06-06">
   <owner>ioanap@chromium.org</owner>
   <owner>friedrichh@chromium.org</owner>
   <owner>chrome-password-manager-metrics-alerts@google.com</owner>
@@ -3638,7 +3654,7 @@ useful for Chirp alerts (go/crca-alerts). -->
 </histogram>
 
 <histogram name="PasswordManager.PasswordStore{Backend}.{Function}.Success"
-    enum="BooleanSuccess" expires_after="2027-04-04">
+    enum="BooleanSuccess" expires_after="2027-06-06">
   <owner>ioanap@chromium.org</owner>
   <owner>friedrichh@chromium.org</owner>
   <owner>chrome-password-manager-metrics-alerts@google.com</owner>
@@ -3942,7 +3958,7 @@ useful for Chirp alerts (go/crca-alerts). -->
 </histogram>
 
 <histogram name="PasswordManager.SaveUIDismissalReason.{PasswordStoreError}"
-    enum="PasswordManagerUIDismissalReason" expires_after="2027-04-04">
+    enum="PasswordManagerUIDismissalReason" expires_after="2027-06-06">
   <owner>izuzic@google.com</owner>
   <owner>anki-team@google.com</owner>
   <owner>chrome-password-manager-metrics-alerts@google.com</owner>
@@ -3960,7 +3976,7 @@ useful for Chirp alerts (go/crca-alerts). -->
 </histogram>
 
 <histogram name="PasswordManager.SaveUIDismissalReason{UserSyncingType}"
-    enum="PasswordManagerUIDismissalReason" expires_after="2027-04-04">
+    enum="PasswordManagerUIDismissalReason" expires_after="2027-06-06">
   <owner>treib@chromium.org</owner>
   <owner>mamir@chromium.org</owner>
   <owner>chrome-password-manager-metrics-alerts@google.com</owner>
@@ -4610,7 +4626,7 @@ useful for Chirp alerts (go/crca-alerts). -->
 
 <histogram
     name="PasswordManager.{Store}BlacklistedSitesHiRes3{CustomPassphraseStatus}"
-    units="sites" expires_after="2027-04-04">
+    units="sites" expires_after="2027-06-06">
   <owner>kazinova@google.com</owner>
   <owner>mamir@chromium.org</owner>
   <owner>treib@chromium.org</owner>

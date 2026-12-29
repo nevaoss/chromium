@@ -6,13 +6,21 @@
 
 #include "base/rand_util.h"
 #include "base/test/metrics/histogram_tester.h"
+#include "third_party/blink/renderer/bindings/core/v8/v8_css_style_sheet_init.h"
 #include "third_party/blink/renderer/core/css/css_property_name.h"
+#include "third_party/blink/renderer/core/css/css_style_sheet.h"
 #include "third_party/blink/renderer/core/css/css_test_helpers.h"
+#include "third_party/blink/renderer/core/css/properties/longhands.h"
+#include "third_party/blink/renderer/core/css/resolver/style_builder.h"
 #include "third_party/blink/renderer/core/css/resolver/style_resolver.h"
 #include "third_party/blink/renderer/core/css/resolver/style_resolver_state.h"
+#include "third_party/blink/renderer/core/dom/shadow_root.h"
+#include "third_party/blink/renderer/core/html/html_div_element.h"
 #include "third_party/blink/renderer/core/html/html_element.h"
 #include "third_party/blink/renderer/core/style/computed_style.h"
+#include "third_party/blink/renderer/core/style/style_image.h"
 #include "third_party/blink/renderer/core/testing/page_test_base.h"
+#include "third_party/blink/renderer/platform/bindings/exception_state.h"
 #include "third_party/blink/renderer/platform/geometry/calculation_expression_node.h"
 #include "third_party/blink/renderer/platform/geometry/calculation_value.h"
 #include "third_party/blink/renderer/platform/geometry/length.h"
@@ -70,19 +78,20 @@ class MatchedPropertiesCacheTestCache {
                originating_element_style);
   }
 
-  const CachedMatchedProperties::Entry* Find(
+  MatchedPropertiesCache::FindResult Find(
       const TestKey& key,
       const ComputedStyle& style,
       const ComputedStyle& parent_style,
       const ComputedStyle* originating_element_style = nullptr,
       const StyleRecalcContext* style_recalc_context = nullptr,
-      PseudoId pseudo_id = kPseudoIdNone) {
+      PseudoId pseudo_id = kPseudoIdNone,
+      Element* element = nullptr) {
     StyleRequest style_request(&parent_style);
     style_request.pseudo_id = pseudo_id;
     style_request.originating_element_style = originating_element_style;
     style_request.layout_parent_override = &parent_style;
-    StyleResolverState state(document_, *document_.body(), style_recalc_context,
-                             style_request);
+    StyleResolverState state(document_, element ? *element : *document_.body(),
+                             style_recalc_context, style_request);
     state.CreateNewClonedStyle(style);
     return cache_.Find(key.InnerKey(), {ElementType::kHTMLBodyElement},
                        PseudoId::kPseudoIdNone, state);
@@ -363,6 +372,106 @@ TEST_F(MatchedPropertiesCacheTest,
                                 1, 4);
 }
 
+TEST_F(MatchedPropertiesCacheTest,
+       NonInheritedAnimatedSourcesAvoidSingleBucketGrowth) {
+  ScopedTrackAnimatedSourcesForTest enable_sources(true);
+  base::MetricsSubSampler::ScopedAlwaysSampleForTesting always_sample;
+
+  InsertStyleElement(R"CSS(
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .item { animation: spin 10s linear paused; }
+    .label { box-sizing: inherit; }
+  )CSS");
+  UpdateAllLifecyclePhasesForTest();
+
+  // Each `.item` records its own `DOMNodeId` as the `transform` source, so
+  // `.label` children must hash into separate single-entry buckets.
+  base::HistogramTester histograms;
+  SetBodyInnerHTML(R"HTML(
+    <div class="item">
+      <span class="label"></span>
+    </div>
+    <div class="item">
+      <span class="label"></span>
+    </div>
+    <div class="item">
+      <span class="label"></span>
+    </div>
+    <div class="item">
+      <span class="label"></span>
+    </div>
+  )HTML");
+
+  histograms.ExpectUniqueSample("Blink.Style.MatchedPropertiesCache.BucketSize",
+                                1, 4);
+}
+
+TEST_F(MatchedPropertiesCacheTest,
+       InheritedAnimatedSourcesAvoidSingleBucketGrowth) {
+  base::MetricsSubSampler::ScopedAlwaysSampleForTesting always_sample;
+
+  SetBodyInnerHTML(R"HTML(
+    <style>.label { padding: 1px; }</style>
+    <div id="a"></div>
+    <div id="b"></div>
+    <div id="c"></div>
+    <div id="d"></div>
+    <span id="label" class="label"></span>
+  )HTML");
+
+  // Each parent records its own `DOMNodeId` in `InheritedAnimatedSources` (no
+  // tracked property uses it yet), so `#label` must hash into separate
+  // single-entry buckets.
+  base::HistogramTester histograms;
+  Element* label = GetElementById("label");
+  for (const char* id : {"a", "b", "c", "d"}) {
+    StyleAnimatedSources sources;
+    sources.Set(AnimatedSourceProperty::kColor,
+                AnimatedSource::ForElement(GetElementById(id)));
+    ComputedStyleBuilder parent_builder(
+        GetDocument().body()->ComputedStyleRef());
+    parent_builder.SetInheritedAnimatedSources(sources);
+    GetDocument().GetStyleResolver().ResolveStyle(
+        label, StyleRecalcContext(), StyleRequest(parent_builder.TakeStyle()));
+  }
+
+  histograms.ExpectUniqueSample("Blink.Style.MatchedPropertiesCache.BucketSize",
+                                1, 4);
+}
+
+TEST_F(MatchedPropertiesCacheTest,
+       HighlightNonInheritedAnimatedSourcesAvoidSingleBucketGrowth) {
+  ScopedTrackAnimatedSourcesForTest enable_sources(true);
+  base::MetricsSubSampler::ScopedAlwaysSampleForTesting always_sample;
+
+  SetBodyInnerHTML(R"HTML(
+    <style>#text::selection { text-decoration-line: underline; }</style>
+    <div id="a"></div>
+    <div id="b"></div>
+    <div id="c"></div>
+    <div id="d"></div>
+    <span id="text">text</span>
+  )HTML");
+
+  // Each parent highlight records its own `DOMNodeId` as the `background-color`
+  // source, so `#text::selection` must hash into separate single-entry buckets.
+  base::HistogramTester histograms;
+  Element* text = GetElementById("text");
+  for (const char* id : {"a", "b", "c", "d"}) {
+    ComputedStyleBuilder parent_builder = CreateStyleBuilder();
+    parent_builder.SetStyleType(kPseudoIdSelection);
+    parent_builder.SetAnimatedSource(CSSPropertyID::kBackgroundColor,
+                                     *GetElementById(id));
+    GetDocument().GetStyleResolver().ResolveStyle(
+        text, StyleRecalcContext(),
+        StyleRequest(kPseudoIdSelection, parent_builder.TakeStyle(),
+                     text->GetComputedStyle()));
+  }
+
+  histograms.ExpectUniqueSample("Blink.Style.MatchedPropertiesCache.BucketSize",
+                                1, 4);
+}
+
 TEST_F(MatchedPropertiesCacheTest, CalcSignedZeroNotEquated) {
   TestCache cache(GetDocument());
 
@@ -434,6 +543,124 @@ TEST_F(MatchedPropertiesCacheTest, CalcValueSignedZeroNotEquated) {
   cache.Add(key, style, *parent_pos);
   EXPECT_TRUE(cache.Find(key, style, *parent_pos));
   EXPECT_FALSE(cache.Find(key, style, *parent_neg));
+}
+
+TEST_F(MatchedPropertiesCacheTest, LocalMaskImageNotSharedAcrossTreeScopes) {
+  SetBodyInnerHTML(R"HTML(
+    <div id="host"></div>
+    <svg><mask id="m"/></svg>
+    <div id="doc-target" class="masked"></div>
+  )HTML");
+
+  auto& shadow =
+      GetElementById("host")->AttachShadowRootForTesting(ShadowRootMode::kOpen);
+  shadow.SetInnerHTMLWithoutTrustedTypes(R"HTML(
+    <svg><mask id="m"/></svg>
+    <div id="target" class="masked"></div>
+  )HTML");
+
+  CSSStyleSheet* sheet = CSSStyleSheet::Create(
+      GetDocument(), CSSStyleSheetInit::Create(), ASSERT_NO_EXCEPTION);
+  sheet->replaceSync(".masked { mask-image: url(#m); }", ASSERT_NO_EXCEPTION);
+  HeapVector<Member<CSSStyleSheet>> sheets{sheet};
+  shadow.SetAdoptedStyleSheetsForTesting(sheets);
+  GetDocument().SetAdoptedStyleSheetsForTesting(sheets);
+
+  UpdateAllLifecyclePhasesForTest();
+
+  const StyleImage* shadow_image =
+      shadow.getElementById(AtomicString("target"))
+          ->ComputedStyleRef()
+          .MaskLayers()
+          .GetImage();
+  const StyleImage* doc_image =
+      GetElementById("doc-target")->ComputedStyleRef().MaskLayers().GetImage();
+  ASSERT_TRUE(shadow_image);
+  ASSERT_TRUE(doc_image);
+  EXPECT_NE(shadow_image->Data(), nullptr);
+  EXPECT_NE(doc_image->Data(), nullptr);
+  EXPECT_NE(shadow_image->Data(), doc_image->Data());
+}
+
+TEST_F(MatchedPropertiesCacheTest, LocalMaskImageCacheability) {
+  auto is_cacheable = [&](const String& value_text, bool dark = false) {
+    const CSSValue* parsed = css_test_helpers::ParseLonghand(
+        GetDocument(), GetCSSPropertyMaskImage(), value_text);
+    EXPECT_TRUE(parsed);
+    StyleRequest request(&InitialStyle());
+    request.layout_parent_override = &InitialStyle();
+    StyleResolverState state(GetDocument(), *GetDocument().body(),
+                             /*style_recalc_context=*/nullptr, request);
+    state.CreateNewStyle(InitialStyle(), InitialStyle());
+    state.StyleBuilder().SetDarkColorScheme(dark);
+    StyleBuilder::ApplyProperty(GetCSSPropertyMaskImage(), state, *parsed);
+    return MatchedPropertiesCache::IsCacheable(state);
+  };
+
+  EXPECT_FALSE(is_cacheable("url(#m)"));
+  EXPECT_FALSE(is_cacheable("url(https://example.com/mask.png), url(#m)"));
+  EXPECT_TRUE(is_cacheable("url(https://example.com/mask.png)"));
+  EXPECT_FALSE(
+      is_cacheable("light-dark(url(#m), url(https://example.com/mask.png))"));
+  EXPECT_TRUE(is_cacheable(
+      "light-dark(url(#m), url(https://example.com/mask.png))", /*dark=*/true));
+}
+
+TEST_F(MatchedPropertiesCacheTest, UserAgentShadowUserModifyCacheIsolation) {
+  SetBodyInnerHTML(R"HTML(
+    <div id="host"></div>
+    <div id="light_after" style="-webkit-user-modify: read-write"></div>
+    <div id="light_before" style="-webkit-user-modify: read-write; color: green"></div>
+    <div id="host2"></div>
+  )HTML");
+
+  auto* host = GetElementById("host");
+  auto* ua_div = MakeGarbageCollected<HTMLDivElement>(GetDocument());
+  ua_div->setAttribute(html_names::kStyleAttr,
+                       AtomicString("-webkit-user-modify: read-write"));
+  host->EnsureUserAgentShadowRoot().AppendChild(ua_div);
+
+  auto* host2 = GetElementById("host2");
+  auto* ua_div2 = MakeGarbageCollected<HTMLDivElement>(GetDocument());
+  ua_div2->setAttribute(
+      html_names::kStyleAttr,
+      AtomicString("-webkit-user-modify: read-write; color: green"));
+  host2->EnsureUserAgentShadowRoot().AppendChild(ua_div2);
+
+  // Direct MPC lookup checks: a style-adjusted read-write entry must not hit
+  // for a UA shadow element, while a read-only entry still hits.
+  TestCache cache(GetDocument());
+  TestKey rw_key("-webkit-user-modify: read-write", 1, GetDocument());
+  TestKey ro_key("color: blue", 2, GetDocument());
+
+  auto rw_builder = CreateStyleBuilder();
+  rw_builder.SetUserModify(EUserModify::kReadWrite);
+  const auto* rw_style = rw_builder.TakeStyle();
+  const auto& parent = InitialStyle();
+
+  cache.Add(rw_key, *rw_style, parent);
+  cache.Add(ro_key, InitialStyle(), parent);
+
+  EXPECT_TRUE(cache.Find(rw_key, *rw_style, parent));
+  EXPECT_FALSE(cache.Find(rw_key, *rw_style, parent, nullptr, nullptr,
+                          kPseudoIdNone, ua_div));
+  EXPECT_TRUE(cache.Find(ro_key, InitialStyle(), parent, nullptr, nullptr,
+                         kPseudoIdNone, ua_div));
+
+  // End-to-end style resolution in both orderings (UA-before-light and
+  // light-before-UA): UA shadow elements without ShadowPseudoId must resolve
+  // to kReadOnly without poisoning light-DOM elements with matching styles.
+  UpdateAllLifecyclePhasesForTest();
+  EXPECT_EQ(EUserModify::kReadOnly,
+            ua_div->GetComputedStyle()->UsedUserModify());
+  EXPECT_EQ(
+      EUserModify::kReadWrite,
+      GetElementById("light_after")->GetComputedStyle()->UsedUserModify());
+  EXPECT_EQ(
+      EUserModify::kReadWrite,
+      GetElementById("light_before")->GetComputedStyle()->UsedUserModify());
+  EXPECT_EQ(EUserModify::kReadOnly,
+            ua_div2->GetComputedStyle()->UsedUserModify());
 }
 
 }  // namespace blink

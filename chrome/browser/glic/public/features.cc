@@ -28,7 +28,6 @@ BASE_FEATURE(kGlicChromeStatusIconWin, base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kGlicOrphanedReattachment, base::FEATURE_ENABLED_BY_DEFAULT);
 
 BASE_FEATURE(kGlicSelectionOverlayPrompt, base::FEATURE_DISABLED_BY_DEFAULT);
-BASE_FEATURE(kGlicSelectionOverlayPromptBox, base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kGlicSelectionOverlayDogfoodFeedback,
              base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE_PARAM(std::string,
@@ -262,6 +261,14 @@ BASE_FEATURE(kGeicProviderSwitchNotice,
 #endif
 );
 
+BASE_FEATURE(kGeicResetAssistantSelectionOnPolicyRemoval,
+#if BUILDFLAG(IS_ANDROID)
+             base::FEATURE_DISABLED_BY_DEFAULT
+#else
+             base::FEATURE_ENABLED_BY_DEFAULT
+#endif
+);
+
 BASE_FEATURE(kGeicAnchorEntryPointForOnboardedUsers,
 #if BUILDFLAG(IS_ANDROID)
              base::FEATURE_DISABLED_BY_DEFAULT
@@ -305,8 +312,6 @@ BASE_FEATURE(kGlicWebPasteEligibilityCheck, base::FEATURE_ENABLED_BY_DEFAULT);
 BASE_FEATURE(kGlicCrossProfileTransfer, base::FEATURE_ENABLED_BY_DEFAULT);
 
 BASE_FEATURE(kGlicTabGroups, base::FEATURE_DISABLED_BY_DEFAULT);
-BASE_FEATURE(kGlicSparkSettingsAccessibleLabels,
-             base::FEATURE_ENABLED_BY_DEFAULT);
 
 BASE_FEATURE(kGlicStructuredYieldMetadata, base::FEATURE_ENABLED_BY_DEFAULT);
 
@@ -319,11 +324,6 @@ BASE_FEATURE(kGlicNoWebview,
 BASE_FEATURE(kGlicDisableHfcr, base::FEATURE_DISABLED_BY_DEFAULT);
 // Default-enabled platforms: all (appends authuser to the NoWebview guest URL).
 BASE_FEATURE(kGlicSetAuthUser, base::FEATURE_ENABLED_BY_DEFAULT);
-// Whether to disallow webview communication directly with the glic host
-// (chrome/browser/resources/glic/glic_api_impl/host). When enabled, some
-// functionality implemented by glic's webview.ts is implemented instead by c++
-// code.
-BASE_FEATURE(kGlicDisconnectedWebview, base::FEATURE_ENABLED_BY_DEFAULT);
 // Default-enabled platforms: all (sets initial guest size in NoWebview mode).
 BASE_FEATURE(kGlicGuestInitialSize, base::FEATURE_ENABLED_BY_DEFAULT);
 BASE_FEATURE(kGlicShakeTrigger, base::FEATURE_DISABLED_BY_DEFAULT);
@@ -335,6 +335,8 @@ const base::FeatureParam<bool> kGlicShakeTriggerShouldCount{
     &kGlicShakeTrigger, "should_count", false};
 
 BASE_FEATURE(kGlicAndroidTablet, base::FEATURE_DISABLED_BY_DEFAULT);
+
+BASE_FEATURE(kGlicCameraSetting, base::FEATURE_DISABLED_BY_DEFAULT);
 
 BASE_FEATURE(kGlicVoice, base::FEATURE_DISABLED_BY_DEFAULT);
 
@@ -446,8 +448,13 @@ BASE_FEATURE(kGlicExperimentalTriggeringKeepInstanceOnUnbind,
              base::FEATURE_ENABLED_BY_DEFAULT);
 
 BASE_FEATURE(kGlicConversationSharing, base::FEATURE_DISABLED_BY_DEFAULT);
+#if BUILDFLAG(IS_ANDROID)
 const base::FeatureParam<std::string> kGlicConversationSharingCaptureUrls{
     &kGlicConversationSharing, "glic-conversation-sharing-capture-urls", ""};
+#endif  // BUILDFLAG(IS_ANDROID)
+
+BASE_FEATURE(kGlicDisableDaisyChainingFromPromotionPage,
+             base::FEATURE_DISABLED_BY_DEFAULT);
 
 #if BUILDFLAG(IS_ANDROID)
 // crbug.com/577140928

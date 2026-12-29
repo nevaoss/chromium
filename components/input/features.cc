@@ -38,6 +38,10 @@ BASE_FEATURE(kIgnoreBubblingCollisionIfSourceDevicesMismatch,
 // Flag guard for fix for crbug.com/346629231.
 BASE_FEATURE(kScrollBubblingFix, base::FEATURE_ENABLED_BY_DEFAULT);
 
+// Kill switch for fix for crbug.com/589852963.
+BASE_FEATURE(kFlushTargeterQueueOnDroppedRequest,
+             base::FEATURE_ENABLED_BY_DEFAULT);
+
 BASE_FEATURE(kUpdateScrollPredictorInputMapping,
 #if BUILDFLAG(IS_ANDROID)
              base::FEATURE_ENABLED_BY_DEFAULT
@@ -74,5 +78,8 @@ BASE_FEATURE_PARAM(size_t,
                    &kUnresponsiveMultipleStackCollection,
                    "count",
                    5);
+
+BASE_FEATURE(kCustomCursorViewportContainment,
+             base::FEATURE_ENABLED_BY_DEFAULT);
 
 }  // namespace input::features

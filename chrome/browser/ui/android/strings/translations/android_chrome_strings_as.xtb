@@ -146,6 +146,7 @@
 <translation id="1515901671075971249">টেব নেভিগেশ্বনৰ শ্বৰ্টকাটসমূহ</translation>
 <translation id="1516966594427080024">ইনক’গনিট’ ম’ডত এখন নতুন ৱিণ্ড’ খোলক</translation>
 <translation id="152204906462707884">দ্ৰুতভাৱে আপোনাৰ ব্ৰাউজিঙৰ ইতিহাস মচক আৰু আপোনাৰ গোপনীয়তাৰ ক্ষেত্ৰত অধিক নিয়ন্ত্ৰণ লাভ কৰক</translation>
+<translation id="1531038290222364269">টেব দেখুৱাওক</translation>
 <translation id="153446405401665083">Chromeৰ নতুন সংস্কৰণ উপলব্ধ</translation>
 <translation id="1537160738459068682">বিকাশকৰ্তাৰ সঁজুলিৰ উপাদান খোলক</translation>
 <translation id="1540012742443808215">বৰ্তমান ঠিকনাৰ বাৰ একেবাৰে ওপৰত আছে</translation>
@@ -168,6 +169,7 @@
 <translation id="1600756129506222718"><ph name="TAB_TITLE" />, শ্বেয়াৰ কৰা টেব</translation>
 <translation id="1601378265092360672">ব্ৰাউজিঙৰ ডেটাত আপোনাৰ ব্ৰাউজিঙৰ ইতিহাস, কুকি আৰু ছাইটৰ অন্য ডেটা, কেশ্ব কৰা প্ৰতিচ্ছবি আৰু ফাইল আৰু খোলা টেবসমূহ অন্তৰ্ভুক্ত</translation>
 <translation id="160275202205869636">অন কৰা থাকিলে, আপোনাৰ Google একাউণ্টত ডেটা ব্যৱহাৰ আৰু ছেভ কৰক। অফ থাকিলে, ডেটা কেৱল এই ডিভাইচটোত ছেভ কৰা হয়।</translation>
+<translation id="1620510694547887537">কেমেৰা</translation>
 <translation id="1628019612362412531">{NUM_SELECTED,plural, =1{বাছনি কৰা ১টা বস্তু আঁতৰাওক}one{বাছনি কৰা #টা বস্তু আঁতৰাওক}other{বাছনি কৰা #টা বস্তু আঁতৰাওক}}</translation>
 <translation id="1639239467298939599">ল'ড কৰি থকা হৈছে</translation>
 <translation id="1641113438599504367">সুৰক্ষিত ব্ৰাউজিং</translation>
@@ -579,6 +581,7 @@
 <translation id="3232754137068452469">ৱেব এপ্‌</translation>
 <translation id="3236059992281584593">১ মিনিট বাকী আছে</translation>
 <translation id="3237087289225714896">মান্য আগতীয়া ল’ডিং:</translation>
+<translation id="3242123554343253302">Chrome প্ৰ'ফাইল যোগ দিয়ক</translation>
 <translation id="3243650379537999343">অংকন কৰক</translation>
 <translation id="3244271242291266297">মাহ</translation>
 <translation id="3245429137663807393">যদি আপুনি Chrome ব্যৱহাৰ কৰাৰ ৰিপ’ৰ্টও শ্বেয়াৰ কৰে, সেই ৰিপ’ৰ্টত আপুনি চোৱা URLসমূহ অন্তৰ্ভুক্ত হয়</translation>
@@ -769,6 +772,7 @@
 <translation id="4024768890073681126">আপোনাৰ অভিভাৱকে আপোনাৰ ব্ৰাউজাৰটো পৰিচালনা কৰে</translation>
 <translation id="4027569221211770437"><ph name="FOLDER_TITLE" /> ফ’ল্ডাৰ</translation>
 <translation id="4034817413553209278">{HOURS,plural, =1{# ঘণ্টা}one{# ঘণ্টা}other{# ঘণ্টা}}</translation>
+<translation id="4035877632587724847">অনুমতি নিদিব</translation>
 <translation id="4042941173059740150"><ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" />ৰ জৰিয়তে <ph name="SITE_ETLD_PLUS_ONE" />লৈ অব্যাহত ৰাখক</translation>
 <translation id="4044708993631234325">তলৰ শ্বীট</translation>
 <translation id="4045441967987592849">পুনৰ খোলক</translation>
@@ -1404,6 +1408,7 @@
 <translation id="6411219469806822692">ইয়াতকৈ ওপৰলৈ যাব নোৱাৰি। পৃষ্ঠাখনৰ অধিক ওপৰৰ পৰা চেষ্টা কৰি চাওক।</translation>
 <translation id="6412215853589222273"><ph name="TAB_TITLE" />, একাধিক বাছনিযুক্ত টেব</translation>
 <translation id="641643625718530986">প্ৰিণ্ট কৰক…</translation>
+<translation id="6421842534761702437">কোনো ছাইটে আপোনাৰ ডেটা কেনেকৈ এক্সেছ কৰিব পাৰে সেয়া সলনি কৰিবলৈ এই মেনুখনত <ph name="EXTENSION_NAME" />ৰ অন্তৰ্গত “কেৱল আপুনি ক্লিক কৰিলে” বিকল্পটো বাছনি কৰক।</translation>
 <translation id="6433501201775827830">আপোনাৰ সন্ধানৰ ইঞ্জিন বাছনি কৰক</translation>
 <translation id="6434309073475700221">প্ৰত্যাখ্যান কৰক</translation>
 <translation id="6435307030888827407">ছাইন আউট হৈ থাকক</translation>
@@ -2134,6 +2139,7 @@
 <translation id="9027728231343310283"><ph name="SITE" /> আনডু কৰক</translation>
 <translation id="9035378196785279980">ইয়ালৈ নিয়ক\u2026</translation>
 <translation id="9038316201889095704">ছেভ নকৰা সালসলনি থকাৰ সময়ত পৃষ্ঠাত বিচাৰক সুবিধাটো অক্ষম কৰা হৈছে।</translation>
+<translation id="9038940927403120310">পূৰ্ণ স্ক্ৰীনত প্ৰৱেশ কৰক বা তাৰ পৰা বাহিৰ হওক</translation>
 <translation id="904146253922032365">টেবসমূহ উলম্বভাৱে দেখুৱাবলৈ স্পৰ্শ কৰি ধৰি ৰাখক</translation>
 <translation id="9042893549633094279">গোপনীয়তা আৰু সুৰক্ষা</translation>
 <translation id="9047347135558855162">Chromeত কোনো সন্ধান ক্ষিপ্ৰতাৰে আৰম্ভ কৰক</translation>

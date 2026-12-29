@@ -13,6 +13,7 @@
 #include "base/feature_list.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/raw_ref.h"
+#include "base/memory/weak_ptr.h"
 #include "base/process/kill.h"
 #include "chrome/browser/glic/glic_enums.h"
 #include "chrome/browser/glic/host/glic.mojom-forward.h"
@@ -21,7 +22,12 @@
 #include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/web_contents_observer.h"
 #include "mojo/public/cpp/bindings/pending_receiver.h"
+#include "ui/events/keycodes/keyboard_codes.h"
 #include "url/gurl.h"
+
+namespace blink {
+class WebInputEvent;
+}  // namespace blink
 
 namespace content {
 class RenderFrameHost;
@@ -33,6 +39,28 @@ namespace glic {
 BASE_DECLARE_FEATURE(kGlicShowSecurityInterstitials);
 
 class Host;
+enum class WebClientDisconnectReason;
+
+// Normalized keyboard event metadata used to decide whether a key press counts
+// as direct user interaction with the Glic panel.
+struct PanelKeyEventInfo {
+  ui::KeyboardCode key_code = ui::VKEY_UNKNOWN;
+  bool is_browser_shortcut = false;
+  bool has_ctrl = false;
+  bool has_alt = false;
+  bool has_meta = false;
+  bool has_shift = false;
+  bool has_altgr = false;
+};
+
+// Returns true when `key_event` represents direct user interaction with the
+// Glic panel rather than a bare modifier key, focus/dismissal key, or browser
+// keyboard shortcut (such as Ctrl/Cmd+T while an auto-opened panel has focus).
+bool IsDirectPanelKeyInteraction(const PanelKeyEventInfo& key_event);
+
+// Returns true when `event` represents direct user interaction with a Glic
+// WebContents (guest or overlay).
+bool IsDirectPanelInteractionEvent(const blink::WebInputEvent& event);
 
 // LINT.IfChange(GlicWebClientLifecycleEvent)
 enum class GlicWebClientLifecycleEvent {
@@ -81,11 +109,10 @@ class PrimaryMainFrameNavigationTracker : public content::WebContentsObserver {
 };
 
 // Manages the Glic web client and observes the guest frame (WebContents).
-// Owned by GlicUI.
+// Owned by GlicNoWebviewContentsManager.
 class GlicWebClientManager : public PrimaryMainFrameNavigationTracker {
  public:
-  // Interface to the owner of GlicWebClientManager. Note, the owner will differ
-  // depending on whether `GlicKeyedService::IsNoWebviewEnabled()` is true.
+  // Interface to the owner of GlicWebClientManager.
   class Delegate {
    public:
     virtual ~Delegate() = default;
@@ -95,8 +122,7 @@ class GlicWebClientManager : public PrimaryMainFrameNavigationTracker {
     // navigation was blocked before commit.
     virtual void OnGuestNavigated(const GURL& url,
                                   bool is_api_allowed,
-                                  mojom::GuestPageType page_type,
-                                  bool is_initial_commit) {}
+                                  mojom::GuestPageType page_type) {}
     // The guest main frame completed its onload event for a regular allowed
     // page (when kGlicShowLoaderUntilMainPageOnload is enabled).
     virtual void OnGuestMainPageLoaded() {}
@@ -112,10 +138,8 @@ class GlicWebClientManager : public PrimaryMainFrameNavigationTracker {
   ~GlicWebClientManager() override;
 
   // Maps a guest renderer `base::TerminationStatus` to the corresponding
-  // `ClientLoadErrorReason` (or `mojom::ClientLoadErrorReason` wire value).
+  // `ClientLoadErrorReason`.
   static ClientLoadErrorReason ReasonForGuestProcessGone(
-      base::TerminationStatus status);
-  static mojom::ClientLoadErrorReason MojoReasonForGuestProcessGone(
       base::TerminationStatus status);
 
   GlicWebClientManager(const GlicWebClientManager&) = delete;
@@ -135,7 +159,9 @@ class GlicWebClientManager : public PrimaryMainFrameNavigationTracker {
   void SetGuestMounted(bool mounted);
 
   // Called when a guest navigation is cancelled before it commits. `page_type`
-  // says why: kDisabledByAdmin, kSignInRequired, or kOriginBlocked.
+  // says why: kDisabledByAdmin, kSignInRequired (with the Workforce Auth Portal
+  // URL in `blocked_url`), or kOriginBlocked (with the blocked navigation's URL
+  // in `blocked_url`, when known).
   void OnGuestNavigationBlocked(int64_t navigation_id,
                                 mojom::GuestPageType page_type,
                                 const GURL& blocked_url = GURL());
@@ -178,6 +204,7 @@ class GlicWebClientManager : public PrimaryMainFrameNavigationTracker {
 
   // content::WebContentsObserver:
   void DocumentOnLoadCompletedInPrimaryMainFrame() override;
+  void DidGetUserInteraction(const blink::WebInputEvent& event) override;
 
  private:
   class GuestPresentationTracker;
@@ -199,7 +226,9 @@ class GlicWebClientManager : public PrimaryMainFrameNavigationTracker {
       content::NavigationHandle* navigation_handle) override;
   void OnPrimaryRenderProcessGone(base::TerminationStatus status) override;
 
+  void ClearWebClient(bool had_web_client);
   void OnWebClientStateChanged(mojom::WebClientState state);
+  void OnWebClientDisconnected(WebClientDisconnectReason reason);
   void MaybeMarkGuestMainPageLoaded();
 
   std::unique_ptr<Metrics> metrics_;
@@ -217,8 +246,6 @@ class GlicWebClientManager : public PrimaryMainFrameNavigationTracker {
   // after the web client disconnects.
   raw_ptr<GlicWebClientAccess> web_client_ = nullptr;
 
-  // Whether the guest frame has completed at least one navigation commit.
-  bool has_navigation_committed_ = false;
   // Primary-main-frame navigations that have already been handled as blocked,
   // avoiding duplicate notifications when multiple throttles or observers
   // detect the same blocked navigation.
@@ -230,6 +257,12 @@ class GlicWebClientManager : public PrimaryMainFrameNavigationTracker {
 
   mojo::PendingReceiver<glic::mojom::WebClientHandler>
       pending_web_client_receiver_;
+  // Invalidated whenever a deferred Mojo pipe disconnect is cancelled or
+  // resolved (e.g. by process-gone, navigation, replacement client, or guest
+  // reattach) before its delayed `WebClientState::kError` notification runs.
+  base::WeakPtrFactory<GlicWebClientManager>
+      pending_disconnect_weak_ptr_factory_{this};
+  base::WeakPtrFactory<GlicWebClientManager> weak_ptr_factory_{this};
 };
 
 }  // namespace glic

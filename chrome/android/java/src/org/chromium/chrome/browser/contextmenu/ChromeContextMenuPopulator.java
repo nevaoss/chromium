@@ -19,6 +19,7 @@ import static org.chromium.ui.listmenu.ListMenuItemProperties.TITLE;
 import android.app.Activity;
 import android.app.ActivityOptions;
 import android.app.PendingIntent;
+import android.content.ComponentName;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
@@ -81,6 +82,7 @@ import org.chromium.chrome.browser.share.ShareDelegate;
 import org.chromium.chrome.browser.share.ShareDelegate.ShareOrigin;
 import org.chromium.chrome.browser.share.ShareHelper;
 import org.chromium.chrome.browser.share.ShareUtils;
+import org.chromium.chrome.browser.share.link_to_text.LinkToTextBridge;
 import org.chromium.chrome.browser.share.link_to_text.LinkToTextHelper;
 import org.chromium.chrome.browser.share.qrcode.QrCodeCoordinator;
 import org.chromium.chrome.browser.share.send_tab_to_self.SendTabToSelfAndroidBridge;
@@ -533,18 +535,21 @@ public class ChromeContextMenuPopulator implements ContextMenuPopulator {
 
     @VisibleForTesting
     boolean shouldShowAskGeminiForLink() {
-        return UrlUtilities.isHttpOrHttps(mParams.getLinkUrl())
+        return mMode == ContextMenuMode.NORMAL
+                && UrlUtilities.isHttpOrHttps(mParams.getLinkUrl())
                 && GlicContextMenuUtils.shouldShowAskGeminiForLink(getProfile(), mContext);
     }
 
     @VisibleForTesting
     boolean shouldShowAskGeminiForPage() {
-        return GlicContextMenuUtils.shouldShowAskGeminiForPage(getProfile(), mContext);
+        return mMode == ContextMenuMode.NORMAL
+                && GlicContextMenuUtils.shouldShowAskGeminiForPage(getProfile(), mContext);
     }
 
     @VisibleForTesting
     boolean shouldShowAskGeminiForImage() {
-        return GlicContextMenuUtils.shouldShowAskGeminiForImage(getProfile());
+        return mMode == ContextMenuMode.NORMAL
+                && GlicContextMenuUtils.shouldShowAskGeminiForImage(getProfile());
     }
 
     /** Returns the Glic invocation source of the "Ask Gemini" item for this menu's target. */
@@ -555,9 +560,10 @@ public class ChromeContextMenuPopulator implements ContextMenuPopulator {
     }
 
     private static void recordGlicEntryPointClick(
-            @GlicInvocationSource int source, @Nullable Tab tab) {
-        boolean isNtp = tab != null && UrlUtilities.isNtpUrl(tab.getUrl());
-        GlicMetrics.recordEntryPointClick(source, isNtp);
+            Profile profile, @GlicInvocationSource int source, Tab tab) {
+        GURL url = tab.getUrl();
+        boolean isNtp = url != null && UrlUtilities.isNtpUrl(url);
+        GlicMetrics.recordEntryPointClick(profile, source, isNtp);
     }
 
     @Override
@@ -996,7 +1002,7 @@ public class ChromeContextMenuPopulator implements ContextMenuPopulator {
 
         if (mParams.getOpenedFromHighlight()) {
             ModelList sharedHighlightingGroup = new ModelList();
-            if (mMode == ContextMenuMode.NORMAL) {
+            if (mMode == ContextMenuMode.NORMAL && shouldOfferShareHighlight()) {
                 sharedHighlightingGroup.add(createListItem(Item.SHARE_HIGHLIGHT));
             }
             sharedHighlightingGroup.add(createListItem(Item.REMOVE_HIGHLIGHT));
@@ -1388,16 +1394,16 @@ public class ChromeContextMenuPopulator implements ContextMenuPopulator {
                             ? ContextMenuImageFormat.PNG
                             : ContextMenuImageFormat.ORIGINAL,
                     (Uri uri) -> {
-                        assert ShareHelper.getLastShareComponentName() != null;
+                        Profile profile = getProfile();
+                        if (profile == null) return;
+                        ComponentName lastShareComponent =
+                                ShareHelper.getLastShareComponentName(profile);
+                        assert lastShareComponent != null;
                         ShareParams params =
                                 new ShareParams.Builder(getWindow(), mParams.getTitleText(), "")
                                         .setSingleImageUri(uri)
                                         .build();
-                        ShareHelper.shareDirectly(
-                                params,
-                                ShareHelper.getLastShareComponentName(),
-                                getProfile(),
-                                false);
+                        ShareHelper.shareDirectly(params, lastShareComponent, profile, false);
                     });
         } else if (itemId == R.id.contextmenu_open_in_browser_id) {
             recordContextMenuSelection(ContextMenuUma.Action.OPEN_IN_BROWSER);
@@ -1550,19 +1556,22 @@ public class ChromeContextMenuPopulator implements ContextMenuPopulator {
             recordContextMenuSelection(ContextMenuUma.Action.ASK_GEMINI);
             @GlicInvocationSource int source = getAskGeminiInvocationSource();
             Tab askGeminiTab = getTab();
-            recordGlicEntryPointClick(source, askGeminiTab);
-            mClickedGlicSource = source;
-            if (askGeminiTab != null) {
-                GlicKeyedServiceHandler.invoke(getProfile(), askGeminiTab, source);
+            Profile profile = getProfile();
+            if (askGeminiTab != null && profile != null) {
+                recordGlicEntryPointClick(profile, source, askGeminiTab);
+                mClickedGlicSource = source;
+                GlicKeyedServiceHandler.invoke(profile, askGeminiTab, source);
             }
         } else if (itemId == R.id.contextmenu_ask_gemini_image) {
             recordContextMenuSelection(ContextMenuUma.Action.ASK_GEMINI_IMAGE);
             Tab askGeminiImageTab = getTab();
-            recordGlicEntryPointClick(GlicInvocationSource.SHARED_IMAGE, askGeminiImageTab);
-            mClickedGlicSource = GlicInvocationSource.SHARED_IMAGE;
-            if (askGeminiImageTab != null) {
+            Profile profile = getProfile();
+            if (askGeminiImageTab != null && profile != null) {
+                recordGlicEntryPointClick(
+                        profile, GlicInvocationSource.SHARED_IMAGE, askGeminiImageTab);
+                mClickedGlicSource = GlicInvocationSource.SHARED_IMAGE;
                 GlicKeyedServiceHandler.shareContextImage(
-                        getProfile(),
+                        profile,
                         askGeminiImageTab,
                         mNativeDelegate.getRenderFrameHost(),
                         mParams.getSrcUrl());
@@ -1627,10 +1636,22 @@ public class ChromeContextMenuPopulator implements ContextMenuPopulator {
                 });
     }
 
+    private boolean shouldOfferShareHighlight() {
+        // Link-to-text URLs only target the outermost main frame on navigation; offering re-share
+        // in subframes or fenced frames would attach the embedder's URL to subframe text instead.
+        if (!LinkToTextHelper.isOutermostMainFrame(
+                mItemDelegate.getWebContents(), mNativeDelegate.getRenderFrameHost())) {
+            return false;
+        }
+        return LinkToTextBridge.shouldOfferLinkToText(mParams.getPageUrl());
+    }
+
     private void shareHighlighting() {
+        // TODO(crbug.com/592802825): Extract highlight text before calling ShareDelegate.share()
+        // so ShareParams carries complete text (and triggers text data-protection policy checks).
         ShareParams linkShareParams =
                 new ShareParams.Builder(
-                                getWindow(), /* title= */ "", /* url= */ mParams.getUrl().getSpec())
+                                getWindow(), /* title= */ "", mParams.getPageUrl().getSpec())
                         .build();
 
         assumeNonNull(mShareDelegateSupplier.get())
@@ -1884,7 +1905,7 @@ public class ChromeContextMenuPopulator implements ContextMenuPopulator {
             @Item int item, @Item int iconButtonItem, boolean enabled) {
         final boolean isLink = (item == Item.SHARE_LINK || item == Item.SHARE_PAGE);
         final Pair<@Nullable Drawable, @Nullable CharSequence> shareInfo =
-                enabled ? createRecentShareAppInfo(isLink) : Pair.create(null, null);
+                enabled ? createRecentShareAppInfo(getProfile(), isLink) : Pair.create(null, null);
         final PropertyModel model =
                 new PropertyModel.Builder(ContextMenuItemWithIconButtonProperties.ALL_KEYS)
                         .with(MENU_ITEM_ID, ChromeContextMenuItem.getMenuId(item))
@@ -1913,15 +1934,16 @@ public class ChromeContextMenuPopulator implements ContextMenuPopulator {
     /**
      * Return the icon and name of the most recently shared app by certain app.
      *
+     * @param profile The profile the last shared app was saved to.
      * @param isLink Whether the item is SHARE_LINK.
      */
     private static Pair<@Nullable Drawable, @Nullable CharSequence> createRecentShareAppInfo(
-            boolean isLink) {
+            Profile profile, boolean isLink) {
         return isLink
-                ? ShareHelper.getShareableIconAndNameForText()
+                ? ShareHelper.getShareableIconAndNameForText(profile)
                 // Use jpeg as a generic image type to be shared. Most apps accepting jpeg
                 // should also accept other image types.
-                : ShareHelper.getShareableIconAndNameForFileContentType("image/jpeg");
+                : ShareHelper.getShareableIconAndNameForFileContentType(profile, "image/jpeg");
     }
 
     private String getTitleOrGuessIfNotPresent() {

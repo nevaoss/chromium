@@ -11,13 +11,13 @@
 #include <variant>
 
 #include "base/check.h"
-#include "chrome/browser/actor/actor_surface.h"
 #include "chrome/browser/actor/actor_task.h"
 #include "chrome/browser/actor/tool_result_data.h"
 #include "chrome/browser/actor/tools/observation_delay_controller.h"
 #include "chrome/browser/actor/tools/tool_callbacks.h"
 #include "chrome/browser/actor/tools/tool_result.h"
 #include "chrome/common/actor/action_result.h"
+#include "components/actor/core/actor_surface.h"
 #include "components/actor/public/mojom/actor_types.mojom.h"
 #include "content/public/browser/media_session.h"
 #include "content/public/browser/web_contents.h"
@@ -82,25 +82,25 @@ void MediaControlTool::Invoke(ToolResultCallback callback) {
   }
 
   // Invoke the appropriate media control action.
-  std::visit(
-      absl::Overload(
-          [media_session](const PlayMedia& arg) {
-            // Resume media playback.
-            media_session->Resume(content::MediaSession::SuspendType::kSystem);
-          },
-          [media_session](const PauseMedia& arg) {
-            // Suspend media playback.
-            media_session->Suspend(content::MediaSession::SuspendType::kSystem);
-          },
-          [media_session](const SeekMedia& arg) {
-            // Seek to a specific time in the media.
-            auto media_position = media_session->GetMediaSessionPosition();
-            if (arg.seek_time >= base::Seconds(0) && media_position &&
-                arg.seek_time <= media_position->duration()) {
-              media_session->SeekTo(arg.seek_time);
-            }
-          }),
-      media_control_);
+  std::visit(absl::Overload(
+                 [media_session](const PlayMedia& arg) {
+                   // Resume media playback.
+                   media_session->Resume(arg.suspend_type);
+                 },
+                 [media_session](const PauseMedia& arg) {
+                   // Suspend media playback.
+                   media_session->Suspend(arg.suspend_type);
+                 },
+                 [media_session](const SeekMedia& arg) {
+                   // Seek to a specific time in the media.
+                   auto media_position =
+                       media_session->GetMediaSessionPosition();
+                   if (arg.seek_time >= base::Seconds(0) && media_position &&
+                       arg.seek_time <= media_position->duration()) {
+                     media_session->SeekTo(arg.seek_time);
+                   }
+                 }),
+             media_control_);
 
   // Post a task to run the callback with a success result.
   PostResponseTask(std::move(callback), ToolResult::Success());

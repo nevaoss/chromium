@@ -4,12 +4,14 @@
 
 #include "content/browser/webid/delegation/evt_verifier.h"
 
+#include <array>
+#include <cstdint>
+
 #include "base/base64url.h"
 #include "base/json/json_reader.h"
 #include "base/types/expected.h"
 #include "content/browser/webid/delegation/jwt_signer.h"
-#include "crypto/sha2.h"
-#include "crypto/sign.h"
+#include "crypto/hash.h"
 #include "url/gurl.h"
 #include "url/url_constants.h"
 
@@ -34,8 +36,14 @@ base::expected<void, Result> VerifyEVT(const sdjwt::SdJwt& sd_jwt,
   // RFC 9864 deprecated it in favour of the fully-specified "Ed25519", which
   // the Email Verification Protocol requires; it is accepted here only so the
   // browser keeps working with issuers that have not migrated yet.
+  //
+  // TODO(crbug.com/593520518, crbug.com/593520521): Deprecate and remove
+  // classical signing algorithms (Ed25519, RS256, ES256) once issuers have
+  // migrated to post-quantum algorithms.
   if (header.alg != "Ed25519" && header.alg != "EdDSA" &&
-      header.alg != "RS256" && header.alg != "ES256") {
+      header.alg != "RS256" && header.alg != "ES256" &&
+      header.alg != "ML-DSA-44" && header.alg != "ML-DSA-65" &&
+      header.alg != "ML-DSA-87") {
     return base::unexpected(Result::kSdJwtUnsupportedHeaderAlg);
   }
 
@@ -157,7 +165,8 @@ base::expected<void, Result> VerifyKB(const sdjwt::Jwt& kb_jwt,
   }
 
   // - Compute the SHA-256 hash of the EVT and verify it matches sd_hash
-  std::string computed_hash = crypto::SHA256HashString(evt_string);
+  std::array<uint8_t, crypto::hash::kSha256Size> computed_hash =
+      crypto::hash::Sha256(evt_string);
   std::string computed_hash_b64 = base::Base64UrlEncode(
       computed_hash, base::Base64UrlEncodePolicy::OMIT_PADDING);
 

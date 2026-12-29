@@ -6,7 +6,9 @@
 
 #include <algorithm>
 #include <iterator>
+#include <optional>
 #include <ranges>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -104,6 +106,21 @@ constexpr size_t kMaxPendingSearchMessages = 100;
 // ends right before `OnSubmitQueryRequest` (or a newly granted microphone
 // permission prompt) has a 5-second submission window.
 constexpr base::TimeDelta kRecentAudioCaptureWindow = base::Seconds(5);
+
+// Normalizes an incoming or synced thread title to single-line text bounded to
+// 512 UTF-8 bytes.
+std::string NormalizeSyncedThreadTitle(std::string_view raw_title) {
+  static constexpr size_t kMaxSyncedThreadTitleBytes = 512;
+  std::string normalized = base::UTF16ToUTF8(
+      base::CollapseWhitespace(base::UTF8ToUTF16(raw_title),
+                               /*trim_sequences_with_line_breaks=*/false));
+  if (normalized.size() > kMaxSyncedThreadTitleBytes) {
+    normalized = std::string(
+        base::TruncateUTF8ToByteSize(normalized, kMaxSyncedThreadTitleBytes));
+    base::TrimWhitespaceASCII(normalized, base::TRIM_TRAILING, &normalized);
+  }
+  return normalized;
+}
 
 struct IdentityState {
   bool is_signed_in = false;
@@ -331,6 +348,7 @@ struct ContextualTasksWebContentsUserData::PageSearchState
   bool has_aim_unsubmitted_input = false;
   std::string last_lens_crop_data_uri;
   bool context_library_is_active = false;
+  int32_t last_sent_context_library_tab_count = 0;
   bool tab_picker_is_active = false;
   bool is_zero_state = false;
   // Whether `is_zero_state` reflects a known state, i.e. the page has reported
@@ -582,6 +600,9 @@ ContextualTasksWebContentsUserData::PendingSubmit::operator=(
 ContextualTasksWebContentsUserData::PendingSubmit::~PendingSubmit() = default;
 
 ContextualTasksWebContentsUserData::~ContextualTasksWebContentsUserData() {
+  if (auto* session_handle = GetExistingContextualSessionHandle()) {
+    session_handle->CancelAllPendingTabContextCaptures();
+  }
   if (observed_controller_) {
     observed_controller_->RemoveObserver(this);
   }
@@ -822,6 +843,7 @@ void ContextualTasksWebContentsUserData::OnDocumentConnected(
   page_state.is_lens_crop_mounted = false;
   page_state.has_aim_unsubmitted_input = false;
   page_state.context_library_is_active = false;
+  page_state.last_sent_context_library_tab_count = 0;
   page_state.tab_picker_is_active = false;
   page_state.is_zero_state = false;
   page_state.has_known_page_state = false;
@@ -1002,9 +1024,12 @@ void ContextualTasksWebContentsUserData::OnHandshakeComplete() {
   if (ContextualTasksPanelController::IsWebContentsInPanel(&GetWebContents())) {
     UpdateImplicitTabContext();
   }
-  if (ShouldMountContextLibrary() && !page_state.context_library_is_active) {
+  const int32_t context_library_tab_count = GetContextLibraryTabCount();
+  if (ShouldMountContextLibrary(context_library_tab_count) &&
+      !page_state.context_library_is_active) {
     SendMountContextLibrary();
   }
+  UpdateContextLibraryState(context_library_tab_count);
   UpdateTabPickerVisibility();
   if (auto model = GetOrCreateInputStateModel()) {
     if (model->lens_crop().has_value() && !page_state.is_lens_crop_mounted) {
@@ -1071,7 +1096,9 @@ void ContextualTasksWebContentsUserData::UpdateContextLibraryInputState() {
   // Submitted and restored tabs are still shown by the context library, so
   // only unmount it once the session has no tabs left to show and Smart Tab
   // Sharing is inactive.
-  const bool should_mount = ShouldMountContextLibrary();
+  const int32_t context_library_tab_count = GetContextLibraryTabCount();
+  const bool should_mount =
+      ShouldMountContextLibrary(context_library_tab_count);
   auto& page_state = GetPrimaryPageSearchState();
   if (should_mount != page_state.context_library_is_active) {
     if (should_mount) {
@@ -1082,6 +1109,7 @@ void ContextualTasksWebContentsUserData::UpdateContextLibraryInputState() {
                             /*is_active=*/false);
     }
   }
+  UpdateContextLibraryState(context_library_tab_count);
   UpdateContextState();
   UpdateSuggestInputs();
   // Refresh tab picker visibility when session attachments change so
@@ -1089,6 +1117,18 @@ void ContextualTasksWebContentsUserData::UpdateContextLibraryInputState() {
   // tabs remain.
   UpdateTabPickerVisibility();
   MaybeFinishPendingSubmit();
+}
+
+void ContextualTasksWebContentsUserData::UpdateContextLibraryState(
+    int32_t tab_count) {
+  auto& page_state = GetPrimaryPageSearchState();
+  if (tab_count == page_state.last_sent_context_library_tab_count) {
+    return;
+  }
+  page_state.last_sent_context_library_tab_count = tab_count;
+  lens::ClientToSearchMessage message;
+  message.mutable_on_context_library_state_changed()->set_tab_count(tab_count);
+  PostSearchMessage(message);
 }
 
 bool ContextualTasksWebContentsUserData::CanShareTabsForCurrentPage() const {
@@ -1101,11 +1141,12 @@ bool ContextualTasksWebContentsUserData::CanShareTabsForCurrentPage() const {
   return !page_state || page_state->server_supports_tabs;
 }
 
-bool ContextualTasksWebContentsUserData::ShouldMountContextLibrary() {
+bool ContextualTasksWebContentsUserData::ShouldMountContextLibrary(
+    int32_t tab_count) {
   if (!CanShareTabsForCurrentPage()) {
     return false;
   }
-  return IsSmartTabSharingActive() || GetContextLibraryTabCount() > 0;
+  return IsSmartTabSharingActive() || tab_count > 0;
 }
 
 void ContextualTasksWebContentsUserData::OnTabContextUploadStarted(
@@ -1116,6 +1157,9 @@ void ContextualTasksWebContentsUserData::OnTabContextUploadStarted(
 
 void ContextualTasksWebContentsUserData::OnTabContextRemoved(
     const base::UnguessableToken& context_token) {
+  if (auto* session_handle = GetExistingContextualSessionHandle()) {
+    session_handle->CancelPendingTabContextCapture(context_token);
+  }
   pending_context_uploads_.erase(context_token);
   failed_context_uploads_.erase(context_token);
   MaybeFinishPendingSubmit();
@@ -1155,6 +1199,48 @@ void ContextualTasksWebContentsUserData::OnContextUploadStatusChanged(
   MaybeFinishPendingSubmit();
   UpdateContextState();
   UpdateSuggestInputs();
+}
+
+void ContextualTasksWebContentsUserData::OnTaskUpdated(
+    const ContextualTask& task,
+    ContextualTasksService::TriggerSource source) {
+  auto* page_state =
+      PageSearchState::GetForPage(GetWebContents().GetPrimaryPage());
+  if (!page_state || !page_state->synced_thread_title.has_value()) {
+    return;
+  }
+
+  const std::optional<Thread> thread = task.GetThread();
+  if (!thread || thread->type != ThreadType::kAiMode ||
+      thread->server_id.empty()) {
+    return;
+  }
+
+  // Match the cached title's tagged thread ID, or the active URL's `mtid` when
+  // the cached title arrived untagged.
+  if (page_state->synced_thread_id.has_value()) {
+    if (*page_state->synced_thread_id != thread->server_id) {
+      return;
+    }
+  } else {
+    const std::optional<std::string> active_url_thread_id =
+        GetAiModeThreadId(GetWebContents().GetLastCommittedURL());
+    if (!active_url_thread_id.has_value() ||
+        *active_url_thread_id != thread->server_id) {
+      return;
+    }
+  }
+
+  const std::string normalized_title =
+      NormalizeSyncedThreadTitle(thread->title);
+  if (normalized_title.empty() ||
+      *page_state->synced_thread_title == normalized_title) {
+    return;
+  }
+
+  page_state->synced_thread_title = normalized_title;
+  page_state->synced_thread_id = thread->server_id;
+  thread_title_callbacks_.Notify();
 }
 
 void ContextualTasksWebContentsUserData::OnTaskDisassociatedFromTab(
@@ -1462,7 +1548,9 @@ void ContextualTasksWebContentsUserData::OnPageChanged(bool is_zero_state) {
   if (is_zero_state) {
     zero_state_callbacks_.Notify();
   }
-  if (!std::exchange(preserve_prestaged_context_, false) || !is_zero_state) {
+  const bool preserved_prestaged_context =
+      std::exchange(preserve_prestaged_context_, false) && is_zero_state;
+  if (!preserved_prestaged_context) {
     ClearInputPlateState();
   }
   auto& page_state = GetPrimaryPageSearchState();
@@ -1471,17 +1559,32 @@ void ContextualTasksWebContentsUserData::OnPageChanged(bool is_zero_state) {
   page_state.synced_thread_title.reset();
   page_state.synced_thread_id.reset();
   thread_title_callbacks_.Notify();
+  if (preserved_prestaged_context) {
+    // AIM resets its local tab count on page change, so clear the cached count
+    // to force `UpdateContextLibraryState()` below to re-send the preserved
+    // tab count even though the attached tabs did not change.
+    page_state.last_sent_context_library_tab_count = 0;
+  }
   if (page_state.is_handshake_complete) {
     page_state.handshake_complete_time = base::TimeTicks::Now();
     page_state.has_recorded_first_thread_context_library_update = false;
   }
   UpdateImplicitTabContext();
+  if (preserved_prestaged_context) {
+    UpdateContextLibraryState(GetContextLibraryTabCount());
+  }
 }
 
 void ContextualTasksWebContentsUserData::HandleUpdateThreadTitle(
     const lens::SearchToClientMessage::UpdateThreadTitle& message) {
-  const std::string title = base::UTF16ToUTF8(
-      base::TrimWhitespace(base::UTF8ToUTF16(message.title()), base::TRIM_ALL));
+  auto* ui_service = ContextualTasksUiServiceFactory::GetForBrowserContext(
+      GetWebContents().GetBrowserContext());
+  if (!ui_service ||
+      !ui_service->IsAiUrl(GetWebContents().GetLastCommittedURL())) {
+    return;
+  }
+
+  const std::string title = NormalizeSyncedThreadTitle(message.title());
   if (title.empty()) {
     return;
   }
@@ -1500,11 +1603,24 @@ void ContextualTasksWebContentsUserData::HandleUpdateThreadTitle(
       GetAiModeThreadId(GetWebContents().GetLastCommittedURL());
 
   if (thread_id.has_value()) {
-    // Ignore background thread renames when viewing another thread or on zero
-    // state.
+    // Ignore updates for threads other than the active page's thread or while
+    // on zero state.
     if (active_url_thread_id.has_value()) {
       if (*active_url_thread_id != *thread_id) {
         return;
+      }
+      if (auto* service = ContextualTasksServiceFactory::GetForProfile(
+              Profile::FromBrowserContext(
+                  GetWebContents().GetBrowserContext()))) {
+        if (std::optional<ContextualTask> task =
+                service->GetTaskFromServerId(ThreadType::kAiMode, *thread_id)) {
+          const std::optional<Thread> existing_thread = task->GetThread();
+          if (!existing_thread || existing_thread->title != title) {
+            service->UpdateThreadForTask(
+                task->GetTaskId(), ThreadType::kAiMode, *thread_id,
+                /*conversation_turn_id=*/std::nullopt, title);
+          }
+        }
       }
     } else if (page_state.is_zero_state) {
       return;
@@ -1787,25 +1903,30 @@ void ContextualTasksWebContentsUserData::SetSmartTabSharingActive(bool active) {
                                browser_window_interface);
   }
 #endif
-  session_handle->OnSmartTabSharingToggled(active);
-  if (active) {
-    Profile* profile =
-        Profile::FromBrowserContext(GetWebContents().GetBrowserContext());
-    if (auto* context_service =
-            ContextualTasksContextServiceFactory::GetForProfile(profile)) {
-      context_service->EnsureObservingPageEmbeddingsService();
+  {
+    // Defer intermediate tab context updates until `ClearFiles()` flushes
+    // the final cleared state.
+    base::AutoReset<bool> defer_updates(&defer_tab_context_updates_, true);
+    session_handle->OnSmartTabSharingToggled(active);
+    if (active) {
+      Profile* profile =
+          Profile::FromBrowserContext(GetWebContents().GetBrowserContext());
+      if (auto* context_service =
+              ContextualTasksContextServiceFactory::GetForProfile(profile)) {
+        context_service->EnsureObservingPageEmbeddingsService();
+      }
     }
+    for (const auto& selected_tab : previous_selected_tabs) {
+      if (implicit_tab_ && selected_tab.context_token == implicit_tab_->token &&
+          selected_tab.url.is_valid()) {
+        dismissed_implicit_urls_.insert(selected_tab.url);
+      }
+      if (!selected_tab.pending_delayed_upload) {
+        session_handle->RemoveUploadedContextToken(selected_tab.context_token);
+      }
+    }
+    session_handle->SetRestoredTabs({});
   }
-  for (const auto& selected_tab : previous_selected_tabs) {
-    if (implicit_tab_ && selected_tab.context_token == implicit_tab_->token &&
-        selected_tab.url.is_valid()) {
-      dismissed_implicit_urls_.insert(selected_tab.url);
-    }
-    if (!selected_tab.pending_delayed_upload) {
-      session_handle->RemoveUploadedContextToken(selected_tab.context_token);
-    }
-  }
-  session_handle->SetRestoredTabs({});
   ClearFiles(/*should_block_auto_suggested_tabs=*/true);
 
   // Clear server-reported URL resources on the task so tab strip underlines
@@ -1968,12 +2089,10 @@ bool ContextualTasksWebContentsUserData::MaybeRefreshTabContextSubscription(
 
 void ContextualTasksWebContentsUserData::OnTabContextUpdated(
     const contextual_search::TabContextState& /*state*/) {
-  // `AddPendingDelayedTab()` notifies tab context subscribers synchronously
-  // before returning the generated token to `implicit_tab_`. Defer the update
-  // until `UpdateImplicitTabContext()` records `implicit_tab_` and calls
-  // `UpdateContextLibraryInputState()` so `UpdateContextState()` does not
-  // classify the auto-attached tab as explicit context.
-  if (is_adding_implicit_tab_) {
+  // Defer intermediate updates while adding an implicit tab (before
+  // `implicit_tab_` records its token) or performing multi-step session clears
+  // ahead of `ClearFiles()`.
+  if (defer_tab_context_updates_) {
     return;
   }
   UpdateContextLibraryInputState();
@@ -2260,6 +2379,9 @@ void ContextualTasksWebContentsUserData::DoSubmitQueryCleanup() {
   page_state.has_aim_unsubmitted_input = false;
   has_unsubmitted_query_ = false;
   implicit_tab_.reset();
+  if (auto* session_handle = GetExistingContextualSessionHandle()) {
+    session_handle->CancelAllPendingTabContextCaptures();
+  }
   pending_context_uploads_.clear();
   failed_context_uploads_.clear();
 #if !BUILDFLAG(IS_ANDROID)
@@ -2660,6 +2782,9 @@ void ContextualTasksWebContentsUserData::ClearInputPlateState() {
   dismissed_implicit_urls_.clear();
   page_state.committed_url_resources.clear();
   if (auto* session_handle = GetOrCreateContextualSessionHandle()) {
+    // Defer intermediate tab context updates until `ClearFiles()` flushes
+    // the final cleared state.
+    base::AutoReset<bool> defer_updates(&defer_tab_context_updates_, true);
 #if !BUILDFLAG(IS_ANDROID)
     auto* browser_window_interface = GetBrowserWindowInterface();
     for (const auto& attached_tab :
@@ -2794,7 +2919,11 @@ void ContextualTasksWebContentsUserData::UpdateImplicitTabContext() {
                                  (existing_it->url != last_committed_url);
   RecordTabIdMapping(tab_handle.raw_value(), session_id.id());
   {
-    base::AutoReset<bool> adding_implicit_tab(&is_adding_implicit_tab_, true);
+    // Defer the synchronous `AddPendingDelayedTab()` notification until
+    // `implicit_tab_` stores the new token and
+    // `UpdateContextLibraryInputState()` runs below.
+    base::AutoReset<bool> adding_implicit_tab(&defer_tab_context_updates_,
+                                              true);
     implicit_tab_ = ImplicitTab{
         .token = session_handle->AddPendingDelayedTab(
             session_id.id(), last_committed_url, tab_title),
@@ -2951,6 +3080,24 @@ ContextualTasksWebContentsUserData::GetSyncedThreadTitle() const {
     }
   }
   return page_state->synced_thread_title;
+}
+
+std::optional<std::string>
+ContextualTasksWebContentsUserData::GetSyncedThreadTitleForThread(
+    std::string_view thread_id,
+    bool allow_untagged) const {
+  const auto* page_state = GetPrimaryPageSearchState();
+  if (!page_state || page_state->is_zero_state ||
+      !page_state->synced_thread_title.has_value()) {
+    return std::nullopt;
+  }
+  if (page_state->synced_thread_id.has_value()) {
+    if (*page_state->synced_thread_id != thread_id) {
+      return std::nullopt;
+    }
+    return page_state->synced_thread_title;
+  }
+  return allow_untagged ? page_state->synced_thread_title : std::nullopt;
 }
 
 void ContextualTasksWebContentsUserData::RefreshActiveTaskContext() {

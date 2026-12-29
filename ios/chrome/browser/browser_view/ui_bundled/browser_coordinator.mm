@@ -17,7 +17,6 @@
 #import "base/memory/raw_ptr.h"
 #import "base/memory/weak_ptr.h"
 #import "base/metrics/histogram_functions.h"
-#import "base/not_fatal_until.h"
 #import "base/scoped_observation.h"
 #import "base/strings/sys_string_conversions.h"
 #import "base/trace_event/trace_event.h"
@@ -89,9 +88,6 @@
 #import "ios/chrome/browser/context_menu/ui_bundled/context_menu_configuration_provider.h"
 #import "ios/chrome/browser/contextual_panel/model/contextual_panel_tab_helper.h"
 #import "ios/chrome/browser/credential_provider_promo/ui_bundled/credential_provider_promo_coordinator.h"
-#import "ios/chrome/browser/default_browser/promo/non_modal/coordinator/default_browser_promo_non_modal_coordinator.h"
-#import "ios/chrome/browser/default_browser/promo/non_modal/coordinator/default_promo_non_modal_presentation_delegate.h"
-#import "ios/chrome/browser/default_browser/promo/non_modal/public/default_browser_promo_non_modal_commands.h"
 #import "ios/chrome/browser/download/coordinator/ar_quick_look_coordinator.h"
 #import "ios/chrome/browser/download/coordinator/download_manager_coordinator.h"
 #import "ios/chrome/browser/download/coordinator/safari_download_coordinator.h"
@@ -152,10 +148,10 @@
 #import "ios/chrome/browser/saved_tab_groups/model/tab_group_service.h"
 #import "ios/chrome/browser/saved_tab_groups/model/tab_group_service_factory.h"
 #import "ios/chrome/browser/saved_tab_groups/model/tab_group_sync_service_factory.h"
+#import "ios/chrome/browser/saved_tab_groups/ui/tab_group_removal_type.h"
 #import "ios/chrome/browser/settings/clear_browsing_data/coordinator/quick_delete_coordinator.h"
 #import "ios/chrome/browser/shared/coordinator/alert/repost_form_coordinator.h"
 #import "ios/chrome/browser/shared/coordinator/alert/repost_form_coordinator_delegate.h"
-#import "ios/chrome/browser/shared/coordinator/default_browser_promo/non_modal_default_browser_promo_scheduler_scene_agent.h"
 #import "ios/chrome/browser/shared/coordinator/layout_guide/layout_guide_util.h"
 #import "ios/chrome/browser/shared/coordinator/scene/scene_controller.h"
 #import "ios/chrome/browser/shared/coordinator/scene/scene_ui_provider.h"
@@ -224,7 +220,6 @@
 #import "ios/chrome/browser/spotlight_debugger/ui_bundled/spotlight_debugger_coordinator.h"
 #import "ios/chrome/browser/sync/model/sync_error_browser_agent.h"
 #import "ios/chrome/browser/tab_insertion/model/tab_insertion_browser_agent.h"
-#import "ios/chrome/browser/tab_switcher/ui_bundled/tab_group_action_type.h"
 #import "ios/chrome/browser/tabs/model/tab_title_util.h"
 #import "ios/chrome/browser/text_zoom/ui_bundled/text_zoom_coordinator.h"
 #import "ios/chrome/browser/tips_manager/model/tips_manager_ios.h"
@@ -285,8 +280,6 @@ constexpr CGFloat kSnackbarFloatingBottomMargin = 10.0;
     AutofillSettingsNavigator,
     BrowserCoordinatorCommands,
     BubblePresenterDelegate,
-    DefaultBrowserPromoNonModalCommands,
-    DefaultPromoNonModalPresentationDelegate,
     EditMenuBuilder,
     FindInPageCommands,
     NetExportTabHelperDelegate,
@@ -368,10 +361,6 @@ constexpr CGFloat kSnackbarFloatingBottomMargin = 10.0;
 
 // The coordinator that manages net export.
 @property(nonatomic, strong) NetExportCoordinator* netExportCoordinator;
-
-// Coordinator for the non-modal default promo.
-@property(nonatomic, strong)
-    DefaultBrowserPromoNonModalCoordinator* nonModalPromoCoordinator;
 
 // Coordinator for new tab pages.
 @property(nonatomic, strong) NewTabPageCoordinator* NTPCoordinator;
@@ -664,7 +653,7 @@ constexpr CGFloat kSnackbarFloatingBottomMargin = 10.0;
 }
 
 - (void)dealloc {
-  CHECK(!self.started, base::NotFatalUntil::M152);
+  CHECK(!self.started);
 }
 
 #pragma mark - Public
@@ -875,7 +864,6 @@ constexpr CGFloat kSnackbarFloatingBottomMargin = 10.0;
   // handlers.
   NSArray<Protocol*>* protocols = @[
     @protocol(BrowserCoordinatorCommands),
-    @protocol(DefaultBrowserPromoNonModalCommands),
     @protocol(FindInPageCommands),
     @protocol(ReaderModeCommands),
     @protocol(NewTabPageCommands),
@@ -1340,9 +1328,6 @@ constexpr CGFloat kSnackbarFloatingBottomMargin = 10.0;
 
   [self hideTextZoomUI];
 
-  [self.nonModalPromoCoordinator stop];
-  self.nonModalPromoCoordinator = nil;
-
   [self.netExportCoordinator stop];
   self.netExportCoordinator = nil;
 
@@ -1383,8 +1368,6 @@ constexpr CGFloat kSnackbarFloatingBottomMargin = 10.0;
 
   browserViewController.reauthHandler =
       HandlerForProtocol(self.dispatcher, IncognitoReauthCommands);
-
-  browserViewController.nonModalPromoPresentationDelegate = self;
 
   if (self.isOffTheRecord) {
     self.incognitoAuthMediator = [[IncognitoReauthMediator alloc]
@@ -2248,44 +2231,6 @@ constexpr CGFloat kSnackbarFloatingBottomMargin = 10.0;
       ->SetPresentationContext(nullptr);
 }
 
-#pragma mark - DefaultBrowserPromoNonModalCommands
-
-- (void)showDefaultBrowserNonModalPromoWithReason:
-    (NonModalDefaultBrowserPromoReason)promoReason {
-  self.nonModalPromoCoordinator =
-      [[DefaultBrowserPromoNonModalCoordinator alloc]
-          initWithBaseViewController:self.viewController
-                             browser:self.browser
-                         promoReason:promoReason];
-  [self.nonModalPromoCoordinator start];
-  [self.nonModalPromoCoordinator presentInfobarBannerAnimated:YES
-                                                   completion:nil];
-}
-
-- (void)dismissDefaultBrowserNonModalPromoAnimated:(BOOL)animated {
-  [self.nonModalPromoCoordinator dismissInfobarBannerAnimated:animated
-                                                   completion:nil];
-}
-
-- (void)defaultBrowserNonModalPromoWasDismissed {
-  [[NonModalDefaultBrowserPromoSchedulerSceneAgent
-      agentFromScene:self.sceneState] logPromoWasDismissed];
-  [self.nonModalPromoCoordinator stop];
-  self.nonModalPromoCoordinator = nil;
-}
-
-#pragma mark - DefaultPromoNonModalPresentationDelegate
-
-- (BOOL)defaultNonModalPromoIsShowing {
-  return self.nonModalPromoCoordinator != nil;
-}
-
-- (void)dismissDefaultNonModalPromoAnimated:(BOOL)animated
-                                 completion:(void (^)())completion {
-  [self.nonModalPromoCoordinator dismissInfobarBannerAnimated:animated
-                                                   completion:completion];
-}
-
 #pragma mark - EditMenuBuilder
 
 - (void)buildEditMenuWithBuilder:(id<UIMenuBuilder>)builder
@@ -2563,6 +2508,12 @@ constexpr CGFloat kSnackbarFloatingBottomMargin = 10.0;
     // the WebState view is laid out fullscreen and should be inset by the
     // viewport insets.
     if (IsFullscreenRefactoringEnabled()) {
+      // The WebState's view spans the vertical sidebar (iPhone Duo folded), but
+      // lays its page out beside it, so crop the sidebar's column, unlike the
+      // side safe areas.
+      UIEdgeInsets sidebarInsets = self.viewController.verticalSidebarInsets;
+      viewportInsets.left = sidebarInsets.left;
+      viewportInsets.right = sidebarInsets.right;
       return viewportInsets;
     } else {
       return _fullscreenController->ResizesScrollView() ? UIEdgeInsetsZero

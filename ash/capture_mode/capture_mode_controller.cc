@@ -24,10 +24,12 @@
 #include "ash/capture_mode/null_capture_mode_session.h"
 #include "ash/capture_mode/search_results_panel.h"
 #include "ash/capture_mode/sunfish_scanner_feature_watcher.h"
+#include "ash/capture_mode/video_recording_watcher.h"
 #include "ash/constants/ash_features.h"
 #include "ash/constants/ash_pref_names.h"
 #include "ash/constants/notifier_catalogs.h"
 #include "ash/game_dashboard/game_dashboard_controller.h"
+#include "ash/public/cpp/ash_web_view.h"
 #include "ash/public/cpp/capture_mode/capture_mode_api.h"
 #include "ash/public/cpp/holding_space/holding_space_client.h"
 #include "ash/public/cpp/holding_space/holding_space_controller.h"
@@ -749,6 +751,12 @@ void CaptureModeController::RegisterProfilePrefs(PrefRegistrySimple* registry) {
                                 /*default_value=*/false);
   registry->RegisterBooleanPref(kCanShowSunfishRegionNudge,
                                 /*default_value=*/true);
+}
+
+bool CaptureModeController::is_recording_in_progress() const {
+  return is_initializing_recording_ ||
+         (video_recording_watcher_ &&
+          !video_recording_watcher_->is_shutting_down());
 }
 
 SearchResultsPanel* CaptureModeController::GetSearchResultsPanel() const {
@@ -2914,6 +2922,9 @@ void CaptureModeController::OnDlpRestrictionCheckedAtSessionInit(
   capture_mode_session_ =
       CreateSession(session_type, this, GetBehavior(behavior_type));
   capture_mode_session_->Initialize();
+  if (!IsActive()) {
+    return;
+  }
   camera_controller_->OnCaptureSessionStarted();
 }
 

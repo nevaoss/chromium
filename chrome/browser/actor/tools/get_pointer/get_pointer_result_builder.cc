@@ -11,9 +11,12 @@
 #include <utility>
 #include <vector>
 
+#include "base/check.h"
 #include "base/containers/adapters.h"
 #include "base/containers/span.h"
 #include "base/numerics/safe_conversions.h"
+#include "base/strings/strcat.h"
+#include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/values.h"
@@ -24,6 +27,7 @@
 #include "chrome/browser/actor/tools/get_pointer/pointer_frame_redaction.h"
 #include "chrome/browser/actor/tools/get_pointer/pointer_hit_test.h"
 #include "chrome/browser/actor/tools/get_pointer/pointer_image_annotator.h"
+#include "chrome/browser/actor/tools/get_pointer/pointer_snapshot.h"
 #include "chrome/browser/actor/tools/tool_result.h"
 #include "components/actor/public/mojom/actor_types.mojom.h"
 #include "components/optimization_guide/proto/features/common_quality_data.pb.h"
@@ -229,31 +233,52 @@ std::optional<GetPointerToolResult> BuildSelectionResult(
       std::move(*jpeg));
 }
 
+// A screenshot with the frames of other origins than the page's painted over,
+// and the size in DIPs of the viewport that it shows.
+struct RedactedScreenshot {
+  SkBitmap bitmap;
+  gfx::Size viewport;
+};
+
+// Decodes `context.screenshot` and paints over its cross-origin frames.
+// Returns nullopt if the screenshot or the scale factor is unusable. The
+// screenshot only leaves this function redacted, so that no caller can use it
+// as it was captured.
+std::optional<RedactedScreenshot> DecodeAndRedact(
+    const PointerContext& context) {
+  SkBitmap bitmap = gfx::JPEGCodec::Decode(context.screenshot);
+  // The capturer takes the scale factor from the tab's view, where it is
+  // positive. This guards against a context made any other way: there is no
+  // viewport to compute from zero, a negative number or NaN.
+  const gfx::Size viewport =
+      context.scale_factor > 0
+          ? gfx::ScaleToFlooredSize(gfx::Size(bitmap.width(), bitmap.height()),
+                                    1 / context.scale_factor)
+          : gfx::Size();
+  if (viewport.IsEmpty()) {
+    return std::nullopt;
+  }
+  // The model is not given the content of frames of other origins than the
+  // page's, so they are not for it to see either, whether the image is of
+  // points or a selection.
+  PaintOverCrossOriginFrames(context.page_content, bitmap);
+  return RedactedScreenshot{.bitmap = std::move(bitmap), .viewport = viewport};
+}
+
 }  // namespace
 
 ToolResult BuildGetPointerResult(const PointerContext& context,
-                                 base::span<const PointerLocation> locations,
-                                 const GetPointerResultOptions& options) {
+                                 base::span<const PointerLocation> locations) {
   // The viewport is what the screenshot shows, so that the points, the image
-  // and the hit test all agree on what is in it. There is none if the
-  // screenshot is not an image or the scale factor is not a usable number.
-  SkBitmap screenshot = gfx::JPEGCodec::Decode(context.screenshot);
-  const gfx::Size viewport =
-      context.scale_factor > 0
-          ? gfx::ScaleToFlooredSize(
-                gfx::Size(screenshot.width(), screenshot.height()),
-                1 / context.scale_factor)
-          : gfx::Size();
-  if (viewport.IsEmpty()) {
+  // and the hit test all agree on what is in it.
+  const std::optional<RedactedScreenshot> redacted = DecodeAndRedact(context);
+  if (!redacted) {
     return ToolResult(
         ToolError(mojom::ActionResultCode::kScreenshotCaptureFailed,
                   "The screenshot could not be read"));
   }
-
-  // The model is not given the content of frames of other origins than the
-  // page's, so they are not for it to see either, whether the image is of
-  // where the user points or of what they have selected.
-  PaintOverCrossOriginFrames(context.page_content, screenshot);
+  const SkBitmap& screenshot = redacted->bitmap;
+  const gfx::Size& viewport = redacted->viewport;
 
   // In the order the user pointed. Contains() is false for a point that is
   // not a number, so those are left out too.
@@ -266,11 +291,9 @@ ToolResult BuildGetPointerResult(const PointerContext& context,
     }
   }
   if (points.empty()) {
-    if (options.use_selection) {
-      if (std::optional<GetPointerToolResult> result =
-              BuildSelectionResult(context, screenshot, viewport)) {
-        return ToolResult(std::move(*result));
-      }
+    if (std::optional<GetPointerToolResult> result =
+            BuildSelectionResult(context, screenshot, viewport)) {
+      return ToolResult(std::move(*result));
     }
     return ToolResult(GetPointerToolResult(
         base::DictValue().Set("status", "no_active_pointer"),
@@ -313,6 +336,101 @@ ToolResult BuildGetPointerResult(const PointerContext& context,
                                .Set("width", viewport.width())
                                .Set("height", viewport.height())),
       std::move(*jpeg)));
+}
+
+std::vector<std::optional<PointerSnapshot>> BuildPointerSnapshots(
+    const PointerContext& context,
+    std::vector<PointerSnapshotTarget> targets) {
+  std::vector<std::optional<PointerSnapshot>> results(targets.size());
+  const std::optional<RedactedScreenshot> redacted = DecodeAndRedact(context);
+  if (!redacted) {
+    return results;
+  }
+  const SkBitmap& screenshot = redacted->bitmap;
+  const gfx::Size& viewport = redacted->viewport;
+
+  const gfx::RectF viewport_rect{gfx::SizeF(viewport)};
+  for (size_t i = 0; i < targets.size(); ++i) {
+    PointerSnapshotTarget& target = targets[i];
+    if (!viewport_rect.Contains(target.point)) {
+      continue;
+    }
+    const base::span<const gfx::PointF> single_point =
+        base::span_from_ref(target.point);
+    const gfx::Rect crop = ComputePointerCropRect(single_point, viewport);
+    std::optional<std::vector<uint8_t>> jpeg = AnnotatePointerImage(
+        screenshot, crop, single_point, context.scale_factor);
+    if (!jpeg) {
+      continue;
+    }
+    PointerSnapshot snapshot;
+    snapshot.word = std::move(target.word);
+    snapshot.point = target.point;
+    snapshot.viewport = viewport;
+    snapshot.crop_region = crop;
+    snapshot.scale_factor = context.scale_factor;
+    snapshot.crop_jpeg = std::move(*jpeg);
+    snapshot.node = DescribeNodeAtPoint(context.page_content, target.point,
+                                        context.scale_factor);
+    results[i] = std::move(snapshot);
+  }
+  return results;
+}
+
+ToolResult BuildGetPointerResultFromSnapshots(
+    base::span<const PointerSnapshot> snapshots) {
+  CHECK(!snapshots.empty());
+
+  base::ListValue point_list;
+  for (size_t i = 0; i < snapshots.size(); ++i) {
+    const PointerSnapshot& snapshot = snapshots[i];
+    const gfx::Point position = gfx::ToRoundedPoint(snapshot.point);
+    base::DictValue point = base::DictValue()
+                                .Set("index", base::checked_cast<int>(i + 1))
+                                .Set("word", snapshot.word)
+                                .Set("x", position.x())
+                                .Set("y", position.y())
+                                .Set("kind", "word");
+    if (snapshot.node) {
+      point.Set("node", snapshot.node->Clone());
+    }
+    point_list.Append(std::move(point));
+  }
+
+  const gfx::Size& viewport = snapshots.back().viewport;
+  base::DictValue dict =
+      base::DictValue()
+          .Set("status", "ok")
+          .Set("points", std::move(point_list))
+          .Set("viewport", base::DictValue()
+                               .Set("width", viewport.width())
+                               .Set("height", viewport.height()));
+
+  std::vector<uint8_t> image;
+  if (snapshots.size() == 1u) {
+    dict.Set("crop_region", RectToDict(snapshots[0].crop_region));
+    image = snapshots[0].crop_jpeg;
+  } else {
+    std::vector<LabeledPointerImage> labeled;
+    labeled.reserve(snapshots.size());
+    for (size_t i = 0; i < snapshots.size(); ++i) {
+      labeled.push_back({.label = base::StrCat({base::NumberToString(i + 1),
+                                                ". ", snapshots[i].word}),
+                         .jpeg = snapshots[i].crop_jpeg,
+                         .scale_factor = snapshots[i].scale_factor});
+    }
+    std::optional<std::vector<uint8_t>> stacked =
+        StackLabeledPointerImages(labeled);
+    if (stacked) {
+      image = std::move(*stacked);
+    }
+  }
+  if (image.empty()) {
+    return ToolResult(
+        ToolError(mojom::ActionResultCode::kScreenshotCaptureFailed,
+                  "The image of the pointer could not be made"));
+  }
+  return ToolResult(GetPointerToolResult(std::move(dict), std::move(image)));
 }
 
 }  // namespace actor

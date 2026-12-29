@@ -29,6 +29,7 @@ TabStripModelChange::RemovedTab::RemovedTab(
     tabs::TabInterface::DetachReason tab_detach_reason,
     std::optional<SessionID> session_id)
     : tab(tab),
+      handle(tab ? tab->GetHandle() : tabs::TabHandle::Null()),
       contents(tab ? tab->GetContents() : nullptr),
       index(index),
       remove_reason(remove_reason),
@@ -91,6 +92,7 @@ void TabStripModelChange::RemovedTab::WriteIntoTrace(
   dict.Add("contents", contents);
   dict.Add("index", index);
   dict.Add("remove_reason", remove_reason);
+  dict.Add("handle", handle.raw_value());
 }
 
 void TabStripModelChange::ContentsWithIndex::WriteIntoTrace(
@@ -98,6 +100,7 @@ void TabStripModelChange::ContentsWithIndex::WriteIntoTrace(
   auto dict = std::move(context).WriteDictionary();
   dict.Add("contents", contents);
   dict.Add("index", index);
+  dict.Add("handle", handle.raw_value());
 }
 
 void TabStripModelChange::SelectionOnly::WriteIntoTrace(
@@ -115,7 +118,11 @@ void TabStripModelChange::Remove::WriteIntoTrace(
 
 void TabStripModelChange::Move::WriteIntoTrace(
     perfetto::TracedValue context) const {
-  perfetto::WriteIntoTracedValue(std::move(context), contents);
+  auto dict = std::move(context).WriteDictionary();
+  dict.Add("contents", contents);
+  dict.Add("from_index", from_index);
+  dict.Add("to_index", to_index);
+  dict.Add("handle", handle.raw_value());
 }
 
 void TabStripModelChange::Replace::WriteIntoTrace(
@@ -124,6 +131,7 @@ void TabStripModelChange::Replace::WriteIntoTrace(
   dict.Add("old_contents", old_contents);
   dict.Add("new_contents", new_contents);
   dict.Add("index", index);
+  dict.Add("handle", handle.raw_value());
 }
 
 void TabStripModelChange::WriteIntoTrace(perfetto::TracedValue context) const {
@@ -138,16 +146,8 @@ void TabStripModelChange::WriteIntoTrace(perfetto::TracedValue context) const {
 TabStripSelectionChange::TabStripSelectionChange() = default;
 
 TabStripSelectionChange::TabStripSelectionChange(
-    const tabs::TabStripModelSelectionState& state,
-    const ui::ListSelectionModel& selection_model)
-    : old_state(state.AsDetached()),
-      new_state(old_state),
-      old_tab(old_state.active_tab()),
-      new_tab(old_tab),
-      old_contents(old_tab ? old_tab->GetContents() : nullptr),
-      new_contents(old_contents),
-      old_model(selection_model),
-      new_model(selection_model) {}
+    const tabs::TabStripModelSelectionState& state)
+    : old_state(state.AsDetached()), new_state(old_state) {}
 
 TabStripSelectionChange::~TabStripSelectionChange() = default;
 
@@ -156,6 +156,14 @@ TabStripSelectionChange::TabStripSelectionChange(
 
 TabStripSelectionChange& TabStripSelectionChange::operator=(
     const TabStripSelectionChange& other) = default;
+
+bool TabStripSelectionChange::active_tab_changed() const {
+  // In addition to active-tab switches, treat active-tab WebContents
+  // replacement (tab discarding) as an active-tab change so observers update
+  // their WebContents observations.
+  return old_state.active_tab_handle() != new_state.active_tab_handle() ||
+         (reason & TabStripModelObserver::CHANGE_REASON_REPLACED) != 0;
+}
 
 ////////////////////////////////////////////////////////////////////////////////
 // TabGroupChange
@@ -169,6 +177,12 @@ TabGroupChange::TabGroupChange(TabStripModel* model,
 TabGroupChange::~TabGroupChange() = default;
 
 TabGroupChange::VisualsChange::VisualsChange() = default;
+
+TabGroupChange::VisualsChange::VisualsChange(const VisualsChange&) = default;
+
+TabGroupChange::VisualsChange& TabGroupChange::VisualsChange::operator=(
+    const VisualsChange&) = default;
+
 TabGroupChange::VisualsChange::~VisualsChange() = default;
 
 TabGroupChange::CreateChange::CreateChange(

@@ -69,7 +69,7 @@
 <translation id="1792680680989393197">Puoi rimuoverli in qualsiasi momento. Chromium potrebbe scaricarli di nuovo automaticamente quando un sito o una funzionalità ne ha bisogno.</translation>
 <translation id="1793486931176048546">Fai clic su <ph name="BEGIN_BOLD" />Sì<ph name="END_BOLD" /> nella notifica di Windows per fissare Chromium alla barra delle app per un accesso rapido.</translation>
 <translation id="1808667845054772817">Reinstalla Chromium</translation>
-<translation id="1814482312667514397">Porta con te le migliori funzionalità di sicurezza di Chromium ovunque ti trovi, con l'app Chromium sul tuo smartphone</translation>
+<translation id="1814482312667514397">Porta con te le migliori funzionalità di sicurezza di Chromium, con l'app Chromium sul tuo smartphone</translation>
 <translation id="1820835682567584003">Chromium sta cercando di <ph name="AUTHENTICATION_PURPOSE" /></translation>
 <translation id="1828328511398219809"><ph name="EXISTING_USER" /> ha già fatto l’accesso. Per mantenere separata la tua attività di navigazione, accedi a Chromium con il tuo profilo personale come <ph name="USER_EMAIL_ADDRESS" />. Potrai anche accedere alle estensioni e molto altro da <ph name="DEVICE" />.</translation>
 <translation id="183031085822326697">La prossima volta che aprirai Chromium sul tuo <ph name="DEVICE_TYPE" />, ti verrà chiesto se vuoi utilizzare Gestore delle password di Google.</translation>
@@ -84,7 +84,7 @@
 <translation id="1880495786739455486">Puoi riaprire la Ricerca nel riquadro laterale per fare domande mentre navighi</translation>
 <translation id="1880677175115548835">Seleziona testo</translation>
 <translation id="188102464690227119">Il pulsante "Ricerca nel riquadro laterale" sulla barra degli strumenti ha una nuova icona. Fai clic per fare domande mentre navighi con la Ricerca nel riquadro laterale.</translation>
-<translation id="1888946382735994145"><ph name="WINDOW_TITLE" />: stai condividendo questa scheda con la Ricerca</translation>
+<translation id="1888946382735994145"><ph name="WINDOW_TITLE" /> - Stai condividendo questa scheda con la Ricerca</translation>
 <translation id="1896836275755235458">Chromium risparmia carica della batteria limitando l'attività in background e gli effetti visivi, ad esempio lo scorrimento fluido e le frequenze fotogrammi dei video. <ph name="BEGIN_LINK" />Scopri di più sulla modalità Risparmio energetico<ph name="END_LINK" /></translation>
 <translation id="1900969832270057921">Servizio di Chromium Updater</translation>
 <translation id="1929939181775079593">Chromium non risponde. Riavviarlo ora?</translation>
@@ -137,7 +137,7 @@
 <translation id="2398377054246527950">{NUM_DEVICES,plural, =0{Una o più estensioni di Chromium stavano accedendo a 1 dispositivo HID}=1{Una o più estensioni di Chromium stanno accedendo a 1 dispositivo HID}other{Una o più estensioni di Chromium stanno accedendo a # dispositivi HID}}</translation>
 <translation id="2401032172288869980">Chromium deve avere le autorizzazioni di accesso al microfono e alla fotocamera per questo sito</translation>
 <translation id="2403703063067034158">Errore di avvio: è in esecuzione un'altra istanza di configurazione. Riprova più tardi.</translation>
-<translation id="241044568699443215">Porta con te la sicurezza di Chromium ovunque ti trovi con l'app Chromium sul tuo <ph name="DEVICE_TYPE" /></translation>
+<translation id="241044568699443215">Porta con te la sicurezza di Chromium con l'app Chromium sul tuo <ph name="DEVICE_TYPE" /></translation>
 <translation id="2418322681019544463">Apri i link in Chromium da qualsiasi app e mantieni il browser accessibile sulla barra delle app</translation>
 <translation id="2425157128016763890">Fai clic sul pulsante Riassumi per condividere questo documento con Gemini in Chromium per ottenere una rapida panoramica e porre domande aggiuntive</translation>
 <translation id="2440750600860946460">Con gli <ph name="BEGIN_LINK" />strumenti di Chromium<ph name="END_LINK" />, puoi navigare in sicurezza e mantenere il controllo</translation>
@@ -436,6 +436,7 @@ Se questa pagina non funziona come previsto, prova a consentire l'ottimizzazione
 <translation id="5762954990778294910">Dal pulsante "Riquadro della Ricerca" sulla barra degli strumenti, puoi riaprire il riquadro della Ricerca per fare domande mentre navighi</translation>
 <translation id="5768371961535086509">Chromium libera la memoria dalle schede non attive. In questo modo le schede attive e altre app hanno più risorse per il computer e mantengono Chromium veloce. Le schede inattive si riattivano automaticamente quando ci torni. <ph name="BEGIN_LINK" />Scopri di più sulla modalità Risparmio memoria<ph name="END_LINK" /></translation>
 <translation id="5775198138441669627">Se dimentichi la passphrase o vuoi modificare questa impostazione, <ph name="SETTINGS_LINK" /> i dati di Chromium nel tuo account.</translation>
+<translation id="577871377961692501">Mostra le scorciatoie per i siti su Chromium</translation>
 <translation id="5802618941556161431">Mantieni password, preferiti e cronologia perfettamente sincronizzati tra i dispositivi impostando Chromium come browser predefinito.</translation>
 <translation id="5809516625706423866">Impossibile connettersi a internet. HTTP 401 Autorizzazione assente. Controlla la configurazione del proxy.</translation>
 <translation id="5817952762723416573">Consente di accelerare i siti con il motore V8 di Chromium, ma rende Chromium leggermente meno resistente agli attacchi. Questa impostazione non è attiva.</translation>
@@ -701,6 +702,7 @@ Chromium non è in grado di recuperare le impostazioni.</translation>
 <translation id="8164014945047474187">Termini di servizio aggiuntivi di Chromium</translation>
 <translation id="8172503648109091906">{COUNT,plural, =1{L'amministratore richiede il riavvio di Chromium per applicare un aggiornamento. C'è una finestra Incognito o isolata aperta. Non verrà riaperta dopo il riavvio.}other{L'amministratore richiede il riavvio di Chromium per applicare un aggiornamento. Ci sono # finestre Incognito e finestre isolate aperte nei profili. Non verranno riaperte dopo il riavvio.}}</translation>
 <translation id="81770708095080097">Questo file è pericoloso, pertanto è stato bloccato da Chromium.</translation>
+<translation id="8177354974561647890">Per utilizzare questo profilo con Cerca con Chromium, apri Chromium e accedi</translation>
 <translation id="8177472873527554730">Impossibile trovare contenuti nella pagina</translation>
 <translation id="8200109504272824693">Inserisci la tua passphrase per usare e salvare i dati di Chromium nel tuo Account Google, <ph name="USER_EMAIL" /></translation>
 <translation id="820759916613250543">Cerca in questa immagine con la Ricerca immagini</translation>

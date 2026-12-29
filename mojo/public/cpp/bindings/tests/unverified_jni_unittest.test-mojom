@@ -1,0 +1,37 @@
+// Copyright 2026 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+module mojo.test.unverified_jni.mojom;
+
+import "mojo/public/cpp/bindings/tests/unverified_unittest.test-mojom";
+
+struct UnverifiedJniError {
+  int32 code;
+  string message;
+};
+
+enum UnverifiedJniMode {
+  kAllow,
+  kDeny,
+};
+
+[GenerateDirectReturnStub]
+interface UnverifiedJniService {
+  ValidateUnverified(
+      [Unverified] int32 value,
+      [Unverified] int32? optional_value,
+      [Unverified] string text,
+      [Unverified] UnverifiedJniMode mode)
+      => result<string, UnverifiedJniError>;
+};
+
+[GenerateDirectReturnStub]
+interface UnverifiedJniTypemapService {
+  ProcessTypemaps(
+      [Unverified] mojo.test.unverified.mojom.MoveOnlyMappedItem move_only,
+      [Unverified] mojo.test.unverified.mojom.NonDefaultConstructibleItem non_default,
+      [Unverified] mojo.test.unverified.mojom.NonConstRefItem unverified_non_const,
+      mojo.test.unverified.mojom.NonConstRefItem verified_non_const)
+      => result<int32, string>;
+};

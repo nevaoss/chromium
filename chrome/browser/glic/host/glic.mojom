@@ -1526,6 +1526,11 @@ interface WebClientHandler {
   // Processes the counter-abuse verdict from the server.
   ProcessCounterAbuseVerdict(int32 tab_id, CounterAbuseVerdict? verdict);
 
+  // Notifies the host that one or more WebMCP script tool sets declared by page
+  // documents were withheld for a query, along with the coarse rejection
+  // reason. Documents without a `tab_id` are currently ignored.
+  ReportScriptToolRejections(array<ScriptToolRejection> rejections);
+
   // Called when the opt-in CTA is shown.
   OnOptinImpression();
 
@@ -1620,6 +1625,10 @@ interface WebClientHandler {
   // Registers a conversation in the web client.
   RegisterConversation(ConversationInfo info)
       => (RegisterConversationErrorReason? error_reason);
+
+  // Updates the live status of the active conversation in this instance
+  // (e.g., idle, responding, needing user attention, response ready, or error).
+  UpdateConversationStatus(ConversationStatus status);
 
   // Called when the user has completed the onboarding flow.
   SetOnboardingCompleted();
@@ -1869,6 +1878,8 @@ struct CaptureRegionPayload {
   bool capture_region_handoff;
 };
 
+// @generate glic_api
+// Union representing source-specific payloads.
 union InvocationPayload {
   UniversalCartPayload universal_cart;
 
@@ -2101,6 +2112,7 @@ struct AdditionalContext {
   // @glic_type string
   int32? tab_id;
   // Origin of the frame where the data came from (if it came from a frame).
+  // @glic_type LegacyOrigin
   url.mojom.Origin? origin;
   // url of the frame where the data came from (if it came from a frame).
   url.mojom.Url? frameUrl;
@@ -2388,6 +2400,7 @@ struct WebPageData {
 // Text information about a web document.
 struct DocumentData {
   // Origin of the document.
+  // @glic_type LegacyOrigin
   url.mojom.Origin origin;
   // The innerText of the document at its current state.
   // Currently includes embedded same-origin iframes.
@@ -2402,6 +2415,7 @@ struct DocumentData {
 // Information about a PDF document.
 struct PdfDocumentData {
   // Origin of the PDF document. This may not match the origin of the tab.
+  // @glic_type LegacyOrigin
   url.mojom.Origin origin;
   // Raw PDF bytes.
   // @glic_type ReadableStream<Uint8Array>
@@ -2769,6 +2783,8 @@ struct DriveFileSelection {
   // Optional resource key required alongside `id` to access link-shared Drive
   // files.
   string? resource_key;
+  // Optional duration of a video file in seconds, when reported by Drive.
+  double? video_duration_sec;
 };
 
 // @generate glic_api
@@ -2846,6 +2862,7 @@ enum AssistantTarget {
   // Gemini Enterprise in Chrome (GEiC).
   kGeminiEnterprise = 2,
 };
+
 // LINT.ThenChange(//tools/metrics/histograms/metadata/glic/histograms.xml:GlicAssistantTarget, //chrome/browser/glic/host/glic_assistant_switcher.cc:GlicAssistantTargetSuffix)
 
 // These values are persisted to logs. Entries should not be renumbered and
@@ -2866,6 +2883,7 @@ enum SwitchAssistantResult {
   // The requested assistant target is unknown or unsupported.
   kErrorInvalidTarget = 3,
 };
+
 // LINT.ThenChange(//tools/metrics/histograms/metadata/glic/enums.xml:GlicSwitchAssistantResult)
 
 // @generate glic_api
@@ -2902,4 +2920,44 @@ union ActuationLocalityState {
   mojo_base.mojom.Empty not_local;
   // An active local actuation task is running on a live tab in this profile.
   LocalActuationTab local_tab;
+};
+
+// @generate glic_api
+// Reason why a conversation requires user attention.
+[Stable, Extensible]
+enum ConversationAttentionReason {
+  // Unspecified or unknown attention reason.
+  [Default] kUnknown = 0,
+  // Waiting for user confirmation or plan approval (e.g., Start task card).
+  kConfirmation = 1,
+  // Waiting for user clarification or structured elicitation input.
+  kClarification = 2,
+  // Waiting for user authorization or sign-in.
+  kAuthorization = 3,
+};
+
+// @generate glic_api
+// Details for a conversation that requires user attention.
+struct ConversationNeedsAttention {
+  // @glic_optional
+  ConversationAttentionReason reason;
+};
+
+// @generate glic_api
+// Live status of a Glic conversation.
+//
+// This is a union, only one arm is active. More arms may be added in future
+// versions.
+union ConversationStatus {
+  // No active turn or pending user action (initial, history-loaded, cancelled,
+  // or locally dismissed).
+  mojo_base.mojom.Empty idle;
+  // Model is actively working / streaming a response.
+  mojo_base.mojom.Empty responding;
+  // Conversation is blocked awaiting user input or confirmation.
+  ConversationNeedsAttention needs_attention;
+  // Turn completed with a response ready for the user.
+  mojo_base.mojom.Empty response_ready;
+  // Turn failed with an error.
+  mojo_base.mojom.Empty error;
 };

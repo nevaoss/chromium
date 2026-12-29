@@ -136,7 +136,7 @@ class EncodedView {
   // remain valid for the lifetime of the object.
   explicit EncodedView(const ImageIndex& image_index);
   EncodedView(const EncodedView&) = delete;
-  const EncodedView& operator=(const EncodedView&) = delete;
+  EncodedView& operator=(const EncodedView&) = delete;
   ~EncodedView();
 
   // Projects |location| to a scalar value that describes the content at a
@@ -153,7 +153,7 @@ class EncodedView {
 
   // Associates |labels| to targets for a given |pool|, replacing previous
   // association. Values in |labels| must be smaller than |bound|.
-  void SetLabels(PoolTag pool, std::vector<uint32_t>&& labels, size_t bound);
+  void SetLabels(PoolTag pool, std::vector<uint32_t> labels, size_t bound);
   const ImageIndex& image_index() const { return *image_index_; }
 
   // Range functions.
@@ -169,6 +169,7 @@ class EncodedView {
   struct PoolInfo {
     PoolInfo();
     PoolInfo(PoolInfo&&);
+    PoolInfo& operator=(PoolInfo&&);
     ~PoolInfo();
 
     // |labels| translates IndirectReference target_key to label.

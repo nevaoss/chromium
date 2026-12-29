@@ -19,8 +19,13 @@ source_set("reader_mode") {
 
   if (is_android) {
     sources += [
+      "reader_mode_eligibility_tab_helper.h",
       "reader_mode_service_factory_android.h",
       "reader_mode_ui_handle_android.h",
+    ]
+    public_deps += [
+      "//components/web_distiller/core/eligibility",
+      "//content/public/browser",
     ]
   }
 }
@@ -44,14 +49,53 @@ source_set("impl") {
 
   if (is_android) {
     sources += [
+      "reader_mode_eligibility_tab_helper.cc",
       "reader_mode_service_factory_android.cc",
       "reader_mode_ui_handle_android.cc",
       "tab_utils_android.cc",
     ]
     deps += [
-      "//chrome/android:chrome_jni_headers",
       "//chrome/browser/android:tabs_public",
+      "//chrome/browser/reader_mode/android:jni_headers",
       "//components/navigation_interception",
+      "//components/optimization_guide/core:hints",
+      "//components/optimization_guide/proto:optimization_guide_proto",
+    ]
+  }
+}
+
+source_set("unit_tests") {
+  testonly = true
+  sources = [ "reader_mode_service_factory_unittest.cc" ]
+  deps = [
+    ":reader_mode",
+    "//base",
+    "//base/test:test_support",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/ui/zoom",
+    "//chrome/common:non_code_constants",
+    "//chrome/test:test_support",
+    "//chrome/test/base:chrome_render_view_host_test_harness",
+    "//components/web_distiller/content/browser",
+    "//components/web_distiller/core",
+    "//components/web_distiller/core/mojom",
+    "//components/web_distiller/core/proto",
+    "//content/public/browser",
+    "//content/test:test_support",
+    "//testing/gtest",
+    "//third_party/blink/public/common:headers",
+    "//url",
+  ]
+  if (is_android) {
+    sources += [ "reader_mode_eligibility_tab_helper_unittest.cc" ]
+    deps += [
+      "//chrome/browser:chrome_content_browser_client",
+      "//components/optimization_guide/core:hints",
+      "//components/optimization_guide/core:hints_test_support",
+      "//components/optimization_guide/proto:optimization_guide_proto",
+      "//components/web_distiller/core/eligibility",
+      "//content/public/common",
+      "//testing/gmock",
     ]
   }
 }

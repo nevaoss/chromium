@@ -92,7 +92,7 @@ class ZtfParser {
   }
 
   ZtfParser(const ZtfParser&) = delete;
-  const ZtfParser& operator=(const ZtfParser&) = delete;
+  ZtfParser& operator=(const ZtfParser&) = delete;
 
   // Attempts to match an absolute reference at |offset|. If successful then
   // assigns the result to |abs_lc| and returns true. Otherwise returns false.
@@ -185,7 +185,7 @@ class ZtfWriter {
             static_cast<ztf::dim_t>(std::pow(10, config_.digits_per_dim))) {}
 
   ZtfWriter(const ZtfWriter&) = delete;
-  const ZtfWriter& operator=(const ZtfWriter&) = delete;
+  ZtfWriter& operator=(const ZtfWriter&) = delete;
 
   // Write an absolute reference |abs_ref| at |offset|. Note that references
   // that would overwrite a newline are skipped as this would invalidate all
@@ -293,6 +293,8 @@ class ZtfReferenceReader : public ReferenceReader {
         parser_(hi_, image, config_) {
     DCHECK_LE(hi_, image.size());
   }
+  ZtfReferenceReader(const ZtfReferenceReader&) = delete;
+  ZtfReferenceReader& operator=(const ZtfReferenceReader&) = delete;
 
   // Walks |offset_| from |lo| to |hi_| running |parser_|. If any matches are
   // found they are returned.
@@ -345,6 +347,8 @@ class ZtfReferenceWriter : public ReferenceWriter {
                      const ZtfTranslator& translator,
                      ZtfConfig config)
       : translator_(translator), writer_(image, config) {}
+  ZtfReferenceWriter(const ZtfReferenceWriter&) = delete;
+  ZtfReferenceWriter& operator=(const ZtfReferenceWriter&) = delete;
 
   void PutNext(Reference reference) override {
     T line_col;

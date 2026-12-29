@@ -26,7 +26,6 @@
 #include "base/timer/timer.h"
 #include "base/types/expected.h"
 #include "base/types/pass_key.h"
-#include "chrome/browser/actor/actor_surface_handle.h"
 #include "chrome/browser/actor/actor_task.h"
 #include "chrome/browser/actor/actor_task_delegate.h"
 #include "chrome/browser/actor/actor_task_options.h"
@@ -39,6 +38,7 @@
 #include "chrome/common/actor/action_result.h"
 #include "chrome/common/actor_webui.mojom.h"
 #include "chrome/common/buildflags.h"
+#include "components/actor/core/actor_surface_handle.h"
 #include "components/actor/core/aggregated_journal.h"
 #include "components/actor/core/task_id.h"
 #include "components/actor/core/task_source_info.h"
@@ -165,6 +165,12 @@ class ActorKeyedService : public KeyedService,
       const TaskSourceInfo& source_info,
       const EnterprisePolicyChecker* policy_checker,
       ActorTaskOptions options = {});
+  // Creates a task using the service's `ActorUiStateManager` with custom
+  // options.
+  TaskId CreateTaskWithOptionsForTesting(
+      const TaskSourceInfo& source_info,
+      const EnterprisePolicyChecker* policy_checker,
+      ActorTaskOptions options);
 
   // Executes the given ToolRequest actions using the execution engine for the
   // given task id.
@@ -304,12 +310,14 @@ class ActorKeyedService : public KeyedService,
       const TabObservationResult& result);
 
   using TaskStateChangedCallback = base::RepeatingCallback<void(ActorTask&)>;
-  // Registers a callback to be notified of state changes for any task. The
-  // callback receives a reference to the affected ActorTask. Note: For
-  // transitions to a completed state, the task is removed from the service's
-  // internal tracking before the callback is invoked. Consequently, the task
-  // will not be discoverable via GetTask() or GetActiveTasks() during this
-  // final notification.
+  // Registers a callback to be notified of state changes for any task. Also
+  // fires on `ActorTask::TakeOver()` even when the task's `State` does not
+  // change (for example, when already under user control). The callback
+  // receives a reference to the affected ActorTask. Note: For transitions to a
+  // completed state, the task is removed from the service's internal tracking
+  // before the callback is invoked. Consequently, the task will not be
+  // discoverable via GetTask() or GetActiveTasks() during this final
+  // notification.
   base::CallbackListSubscription AddTaskStateChangedCallback(
       TaskStateChangedCallback callback);
 

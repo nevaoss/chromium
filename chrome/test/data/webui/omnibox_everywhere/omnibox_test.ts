@@ -21,6 +21,7 @@ import {browserProxyFactory, MostVisitedPageHandlerRemote} from 'chrome://resour
 import type {SearchAnimatedGlowElement} from 'chrome://resources/cr_components/search/animated_glow.js';
 import {AudioProcessorService} from 'chrome://resources/cr_components/search/audio_processor.service.js';
 import {GlowAnimationState} from 'chrome://resources/cr_components/search/constants.js';
+import type {SearchboxIconElement} from 'chrome://resources/cr_components/searchbox/searchbox_icon.js';
 import type {CrActionMenuElement} from 'chrome://resources/cr_elements/cr_action_menu/cr_action_menu.js';
 import {loadTimeData} from 'chrome://resources/js/load_time_data.js';
 import {getDeepActiveElement} from 'chrome://resources/js/util.js';
@@ -2020,53 +2021,30 @@ suite('OmniboxEverywhereOmniboxTest', () => {
       });
 
   test('switches searchboxIcon between light and dark mode', async () => {
-    const originalMatchMedia = window.matchMedia;
-    const fakeMediaQuery = Object.assign(new EventTarget(), {
-      matches: false,
-      media: '(prefers-color-scheme: dark)',
-      onchange: null,
-      addListener: () => {},
-      removeListener: () => {},
-    }) as unknown as MediaQueryList &
-        {matches: boolean};
-    window.matchMedia = (query: string) =>
-        query === '(prefers-color-scheme: dark)' ?
-        fakeMediaQuery :
-        originalMatchMedia.call(window, query);
-
-    try {
-      const themedOmnibox =
-          document.createElement('omnibox-everywhere-omnibox');
-      document.body.appendChild(themedOmnibox);
-      themedOmnibox.searchEngineInfo = {
-        placeholderText: 'Search Google or type a URL',
-        iconPath:
-            '//resources/cr_components/searchbox/icons/google_g_gradient.svg',
-        darkModeIconPath:
-            '//resources/cr_components/searchbox/icons/google_g_cr23.svg',
-      };
-      await microtasksFinished();
-
-      assertEquals(
+    omnibox.searchEngineInfo = {
+      placeholderText: 'Search Google or type a URL',
+      iconPath:
           '//resources/cr_components/searchbox/icons/google_g_gradient.svg',
-          themedOmnibox.$.input.searchboxIcon);
-
-      fakeMediaQuery.matches = true;
-      fakeMediaQuery.dispatchEvent(new Event('change'));
-      await microtasksFinished();
-      assertEquals(
+      darkModeIconPath:
           '//resources/cr_components/searchbox/icons/google_g_cr23.svg',
-          themedOmnibox.$.input.searchboxIcon);
+    };
+    await microtasksFinished();
 
-      fakeMediaQuery.matches = false;
-      fakeMediaQuery.dispatchEvent(new Event('change'));
-      await microtasksFinished();
-      assertEquals(
-          '//resources/cr_components/searchbox/icons/google_g_gradient.svg',
-          themedOmnibox.$.input.searchboxIcon);
-    } finally {
-      window.matchMedia = originalMatchMedia;
-    }
+    assertEquals(
+        '//resources/cr_components/searchbox/icons/google_g_gradient.svg',
+        omnibox.$.input.searchboxIcon);
+
+    omnibox.isDarkMode = true;
+    await microtasksFinished();
+    assertEquals(
+        '//resources/cr_components/searchbox/icons/google_g_cr23.svg',
+        omnibox.$.input.searchboxIcon);
+
+    omnibox.isDarkMode = false;
+    await microtasksFinished();
+    assertEquals(
+        '//resources/cr_components/searchbox/icons/google_g_gradient.svg',
+        omnibox.$.input.searchboxIcon);
   });
 
   suite('OverflowMenu', () => {
@@ -3213,8 +3191,9 @@ suite('OmniboxEverywhereAppTest', () => {
     const dialog =
         app.shadowRoot.querySelector<HTMLDialogElement>('#voiceSearchDialog');
     assertTrue(!!dialog);
-    const gIcon = app.shadowRoot.querySelector('#voiceSearchGIcon');
-    assertTrue(!!gIcon);
+    const voiceIcon =
+        app.shadowRoot.querySelector<SearchboxIconElement>('#voiceSearchIcon');
+    assertTrue(!!voiceIcon);
     const voiceSearch =
         app.shadowRoot.querySelector<ComposeboxVoiceSearchElement>(
             '#voiceSearch');
@@ -3232,6 +3211,133 @@ suite('OmniboxEverywhereAppTest', () => {
     assertEquals('4', app.style.getPropertyValue('--transcript-lines'));
     assertEquals(232, dialog.offsetHeight);
   });
+
+  test(
+      'voice search overlay icon follows search engine info and dark mode',
+      async () => {
+        const originalMatchMedia = window.matchMedia;
+        const mediaQuery = Object.assign(new EventTarget(), {
+          matches: false,
+          media: '(prefers-color-scheme: dark)',
+          onchange: null,
+          addListener: () => {},
+          removeListener: () => {},
+        }) as unknown as MediaQueryList &
+            {matches: boolean};
+        window.matchMedia = (query: string) =>
+            query === '(prefers-color-scheme: dark)' ?
+            mediaQuery :
+            originalMatchMedia.call(window, query);
+        try {
+          document.body.innerHTML = window.trustedTypes!.emptyHTML;
+          const themedApp = document.createElement('omnibox-everywhere-app');
+          document.body.appendChild(themedApp);
+          await microtasksFinished();
+
+          const searchbox =
+              themedApp.shadowRoot.querySelector('omnibox-everywhere-omnibox')!;
+          searchbox.fire('open-voice-search');
+          await microtasksFinished();
+
+          const icon = themedApp.shadowRoot.querySelector<SearchboxIconElement>(
+              '#voiceSearchIcon')!;
+          assertTrue(!!icon);
+          assertTrue(icon.inSearchbox);
+          assertEquals(
+              '//resources/cr_components/searchbox/icons/google_g_gradient.svg',
+              icon.defaultIcon);
+          assertEquals(
+              '//resources/cr_components/searchbox/icons/google_g_gradient.svg',
+              searchbox.$.input.searchboxIcon);
+
+          mediaQuery.matches = true;
+          mediaQuery.dispatchEvent(new Event('change'));
+          await microtasksFinished();
+          assertEquals(
+              '//resources/cr_components/searchbox/icons/google_g_cr23.svg',
+              icon.defaultIcon);
+          assertEquals(
+              '//resources/cr_components/searchbox/icons/google_g_cr23.svg',
+              searchbox.$.input.searchboxIcon);
+
+          mediaQuery.matches = false;
+          mediaQuery.dispatchEvent(new Event('change'));
+          await microtasksFinished();
+          assertEquals(
+              '//resources/cr_components/searchbox/icons/google_g_gradient.svg',
+              icon.defaultIcon);
+          assertEquals(
+              '//resources/cr_components/searchbox/icons/google_g_gradient.svg',
+              searchbox.$.input.searchboxIcon);
+
+          const nonGoogleIcon =
+              'chrome://favicon2/?iconUrl=https%3A%2F%2Fexample.com';
+          testProxy.page.setSearchEngineInfo({
+            placeholderText: 'Search Example or type a URL',
+            iconPath: nonGoogleIcon,
+            darkModeIconPath: nonGoogleIcon,
+          });
+          await testProxy.page.$.flushForTesting();
+          await microtasksFinished();
+          assertEquals(nonGoogleIcon, icon.defaultIcon);
+
+          // Removing the DSE while dictating in searchbox mode closes the
+          // overlay since spoken queries have no default search engine.
+          const firstDialog =
+              themedApp.shadowRoot.querySelector<HTMLDialogElement>(
+                  '#voiceSearchDialog')!;
+          testProxy.page.setSearchEngineInfo(null);
+          await testProxy.page.$.flushForTesting();
+          await microtasksFinished();
+          assertFalse(
+              !!themedApp.shadowRoot.querySelector('#voiceSearchDialog'));
+
+          // In composebox mode, voice search submits to AI Mode, so clearing
+          // the DSE keeps the overlay open and falls back to the search loupe.
+          testProxy.page.setSearchEngineInfo({
+            placeholderText: 'Search Example or type a URL',
+            iconPath: nonGoogleIcon,
+            darkModeIconPath: nonGoogleIcon,
+          });
+          await testProxy.page.$.flushForTesting();
+          await microtasksFinished();
+          searchbox.fire(
+              'open-composebox', {text: '', files: [], mode: 0, model: 0});
+          await microtasksFinished();
+          themedApp.shadowRoot.querySelector('omnibox-everywhere-composebox')!
+              .fire('open-voice-search');
+          await microtasksFinished();
+          // A stale queued `close` event from the previously detached dialog
+          // must not close the newly opened overlay.
+          firstDialog.dispatchEvent(new Event('close'));
+          await microtasksFinished();
+          const composeboxIcon =
+              themedApp.shadowRoot.querySelector<SearchboxIconElement>(
+                  '#voiceSearchIcon')!;
+          assertTrue(!!composeboxIcon);
+          assertEquals(nonGoogleIcon, composeboxIcon.defaultIcon);
+
+          testProxy.page.setSearchEngineInfo(null);
+          await testProxy.page.$.flushForTesting();
+          await microtasksFinished();
+          assertTrue(
+              !!themedApp.shadowRoot.querySelector('#voiceSearchDialog'));
+          assertEquals(
+              '//resources/cr_components/searchbox/icons/search_cr23.svg',
+              composeboxIcon.defaultIcon);
+
+          // Closing composebox (e.g. when AI Mode becomes ineligible) also
+          // closes the voice search overlay so an AI Mode dictation does not
+          // carry over into searchbox mode.
+          testProxy.page.updateAimPopupEligibility(false);
+          await testProxy.page.$.flushForTesting();
+          await microtasksFinished();
+          assertFalse(
+              !!themedApp.shadowRoot.querySelector('#voiceSearchDialog'));
+        } finally {
+          window.matchMedia = originalMatchMedia;
+        }
+      });
 
   test(
       'clicking voice search button opens voice search dialog overlay and handles permission prompt',
@@ -4200,7 +4306,8 @@ suite('OmniboxEverywhereAppTest', () => {
       });
 
   test(
-      'dynamicSizing fades mostVisitedContainer between 3 and 5 tiles',
+      'dynamicSizing jumps MVT between 3 and 5 tiles without hiding or ' +
+          'animating',
       async () => {
         document.body.innerHTML = window.trustedTypes!.emptyHTML;
         loadTimeData.overrideValues({
@@ -4247,57 +4354,33 @@ suite('OmniboxEverywhereAppTest', () => {
         const searchbox =
             dynamicApp.shadowRoot.querySelector('omnibox-everywhere-omnibox')!;
         assertTrue(!!mv && !!mvContainer && !!searchbox);
+        mvContainer.getAnimations().forEach(a => a.finish());
 
         testEverywherePage.onDemoted();
         await testEverywherePage.$.flushForTesting();
         await mv.updateComplete;
         await microtasksFinished();
         assertEquals('3', mv.getAttribute('max-tiles'));
-        mvContainer.getAnimations().forEach(a => a.cancel());
+        assertEquals(3, mv.shadowRoot.querySelectorAll('.tile').length);
+        assertEquals(0, mvContainer.getAnimations().length);
 
-        // Expanding triggers a fade animation on #mostVisitedContainer.
+        // Expanding immediately updates to 5 tiles without hiding or animating.
         searchbox.$.input.inputElement.dispatchEvent(
             new FocusEvent('focusin', {bubbles: true, composed: true}));
         await microtasksFinished();
+        await mv.updateComplete;
         assertEquals('5', mv.getAttribute('max-tiles'));
-        const expandAnims = mvContainer.getAnimations();
-        assertEquals(1, expandAnims.length);
-        assertEquals(180, expandAnims[0]!.effect?.getComputedTiming().duration);
-        assertEquals(80, expandAnims[0]!.effect?.getComputedTiming().delay);
-        expandAnims[0]!.cancel();
+        assertEquals(5, mv.shadowRoot.querySelectorAll('.tile').length);
+        assertEquals(0, mvContainer.getAnimations().length);
 
-        // Shrinking triggers a fade animation on #mostVisitedContainer.
+        // Shrinking immediately updates back to 3 tiles without hiding.
         testEverywherePage.onDemoted();
         await testEverywherePage.$.flushForTesting();
+        await mv.updateComplete;
         await microtasksFinished();
         assertEquals('3', mv.getAttribute('max-tiles'));
-        const shrinkAnims = mvContainer.getAnimations();
-        assertEquals(1, shrinkAnims.length);
-        assertEquals(180, shrinkAnims[0]!.effect?.getComputedTiming().duration);
-        shrinkAnims[0]!.cancel();
-
-        // Reduced motion skips the MVT fade animation.
-        const origMatchMedia = window.matchMedia;
-        window.matchMedia = ((query: string) =>
-                                 ({
-                                   matches: query ===
-                                       '(prefers-reduced-motion: reduce)',
-                                   media: query,
-                                   onchange: null,
-                                   addListener: () => {},
-                                   removeListener: () => {},
-                                   addEventListener: () => {},
-                                   removeEventListener: () => {},
-                                   dispatchEvent: () => false,
-                                 }) as MediaQueryList);
-        try {
-          searchbox.$.input.inputElement.dispatchEvent(
-              new FocusEvent('focusin', {bubbles: true, composed: true}));
-          await microtasksFinished();
-          assertEquals(0, mvContainer.getAnimations().length);
-        } finally {
-          window.matchMedia = origMatchMedia;
-        }
+        assertEquals(3, mv.shadowRoot.querySelectorAll('.tile').length);
+        assertEquals(0, mvContainer.getAnimations().length);
       });
 
   test('dynamicSizing in ephemeral mode uses 5 max-tiles', async () => {
@@ -4358,15 +4441,15 @@ suite('OmniboxEverywhereAppTest', () => {
             'omnibox-everywhere-omnibox')!;
         assertTrue(!!searchbox);
 
-        // Resting state uses 3 tiles.
+        // Resting state caps max-tiles to 3.
         testEverywherePage.onDemoted();
         await testEverywherePage.$.flushForTesting();
         await microtasksFinished();
         assertTrue(dynamicApp600.hasAttribute('small-loomnibox'));
         assertEquals('3', mv.getAttribute('max-tiles'));
 
-        // Active state in 600px variant expands to 5 tiles once the text input
-        // is focused.
+        // Active state in 600px variant expands to 5 tiles once the
+        // text input is focused.
         window.dispatchEvent(new Event('focus'));
         await microtasksFinished();
         assertTrue(dynamicApp600.hasAttribute('small-loomnibox'));
@@ -7640,4 +7723,73 @@ suite('OmniboxEverywhereContextMenuTest', () => {
       });
     }
   });
+
+  test(
+      'opening unbounded screenshot menu notifies onLensSearchClicked in ' +
+          'omnibox and composebox',
+      async () => {
+        document.body.innerHTML = window.trustedTypes!.emptyHTML;
+        loadTimeData.overrideValues({
+          omniboxEverywhereUnboundedEnabled: true,
+        });
+        try {
+          const unboundedApp = document.createElement('omnibox-everywhere-app');
+          document.body.appendChild(unboundedApp);
+          await microtasksFinished();
+
+          const omnibox = unboundedApp.shadowRoot.querySelector(
+              'omnibox-everywhere-omnibox')!;
+          assertTrue(!!omnibox);
+          const omniboxLensBtn = omnibox.shadowRoot.querySelector<HTMLElement>(
+              '#lensSearchButton')!;
+          assertTrue(!!omniboxLensBtn);
+
+          // Native fallback when `setUnbounded()` returns false does not call
+          // `onLensSearchClicked` (the browser's `ShowScreenshotMenu()` does).
+          const omniboxMenu =
+              omnibox.shadowRoot.querySelector<CrActionMenuElement>(
+                  '#screenshotMenu')!;
+          const origOmniboxSetUnbounded =
+              omniboxMenu.setUnbounded.bind(omniboxMenu);
+          omniboxMenu.setUnbounded = () => Promise.resolve(false);
+          testEverywhereHandler.resetResolver('onLensSearchClicked');
+          omniboxLensBtn.click();
+          await testProxy.handler.whenCalled('showScreenshotMenu');
+          assertEquals(
+              0, testEverywhereHandler.getCallCount('onLensSearchClicked'));
+
+          // Reset menu state and test unbounded WebUI open in omnibox.
+          omniboxMenu.setUnbounded = origOmniboxSetUnbounded;
+          omnibox.isScreenshotMenuOpen = false;
+          await microtasksFinished();
+          testEverywhereHandler.resetResolver('onLensSearchClicked');
+          omniboxLensBtn.click();
+          await testEverywhereHandler.whenCalled('onLensSearchClicked');
+          assertEquals(
+              1, testEverywhereHandler.getCallCount('onLensSearchClicked'));
+          omniboxMenu.close();
+          await microtasksFinished();
+
+          // Transition to composebox and verify unbounded WebUI open calls
+          // `onLensSearchClicked`.
+          await unboundedApp.openComposebox();
+          await microtasksFinished();
+          const composebox = unboundedApp.shadowRoot.querySelector(
+              'omnibox-everywhere-composebox')!;
+          assertTrue(!!composebox);
+          const composeboxLensBtn =
+              composebox.shadowRoot.querySelector<HTMLElement>(
+                  '#lensSearchButton')!;
+          assertTrue(!!composeboxLensBtn);
+          testEverywhereHandler.resetResolver('onLensSearchClicked');
+          composeboxLensBtn.click();
+          await testEverywhereHandler.whenCalled('onLensSearchClicked');
+          assertEquals(
+              1, testEverywhereHandler.getCallCount('onLensSearchClicked'));
+        } finally {
+          loadTimeData.overrideValues({
+            omniboxEverywhereUnboundedEnabled: false,
+          });
+        }
+      });
 });

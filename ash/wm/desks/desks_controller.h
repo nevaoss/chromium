@@ -7,11 +7,11 @@
 
 #include <memory>
 #include <queue>
+#include <string>
 #include <vector>
 
 #include "ash/ash_export.h"
 #include "ash/public/cpp/autotest_desks_api.h"
-#include "ash/public/cpp/desk_template.h"
 #include "ash/public/cpp/session/session_observer.h"
 #include "ash/wm/desks/desks_histogram_enums.h"
 #include "ash/wm/desks/root_window_desk_switch_animator.h"
@@ -63,6 +63,7 @@ class Desk;
 class DeskAnimationBase;
 class DeskBarController;
 class DeskTemplate;
+enum class DeskTemplateType;
 
 // Defines a controller for creating, destroying and managing virtual desks and
 // their windows.
@@ -436,6 +437,10 @@ class ASH_EXPORT DesksController : public chromeos::DesksHelper,
   void TrackWindowOnAllDesks(aura::Window* window);
   void UntrackWindowFromAllDesks(aura::Window* window);
 
+  // Returns the desk to which `window` belongs or nullptr if it doesn't belong
+  // to any desk.
+  const Desk* FindDeskOfWindow(const aura::Window* window) const;
+
  private:
   class DeskTraversalsMetricsHelper;
   class RemovedDeskData;
@@ -500,10 +505,6 @@ class ASH_EXPORT DesksController : public chromeos::DesksHelper,
   // and restacks them based on their position in the global MRU tracker. This
   // should be called after desk activation.
   void RestackVisibleOnAllDesksWindowsOnActiveDesk();
-
-  // Returns the desk to which |window| belongs or nullptr if it doesn't belong
-  // to any desk.
-  const Desk* FindDeskOfWindow(aura::Window* window) const;
 
   // Reports the number of windows per each available desk. This called when a
   // desk switch occurs.

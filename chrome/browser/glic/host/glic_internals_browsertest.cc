@@ -13,8 +13,6 @@
 #include "base/test/scoped_feature_list.h"
 #include "base/test/test_future.h"
 #include "chrome/browser/actor/actor_keyed_service.h"
-#include "chrome/browser/actor/actor_surface.h"
-#include "chrome/browser/actor/actor_surface_handle.h"
 #include "chrome/browser/actor/actor_surface_registry.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/glic/gemini_enterprise/geic_pref_names.h"
@@ -22,7 +20,6 @@
 #include "chrome/browser/glic/host/glic_internals.mojom.h"
 #include "chrome/browser/glic/host/glic_internals_page_handler.h"
 #include "chrome/browser/glic/host/glic_internals_ui.h"
-#include "chrome/browser/glic/host/glic_ui.h"
 #include "chrome/browser/glic/host/guest_util.h"
 #include "chrome/browser/glic/host/host.h"
 #include "chrome/browser/glic/public/features.h"
@@ -30,6 +27,7 @@
 #include "chrome/browser/glic/public/glic_feature.h"
 #include "chrome/browser/glic/public/glic_fre_store.h"
 #include "chrome/browser/glic/public/glic_provider_spec.h"
+#include "chrome/browser/glic/public/provider_features.h"
 #include "chrome/browser/glic/service/glic_instance_impl.h"
 #include "chrome/browser/glic/test_support/glic_browser_test.h"
 #include "chrome/browser/glic/test_support/scoped_geic_test_features.h"
@@ -37,6 +35,8 @@
 #include "chrome/common/chrome_features.h"
 #include "chrome/test/base/chrome_test_utils.h"
 #include "chrome/test/base/platform_browser_test.h"
+#include "components/actor/core/actor_surface.h"
+#include "components/actor/core/actor_surface_handle.h"
 #include "components/prefs/pref_change_registrar.h"
 #include "components/prefs/pref_service.h"
 #include "components/tabs/public/tab_interface.h"
@@ -273,6 +273,35 @@ IN_PROC_BROWSER_TEST_F(GlicInternalsGeicBrowserTest,
   EXPECT_EQ("null", GetInvokeOption(contents, "payload"));
 }
 
+// Disables experimental triggering screenshots to verify the debug control is
+// ignored when the feature is unsupported.
+class GlicInternalsNoScreenshotBrowserTest : public GlicInternalsBrowserTest {
+ public:
+  GlicInternalsNoScreenshotBrowserTest() {
+    screenshot_feature_list_.InitAndDisableFeature(
+        features::kGlicExperimentalTriggeringScreenshot);
+  }
+
+ private:
+  base::test::ScopedFeatureList screenshot_feature_list_;
+};
+
+// Without experimental triggering screenshots, Test Take Screenshot is
+// disabled, so invokes don't take a screenshot even if its state is on.
+IN_PROC_BROWSER_TEST_F(GlicInternalsNoScreenshotBrowserTest,
+                       InvokeIgnoresDisabledTakeScreenshot) {
+  ASSERT_FALSE(
+      GetGlicProviderSpec(chrome_test_utils::GetProfile(this))
+          .SupportsFeature(GlicFeature::kExperimentalTriggeringScreenshot));
+  content::WebContents* contents =
+      chrome_test_utils::GetActiveWebContents(this);
+  ASSERT_TRUE(LoadInternalsDebugTab(contents));
+  ASSERT_EQ(true, EvalInInternalsApp(contents,
+                                     "root.host.invokeTakeScreenshot_ = true"));
+
+  EXPECT_EQ("false", GetInvokeOption(contents, "takeScreenshot"));
+}
+
 IN_PROC_BROWSER_TEST_F(GlicInternalsBrowserTest,
                        InternalsSubpathInstantiatesGlicInternalsUI) {
   content::WebContents* contents =
@@ -282,7 +311,6 @@ IN_PROC_BROWSER_TEST_F(GlicInternalsBrowserTest,
       contents, GURL("chrome://glic/internals")));
   ASSERT_TRUE(contents->GetWebUI());
   EXPECT_TRUE(contents->GetWebUI()->GetController()->GetAs<GlicInternalsUI>());
-  EXPECT_FALSE(contents->GetWebUI()->GetController()->GetAs<GlicUI>());
 
   EXPECT_EQ(true, content::EvalJs(contents, kWaitForInternalsLoaded));
 }
@@ -296,7 +324,6 @@ IN_PROC_BROWSER_TEST_F(GlicInternalsBrowserTest,
       contents, GURL("chrome://glic/internals/")));
   ASSERT_TRUE(contents->GetWebUI());
   EXPECT_TRUE(contents->GetWebUI()->GetController()->GetAs<GlicInternalsUI>());
-  EXPECT_FALSE(contents->GetWebUI()->GetController()->GetAs<GlicUI>());
 
   EXPECT_EQ(true, content::EvalJs(contents, kWaitForInternalsLoaded));
 }
@@ -872,9 +899,7 @@ IN_PROC_BROWSER_TEST_F(GlicInternalsInvokeBrowserTest,
   content::WebContents* contents =
       chrome_test_utils::GetActiveWebContents(this);
   ASSERT_TRUE(contents);
-  ASSERT_TRUE(chrome_test_utils::NavigateToURL(
-      contents, GURL("chrome://glic/internals")));
-  ASSERT_EQ(true, content::EvalJs(contents, kWaitForInternalsLoaded));
+  ASSERT_TRUE(LoadInternalsDebugTab(contents));
 
   constexpr char kTriggerHeadlessInvoke[] = R"js(
     (async () => {
@@ -883,9 +908,6 @@ IN_PROC_BROWSER_TEST_F(GlicInternalsInvokeBrowserTest,
         return 'app-missing';
       }
 
-      // Switch to the Debug Controls tab and wait for rendering.
-      app.selectedTabIndex_ = 1;
-      await app.updateComplete;
       const select =
           app.shadowRoot.querySelector('#invokeActuationTargetSelect');
       if (!select) {

@@ -23,10 +23,12 @@ import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
 import org.chromium.chrome.R;
 import org.chromium.chrome.browser.tab.Tab;
+import org.chromium.chrome.browser.tabmodel.SplitTabData;
 import org.chromium.chrome.browser.tabmodel.TabModel;
 import org.chromium.chrome.browser.tasks.tab_management.HoverCardView;
 import org.chromium.chrome.browser.tasks.tab_management.TabOverflowMenuCoordinator;
 import org.chromium.chrome.browser.tasks.tab_management.TabUiThemeUtil;
+import org.chromium.components.split_tabs.SplitTabId;
 import org.chromium.components.tab_group_sync.LocalTabGroupId;
 import org.chromium.components.tab_group_sync.SavedTabGroup;
 import org.chromium.components.tab_group_sync.TabGroupSyncService;
@@ -198,6 +200,39 @@ public class StripLayoutUtils {
         return groupTitle.getWidth() + totalTabWidth;
     }
 
+    /**
+     * Calculates the bottom indicator width for a tab group from live {@link StripLayoutTab}s,
+     * accounting for any Split Views inside the group.
+     */
+    public static float calculateBottomIndicatorWidth(
+            @Nullable StripLayoutGroupTitle groupTitle,
+            TabModel tabModel,
+            StripLayoutTab[] stripTabs,
+            float unpinnedTabWidth) {
+        if (groupTitle == null || groupTitle.isCollapsed()) {
+            return 0.f;
+        }
+        Token tabGroupId = groupTitle.getTabGroupId();
+        float effectiveTabWidth = unpinnedTabWidth - TAB_OVERLAP_WIDTH_DP;
+        float effectiveSplitHalfWidth =
+                getSplitHalfTabWidth(unpinnedTabWidth) - TAB_OVERLAP_WIDTH_DP;
+        float totalEffectiveWidth = 0.f;
+        int liveTabCount = 0;
+        for (StripLayoutTab stripTab : stripTabs) {
+            if (stripTab.isDying()) continue;
+            Tab tab = tabModel.getTabById(stripTab.getTabId());
+            if (tab != null && tabGroupId.equals(TabGroupId.toOptionalToken(tab.getTabGroupId()))) {
+                liveTabCount++;
+                totalEffectiveWidth +=
+                        tab.getSplitTabId() != null ? effectiveSplitHalfWidth : effectiveTabWidth;
+            }
+        }
+        if (liveTabCount == 0) return 0.f;
+        return groupTitle.getWidth()
+                + totalEffectiveWidth
+                - TAB_GROUP_BOTTOM_INDICATOR_WIDTH_OFFSET;
+    }
+
     /** Returns a list of the {@link StripLayoutTab}s in a given group. */
     public static List<StripLayoutTab> getGroupedTabs(
             TabModel tabModel, StripLayoutTab[] stripTabs, Token tabGroupId) {
@@ -211,18 +246,64 @@ public class StripLayoutUtils {
         return groupedTabs;
     }
 
-    /** Returns the number of non-closing {@link StripLayoutTab}s in a given group. */
-    public static int getNumLiveGroupedTabs(
-            TabModel tabModel, StripLayoutTab[] stripTabs, Token tabGroupId) {
-        // TODO(crbug.com/443337907): This will be obsolete once we immediately close in the
-        //  TabModel, as we could then instead use TabModel#getTabCountForGroup.
-        List<StripLayoutTab> groupedTabs = getGroupedTabs(tabModel, stripTabs, tabGroupId);
+    // ============================================================================================
+    // Split View helpers
+    // ============================================================================================
 
-        int numLiveGroupedTabs = 0;
-        for (StripLayoutTab tab : groupedTabs) {
-            if (!tab.isDying()) numLiveGroupedTabs++;
+    /** Returns whether {@code tab1} and {@code tab2} belong to the same Split View. */
+    public static boolean areTabsInSameSplit(StripLayoutTab tab1, StripLayoutTab tab2) {
+        SplitTabId splitId = tab1.getSplitTabId();
+        return splitId != null && splitId.equals(tab2.getSplitTabId());
+    }
+
+    /** Returns the {@link SplitTabData} for {@code tab}, or {@code null} if not in a Split View. */
+    public static @Nullable SplitTabData getSplitTabData(TabModel tabModel, Tab tab) {
+        SplitTabId splitId = tab.getSplitTabId();
+        return splitId != null ? tabModel.getSplitTabData(splitId) : null;
+    }
+
+    /**
+     * Returns the index of {@code tab} within its Split View (0 for start/leading pane, 1 for
+     * end/trailing pane), or {@code -1} if {@code tab} is not part of a Split View.
+     */
+    public static int getIndexOfTabInSplit(TabModel tabModel, Tab tab) {
+        SplitTabData splitData = getSplitTabData(tabModel, tab);
+        return splitData != null ? splitData.tabs.indexOf(tab) : -1;
+    }
+
+    /**
+     * Returns the Split View partner {@link StripLayoutTab} of {@code tab} from {@code stripTabs},
+     * or {@code null} if not split or partner not found.
+     */
+    public static @Nullable StripLayoutTab findSplitPartner(
+            StripLayoutTab[] stripTabs, StripLayoutTab tab) {
+        SplitTabId splitId = tab.getSplitTabId();
+        if (splitId == null) return null;
+        for (StripLayoutTab candidate : stripTabs) {
+            if (candidate != tab && splitId.equals(candidate.getSplitTabId())) {
+                return candidate;
+            }
         }
-        return numLiveGroupedTabs;
+        return null;
+    }
+
+    /**
+     * Returns the width of each half of an unpinned Split View so the combined outer width matches
+     * {@code unpinnedTabWidthDp} at normal widths while enforcing {@code 2x} minimum width when
+     * compressed.
+     */
+    public static float getSplitHalfTabWidth(float unpinnedTabWidthDp) {
+        return Math.max(getMinTabWidthDp(), (unpinnedTabWidthDp + TAB_OVERLAP_WIDTH_DP) / 2.f);
+    }
+
+    /**
+     * Returns the target width for {@code tab} given the strip's {@code cachedTabWidth} for
+     * unpinned tabs, accounting for pinned and Split View tabs.
+     */
+    public static float getTabWidth(StripLayoutTab tab, float cachedTabWidth) {
+        if (tab.getIsPinned()) return PINNED_TAB_WIDTH_DP;
+        if (tab.isSplit()) return getSplitHalfTabWidth(cachedTabWidth);
+        return cachedTabWidth;
     }
 
     // ============================================================================================

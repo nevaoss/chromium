@@ -6,6 +6,7 @@
 #define IOS_WEB_TEST_FAKES_FAKE_WEB_FRAME_IMPL_H_
 
 #import <map>
+#import <memory>
 #import <vector>
 
 #import "base/memory/raw_ptr.h"
@@ -18,6 +19,7 @@
 namespace web {
 
 class JavaScriptContentWorld;
+class WebFrameTreeDetails;
 
 class FakeWebFrameImpl : public FakeWebFrame, public WebFrameInternal {
  public:
@@ -58,6 +60,8 @@ class FakeWebFrameImpl : public FakeWebFrame, public WebFrameInternal {
 
   // FakeWebFrame:
   std::u16string GetLastJavaScriptCall() const override;
+  const std::vector<base::DictValue>& GetAsyncJavaScriptParametersHistory()
+      const override;
   const std::vector<std::u16string>& GetJavaScriptCallHistory() override;
   void ClearJavaScriptCallHistory() override;
   void set_browser_state(BrowserState* browser_state) override;
@@ -72,6 +76,10 @@ class FakeWebFrameImpl : public FakeWebFrame, public WebFrameInternal {
       base::RepeatingClosure callback) override;
 
   // WebFrameInternal:
+  WebFrameTreeDetails* GetFrameTreeDetails() override;
+  // Sets the frame tree details for testing.
+  void SetFrameTreeDetails(
+      std::unique_ptr<WebFrameTreeDetails> frame_tree_details);
   // The JavaScript call which would be executed by a real WebFrame will be
   // added to `java_script_calls_`. Always returns true.
   bool CallJavaScriptFunctionInContentWorld(
@@ -127,9 +135,16 @@ class FakeWebFrameImpl : public FakeWebFrame, public WebFrameInternal {
   url::Origin security_origin_;
   // The URL associated with this frame.
   GURL url_;
+  // Frame tree details for this frame. Declared after `frame_id_` so its
+  // destructor can safely call `GetFrameId()` while detaching from its parent.
+  std::unique_ptr<WebFrameTreeDetails> frame_tree_details_;
   // Vector holding history of all javascript handler calls made in this frame.
   // The calls are sorted with the most recent appended at the end.
   std::vector<std::u16string> java_script_calls_;
+  // Vector holding history of parameters passed to
+  // `ExecuteAsyncJavaScriptInContentWorld()` calls made in this frame, sorted
+  // with the most recent appended at the end.
+  std::vector<base::DictValue> async_js_parameters_history_;
   // When set to true, will force calls to CallJavaScriptFunction to fail with
   // timeout.
   bool force_timeout_ = false;
